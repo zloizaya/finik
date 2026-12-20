@@ -225,8 +225,8 @@ describe('SickLeaveBreakdownSummary', () => {
     expect(screen.getByText(/Информационно:/)).toBeInTheDocument();
     expect(screen.getByText(/2024: 365\s000,00/)).toBeInTheDocument();
     expect(screen.getByText(/2025: 365\s000,00/)).toBeInTheDocument();
-    expect(screen.getByText('2026-04')).toBeInTheDocument();
-    expect(screen.getByText('manual_earnings_year_2024_used')).toBeInTheDocument();
+    expect(screen.getByText(/Апрель 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Использованы ручные данные дохода за 2024 год/)).toBeInTheDocument();
     expect(screen.getByText(/Страховой стаж/)).toBeInTheDocument();
   });
 });

@@ -59,30 +59,132 @@ export function payrollPolicyFromApi(raw: RawPayrollPolicy): PayrollPolicy {
   return { ...raw, status: raw.status as PayrollPolicyStatus };
 }
 
+export type ProductionCalendarDayType = 'working' | 'weekend' | 'holiday' | 'shortened';
+
+export const CALENDAR_DAY_TYPE_LABEL: Record<ProductionCalendarDayType, string> = {
+  working: 'Рабочий',
+  weekend: 'Выходной',
+  holiday: 'Праздничный',
+  shortened: 'Сокращённый',
+};
+
+export const CALENDAR_DAY_TYPE_DEFAULT_HOURS: Record<ProductionCalendarDayType, number> = {
+  working: 8,
+  weekend: 0,
+  holiday: 0,
+  shortened: 7,
+};
+
+export function isWorkingDayType(type: ProductionCalendarDayType): boolean {
+  return type === 'working' || type === 'shortened';
+}
+
 export interface ProductionCalendarDay {
   date: string;
   isWorking: boolean;
   note: string | null;
+  dayType: ProductionCalendarDayType;
+  hours: number;
 }
 
 export interface PayrollCalendar {
   year: number;
   totalDays: number;
   workingDays: number;
+  weekendDays: number;
+  holidayDays: number;
+  shortenedDays: number;
+  totalHours: number;
   days: ProductionCalendarDay[];
+}
+
+export interface PayrollCalendarMutationResult extends PayrollCalendar {
+  affectedCount: number;
+}
+
+export type ProductionCalendarBulkAction =
+  | 'make_working'
+  | 'make_weekend'
+  | 'make_holiday'
+  | 'make_shortened';
+
+export interface UpdatePayrollCalendarPayload {
+  date: string;
+  dayType?: ProductionCalendarDayType;
+  hours?: number;
+  isWorking?: boolean;
+  note?: string | null;
+}
+
+interface RawPayrollCalendarDay {
+  date: string;
+  isWorking?: boolean;
+  note?: string | null;
+  dayType?: string;
+  hours?: number;
 }
 
 interface RawPayrollCalendar {
   year: number;
-  totalDays: number;
-  workingDays: number;
-  days: { date: string; isWorking: boolean; note?: string | null }[];
+  totalDays?: number;
+  workingDays?: number;
+  weekendDays?: number;
+  holidayDays?: number;
+  shortenedDays?: number;
+  totalHours?: number;
+  days?: RawPayrollCalendarDay[];
+  affectedCount?: number;
 }
 
 export function payrollCalendarFromApi(raw: RawPayrollCalendar): PayrollCalendar {
+  const days = (raw.days ?? []).map((day): ProductionCalendarDay => {
+    const dayTypeRaw = day.dayType;
+    const dayType: ProductionCalendarDayType =
+      dayTypeRaw === 'working'
+      || dayTypeRaw === 'weekend'
+      || dayTypeRaw === 'holiday'
+      || dayTypeRaw === 'shortened'
+        ? dayTypeRaw
+        : day.isWorking === false
+          ? 'weekend'
+          : 'working';
+    const hours =
+      typeof day.hours === 'number' && Number.isFinite(day.hours)
+        ? day.hours
+        : CALENDAR_DAY_TYPE_DEFAULT_HOURS[dayType];
+    return {
+      date: day.date,
+      isWorking: day.isWorking ?? isWorkingDayType(dayType),
+      note: day.note ?? null,
+      dayType,
+      hours,
+    };
+  });
+  const weekendDays = raw.weekendDays ?? days.filter((day) => day.dayType === 'weekend').length;
+  const holidayDays = raw.holidayDays ?? days.filter((day) => day.dayType === 'holiday').length;
+  const shortenedDays = raw.shortenedDays ?? days.filter((day) => day.dayType === 'shortened').length;
+  const workingDays =
+    raw.workingDays ?? days.filter((day) => isWorkingDayType(day.dayType)).length;
+  const totalDays = raw.totalDays ?? days.length;
+  const totalHours =
+    raw.totalHours ?? Math.round(days.reduce((sum, day) => sum + day.hours, 0) * 100) / 100;
+
   return {
-    ...raw,
-    days: raw.days.map((day) => ({ ...day, note: day.note ?? null })),
+    year: raw.year,
+    totalDays,
+    workingDays,
+    weekendDays,
+    holidayDays,
+    shortenedDays,
+    totalHours,
+    days,
+  };
+}
+
+export function payrollCalendarMutationFromApi(raw: RawPayrollCalendar): PayrollCalendarMutationResult {
+  return {
+    ...payrollCalendarFromApi(raw),
+    affectedCount: raw.affectedCount ?? 0,
   };
 }
 

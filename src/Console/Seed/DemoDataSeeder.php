@@ -118,8 +118,10 @@ use App\Module\Payroll\Domain\Entity\EmployeePayrollProfile;
 use App\Module\Payroll\Domain\Entity\PayrollAdjustment;
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
 use App\Module\Payroll\Domain\Entity\PayrollPolicy;
+use App\Module\Payroll\Domain\Entity\ProductionCalendarBaseDay;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
 use App\Module\Payroll\Domain\Enum\EmployeeStatus;
+use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
 use App\Module\Project\Domain\Entity\Project;
 use App\Module\Project\Domain\Entity\ProjectMember;
@@ -1148,6 +1150,7 @@ final class DemoDataSeeder
         );
 
         foreach ([$year, $year + 1] as $calendarYear) {
+            $this->seedCalendarBaseYear($calendarYear);
             if ($this->calendarYearExists($calendarYear)) {
                 continue;
             }
@@ -1157,8 +1160,12 @@ final class DemoDataSeeder
             while ($cursor <= $end) {
                 $dayOfWeek = (int) $cursor->format('N');
                 $isWorking = $dayOfWeek <= 5;
-                $note = $isWorking ? null : 'Выходной';
-                $this->entityManager->persist(new ProductionCalendarDay($cursor, $isWorking, $note));
+                $dayType = $isWorking
+                    ? ProductionCalendarDayType::WORKING
+                    : ProductionCalendarDayType::WEEKEND;
+                $this->entityManager->persist(
+                    new ProductionCalendarDay($cursor, $isWorking, null, $dayType),
+                );
                 $this->created++;
                 $cursor = $cursor->modify('+1 day');
             }
@@ -1230,6 +1237,40 @@ final class DemoDataSeeder
             ->where('date', '>=', sprintf('%04d-01-01', $year))
             ->andWhere('date', '<=', sprintf('%04d-12-31', $year))
             ->count() > 0;
+    }
+
+    private function calendarBaseYearExists(int $year): bool
+    {
+        $repository = $this->orm->getRepository(ProductionCalendarBaseDay::class);
+        if (!$repository instanceof \Cycle\ORM\Select\Repository) {
+            throw new \RuntimeException('Unexpected calendar base repository type.');
+        }
+
+        return $repository
+            ->select()
+            ->where('date', '>=', sprintf('%04d-01-01', $year))
+            ->andWhere('date', '<=', sprintf('%04d-12-31', $year))
+            ->count() > 0;
+    }
+
+    private function seedCalendarBaseYear(int $year): void
+    {
+        if ($this->calendarBaseYearExists($year)) {
+            return;
+        }
+
+        $cursor = new DateTimeImmutable(sprintf('%04d-01-01', $year));
+        $end = new DateTimeImmutable(sprintf('%04d-12-31', $year));
+        while ($cursor <= $end) {
+            $dayOfWeek = (int) $cursor->format('N');
+            $dayType = $dayOfWeek <= 5
+                ? ProductionCalendarDayType::WORKING
+                : ProductionCalendarDayType::WEEKEND;
+            $this->entityManager->persist(new ProductionCalendarBaseDay($cursor, $dayType));
+            $this->created++;
+            $cursor = $cursor->modify('+1 day');
+        }
+        $this->entityManager->run();
     }
 
     private function seedFixedAssets(?int $legalEntityId): void

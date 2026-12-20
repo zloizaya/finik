@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Domain\Repository;
 
+use App\Module\Payroll\Domain\Entity\ProductionCalendarBaseDay;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
 
 interface ProductionCalendarRepositoryInterface
@@ -39,4 +40,18 @@ interface ProductionCalendarRepositoryInterface
      * @param list<ProductionCalendarDay> $days
      */
     public function replaceYear(int $year, array $days): void;
+
+    /**
+     * Эталонные дни года, сортировка по дате ASC.
+     *
+     * @return list<ProductionCalendarBaseDay>
+     */
+    public function findBaseByYear(int $year): array;
+
+    /**
+     * Сохранить новые/изменённые дни календаря.
+     *
+     * @param list<ProductionCalendarDay> $days
+     */
+    public function saveDays(array $days): void;
 }

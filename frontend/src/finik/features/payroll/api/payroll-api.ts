@@ -42,6 +42,7 @@ import {
   ndfl6ReportFromApi,
   payrollAdjustmentFromApi,
   payrollCalendarFromApi,
+  payrollCalendarMutationFromApi,
   payrollPolicyFromApi,
   payrollProfileFromApi,
   payrollReportExportFromApi,
@@ -57,7 +58,11 @@ import {
   type PayrollAdjustmentKind,
   type PayrollAdjustmentPayload,
   type PayrollCalendar,
+  type PayrollCalendarMutationResult,
   type PayrollPolicyPayload,
+  type ProductionCalendarBulkAction,
+  type ProductionCalendarDayType,
+  type UpdatePayrollCalendarPayload,
   type PayrollProfile,
   type PayrollProfilePayload,
   type PayrollReportExport,
@@ -344,16 +349,94 @@ export function usePayrollCalendarQuery(year: number, enabled = true) {
 export function useUpdatePayrollCalendarMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ year, days }: { year: number; days: PayrollCalendar['days'] }) =>
-      apiRequest<Parameters<typeof payrollCalendarFromApi>[0]>(`/payroll/calendars/${year}`, {
-        method: 'PUT',
-        body: { days },
-      }),
+    mutationFn: async ({
+      year,
+      days,
+    }: {
+      year: number;
+      days: UpdatePayrollCalendarPayload[];
+    }): Promise<PayrollCalendar | undefined> => {
+      const raw = await apiRequest<Parameters<typeof payrollCalendarFromApi>[0]>(
+        `/payroll/calendars/${year}`,
+        {
+          method: 'PUT',
+          body: { days },
+        },
+      );
+      return raw && typeof raw === 'object' ? payrollCalendarFromApi(raw) : undefined;
+    },
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: qk.payrollCalendar(variables.year) });
     },
   });
 }
+
+/** POST /payroll/calendars/{year}/bulk — массовая смена типа дней. */
+export function useBulkUpdatePayrollCalendarMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      year,
+      dates,
+      action,
+      note,
+    }: {
+      year: number;
+      dates: string[];
+      action: ProductionCalendarBulkAction;
+      note?: string | null;
+    }): Promise<PayrollCalendarMutationResult> => {
+      const raw = await apiRequest<Parameters<typeof payrollCalendarMutationFromApi>[0]>(
+        `/payroll/calendars/${year}/bulk`,
+        {
+          method: 'POST',
+          body: {
+            dates,
+            action,
+            ...(note !== undefined ? { note } : {}),
+          },
+        },
+      );
+      return payrollCalendarMutationFromApi(raw);
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollCalendar(variables.year) });
+    },
+  });
+}
+
+/** POST /payroll/calendars/{year}/reset — сброс выбранных дней или года к эталону. */
+export function useResetPayrollCalendarMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      year,
+      dates,
+    }: {
+      year: number;
+      dates?: string[] | null;
+    }): Promise<PayrollCalendarMutationResult> => {
+      const raw = await apiRequest<Parameters<typeof payrollCalendarMutationFromApi>[0]>(
+        `/payroll/calendars/${year}/reset`,
+        {
+          method: 'POST',
+          body: dates && dates.length > 0 ? { dates } : {},
+        },
+      );
+      return payrollCalendarMutationFromApi(raw);
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollCalendar(variables.year) });
+    },
+  });
+}
+
+/** Сохранить календарь с явными типами/часами (используется редактором). */
+export function useSavePayrollCalendarMutation() {
+  return useUpdatePayrollCalendarMutation();
+}
+
+export type { ProductionCalendarDayType };
 
 /** GET /payroll/profiles/{employeeId} */
 export function usePayrollProfileQuery(employeeId: number | null, enabled = true) {
@@ -371,12 +454,24 @@ export function usePayrollProfileQuery(employeeId: number | null, enabled = true
 export function useUpdatePayrollProfileMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ employeeId, payload }: { employeeId: number; payload: PayrollProfilePayload }) =>
-      apiRequest<Parameters<typeof payrollProfileFromApi>[0]>(`/payroll/profiles/${employeeId}`, {
-        method: 'PUT',
-        body: payload,
-      }),
-    onSuccess: (_data, variables) => {
+    mutationFn: async ({
+      employeeId,
+      payload,
+    }: {
+      employeeId: number;
+      payload: PayrollProfilePayload;
+    }): Promise<PayrollProfile> => {
+      const raw = await apiRequest<Parameters<typeof payrollProfileFromApi>[0]>(
+        `/payroll/profiles/${employeeId}`,
+        {
+          method: 'PUT',
+          body: payload,
+        },
+      );
+      return payrollProfileFromApi(raw);
+    },
+    onSuccess: (data, variables) => {
+      queryClient.setQueryData(qk.payrollProfile(variables.employeeId), data);
       void queryClient.invalidateQueries({ queryKey: qk.payrollProfile(variables.employeeId) });
     },
   });

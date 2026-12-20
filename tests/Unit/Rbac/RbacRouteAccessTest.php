@@ -38,6 +38,8 @@ final class RbacRouteAccessTest extends Unit
         $this->assertNotContains('payroll-policy/create', $roles['accountant']['routes'] ?? []);
         $this->assertNotContains('payroll-policy/update', $roles['accountant']['routes'] ?? []);
         $this->assertNotContains('payroll-calendar/update', $roles['accountant']['routes'] ?? []);
+        $this->assertNotContains('payroll-calendar/bulk', $roles['accountant']['routes'] ?? []);
+        $this->assertNotContains('payroll-calendar/reset', $roles['accountant']['routes'] ?? []);
         $this->assertNotContains('payroll', $roles['manager']['route_prefixes']);
     }
 }

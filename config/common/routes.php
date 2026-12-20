@@ -1730,6 +1730,14 @@ return [
     Route::put('/payroll/calendars/{year}')
         ->action([ProductionCalendarController::class, 'update'])
         ->name('payroll-calendar/update'),
+    Route::post('/payroll/calendars/{year}/bulk')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductionCalendarController::class, 'bulk'])
+        ->name('payroll-calendar/bulk'),
+    Route::post('/payroll/calendars/{year}/reset')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductionCalendarController::class, 'reset'])
+        ->name('payroll-calendar/reset'),
     Route::get('/payroll/profiles/{employeeId}')
         ->action([PayrollProfileController::class, 'view'])
         ->name('payroll/profile/view'),

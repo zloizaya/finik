@@ -33,6 +33,13 @@
   font-size: 12px;
 }
 
+.sectionHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
 .strong {
   font-weight: 600;
 }
@@ -64,7 +71,7 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .table th,
@@ -87,7 +94,7 @@
 .list {
   margin: 0;
   padding-inline-start: 18px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .muted {
@@ -98,5 +105,5 @@
   margin: 0;
   padding-inline-start: 18px;
   color: var(--g-color-text-warning);
-  font-size: 13px;
+  font-size: 14px;
 }

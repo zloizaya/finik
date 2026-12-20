@@ -24,7 +24,10 @@ namespace App\Module\Payroll\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Payroll\Domain\Entity\ProductionCalendarBaseDay;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
+use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
+use App\Module\Payroll\Domain\Exception\ProductionCalendarBaseMissingException;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
 use DateTimeImmutable;
@@ -55,20 +58,21 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
 
         foreach ($days as $index => $item) {
             $date = $item['date']->setTime(0, 0, 0);
-            if ((int) $date->format('Y') !== $year) {
-                throw new InvalidArgumentException(sprintf(
-                    'days[%d].date must belong to year %d.',
-                    $index,
-                    $year,
-                ));
-            }
+            self::assertYear($date, $year, sprintf('days[%d].date', $index));
             $key = $date->format('Y-m-d');
             if (isset($seen[$key])) {
                 throw new InvalidArgumentException(sprintf('Duplicate calendar date %s.', $key));
             }
             $seen[$key] = true;
 
-            $entities[] = new ProductionCalendarDay($date, $item['isWorking'], $item['note']);
+            $dayType = ProductionCalendarDayType::from($item['dayType']);
+            $entities[] = new ProductionCalendarDay(
+                $date,
+                $dayType->isWorking(),
+                $item['note'],
+                $dayType,
+                $item['hours'],
+            );
         }
 
         $this->calendar->replaceYear($year, $entities);
@@ -81,5 +85,168 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
         );
 
         return $this->calendar->findByYear($year);
+    }
+
+    public function bulkUpdate(int $year, array $dates, ProductionCalendarDayType $action, ?string $note = null): array
+    {
+        $normalizedDates = $this->normalizeDates($year, $dates, 'dates');
+        $existing = [];
+        foreach ($this->calendar->findByYear($year) as $day) {
+            $existing[$day->getDate()->format('Y-m-d')] = $day;
+        }
+
+        $changed = [];
+        foreach ($normalizedDates as $date) {
+            $key = $date->format('Y-m-d');
+            $entity = $existing[$key] ?? null;
+            if ($entity !== null) {
+                $entity->change($action, null, $note, true);
+                $changed[] = $entity;
+                continue;
+            }
+            $changed[] = new ProductionCalendarDay(
+                $date,
+                $action->isWorking(),
+                $note,
+                $action,
+            );
+        }
+
+        $this->calendar->saveDays($changed);
+        $affectedCount = count($changed);
+        $this->audit->log(
+            self::ENTITY_TYPE,
+            (string) $year,
+            AuditAction::Update,
+            null,
+            [
+                'year' => $year,
+                'action' => $action->value,
+                'dates' => count($normalizedDates),
+                'affectedCount' => $affectedCount,
+                'note' => $note,
+            ],
+        );
+
+        return [
+            'days' => $this->calendar->findByYear($year),
+            'affectedCount' => $affectedCount,
+        ];
+    }
+
+    public function resetYear(int $year, ?array $dates = null): array
+    {
+        $baseDays = $this->calendar->findBaseByYear($year);
+        if ($baseDays === []) {
+            throw ProductionCalendarBaseMissingException::forYear($year);
+        }
+
+        if ($dates === null || $dates === []) {
+            $entities = [];
+            foreach ($baseDays as $baseDay) {
+                $entities[] = self::fromBase($baseDay);
+            }
+            $this->calendar->replaceYear($year, $entities);
+            $affectedCount = count($entities);
+            $this->audit->log(
+                self::ENTITY_TYPE,
+                (string) $year,
+                AuditAction::Update,
+                null,
+                ['year' => $year, 'reset' => 'year', 'affectedCount' => $affectedCount],
+            );
+
+            return [
+                'days' => $this->calendar->findByYear($year),
+                'affectedCount' => $affectedCount,
+            ];
+        }
+
+        $normalizedDates = $this->normalizeDates($year, $dates, 'dates');
+        $baseMap = [];
+        foreach ($baseDays as $baseDay) {
+            $baseMap[$baseDay->getDate()->format('Y-m-d')] = $baseDay;
+        }
+        $existing = [];
+        foreach ($this->calendar->findByYear($year) as $day) {
+            $existing[$day->getDate()->format('Y-m-d')] = $day;
+        }
+
+        $changed = [];
+        foreach ($normalizedDates as $date) {
+            $key = $date->format('Y-m-d');
+            $base = $baseMap[$key] ?? throw ProductionCalendarBaseMissingException::forDate($year, $date);
+            $entity = $existing[$key] ?? null;
+            if ($entity !== null) {
+                $entity->change(
+                    $base->getDayTypeEnum(),
+                    $base->getHours(),
+                    $base->getNote(),
+                    true,
+                );
+                $changed[] = $entity;
+                continue;
+            }
+            $changed[] = self::fromBase($base);
+        }
+
+        $this->calendar->saveDays($changed);
+        $affectedCount = count($changed);
+        $this->audit->log(
+            self::ENTITY_TYPE,
+            (string) $year,
+            AuditAction::Update,
+            null,
+            ['year' => $year, 'reset' => 'dates', 'affectedCount' => $affectedCount],
+        );
+
+        return [
+            'days' => $this->calendar->findByYear($year),
+            'affectedCount' => $affectedCount,
+        ];
+    }
+
+    /**
+     * @param list<DateTimeImmutable> $dates
+     * @return list<DateTimeImmutable>
+     */
+    private function normalizeDates(int $year, array $dates, string $field): array
+    {
+        $normalized = [];
+        $seen = [];
+        foreach ($dates as $index => $date) {
+            $normalizedDate = $date->setTime(0, 0, 0);
+            self::assertYear($normalizedDate, $year, sprintf('%s[%d]', $field, $index));
+            $key = $normalizedDate->format('Y-m-d');
+            if (isset($seen[$key])) {
+                throw new InvalidArgumentException(sprintf('Duplicate calendar date %s.', $key));
+            }
+            $seen[$key] = true;
+            $normalized[] = $normalizedDate;
+        }
+
+        return $normalized;
+    }
+
+    private static function assertYear(DateTimeImmutable $date, int $year, string $field): void
+    {
+        if ((int) $date->format('Y') !== $year) {
+            throw new InvalidArgumentException(sprintf(
+                '%s must belong to year %d.',
+                $field,
+                $year,
+            ));
+        }
+    }
+
+    private static function fromBase(ProductionCalendarBaseDay $baseDay): ProductionCalendarDay
+    {
+        return new ProductionCalendarDay(
+            $baseDay->getDate(),
+            $baseDay->isWorking(),
+            $baseDay->getNote(),
+            $baseDay->getDayTypeEnum(),
+            $baseDay->getHours(),
+        );
     }
 }

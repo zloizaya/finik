@@ -1,74 +1,42 @@
 'use client';
 
+/* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии/смене начисления */
+
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useEffect } from 'react';
-import { useForm } from 'react-hook-form';
-import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { z } from 'zod';
-import { Dialog, Select } from '@gravity-ui/uikit';
-import { DatePicker } from '@gravity-ui/date-components';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Dialog, Select } from '@gravity-ui/uikit';
 import { ApiError } from '../../../shared/api/http-client';
-import { applyServerErrors } from '../../../shared/lib/form';
-import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
+import { formatKopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { useAllEmployeesQuery, useCreatePayrollMutation, useUpdatePayrollMutation } from '../api/payroll-api';
+import {
+  useAllEmployeesQuery,
+  useCreatePayrollMutation,
+  useUpdatePayrollMutation,
+} from '../api/payroll-api';
 import type { PayrollPayment } from '../../../entities/employee';
-import styles from './payroll-form-modal.module.css';
+import { humanizePayrollError, type PayrollSetupTab } from '../lib/payroll-errors';
+import { EmployeeSearchSelect, PayrollField, PayrollNotice } from './payroll-ui';
+import styles from './payroll-ui.module.css';
 
-const schema = z
-  .object({
-    employeeId: z.string().min(1, 'Выберите сотрудника'),
-    periodStart: z.string().min(1, 'Укажите начало периода'),
-    periodEnd: z.string().min(1, 'Укажите конец периода'),
-  })
-  .superRefine((values, context) => {
-    if (values.periodStart === '' || values.periodEnd === '') return;
-    if (values.periodEnd < values.periodStart) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Конец периода раньше начала',
-        path: ['periodEnd'],
-      });
-      return;
-    }
-    if (values.periodStart.slice(0, 7) !== values.periodEnd.slice(0, 7)) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Период начисления должен лежать в пределах одного календарного месяца',
-        path: ['periodEnd'],
-      });
-    }
-  });
+function pad(value: number): string {
+  return String(value).padStart(2, '0');
+}
 
-type PayrollFormValues = z.infer<typeof schema>;
+function monthName(monthIndex: number): string {
+  const raw = new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(new Date(2026, monthIndex, 1));
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
 
-function fromPayment(payment?: PayrollPayment | null, defaultEmployeeId?: number | null): PayrollFormValues {
+function periodForMonth(year: number, monthIndex: number): { start: string; end: string } {
+  const lastDay = new Date(year, monthIndex + 1, 0).getDate();
   return {
-    employeeId:
-      payment?.employeeId !== undefined
-        ? String(payment.employeeId)
-        : defaultEmployeeId
-          ? String(defaultEmployeeId)
-          : '',
-    periodStart: payment?.periodStart ?? today(),
-    periodEnd: payment?.periodEnd ?? today(),
+    start: `${year}-${pad(monthIndex + 1)}-01`,
+    end: `${year}-${pad(monthIndex + 1)}-${pad(lastDay)}`,
   };
 }
 
@@ -77,125 +45,219 @@ export interface PayrollFormModalProps {
   payment?: PayrollPayment | null;
   defaultEmployeeId?: number | null;
   onClose: () => void;
+  onOpenSetupTab?: (tab: PayrollSetupTab) => void;
 }
 
 /**
- * Create/edit payroll accrual: POST /payroll, PATCH /payroll/{id}.
- * Период обязан лежать внутри одного календарного месяца — это проверяет сервис.
+ * Создание начисления (сотрудник + месяц) или изменение периода невыплаченного
+ * начисления. Период всегда лежит в пределах одного календарного месяца.
  */
-export function PayrollFormModal({ open, payment, defaultEmployeeId, onClose }: PayrollFormModalProps) {
+export function PayrollFormModal({
+  open,
+  payment,
+  defaultEmployeeId,
+  onClose,
+  onOpenSetupTab,
+}: PayrollFormModalProps) {
   const isEdit = payment !== undefined && payment !== null;
   const createMutation = useCreatePayrollMutation();
   const updateMutation = useUpdatePayrollMutation();
   const employeesQuery = useAllEmployeesQuery(open);
 
-  const form = useForm<PayrollFormValues>({
-    resolver: standardSchemaResolver(schema),
-    defaultValues: fromPayment(payment, defaultEmployeeId),
-  });
+  const initialDate = useMemo(() => {
+    const now = new Date();
+    const fallback = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const source = payment?.periodStart ?? fallback;
+    const [yearText, monthText] = source.split('-');
+    const parsedYear = Number(yearText);
+    const parsedMonth = Number(monthText);
+    return {
+      year: Number.isInteger(parsedYear) ? parsedYear : new Date().getFullYear(),
+      month: Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12
+        ? parsedMonth - 1
+        : new Date().getMonth(),
+    };
+  }, [payment?.periodStart]);
+
+  const [employeeId, setEmployeeId] = useState(
+    payment ? String(payment.employeeId) : defaultEmployeeId ? String(defaultEmployeeId) : '',
+  );
+  const [year, setYear] = useState(initialDate.year);
+  const [month, setMonth] = useState(initialDate.month);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<{ message: string; setupTab?: PayrollSetupTab } | null>(null);
 
   useEffect(() => {
-    if (open) {
-      form.reset(fromPayment(payment, defaultEmployeeId));
-    }
-  }, [open, payment, defaultEmployeeId, form]);
+    if (!open) return;
+    setEmployeeId(payment ? String(payment.employeeId) : defaultEmployeeId ? String(defaultEmployeeId) : '');
+    setYear(initialDate.year);
+    setMonth(initialDate.month);
+    setErrors({});
+    setServerError(null);
+  }, [open, payment, defaultEmployeeId, initialDate]);
 
-  const submit = form.handleSubmit(async (values) => {
-    const payload = {
-      employeeId: Number(values.employeeId),
-      periodStart: values.periodStart,
-      periodEnd: values.periodEnd,
-    };
+  const currentYear = new Date().getFullYear();
+  const yearOptions = useMemo(() => {
+    const values = new Set<number>();
+    for (let offset = -5; offset <= 5; offset += 1) values.add(currentYear + offset);
+    values.add(initialDate.year);
+    return [...values]
+      .sort((left, right) => left - right)
+      .map((value) => ({ value: String(value), content: String(value) }));
+  }, [currentYear, initialDate.year]);
 
+  const monthOptions = useMemo(
+    () => Array.from({ length: 12 }, (_, index) => ({ value: String(index), content: monthName(index) })),
+    [],
+  );
+
+  const employees = employeesQuery.data ?? [];
+
+  const save = async (): Promise<void> => {
+    setServerError(null);
+    const nextErrors: Record<string, string> = {};
+    if (!isEdit && employeeId === '') nextErrors.employee = 'Выберите сотрудника';
+    if (Number.isNaN(year) || year < 1900 || year > 2200) nextErrors.year = 'Укажите корректный год';
+    if (Number.isNaN(month) || month < 0 || month > 11) nextErrors.month = 'Выберите месяц';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const period = periodForMonth(year, month);
     try {
       if (isEdit && payment) {
-        await updateMutation.mutateAsync({ id: payment.id, payload });
-        notifySuccess('Начисление сохранено');
+        await updateMutation.mutateAsync({
+          id: payment.id,
+          payload: { periodStart: period.start, periodEnd: period.end },
+        });
+        notifySuccess('Период начисления изменён', payment.employeeName);
       } else {
-        await createMutation.mutateAsync(payload);
-        notifySuccess('Начисление создано');
+        await createMutation.mutateAsync({
+          employeeId: Number(employeeId),
+          periodStart: period.start,
+          periodEnd: period.end,
+        });
+        notifySuccess('Начисление создано', `${monthName(month)} ${year}`);
       }
       onClose();
     } catch (error) {
-      if (error instanceof ApiError && error.isValidationError) {
-        applyServerErrors(error, form.setError);
-        return;
+      if (error instanceof ApiError && error.isValidationError && Object.keys(error.errorData).length > 0) {
+        const fieldErrors: Record<string, string> = {};
+        for (const [field, messages] of Object.entries(error.errorData)) {
+          fieldErrors[field] = messages[0] ?? 'Некорректное значение';
+        }
+        setErrors((previous) => ({ ...previous, ...fieldErrors }));
       }
-      notifyError(
-        isEdit ? 'Не удалось сохранить начисление' : 'Не удалось создать начисление',
-        error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.',
+      const human = humanizePayrollError(
+        error,
+        isEdit ? 'Не удалось изменить период начисления' : 'Не удалось создать начисление',
       );
+      setServerError({ message: human.message, setupTab: human.setupTab });
+      if (!human.setupTab) {
+        notifyError(human.title, human.message);
+      }
     }
-  });
+  };
 
-  const employeeOptions = (employeesQuery.data ?? [])
-    .filter((employee) => employee.status !== 'terminated' || employee.id === payment?.employeeId)
-    .map((employee) => ({
-      value: String(employee.id),
-      content: `${employee.fullName} · ${employee.position}`,
-    }));
+  const loading = createMutation.isPending || updateMutation.isPending;
 
   return (
     <Dialog open={open} onClose={onClose} qa="payroll-form-dialog" size="m">
-      <Dialog.Header caption={isEdit ? 'Изменить начисление' : 'Новое начисление'} />
+      <Dialog.Header caption={isEdit ? 'Изменить период начисления' : 'Новое начисление'} />
       <Dialog.Body>
-        <form onSubmit={submit} noValidate aria-label="Форма начисления">
-          <div className={styles.stack}>
-            <div className={styles.field}>
-              <Select
-                label="Сотрудник"
-                width="max"
-                filterable
-                placeholder="Не выбран"
-                value={form.watch('employeeId') === '' ? [] : [form.watch('employeeId')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
-                options={employeeOptions}
-                onUpdate={(value) => form.setValue('employeeId', value[0] ?? '', { shouldValidate: true })}
-                errorMessage={form.formState.errors.employeeId?.message}
+        <div className={styles.formStack}>
+          {isEdit && payment ? (
+            <div className={styles.cardSubtle} style={{ padding: 12, borderRadius: 8 }}>
+              <div className={styles.stack} style={{ gap: 2 }}>
+                <span className={styles.strong}>{payment.employeeName}</span>
+                <span className={styles.hint}>
+                  Текущий период: {payment.periodStart.slice(8, 10)}.{payment.periodStart.slice(5, 7)}.
+                  {payment.periodStart.slice(0, 4)} — {payment.periodEnd.slice(8, 10)}.
+                  {payment.periodEnd.slice(5, 7)}.{payment.periodEnd.slice(0, 4)} · начислено{' '}
+                  {formatKopecks(payment.grossAmount, payment.currency)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <PayrollField
+              label="Сотрудник"
+              htmlFor="payroll-employee-select"
+              error={errors.employee ?? errors.employeeId}
+              required
+            >
+              <EmployeeSearchSelect
+                id="payroll-employee-select"
+                employees={employees}
+                value={employeeId}
+                onChange={(value) => {
+                  setEmployeeId(value);
+                  setErrors((previous) => ({ ...previous, employee: '' }));
+                }}
+                errorMessage={errors.employee ?? errors.employeeId}
                 qa="payroll-employee-select"
               />
-            </div>
-            <div className={styles.grid}>
-              <div className={styles.field}>
-                <span className={styles.label}>Начало периода</span>
-                <DatePicker
-                  format={UI_DATE_FORMAT}
-                  value={fromApiDate(form.watch('periodStart'))}
-                  onUpdate={(value) => {
-                    if (value) {
-                      form.setValue('periodStart', toApiDate(value), { shouldValidate: true });
-                    }
-                  }}
-                  className={styles.dateControl}
-                />
-              </div>
-              <div className={styles.field}>
-                <span className={styles.label}>Конец периода</span>
-                <DatePicker
-                  format={UI_DATE_FORMAT}
-                  value={fromApiDate(form.watch('periodEnd'))}
-                  onUpdate={(value) => {
-                    if (value) {
-                      form.setValue('periodEnd', toApiDate(value), { shouldValidate: true });
-                    }
-                  }}
-                  className={styles.dateControl}
-                />
-              </div>
-            </div>
-            {form.formState.errors.periodStart?.message || form.formState.errors.periodEnd?.message ? (
-              <p className={styles.error} role="alert">
-                {form.formState.errors.periodStart?.message ?? form.formState.errors.periodEnd?.message}
-              </p>
-            ) : null}
+            </PayrollField>
+          )}
+
+          <div className={styles.grid2}>
+            <PayrollField label="Месяц начисления" htmlFor="payroll-month" error={errors.month} required>
+              <Select
+                id="payroll-month"
+                width="max"
+                value={[String(month)]}
+                options={monthOptions}
+                onUpdate={(value) => {
+                  setMonth(Number(value[0] ?? month));
+                  setErrors((previous) => ({ ...previous, month: '' }));
+                }}
+                qa="payroll-month-select"
+              />
+            </PayrollField>
+            <PayrollField label="Год" htmlFor="payroll-year" error={errors.year} required>
+              <Select
+                id="payroll-year"
+                width="max"
+                value={[String(year)]}
+                options={yearOptions}
+                onUpdate={(value) => {
+                  setYear(Number(value[0] ?? year));
+                  setErrors((previous) => ({ ...previous, year: '' }));
+                }}
+                qa="payroll-year-select"
+              />
+            </PayrollField>
           </div>
-        </form>
+          <span className={styles.hint}>
+            Период начисления: 01.{pad(month + 1)}.{year} —{' '}
+            {pad(new Date(year, month + 1, 0).getDate())}.{pad(month + 1)}.{year} (в пределах одного
+            календарного месяца). При изменении периода суммы пересчитываются автоматически.
+          </span>
+
+          {serverError ? (
+            <PayrollNotice tone="danger" role="alert">
+              <div className={styles.stack} style={{ gap: 8 }}>
+                <span>{serverError.message}</span>
+                {serverError.setupTab && onOpenSetupTab ? (
+                  <div>
+                    <Button
+                      view="outlined"
+                      size="s"
+                      onClick={() => onOpenSetupTab(serverError.setupTab as PayrollSetupTab)}
+                    >
+                      {serverError.setupTab === 'policies' ? 'Открыть политики' : 'Открыть календарь'}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </PayrollNotice>
+          ) : null}
+        </div>
       </Dialog.Body>
       <Dialog.Footer
         onClickButtonCancel={onClose}
-        onClickButtonApply={() => void submit()}
+        onClickButtonApply={() => void save()}
         textButtonCancel="Отмена"
         textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
-        loading={form.formState.isSubmitting}
+        loading={loading}
         propsButtonApply={{ view: 'action', qa: 'payroll-submit' }}
       />
     </Dialog>

@@ -10,12 +10,14 @@ import { Dialog, Text } from '@gravity-ui/uikit';
 import type { PayrollBreakdown, PayrollPayment } from '../../../entities/employee';
 import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu } from '../../../shared/lib/date';
+import { PayrollBadge, PayrollNotice } from './payroll-ui';
+import { humanizePayrollWarning } from '../lib/payroll-warnings';
 import styles from './payroll-details-modal.module.css';
 
 function percent(bps: number | undefined): string {
   if (bps === undefined) return '—';
   const value = bps / 100;
-  return `${Number.isInteger(value) ? value : value.toFixed(2)} %`;
+  return `${Number.isInteger(value) ? value : value.toFixed(2).replace('.', ',')} %`;
 }
 
 function kopecks(value: number | undefined | null, currency: string): string {
@@ -23,28 +25,53 @@ function kopecks(value: number | undefined | null, currency: string): string {
   return formatKopecks(asKopecks(value), currency);
 }
 
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function tariffLabel(code: string | undefined): string {
+  if (!code || code === 'default') return 'Базовый тариф';
+  return `Тариф «${code}»`;
+}
+
+function ndflModeLabel(mode: string | undefined): string {
+  if (mode === 'non_resident_flat') return 'Нерезидент (плоская ставка)';
+  if (mode === 'legacy_flat') return 'Упрощённый расчёт 13 %';
+  return 'Прогрессивная ставка (нарастающий итог)';
+}
+
 function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
   const days = breakdown.days;
   const ndfl = breakdown.ndfl;
   const contributions = breakdown.contributions;
+  const warnings = (breakdown.warnings ?? []).filter((warning): warning is string => typeof warning === 'string');
   return (
     <div className={styles.sections}>
       {breakdown.legacy ? (
-        <Text color="warning">
-          Legacy-расчёт: ставки 13 %/30 % без статутного движка. Детали прогрессивного НДФЛ и взносов не применяются.
-        </Text>
+        <PayrollNotice tone="warning" title="Устаревший расчёт">
+          Начисление рассчитано по старым правилам без снимка прогрессивного НДФЛ и страховых взносов.
+          Пересчитайте его, чтобы увидеть детализацию.
+        </PayrollNotice>
       ) : null}
 
       <section className={styles.section}>
-        <h4 className={styles.sectionTitle}>Политика и период</h4>
+        <h4 className={styles.sectionTitle}>Период и политика</h4>
         <div className={styles.grid}>
           <div>
-            <span className={styles.label}>Политика</span>
+            <span className={styles.label}>Политика ФОТ</span>
             <span>{breakdown.policy?.name ?? '—'}</span>
           </div>
           <div>
-            <span className={styles.label}>Дата начала действия</span>
-            <span>{breakdown.policy?.effectiveFrom ?? '—'}</span>
+            <span className={styles.label}>Действует с</span>
+            <span>{breakdown.policy?.effectiveFrom ? formatDateRu(breakdown.policy.effectiveFrom) : '—'}</span>
           </div>
           <div>
             <span className={styles.label}>Рабочих дней в месяце</span>
@@ -68,7 +95,9 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             <span className={styles.label}>Районный коэффициент</span>
             <span>
               {breakdown.districtCoefficient?.bps !== undefined
-                ? `${(breakdown.districtCoefficient.bps / 10000).toFixed(2)} (${breakdown.districtCoefficient.source === 'profile' ? 'профиль' : 'политика'})`
+                ? `${(breakdown.districtCoefficient.bps / 10000).toFixed(2).replace('.', ',')} · ${
+                    breakdown.districtCoefficient.source === 'profile' ? 'из профиля сотрудника' : 'из политики ФОТ'
+                  }`
                 : '—'}
             </span>
           </div>
@@ -83,11 +112,11 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             <span>
               {breakdown.salarySource?.type === 'contract'
                 ? `Трудовые договоры (${breakdown.salarySource.contracts?.length ?? 0})`
-                : 'Карточка сотрудника (Employee.salary)'}
+                : 'Оклад из карточки сотрудника'}
             </span>
           </div>
           <div>
-            <span className={styles.label}>Оклад в месяц (после коэффициента)</span>
+            <span className={styles.label}>Оклад в месяц (с коэффициентом)</span>
             <span>
               {kopecks(
                 breakdown.salary?.adjustedMonthlyKopecks ??
@@ -102,7 +131,7 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
           <ul className={styles.list}>
             {breakdown.salarySource.contracts.map((contract) => (
               <li key={`${contract.number}-${contract.type}`}>
-                {contract.number} · {contract.type} · {kopecks(contract.salaryKopecks, currency)}
+                Договор {contract.number} · {contract.type} · {kopecks(contract.salaryKopecks, currency)}
               </li>
             ))}
           </ul>
@@ -113,8 +142,8 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
               <tr>
                 <th>Начисление</th>
                 <th className={styles.right}>Сумма</th>
-                <th>НДФЛ</th>
-                <th>Взносы</th>
+                <th>Облагается НДФЛ</th>
+                <th>Входит в базу взносов</th>
               </tr>
             </thead>
             <tbody>
@@ -125,8 +154,8 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
                     {line.comment ? <span className={styles.muted}> · {line.comment}</span> : null}
                   </td>
                   <td className={styles.right}>{kopecks(line.amount, currency)}</td>
-                  <td>{line.taxable ? 'да' : 'нет'}</td>
-                  <td>{line.contributionBase ? 'да' : 'нет'}</td>
+                  <td>{line.taxable ? 'Да' : 'Нет'}</td>
+                  <td>{line.contributionBase ? 'Да' : 'Нет'}</td>
                 </tr>
               ))}
             </tbody>
@@ -140,7 +169,9 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
           <ul className={styles.list}>
             {breakdown.absences.map((absence, index) => (
               <li key={`${absence.startDate}-${index}`}>
-                {absence.typeName ?? 'Отсутствие'} · {absence.startDate} — {absence.endDate} · рабочих дней:{' '}
+                {absence.typeName ?? 'Отсутствие'} ·{' '}
+                {absence.startDate ? formatDateRu(absence.startDate) : '—'} —{' '}
+                {absence.endDate ? formatDateRu(absence.endDate) : '—'} · рабочих дней:{' '}
                 {absence.workingDays ?? 0}
               </li>
             ))}
@@ -152,14 +183,8 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
         <h4 className={styles.sectionTitle}>НДФЛ</h4>
         <div className={styles.grid}>
           <div>
-            <span className={styles.label}>Режим</span>
-            <span>
-              {ndfl?.mode === 'non_resident_flat'
-                ? 'Нерезидент (плоская ставка)'
-                : ndfl?.mode === 'legacy_flat'
-                  ? 'Legacy 13 %'
-                  : 'Прогрессивный (нарастающий итог)'}
-            </span>
+            <span className={styles.label}>Режим расчёта</span>
+            <span>{ndflModeLabel(ndfl?.mode)}</span>
           </div>
           <div>
             <span className={styles.label}>Вычет в месяц</span>
@@ -188,9 +213,9 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th>Порог базы, ₽</th>
+                <th>Порог базы</th>
                 <th>Ставка</th>
-                <th className={styles.right}>База в брекете</th>
+                <th className={styles.right}>База в диапазоне</th>
                 <th className={styles.right}>Налог</th>
               </tr>
             </thead>
@@ -199,8 +224,8 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
                 <tr key={index}>
                   <td>
                     {bracket.upToKopecks === null
-                      ? 'свыше'
-                      : formatKopecks(asKopecks(bracket.upToKopecks), currency)}
+                      ? 'Свыше'
+                      : `До ${formatKopecks(asKopecks(bracket.upToKopecks), currency)}`}
                   </td>
                   <td>{percent(bracket.rateBps)}</td>
                   <td className={styles.right}>{kopecks(bracket.taxableInBracket, currency)}</td>
@@ -217,7 +242,7 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
         <div className={styles.grid}>
           <div>
             <span className={styles.label}>Тариф</span>
-            <span>{contributions?.tariffCode ?? '—'}</span>
+            <span>{tariffLabel(contributions?.tariffCode)}</span>
           </div>
           <div>
             <span className={styles.label}>Ставка в пределах / сверх лимита</span>
@@ -230,7 +255,7 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             <span>{kopecks(contributions?.limitKopecks, currency)}</span>
           </div>
           <div>
-            <span className={styles.label}>База месяца / YTD</span>
+            <span className={styles.label}>База месяца / с начала года</span>
             <span>
               {kopecks(contributions?.base, currency)} / {kopecks(contributions?.baseYtd, currency)}
             </span>
@@ -252,12 +277,12 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
         </div>
       </section>
 
-      {breakdown.warnings?.length ? (
+      {warnings.length > 0 ? (
         <section className={styles.section}>
-          <h4 className={styles.sectionTitle}>Предупреждения</h4>
+          <h4 className={styles.sectionTitle}>Замечания</h4>
           <ul className={styles.warnings}>
-            {breakdown.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
+            {warnings.map((warning, index) => (
+              <li key={`${warning}-${index}`}>{humanizePayrollWarning(warning)}</li>
             ))}
           </ul>
         </section>
@@ -308,19 +333,45 @@ export function PayrollDetailsModal({
                 <span className={styles.label}>К выплате</span>
                 <span className={styles.strong}>{formatKopecks(payment.netAmount, payment.currency)}</span>
               </div>
+              {payment.deductionAmount && payment.deductionAmount > 0 ? (
+                <div>
+                  <span className={styles.label}>Удержания по исполнительным документам</span>
+                  <span>{formatKopecks(payment.deductionAmount, payment.currency)}</span>
+                </div>
+              ) : null}
+              {payment.payableAmount !== undefined && payment.payableAmount !== payment.netAmount ? (
+                <div>
+                  <span className={styles.label}>К выплате после удержаний</span>
+                  <span>{formatKopecks(payment.payableAmount, payment.currency)}</span>
+                </div>
+              ) : null}
               {payment.recalculatedAt ? (
                 <div>
                   <span className={styles.label}>Последний пересчёт</span>
-                  <span>{new Date(payment.recalculatedAt).toLocaleString('ru-RU')}</span>
+                  <span>{formatDateTime(payment.recalculatedAt)}</span>
                 </div>
               ) : null}
+            </div>
+            <div className={styles.section}>
+              <div className={styles.sectionHeaderRow}>
+                <span className={styles.label}>Статус</span>
+                <PayrollBadge
+                  tone={payment.status === 'paid' ? 'success' : payment.status === 'cancelled' ? 'neutral' : 'info'}
+                >
+                  {payment.status === 'paid'
+                    ? 'Выплачено'
+                    : payment.status === 'cancelled'
+                      ? 'Отменено'
+                      : 'Начислено'}
+                </PayrollBadge>
+              </div>
             </div>
             {payment.breakdown ? (
               breakdownSection(payment.breakdown, payment.currency)
             ) : (
               <Text color="secondary">
-                Legacy-начисление: снимок расчёта отсутствует (создано до статутного движка, policyId = null).
-                Начисление не пересчитывается автоматически; используйте «Пересчитать» для calculated-строки.
+                Устаревшее начисление: детализация расчёта отсутствует — начисление создано до внедрения
+                статутного расчёта. Выполните перерасчёт, чтобы получить полную расшифровку.
               </Text>
             )}
           </div>

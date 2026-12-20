@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button, Dialog, Label, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import { Check, CircleInfo, Pencil, Plus, TrashBin, Xmark } from '@gravity-ui/icons';
@@ -42,12 +42,10 @@ import {
 import {
   ConfirmDialog,
   DataPagination,
-  EmptyState,
   ErrorState,
   MoneyInput,
-  SectionLoader,
 } from '../../../shared/ui';
-import { StatusLabel } from '../../../shared/ui/data-table';
+import { TableSkeleton } from '../../../shared/ui/data-table';
 import {
   useAllEmployeesQuery,
   useApproveSickLeaveMutation,
@@ -67,13 +65,9 @@ import {
   type SickLeavePreview,
   type SickLeaveStatus,
 } from '../../../entities/payroll';
+import { humanizePayrollWarnings } from '../lib/payroll-warnings';
+import { PayrollBadge, PayrollEmptyState, EmployeeSearchSelect } from './payroll-ui';
 import styles from './sick-leaves.module.css';
-
-const STATUS_THEMES: Record<SickLeaveStatus, 'info' | 'success' | 'unknown'> = {
-  draft: 'info',
-  approved: 'success',
-  cancelled: 'unknown',
-};
 
 const STATUS_OPTIONS = [
   { value: 'all', content: 'Все статусы' },
@@ -90,6 +84,20 @@ const CAUSE_OPTIONS = [
 ];
 
 const CAUSE_FILTER_OPTIONS = [{ value: 'all', content: 'Все причины' }, ...CAUSE_OPTIONS];
+
+function formatMonthLabel(value: string): string {
+  const [year, month] = value.split('-').map(Number);
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) return value;
+  const raw = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
+  return raw.charAt(0).toUpperCase() + raw.slice(1);
+}
+
+function humanStatusLabel(status: string): string {
+  if (status === 'paid') return 'выплачено';
+  if (status === 'cancelled') return 'отменено';
+  if (status === 'calculated') return 'начислено';
+  return 'в работе';
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -176,7 +184,7 @@ export function SickLeaveBreakdownSummary({
   const reference = b.reference;
   const year1 = reference?.year1;
   const year2 = reference?.year2;
-  const warningsList = (warnings ?? b.warnings ?? []).filter((item): item is string => typeof item === 'string');
+  const warningsList = humanizePayrollWarnings((warnings ?? b.warnings ?? []).filter((item): item is string => typeof item === 'string'));
   const months = b.months ?? [];
   const overlappingPayments = b.approval?.overlappingPayments ?? [];
 
@@ -289,7 +297,7 @@ export function SickLeaveBreakdownSummary({
             {months.map((month) => (
               <tr key={month.month}>
                 <td>
-                  {month.month}{' '}
+                  {formatMonthLabel(month.month)}{' '}
                   {month.limitApplied ? (
                     <Label size="xs" theme="warning">
                       лимит
@@ -314,7 +322,7 @@ export function SickLeaveBreakdownSummary({
           {overlappingPayments
             .map(
               (payment) =>
-                `#${payment.paymentId} (${payment.status}, ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)})`,
+                `начисление за ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} (${humanStatusLabel(payment.status)})`,
             )
             .join('; ')}
           .
@@ -360,9 +368,11 @@ export function SickLeaveDetailsModal({
               <div className={styles.field}>
                 <span className={styles.label}>Статус</span>
                 <span>
-                  <StatusLabel theme={STATUS_THEMES[sickLeave.status]}>
+                  <PayrollBadge
+                    tone={sickLeave.status === 'approved' ? 'success' : sickLeave.status === 'draft' ? 'info' : 'neutral'}
+                  >
                     {sickLeave.statusLabel}
-                  </StatusLabel>
+                  </PayrollBadge>
                 </span>
               </div>
               <div className={styles.field}>
@@ -469,17 +479,6 @@ export function SickLeaveFormModal({
   const createMutation = useCreateSickLeaveMutation();
   const updateMutation = useUpdateSickLeaveMutation();
 
-  const employeeOptions = useMemo(
-    () =>
-      (employeesQuery.data ?? [])
-        .filter((employee) => employee.status !== 'terminated' || employee.id === sickLeave?.employeeId)
-        .map((employee) => ({
-          value: String(employee.id),
-          content: `${employee.fullName} · ${employee.position}`,
-        })),
-    [employeesQuery.data, sickLeave?.employeeId],
-  );
-
   const startYear = /^\d{4}-\d{2}-\d{2}$/.test(form.startDate)
     ? Number(form.startDate.slice(0, 4))
     : new Date().getFullYear();
@@ -568,12 +567,11 @@ export function SickLeaveFormModal({
       <Dialog.Header caption={isEdit ? 'Изменить больничный' : 'Новый больничный'} />
       <Dialog.Body>
         <div className={styles.formStack}>
-          <Select
+          <EmployeeSearchSelect
+            employees={(employeesQuery.data ?? []).filter((employee) => employee.status !== 'terminated' || employee.id === sickLeave?.employeeId)}
+            value={form.employeeId}
+            onChange={(value) => setForm((current) => ({ ...current, employeeId: value }))}
             label="Сотрудник"
-            filterable
-            value={form.employeeId === '' ? [] : [form.employeeId]}
-            options={employeeOptions}
-            onUpdate={(value) => setForm((current) => ({ ...current, employeeId: value[0] ?? '' }))}
             qa="sick-leave-employee"
           />
           <div className={styles.grid3}>
@@ -764,9 +762,10 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
 
   if (!canRead) {
     return (
-      <EmptyState
+      <PayrollEmptyState
         title="Недостаточно прав"
         description="Просмотр больничных доступен администратору и бухгалтеру."
+        qa="sick-leaves-access-denied"
       />
     );
   }
@@ -775,7 +774,7 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
     try {
       const approved = await approveMutation.mutateAsync(sickLeave.id);
       setApproving(null);
-      const warnings = approved.warnings ?? [];
+      const warnings = humanizePayrollWarnings(approved.warnings ?? []);
       notifySuccess(
         'Больничный утверждён',
         warnings.length > 0 ? warnings.join('; ') : sickLeave.employeeName,
@@ -864,14 +863,14 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
       </div>
 
       {query.isLoading ? (
-        <SectionLoader />
+        <TableSkeleton rows={5} columns={6} label="Загрузка больничных" />
       ) : query.isError ? (
         <ErrorState
           message="Не удалось загрузить больничные. Проверьте соединение и повторите попытку."
           onRetry={() => void query.refetch()}
         />
       ) : !query.data || query.data.items.length === 0 ? (
-        <EmptyState
+        <PayrollEmptyState
           title="Больничных нет"
           description={
             fixedEmployeeId !== null
@@ -888,6 +887,7 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
               </Button>
             ) : undefined
           }
+          qa="sick-leaves-empty"
         />
       ) : (
         <>
@@ -919,9 +919,11 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
                       <div className={styles.muted}>{sickLeave.causeLabel}</div>
                     </td>
                     <td>
-                      <StatusLabel theme={STATUS_THEMES[sickLeave.status]}>
+                      <PayrollBadge
+                        tone={sickLeave.status === 'approved' ? 'success' : sickLeave.status === 'draft' ? 'info' : 'neutral'}
+                      >
                         {sickLeave.statusLabel}
-                      </StatusLabel>
+                      </PayrollBadge>
                     </td>
                     <td className={styles.right}>
                       {formatKopecks(sickLeave.employerAmount)}

@@ -214,16 +214,45 @@ export function useArApQuery(kind: ArApKind, asOf: string, enabled = true, proje
   });
 }
 
-/** GET /reports/payroll?from=&to= */
-export function usePayrollReportQuery(from: string, to: string, enabled = true) {
-  const legalEntityId = useLegalEntityScopeId();
-  const departmentId = useReportDepartmentId();
+export interface PayrollReportQueryOptions {
+  /** undefined — глобальный фильтр «одно окно»; null — все юрлица. */
+  legalEntityId?: number | null;
+  /** undefined — глобальный фильтр отчётов; null — все подразделения. */
+  departmentId?: number | null;
+  /** null/undefined — базовая валюта по умолчанию. */
+  baseCurrency?: string | null;
+}
+
+/** GET /reports/payroll?from=&to=&legalEntityId=&departmentId=&baseCurrency= */
+export function usePayrollReportQuery(
+  from: string,
+  to: string,
+  enabled = true,
+  options: PayrollReportQueryOptions = {},
+) {
+  const scopeLegalEntityId = useLegalEntityScopeId();
+  const scopeDepartmentId = useReportDepartmentId();
+  const legalEntityId = options.legalEntityId !== undefined ? options.legalEntityId : scopeLegalEntityId;
+  const departmentId = options.departmentId !== undefined ? options.departmentId : scopeDepartmentId;
+  const baseCurrency = options.baseCurrency ?? null;
   return useQuery({
-    queryKey: [qk.payrollReport(from, to, legalEntityId), departmentId],
+    queryKey: [
+      qk.payrollReport(from, to, legalEntityId),
+      departmentId,
+      baseCurrency ?? '',
+    ],
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof payrollReportFromApi>[0]>(
         '/reports/payroll',
-        { params: { from, to, ...(legalEntityId !== null ? { legalEntityId } : {}) } },
+        {
+          params: {
+            from,
+            to,
+            ...(legalEntityId !== null ? { legalEntityId } : {}),
+            ...(departmentId !== null ? { departmentId } : {}),
+            ...(baseCurrency !== null && baseCurrency !== '' ? { baseCurrency } : {}),
+          },
+        },
       );
       return payrollReportFromApi(raw) as PayrollReport;
     },

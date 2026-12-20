@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Domain\Entity;
 
+use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
@@ -33,7 +34,10 @@ use function mb_strlen;
 use function trim;
 
 /**
- * День производственного календаря: рабочий/выходной и примечание.
+ * День производственного календаря: тип дня, часы, флаг рабочего дня и примечание.
+ *
+ * Конструктор обратносовместим: старые вызовы с `bool $isWorking` дают
+ * `working`/`weekend` и нормативные 8/0 часов.
  */
 #[Entity(table: 'production_calendar_days')]
 #[CreatedAt(field: 'createdAt', column: 'created_at')]
@@ -49,6 +53,12 @@ class ProductionCalendarDay
     #[Column(type: 'boolean', defaultValue: true)]
     private bool $isWorking = true;
 
+    #[Column(type: 'string(16)', defaultValue: 'working')]
+    private string $dayType = 'working';
+
+    #[Column(type: 'decimal(5,2)')]
+    private string|float|int $hours = 8;
+
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $note = null;
 
@@ -58,10 +68,23 @@ class ProductionCalendarDay
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
-    public function __construct(DateTimeImmutable $date, bool $isWorking = true, ?string $note = null)
-    {
+    public function __construct(
+        DateTimeImmutable $date,
+        bool $isWorking = true,
+        ?string $note = null,
+        ProductionCalendarDayType|string|null $dayType = null,
+        int|float|string|null $hours = null,
+    ) {
+        $type = $dayType === null
+            ? ($isWorking ? ProductionCalendarDayType::WORKING : ProductionCalendarDayType::WEEKEND)
+            : ($dayType instanceof ProductionCalendarDayType
+                ? $dayType
+                : ProductionCalendarDayType::from($dayType));
+
         $this->date = $date->setTime(0, 0, 0);
-        $this->isWorking = $isWorking;
+        $this->dayType = $type->value;
+        $this->isWorking = $type->isWorking();
+        $this->hours = ProductionCalendarBaseDay::normalizeHours($hours, $type);
         $this->note = self::normalizeNote($note);
         $this->createdAt = new DateTimeImmutable();
     }
@@ -81,6 +104,21 @@ class ProductionCalendarDay
         return $this->isWorking;
     }
 
+    public function getDayType(): string
+    {
+        return $this->dayType;
+    }
+
+    public function getDayTypeEnum(): ProductionCalendarDayType
+    {
+        return ProductionCalendarDayType::from($this->dayType);
+    }
+
+    public function getHours(): float
+    {
+        return (float) $this->hours;
+    }
+
     public function getNote(): ?string
     {
         return $this->note;
@@ -94,6 +132,28 @@ class ProductionCalendarDay
     public function getUpdatedAt(): ?DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    /**
+     * Изменить тип дня и часы. Явный `$hours = null` берёт норматив типа;
+     * `$replaceNote = true` заменяет примечание (включая очистку).
+     */
+    public function change(
+        ProductionCalendarDayType|string $dayType,
+        int|float|string|null $hours = null,
+        ?string $note = null,
+        bool $replaceNote = false,
+    ): void {
+        $type = $dayType instanceof ProductionCalendarDayType
+            ? $dayType
+            : ProductionCalendarDayType::from($dayType);
+        $this->dayType = $type->value;
+        $this->isWorking = $type->isWorking();
+        $this->hours = ProductionCalendarBaseDay::normalizeHours($hours, $type);
+        if ($replaceNote) {
+            $this->note = self::normalizeNote($note);
+        }
+        $this->updatedAt = new DateTimeImmutable();
     }
 
     private static function normalizeNote(?string $note): ?string

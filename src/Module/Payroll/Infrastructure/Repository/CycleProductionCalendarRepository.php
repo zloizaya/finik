@@ -22,11 +22,13 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Infrastructure\Repository;
 
+use App\Module\Payroll\Domain\Entity\ProductionCalendarBaseDay;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
+use Cycle\ORM\Select\Repository as SelectRepository;
 
 use function iterator_to_array;
 use function sprintf;
@@ -66,6 +68,30 @@ final class CycleProductionCalendarRepository extends AbstractCycleRepository im
             $this->deleteEntity($existing);
         }
 
+        $this->persistAll($days);
+    }
+
+    public function findBaseByYear(int $year): array
+    {
+        /** @var SelectRepository $repository */
+        $repository = $this->repositoryFor(ProductionCalendarBaseDay::class);
+        /** @var list<ProductionCalendarBaseDay> $days */
+        $days = iterator_to_array(
+            $repository
+                ->select()
+                ->where('date', '>=', sprintf('%04d-01-01', $year))
+                ->andWhere('date', '<=', sprintf('%04d-12-31', $year))
+                ->orderBy('date', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $days;
+    }
+
+    public function saveDays(array $days): void
+    {
         $this->persistAll($days);
     }
 }

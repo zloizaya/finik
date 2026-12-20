@@ -4395,21 +4395,53 @@ legacy-расчёт 13 %/30 % с предупреждением.
 
 ### 25.6. Производственный календарь
 
+Таблица `production_calendar_days` хранит тип дня `day_type`
+(`working`\|`weekend`\|`holiday`\|`shortened`) и часы `hours` (numeric,
+0..24); `is_working` синхронизирован с типом (`working`/`shortened` — true).
+Эталонная база для сброса — `production_calendar_base_days` — заполняется
+миграцией из уже настроенных лет и идемпотентно сидируется для текущего и
+следующего года. Существующие строки после миграции получают
+`working/8` при `is_working=true` и `weekend/0` при `is_working=false`.
+
 | Поле | Тип | Описание |
 |------|-----|----------|
 | `year` | int | год |
 | `totalDays` | int | число сохранённых дней |
-| `workingDays` | int | число рабочих дней |
-| `days[]` | array | `{date: Y-m-d, isWorking: bool, note: string\|null}` (сортировка по дате ASC) |
+| `workingDays` | int | число рабочих дней (включая сокращённые) |
+| `weekendDays` | int | число выходных дней |
+| `holidayDays` | int | число праздничных дней |
+| `shortenedDays` | int | число сокращённых рабочих дней |
+| `totalHours` | number | сумма часов за сохранённые дни |
+| `days[]` | array | `{date: Y-m-d, isWorking: bool, note: string\|null, dayType: working\|weekend\|holiday\|shortened, hours: number}` (сортировка по дате ASC) |
 
-| Метод | Путь | Назначение |
-|--------|------|------------|
-| `GET` | `/payroll/calendars/{year}` | календарь года (пустой `days: []`, если не задан); admin/accountant |
-| `PUT` | `/payroll/calendars/{year}` | заменить календарь года (тело `{"days": [...]}`; admin-only) |
+| Метод | Путь | Имя маршрута | Назначение |
+|--------|------|--------------|------------|
+| `GET` | `/payroll/calendars/{year}` | `payroll-calendar/view` | календарь года и сводка (пустой `days: []`, если не задан); admin/accountant |
+| `PUT` | `/payroll/calendars/{year}` | `payroll-calendar/update` | заменить календарь года (тело `{"days": [...]}`; admin-only) |
+| `POST` | `/payroll/calendars/{year}/bulk` | `payroll-calendar/bulk` | массово изменить дни (`Idempotency-Key`; admin-only) |
+| `POST` | `/payroll/calendars/{year}/reset` | `payroll-calendar/reset` | сбросить выбранные дни/год к эталонной базе (`Idempotency-Key`; admin-only) |
 
-`PUT` проверяет, что все даты принадлежат году, уникальны (повтор — `422`);
-отсутствие календаря за год периода расчёта даёт `422` с
-`error_data.code = production_calendar_missing`.
+`PUT` поддерживает legacy-формат `{date, isWorking, note}` (нормализуется в
+`working/8` или `weekend/0`) и расширенный `{date, dayType, hours, isWorking,
+note}`. Нормативы часов: `working=8`, `shortened=7`, `weekend`/`holiday=0`;
+явный `hours` (0..24) переопределяет норматив. Флаг `isWorking` всегда
+выводится из типа, `note` нормализуется (пустая строка → `null`). `PUT`
+проверяет, что все даты принадлежат году, уникальны (повтор — `422`).
+
+`POST .../bulk`: тело `{"dates": ["YYYY-MM-DD", ...], "action":
+"make_working"|"make_weekend"|"make_holiday"|"make_shortened", "note"?}`;
+создаёт отсутствующие дни и возвращает обновлённый календарь вместе с
+`affectedCount` (число затронутых дат). Непустой `dates` обязателен, даты
+уникальны и принадлежат году.
+
+`POST .../reset`: тело `{"dates": [...]}` сбрасывает выбранные даты к
+эталонной базе, без `dates` (или с пустым массивом) — весь год. Возвращает
+обновлённый календарь и `affectedCount`. Если эталонной базы за год (или для
+выбранной даты) нет — `422` с
+`error_data.code = calendar_base_missing` и `year`.
+
+Отсутствие календаря за год периода расчёта даёт `422` с
+`error_data.code = production_calendar_missing` (с `year` или `date`).
 
 Поля политики для больничных (все необязательны): `sickLeaveEmployerPaidDays`
 — число первых календарных дней за счёт работодателя (0..30, по умолчанию 3);

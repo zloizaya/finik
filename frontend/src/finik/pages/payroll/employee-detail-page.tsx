@@ -37,10 +37,10 @@ import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-docu
 import { SickLeavesPanel } from '../../features/payroll/ui/sick-leaves-panel';
 import {
   BenefitsPanel,
-  EnforcementPanel,
   SeverancePanel,
   VacationsPanel,
 } from '../../features/payroll/ui/stage8-panels';
+import { EnforcementPanel } from '../../features/payroll/ui/payroll-enforcement-panel';
 import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
 import { EmployeeProfilePanel } from '../../features/employee/ui/employee-profile-panel';
 import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';

@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Payroll\Domain\Service;
 
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
+use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
+use DateTimeImmutable;
 
 interface ProductionCalendarServiceInterface
 {
@@ -30,8 +32,24 @@ interface ProductionCalendarServiceInterface
     public function findYear(int $year): array;
 
     /**
-     * @param list<array{date: \DateTimeImmutable, isWorking: bool, note: string|null}> $days
+     * @param list<array{date: DateTimeImmutable, dayType: string, hours: float, note: string|null}> $days
      * @return list<ProductionCalendarDay>
      */
     public function replaceYear(int $year, array $days): array;
+
+    /**
+     * Массово изменить тип дней года.
+     *
+     * @param list<DateTimeImmutable> $dates
+     * @return array{days: list<ProductionCalendarDay>, affectedCount: int}
+     */
+    public function bulkUpdate(int $year, array $dates, ProductionCalendarDayType $action, ?string $note = null): array;
+
+    /**
+     * Сбросить выбранные дни (или весь год, если `$dates` пуст) к эталону.
+     *
+     * @param list<DateTimeImmutable>|null $dates
+     * @return array{days: list<ProductionCalendarDay>, affectedCount: int}
+     */
+    public function resetYear(int $year, ?array $dates = null): array;
 }

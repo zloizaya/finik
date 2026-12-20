@@ -43,7 +43,7 @@ describe('PayrollDetailsModal', () => {
       <PayrollDetailsModal open payment={payment()} onClose={vi.fn()} />,
     );
 
-    expect(screen.getByText(/Legacy-начисление/)).toBeInTheDocument();
+    expect(screen.getByText(/Устаревшее начисление/)).toBeInTheDocument();
     expect(screen.getByText('Детали расчёта')).toBeInTheDocument();
   });
 
@@ -93,7 +93,7 @@ describe('PayrollDetailsModal', () => {
     expect(screen.getAllByText('Политика 2026').length).toBeGreaterThan(0);
     expect(screen.getByText('20 / 2')).toBeInTheDocument();
     expect(screen.getByText('Трудовые договоры (0)')).toBeInTheDocument();
-    expect(screen.getByText('Прогрессивный (нарастающий итог)')).toBeInTheDocument();
-    expect(screen.getByText('salary_below_mrot')).toBeInTheDocument();
+    expect(screen.getByText('Прогрессивная ставка (нарастающий итог)')).toBeInTheDocument();
+    expect(screen.getByText(/Оклад ниже МРОТ/)).toBeInTheDocument();
   });
 });

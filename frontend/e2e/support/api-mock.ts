@@ -438,6 +438,71 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'task-stage/index',
     'purchase-request/approve',
     'purchase-request/reject',
+    // ФОТ: бухгалтер читает и ведёт операционные документы (префикс payroll/
+    // в RBAC), но политики и календарь только читает.
+    'payroll/index',
+    'payroll/create',
+    'payroll/calculate',
+    'payroll/update',
+    'payroll/pay',
+    'payroll/cancel',
+    'payroll/delete',
+    'payroll/recalculate',
+    'payroll/adjustment/index',
+    'payroll/adjustment/create',
+    'payroll/adjustment/update',
+    'payroll/adjustment/delete',
+    'payroll/profile/view',
+    'payroll/profile/update',
+    'payroll/sick-leave/index',
+    'payroll/sick-leave/create',
+    'payroll/sick-leave/update',
+    'payroll/sick-leave/delete',
+    'payroll/sick-leave/approve',
+    'payroll/sick-leave/cancel',
+    'payroll/sick-leave/calculate',
+    'payroll/vacation/index',
+    'payroll/vacation/create',
+    'payroll/vacation/update',
+    'payroll/vacation/delete',
+    'payroll/vacation/approve',
+    'payroll/vacation/pay',
+    'payroll/vacation/cancel',
+    'payroll/vacation/calculate',
+    'payroll/benefit/index',
+    'payroll/benefit/create',
+    'payroll/benefit/update',
+    'payroll/benefit/delete',
+    'payroll/benefit/approve',
+    'payroll/benefit/pay',
+    'payroll/benefit/cancel',
+    'payroll/benefit/calculate',
+    'payroll/severance/index',
+    'payroll/severance/create',
+    'payroll/severance/update',
+    'payroll/severance/delete',
+    'payroll/severance/approve',
+    'payroll/severance/pay',
+    'payroll/severance/cancel',
+    'payroll/severance/calculate',
+    'payroll/enforcement-document/index',
+    'payroll/enforcement-document/create',
+    'payroll/enforcement-document/view',
+    'payroll/enforcement-document/update',
+    'payroll/enforcement-document/delete',
+    'payroll/enforcement/withholding/index',
+    'payroll/enforcement/withholding/transfer',
+    'payroll/enforcement/register',
+    'payroll/tax-report/6-ndfl',
+    'payroll/tax-report/2-ndfl',
+    'payroll/tax-report/6-ndfl-export',
+    'payroll/tax-report/2-ndfl-export',
+    'payroll/tax-report/export/index',
+    'payroll-policy/index',
+    'payroll-policy/view',
+    'payroll-policy/current',
+    'payroll-calendar/view',
+    'report/payroll',
   ],
 };
 
@@ -1387,6 +1452,252 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       },
     };
   };
+
+
+  // === Payroll / production calendar mocks ===
+  const payrollYearNow = new Date().getFullYear();
+  type MockCalendarDay = {
+    date: string;
+    isWorking: boolean;
+    note: string | null;
+    dayType: 'working' | 'weekend' | 'holiday' | 'shortened';
+    hours: number;
+  };
+  const mockPayrollEmployees = [
+    {
+      id: 1,
+      fullName: 'Смирнова Анна Сергеевна',
+      position: 'Главный бухгалтер',
+      phone: null,
+      email: 'smirnova@finik.local',
+      birthDate: '1988-03-12',
+      managerId: null,
+      managerName: null,
+      employmentType: 'full-time',
+      schedule: '5/2',
+      probationEndDate: null,
+      address: 'Москва, ул. Тверская, 1',
+      hireDate: '2020-01-15',
+      terminationDate: null,
+      salary: 12000000,
+      currency: 'RUB',
+      paymentDay: 10,
+      status: 'active',
+      createdAt: '2020-01-15T00:00:00+00:00',
+      updatedAt: null,
+      departmentId: null,
+      departmentName: null,
+      userId: null,
+      userName: null,
+      userEmail: null,
+    },
+    {
+      id: 2,
+      fullName: 'Кузнецов Дмитрий Игоревич',
+      position: 'Менеджер по продажам',
+      phone: null,
+      email: 'kuznetsov@finik.local',
+      birthDate: '1991-07-20',
+      managerId: null,
+      managerName: null,
+      employmentType: 'full-time',
+      schedule: '5/2',
+      probationEndDate: null,
+      address: 'Москва, ул. Арбат, 5',
+      hireDate: '2022-02-01',
+      terminationDate: null,
+      salary: 9000000,
+      currency: 'RUB',
+      paymentDay: 10,
+      status: 'active',
+      createdAt: '2022-02-01T00:00:00+00:00',
+      updatedAt: null,
+      departmentId: null,
+      departmentName: null,
+      userId: null,
+      userName: null,
+      userEmail: null,
+    },
+    {
+      id: 3,
+      fullName: 'Волкова Мария Павловна',
+      position: 'Финансовый аналитик',
+      phone: null,
+      email: 'volkova@finik.local',
+      birthDate: null,
+      managerId: null,
+      managerName: null,
+      employmentType: 'full-time',
+      schedule: '5/2',
+      probationEndDate: null,
+      address: null,
+      hireDate: '2023-04-10',
+      terminationDate: null,
+      salary: 8000000,
+      currency: 'RUB',
+      paymentDay: 10,
+      status: 'active',
+      createdAt: '2023-04-10T00:00:00+00:00',
+      updatedAt: null,
+      departmentId: null,
+      departmentName: null,
+      userId: null,
+      userName: null,
+      userEmail: null,
+    },
+  ];
+  const employeeNameById = (id: number): string =>
+    mockPayrollEmployees.find((employee) => employee.id === id)?.fullName ?? 'Сотрудник';
+
+  const padCalendar = (value: number): string => String(value).padStart(2, '0');
+  const buildMockCalendarBase = (year: number): Map<string, MockCalendarDay> => {
+    const days = new Map<string, MockCalendarDay>();
+    const cursor = new Date(year, 0, 1);
+    while (cursor.getFullYear() === year) {
+      const date = `${year}-${padCalendar(cursor.getMonth() + 1)}-${padCalendar(cursor.getDate())}`;
+      const dayOfWeek = cursor.getDay();
+      const isWorking = dayOfWeek !== 0 && dayOfWeek !== 6;
+      days.set(date, {
+        date,
+        isWorking,
+        note: null,
+        dayType: isWorking ? 'working' : 'weekend',
+        hours: isWorking ? 8 : 0,
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return days;
+  };
+  const mockCalendarBaseYears = new Map<number, Map<string, MockCalendarDay>>();
+  const mockCalendarYears = new Map<number, Map<string, MockCalendarDay>>();
+  const ensureMockBase = (year: number): Map<string, MockCalendarDay> | null => {
+    if (year === payrollYearNow || year === payrollYearNow + 1) {
+      if (!mockCalendarBaseYears.has(year)) {
+        mockCalendarBaseYears.set(year, buildMockCalendarBase(year));
+      }
+      return mockCalendarBaseYears.get(year) ?? null;
+    }
+    return mockCalendarBaseYears.get(year) ?? null;
+  };
+  const ensureMockCalendar = (year: number): Map<string, MockCalendarDay> => {
+    if (!mockCalendarYears.has(year)) {
+      const base = ensureMockBase(year);
+      mockCalendarYears.set(year, base ? new Map(base) : new Map());
+    }
+    return mockCalendarYears.get(year) as Map<string, MockCalendarDay>;
+  };
+  const presentMockCalendar = (year: number): Record<string, unknown> => {
+    const days = [...ensureMockCalendar(year).values()].sort((left, right) => left.date.localeCompare(right.date));
+    return {
+      year,
+      totalDays: days.length,
+      workingDays: days.filter((day) => day.isWorking).length,
+      weekendDays: days.filter((day) => day.dayType === 'weekend').length,
+      holidayDays: days.filter((day) => day.dayType === 'holiday').length,
+      shortenedDays: days.filter((day) => day.dayType === 'shortened').length,
+      totalHours: days.reduce((sum, day) => sum + day.hours, 0),
+      days,
+    };
+  };
+  const calendarTypeDefaults = { working: 8, shortened: 7, weekend: 0, holiday: 0 } as const;
+  const calendarTypeWorking = { working: true, shortened: true, weekend: false, holiday: false } as const;
+
+  const mockPayrollProfiles = new Map<number, Record<string, unknown>>();
+  const defaultProfileFor = (employeeId: number): Record<string, unknown> => ({
+    employeeId,
+    employeeName: employeeNameById(employeeId),
+    isDefault: true,
+    taxResidency: 'resident',
+    insuranceExperienceMonths: 0,
+    districtCoefficientBps: null,
+    contributionTariffCode: 'default',
+    monthlyNdflDeduction: 0,
+    regionalMrotKopecks: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+  });
+  const mockPayrollPolicies: Array<{
+    id: number;
+    effectiveFrom: string;
+    name: string;
+    status: string;
+    config: Record<string, unknown>;
+    createdAt: string;
+    updatedAt: string | null;
+  }> = [
+    {
+      id: 1,
+      effectiveFrom: `${payrollYearNow}-01-01`,
+      name: `Политика ФОТ РФ на ${payrollYearNow} год`,
+      status: 'active',
+      config: {
+        ndflBrackets: [
+          { upToKopecks: 240000000, rateBps: 1300 },
+          { upToKopecks: null, rateBps: 1500 },
+        ],
+        contributionBaseLimitKopecks: 222500000,
+        contributionTariffs: [{ code: 'default', withinLimitBps: 3000, aboveLimitBps: 1510 }],
+        mrotKopecks: 2709300,
+        districtCoefficientBps: 10000,
+        nonResidentNdflBps: 3000,
+      },
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: null,
+    },
+  ];
+  const mockEnforcementDocuments: Array<Record<string, unknown>> = [];
+  let nextEnforcementDocumentId = 1;
+  const mockEnforcementWithholdings: Array<Record<string, unknown>> = [];
+  const mockNdflExports: Array<Record<string, unknown>> = [];
+  let nextNdflExportId = 1;
+  const mockReport2Items = [
+    {
+      employeeId: 1,
+      employeeName: 'Смирнова Анна Сергеевна',
+      inn: '770123456789',
+      birthDate: '1988-03-12',
+      address: 'Москва, ул. Тверская, 1',
+      status: 'active',
+      ready: true,
+      missingFields: [] as string[],
+      incomeCodes: [
+        {
+          incomeCode: '2000',
+          amountKopecks: 12000000,
+          deductionKopecks: 0,
+          taxableBaseKopecks: 12000000,
+          taxAssessedKopecks: 1560000,
+          taxWithheldKopecks: 1560000,
+          entriesCount: 12,
+        },
+      ],
+      totalIncomeKopecks: 12000000,
+      totalDeductionKopecks: 0,
+      totalTaxableBaseKopecks: 12000000,
+      totalTaxAssessedKopecks: 1560000,
+      totalTaxWithheldKopecks: 1560000,
+      entriesCount: 12,
+      warnings: [] as string[],
+    },
+    {
+      employeeId: 3,
+      employeeName: 'Волкова Мария Павловна',
+      inn: null,
+      birthDate: null,
+      address: null,
+      status: 'active',
+      ready: false,
+      missingFields: ['inn', 'birthDate', 'address'],
+      incomeCodes: [],
+      totalIncomeKopecks: 8000000,
+      totalDeductionKopecks: 0,
+      totalTaxableBaseKopecks: 8000000,
+      totalTaxAssessedKopecks: 1040000,
+      totalTaxWithheldKopecks: 1040000,
+      entriesCount: 12,
+      warnings: ['employee_required_data_missing:inn,birthDate,address'],
+    },
+  ];
 
   await page.route('**/finik-api/**', async (route) => {
     const request = route.request();
@@ -3580,6 +3891,378 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         };
         return ok(route, presentAutomationRule(mockAutomationRules[index]));
       }
+    }
+
+
+    // === Payroll: сотрудники, календарь, профили, политики, удержания, НДФЛ, ФОТ ===
+    if (method === 'GET' && pathname === '/employees') {
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const status = url.searchParams.get('status');
+      const filtered = mockPayrollEmployees.filter((employee) => {
+        if (status && employee.status !== status) return false;
+        if (search && !`${employee.fullName} ${employee.position}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+    const calendarMatch = pathname.match(/^\/payroll\/calendars\/(\d{4})(?:\/(bulk|reset))?$/);
+    if (calendarMatch) {
+      const year = Number(calendarMatch[1]);
+      const actionName = calendarMatch[2] ?? '';
+      if (actionName === '') {
+        if (method === 'GET') return ok(route, presentMockCalendar(year));
+        if (method === 'PUT') {
+          const body = (request.postDataJSON() ?? {}) as { days?: Array<Record<string, unknown>> };
+          const next = new Map<string, MockCalendarDay>();
+          for (const item of body.days ?? []) {
+            const date = String(item['date'] ?? '');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+              return json(route, 422, { status: 'failed', error_message: 'days.date: must be a Y-m-d date.' });
+            }
+            const rawType = item['dayType'];
+            const dayType = (rawType === 'working' || rawType === 'weekend' || rawType === 'holiday' || rawType === 'shortened')
+              ? rawType
+              : item['isWorking'] === false
+                ? 'weekend'
+                : 'working';
+            const hours = typeof item['hours'] === 'number' && Number.isFinite(item['hours'])
+              ? item['hours']
+              : calendarTypeDefaults[dayType];
+            next.set(date, {
+              date,
+              isWorking: calendarTypeWorking[dayType],
+              note: typeof item['note'] === 'string' && item['note'].trim() !== '' ? item['note'] : null,
+              dayType,
+              hours,
+            });
+          }
+          mockCalendarYears.set(year, next);
+          return ok(route, presentMockCalendar(year));
+        }
+      }
+      if (actionName === 'bulk' && method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as { dates?: string[]; action?: string; note?: unknown };
+        const actionMap: Record<string, MockCalendarDay['dayType']> = {
+          make_working: 'working',
+          make_weekend: 'weekend',
+          make_holiday: 'holiday',
+          make_shortened: 'shortened',
+        };
+        const dayType = actionMap[String(body.action ?? '')];
+        if (!dayType || !Array.isArray(body.dates) || body.dates.length === 0) {
+          return json(route, 422, { status: 'failed', error_message: 'Некорректные параметры массового изменения календаря.' });
+        }
+        const days = ensureMockCalendar(year);
+        for (const date of body.dates) {
+          days.set(date, {
+            date,
+            isWorking: calendarTypeWorking[dayType],
+            note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
+            dayType,
+            hours: calendarTypeDefaults[dayType],
+          });
+        }
+        return ok(route, { ...presentMockCalendar(year), affectedCount: body.dates.length });
+      }
+      if (actionName === 'reset' && method === 'POST') {
+        const base = ensureMockBase(year);
+        if (!base) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Production calendar base is not configured.',
+            error_data: { code: 'calendar_base_missing', year },
+          });
+        }
+        const body = (request.postDataJSON() ?? {}) as { dates?: string[] };
+        const days = ensureMockCalendar(year);
+        const requested = Array.isArray(body.dates) && body.dates.length > 0 ? body.dates : [...base.keys()];
+        for (const date of requested) {
+          const baseDay = base.get(date);
+          if (baseDay) days.set(date, { ...baseDay });
+        }
+        return ok(route, { ...presentMockCalendar(year), affectedCount: requested.length });
+      }
+    }
+    if (method === 'GET' && pathname === '/payroll/policies') {
+      return ok(route, mockPayrollPolicies);
+    }
+    if (method === 'GET' && pathname === '/payroll/policies/current') {
+      const policy = mockPayrollPolicies[0];
+      return policy
+        ? ok(route, policy)
+        : json(route, 404, { status: 'failed', error_message: 'No active payroll policy.', error_data: { code: 'payroll_policy_missing' } });
+    }
+    if (method === 'POST' && pathname === '/payroll/policies') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const created = {
+        id: Math.max(0, ...mockPayrollPolicies.map((policy) => policy.id)) + 1,
+        effectiveFrom: String(body['effectiveFrom'] ?? `${payrollYearNow}-01-01`),
+        name: String(body['name'] ?? 'Политика ФОТ'),
+        status: String(body['status'] ?? 'active'),
+        config: (body['config'] ?? mockPayrollPolicies[0].config) as Record<string, unknown>,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockPayrollPolicies.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const policyById = pathname.match(/^\/payroll\/policies\/(\d+)$/);
+    if (policyById && method === 'PATCH') {
+      const id = Number(policyById[1]);
+      const index = mockPayrollPolicies.findIndex((policy) => policy.id === id);
+      if (index < 0) return json(route, 404, { status: 'failed', error_message: 'Payroll policy not found.' });
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      mockPayrollPolicies[index] = {
+        ...mockPayrollPolicies[index],
+        ...(body as Partial<(typeof mockPayrollPolicies)[number]>),
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      return ok(route, mockPayrollPolicies[index]);
+    }
+    const profileMatch = pathname.match(/^\/payroll\/profiles\/(\d+)$/);
+    if (profileMatch) {
+      const employeeId = Number(profileMatch[1]);
+      const existing = mockPayrollProfiles.get(employeeId);
+      if (method === 'GET') {
+        return ok(route, existing ?? defaultProfileFor(employeeId));
+      }
+      if (method === 'PUT') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const base = existing ?? defaultProfileFor(employeeId);
+        const saved = {
+          ...base,
+          ...body,
+          employeeId,
+          employeeName: employeeNameById(employeeId),
+          isDefault: false,
+          createdAt: existing ? base['createdAt'] : new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        mockPayrollProfiles.set(employeeId, saved);
+        return ok(route, saved);
+      }
+    }
+    if (method === 'GET' && pathname === '/payroll/enforcement-documents') {
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const status = url.searchParams.get('status');
+      const filtered = mockEnforcementDocuments.filter((doc) => {
+        if (employeeId > 0 && Number(doc['employeeId']) !== employeeId) return false;
+        if (status && doc['status'] !== status) return false;
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/payroll/enforcement-documents') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body['employeeId'] ?? 1);
+      const created = {
+        id: nextEnforcementDocumentId++,
+        employeeId,
+        employeeName: employeeNameById(employeeId),
+        kind: body['kind'] ?? 'alimony',
+        kindLabel: body['kind'] === 'writ' ? 'Исполнительный лист' : body['kind'] === 'other' ? 'Иное удержание' : 'Алименты',
+        recipient: String(body['recipient'] ?? ''),
+        basisDocument: String(body['basisDocument'] ?? ''),
+        percentBps: body['percentBps'] ?? null,
+        fixedAmountKopecks: body['fixedAmountKopecks'] ?? null,
+        periodStart: body['periodStart'] ?? `${payrollYearNow}-01-01`,
+        periodEnd: body['periodEnd'] ?? null,
+        maxWithholdingBps: body['maxWithholdingBps'] ?? null,
+        priority: body['priority'] ?? 100,
+        scanAttachmentId: null,
+        status: body['status'] ?? 'active',
+        statusLabel: body['status'] === 'suspended' ? 'Приостановлен' : body['status'] === 'closed' ? 'Закрыт' : body['status'] === 'cancelled' ? 'Отменён' : 'Действует',
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockEnforcementDocuments.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const enforcementDocById = pathname.match(/^\/payroll\/enforcement-documents\/(\d+)$/);
+    if (enforcementDocById && method === 'DELETE') {
+      const id = Number(enforcementDocById[1]);
+      const index = mockEnforcementDocuments.findIndex((doc) => doc['id'] === id);
+      if (index >= 0) mockEnforcementDocuments.splice(index, 1);
+      return ok(route, { deleted: true });
+    }
+    if (method === 'GET' && pathname === '/payroll/enforcement/withholdings') {
+      const status = url.searchParams.get('status');
+      const filtered = mockEnforcementWithholdings.filter((row) => !status || row['status'] === status);
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname.match(/^\/payroll\/enforcement\/withholdings\/\d+\/(transfer|mark-transferred)$/)) {
+      const id = Number(pathname.split('/')[4]);
+      const row = mockEnforcementWithholdings.find((item) => item['id'] === id);
+      if (!row) return json(route, 404, { status: 'failed', error_message: 'Withholding not found.' });
+      if (row['status'] !== 'withheld') {
+        return json(route, 409, { status: 'failed', error_message: 'Withholding cannot be marked transferred.' });
+      }
+      row['status'] = 'transferred';
+      row['statusLabel'] = 'Перечислено';
+      row['transferredAmountKopecks'] = row['withheldAmountKopecks'];
+      row['transferredAt'] = new Date().toISOString();
+      return ok(route, row);
+    }
+    if (method === 'GET' && pathname === '/payroll/enforcement/register') {
+      const format = url.searchParams.get('format') === 'json' ? 'json' : 'csv';
+      const body = format === 'json'
+        ? JSON.stringify({ items: mockEnforcementWithholdings, totals: { withheldAmount: 0, transferredAmount: 0, arrears: 0 } })
+        : 'id;employee;withheld\n';
+      return route.fulfill({
+        status: 200,
+        contentType: format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+        body,
+        headers: {
+          'Content-Disposition': `attachment; filename="enforcement_register.${format}"`,
+        },
+      });
+    }
+    if (method === 'GET' && pathname === '/payroll/tax-reports/6-ndfl') {
+      const year = Number(url.searchParams.get('year') ?? payrollYearNow);
+      const quarter = Number(url.searchParams.get('quarter') ?? 4);
+      const quarterStartMonth = (quarter - 1) * 3;
+      const fromDate = `${year}-${padCalendar(quarterStartMonth + 1)}-01`;
+      const toDate = `${year}-${padCalendar(quarterStartMonth + 3)}-31`;
+      return ok(route, {
+        year,
+        quarter,
+        periodStart: fromDate,
+        periodEnd: toDate,
+        generatedAt: new Date().toISOString(),
+        section1: [
+          {
+            rateBps: 1300,
+            rateLabel: '13%',
+            line020: 30000000,
+            line030: 0,
+            line040: 3900000,
+            line060: 2,
+            line070: 3900000,
+            taxableBaseKopecks: 30000000,
+          },
+        ],
+        section2: [],
+        totals: {
+          incomeKopecks: 30000000,
+          deductionKopecks: 0,
+          taxableBaseKopecks: 30000000,
+          taxAssessedKopecks: 3900000,
+          taxWithheldKopecks: 3900000,
+        },
+        entries: [],
+        warnings: [],
+      });
+    }
+    if (method === 'GET' && pathname === '/payroll/tax-reports/2-ndfl') {
+      const year = Number(url.searchParams.get('year') ?? payrollYearNow);
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const items = employeeId > 0
+        ? mockReport2Items.filter((item) => item.employeeId === employeeId)
+        : mockReport2Items;
+      return ok(route, {
+        year,
+        employeeId: employeeId > 0 ? employeeId : null,
+        generatedAt: new Date().toISOString(),
+        items,
+        warnings: ['employee_3:employee_required_data_missing:inn,birthDate,address'],
+      });
+    }
+    if (method === 'POST' && pathname === '/payroll/tax-reports/6-ndfl/exports') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const year = Number(body['year'] ?? payrollYearNow);
+      const quarter = Number(body['quarter'] ?? 4);
+      const created = {
+        id: nextNdflExportId++,
+        reportType: '6-ndfl',
+        year,
+        quarter,
+        employeeId: null,
+        params: {},
+        warnings: [],
+        attachmentId: 1,
+        fileName: `6-ndfl_${year}_Q${quarter}.xml`,
+        mimeType: 'application/xml',
+        size: 2048,
+        downloadUrl: '',
+        createdByUserId: 1,
+        createdAt: new Date().toISOString(),
+      };
+      created.downloadUrl = `/payroll/tax-reports/exports/${created.id}/download`;
+      mockNdflExports.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'POST' && pathname === '/payroll/tax-reports/2-ndfl/exports') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const year = Number(body['year'] ?? payrollYearNow);
+      const employeeId = body['employeeId'] == null ? null : Number(body['employeeId']);
+      const created = {
+        id: nextNdflExportId++,
+        reportType: '2-ndfl',
+        year,
+        quarter: null,
+        employeeId,
+        params: {},
+        warnings: [],
+        attachmentId: 1,
+        fileName: `2-ndfl_${year}.xml`,
+        mimeType: 'application/xml',
+        size: 1024,
+        downloadUrl: '',
+        createdByUserId: 1,
+        createdAt: new Date().toISOString(),
+      };
+      created.downloadUrl = `/payroll/tax-reports/exports/${created.id}/download`;
+      mockNdflExports.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'GET' && pathname === '/payroll/tax-reports/exports') {
+      return ok(route, LIST(mockNdflExports));
+    }
+    if (method === 'GET' && pathname.match(/^\/payroll\/tax-reports\/exports\/\d+\/download$/)) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/xml',
+        body: '<?xml version="1.0" encoding="UTF-8"?><Документ/>',
+      });
+    }
+    if (method === 'GET' && pathname === '/reports/payroll') {
+      const from = url.searchParams.get('from') ?? `${payrollYearNow}-01-01`;
+      const to = url.searchParams.get('to') ?? `${payrollYearNow}-12-31`;
+      return ok(route, {
+        from,
+        to,
+        baseCurrency: url.searchParams.get('baseCurrency') ?? 'RUB',
+        paymentsCount: 2,
+        paidCount: 1,
+        calculatedCount: 1,
+        gross: 30000000,
+        ndfl: 3900000,
+        contributions: 9000000,
+        net: 26100000,
+        totalCost: 39000000,
+        byEmployee: [
+          {
+            employeeId: 1,
+            employeeName: 'Смирнова Анна Сергеевна',
+            gross: 20000000,
+            ndfl: 2600000,
+            contributions: 6000000,
+            net: 17400000,
+            payments: 1,
+          },
+          {
+            employeeId: 2,
+            employeeName: 'Кузнецов Дмитрий Игоревич',
+            gross: 10000000,
+            ndfl: 1300000,
+            contributions: 3000000,
+            net: 8700000,
+            payments: 1,
+          },
+        ],
+        warnings: [],
+      });
     }
 
     // Отчёты — объектная форма для дашборда

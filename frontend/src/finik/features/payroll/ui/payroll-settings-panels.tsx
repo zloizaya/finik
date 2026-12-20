@@ -6,42 +6,74 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useState } from 'react';
-import { Button, Checkbox, Dialog, Label, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { useMemo, useState } from 'react';
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  Select,
+  TextInput,
+} from '@gravity-ui/uikit';
+import { DatePicker } from '@gravity-ui/date-components';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';
 import { errorToMessage } from '../../../shared/lib/form';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { asKopecks, formatKopecks, minorUnitsToInput, parseRublesInput } from '../../../shared/lib/money';
-import { formatDateRu, today } from '../../../shared/lib/date';
-import { ConfirmDialog, DataPagination, EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+import {
+  UI_DATE_FORMAT,
+  formatDateRu,
+  fromApiDate,
+  toApiDate,
+  today,
+} from '../../../shared/lib/date';
+import {
+  asKopecks,
+  formatKopecks,
+  minorUnitsToInput,
+  parseRublesInput,
+} from '../../../shared/lib/money';
+import { nextSortOrder, type SortOrder } from '../../../shared/lib/use-hash-filters';
+import {
+  ConfirmDialog,
+  DataPagination,
+  ErrorState,
+} from '../../../shared/ui';
+import { TableSkeleton } from '../../../shared/ui/data-table';
 import {
   useAllEmployeesQuery,
   useCreatePayrollAdjustmentMutation,
   useCreatePayrollPolicyMutation,
   useDeletePayrollAdjustmentMutation,
   usePayrollAdjustmentsQuery,
-  usePayrollCalendarQuery,
   usePayrollPoliciesQuery,
-  usePayrollProfileQuery,
   useUpdatePayrollAdjustmentMutation,
-  useUpdatePayrollCalendarMutation,
   useUpdatePayrollPolicyMutation,
-  useUpdatePayrollProfileMutation,
 } from '../api/payroll-api';
-import type { PayrollAdjustment, PayrollAdjustmentKind, PayrollPolicy, PayrollPolicyConfig } from '../../../entities/payroll';
-import type { ProductionCalendarDay } from '../../../entities/payroll';
-import styles from './payroll-settings.module.css';
+import type {
+  PayrollAdjustment,
+  PayrollAdjustmentKind,
+  PayrollPolicy,
+  PayrollPolicyConfig,
+  PayrollPolicyStatus,
+} from '../../../entities/payroll';
+import { humanizePayrollError } from '../lib/payroll-errors';
+import {
+  EmployeeSearchSelect,
+  MoneyOrEmpty,
+  PayrollBadge,
+  PayrollDisabledHint,
+  PayrollEmptyState,
+  PayrollField,
+  PayrollNotice,
+  PayrollTable,
+  type PayrollColumn,
+} from './payroll-ui';
+import styles from './payroll-ui.module.css';
 
 const POLICY_STATUS_OPTIONS = [
   { value: 'active', content: 'Активна' },
   { value: 'archived', content: 'Архив' },
-];
-
-const RESIDENCY_OPTIONS = [
-  { value: 'resident', content: 'Резидент РФ' },
-  { value: 'non_resident', content: 'Нерезидент' },
 ];
 
 const ADJUSTMENT_KIND_OPTIONS = [
@@ -56,24 +88,89 @@ const ADJUSTMENT_KIND_LABEL: Record<PayrollAdjustmentKind, string> = {
   other: 'Прочее',
 };
 
-const CURRENT_YEAR = new Date().getFullYear();
-
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return errorToMessage(error);
 }
 
-function policyConfigSummary(config: PayrollPolicyConfig): string {
+function percentLabel(bps: number): string {
+  const value = bps / 100;
+  return `${Number.isInteger(value) ? value : value.toFixed(2).replace('.', ',')} %`;
+}
+
+function rateBpsToInput(bps: number): string {
+  return minorUnitsToInput(asKopecks(bps), 2);
+}
+
+function inputToRateBps(value: string): number | null {
+  const parsed = parseRublesInput(value);
+  return parsed === null ? null : Number(parsed);
+}
+
+function coefficientFromBps(bps: number | undefined): string {
+  if (bps === undefined) return '1.0';
+  const whole = Math.floor(bps / 10000);
+  const fraction = bps % 10000;
+  if (fraction === 0) return `${whole}.0`;
+  return `${whole}.${String(fraction).padStart(4, '0').replace(/0+$/, '')}`;
+}
+
+function coefficientToBps(value: string): number | null {
+  const trimmed = value.trim().replace(',', '.');
+  if (trimmed === '') return 10000;
+  if (!/^\d+(?:\.\d{1,4})?$/.test(trimmed)) return null;
+  const [whole, fraction = ''] = trimmed.split('.');
+  const bps = Number(whole) * 10000 + Number((fraction + '0000').slice(0, 4));
+  return bps >= 1 && bps <= 100000 ? bps : null;
+}
+
+function policyConfigSummary(config: PayrollPolicyConfig): { ndfl: string; tariffs: string; limits: string } {
   const brackets = (config.ndflBrackets ?? [])
-    .map((bracket) => `${bracket.upToKopecks === null ? 'свыше' : formatKopecks(asKopecks(bracket.upToKopecks))} ${bracket.rateBps / 100}%`)
-    .join(', ');
+    .map((bracket) =>
+      bracket.upToKopecks === null
+        ? `свыше — ${percentLabel(bracket.rateBps)}`
+        : `до ${formatKopecks(asKopecks(bracket.upToKopecks))} — ${percentLabel(bracket.rateBps)}`,
+    )
+    .join('; ');
   const tariffs = (config.contributionTariffs ?? [])
-    .map((tariff) => `${tariff.code}: ${tariff.withinLimitBps / 100}%/${tariff.aboveLimitBps / 100}%`)
-    .join(', ');
-  return `НДФЛ: ${brackets || '—'} · взносы: ${tariffs || '—'} · предел базы: ${formatKopecks(asKopecks(config.contributionBaseLimitKopecks ?? 0))}`;
+    .map(
+      (tariff) =>
+        `${tariff.code === 'default' ? 'Базовый тариф' : `Тариф «${tariff.code}»`}: ${percentLabel(tariff.withinLimitBps)} / ${percentLabel(tariff.aboveLimitBps)}`,
+    )
+    .join('; ');
+  const limit = `Предельная база: ${formatKopecks(asKopecks(config.contributionBaseLimitKopecks ?? 0))}`;
+  const mrot = config.mrotKopecks
+    ? ` · МРОТ: ${formatKopecks(asKopecks(config.mrotKopecks))}`
+    : '';
+  return { ndfl: brackets || '—', tariffs: tariffs || '—', limits: `${limit}${mrot}` };
 }
 
 /* ===== Политики ФОТ ===== */
+
+interface TariffRow {
+  code: string;
+  within: string;
+  above: string;
+}
+
+interface BracketRow {
+  upTo: string;
+  rate: string;
+}
+
+function defaultPolicyConfig(): PayrollPolicyConfig {
+  return {
+    ndflBrackets: [
+      { upToKopecks: 240_000_000, rateBps: 1300 },
+      { upToKopecks: null, rateBps: 1300 },
+    ],
+    contributionBaseLimitKopecks: 0,
+    contributionTariffs: [{ code: 'default', withinLimitBps: 3000, aboveLimitBps: 1510 }],
+    mrotKopecks: 0,
+    districtCoefficientBps: 10000,
+    nonResidentNdflBps: 3000,
+  };
+}
 
 function PayrollPolicyModal({
   policy,
@@ -84,39 +181,120 @@ function PayrollPolicyModal({
 }) {
   const createMutation = useCreatePayrollPolicyMutation();
   const updateMutation = useUpdatePayrollPolicyMutation();
+  const baseConfig = useMemo(() => policy?.config ?? defaultPolicyConfig(), [policy?.config]);
   const [name, setName] = useState(policy?.name ?? '');
-  const [effectiveFrom, setEffectiveFrom] = useState(policy?.effectiveFrom ?? `${CURRENT_YEAR}-01-01`);
-  const [status, setStatus] = useState<'active' | 'archived'>(policy?.status ?? 'active');
-  const [configText, setConfigText] = useState(JSON.stringify(policy?.config ?? {}, null, 2));
-  const [error, setError] = useState<string | null>(null);
+  const [effectiveFrom, setEffectiveFrom] = useState(policy?.effectiveFrom ?? `${new Date().getFullYear()}-01-01`);
+  const [status, setStatus] = useState<PayrollPolicyStatus>(policy?.status ?? 'active');
+  const [limit, setLimit] = useState(minorUnitsToInput(asKopecks(baseConfig.contributionBaseLimitKopecks ?? 0), 2));
+  const [mrot, setMrot] = useState(minorUnitsToInput(asKopecks(baseConfig.mrotKopecks ?? 0), 2));
+  const [coefficient, setCoefficient] = useState(coefficientFromBps(baseConfig.districtCoefficientBps));
+  const [nonResidentRate, setNonResidentRate] = useState(rateBpsToInput(baseConfig.nonResidentNdflBps ?? 3000));
+  const [brackets, setBrackets] = useState<BracketRow[]>(() =>
+    (baseConfig.ndflBrackets ?? []).map((bracket) => ({
+      upTo: bracket.upToKopecks === null ? '' : minorUnitsToInput(asKopecks(bracket.upToKopecks), 2),
+      rate: rateBpsToInput(bracket.rateBps),
+    })),
+  );
+  const [tariffs, setTariffs] = useState<TariffRow[]>(() =>
+    (baseConfig.contributionTariffs ?? []).map((tariff) => ({
+      code: tariff.code,
+      within: rateBpsToInput(tariff.withinLimitBps),
+      above: rateBpsToInput(tariff.aboveLimitBps),
+    })),
+  );
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const save = async (): Promise<void> => {
-    setError(null);
-    let config: PayrollPolicyConfig;
-    try {
-      const parsed: unknown = JSON.parse(configText);
-      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-        throw new Error('config должен быть JSON-объектом');
-      }
-      config = parsed as PayrollPolicyConfig;
-    } catch (parseError) {
-      setError(parseError instanceof Error ? parseError.message : 'Некорректный JSON конфигурации');
-      return;
+    setServerError(null);
+    const nextErrors: Record<string, string> = {};
+    if (name.trim() === '') nextErrors.name = 'Укажите название политики';
+    if (effectiveFrom === '') nextErrors.effectiveFrom = 'Укажите дату начала действия';
+    if (brackets.length === 0) nextErrors.brackets = 'Добавьте хотя бы один диапазон НДФЛ';
+    const lastBracket = brackets[brackets.length - 1];
+    if (lastBracket && lastBracket.upTo.trim() !== '') {
+      nextErrors.brackets = 'Последний диапазон НДФЛ должен быть «свыше» (пустой порог)';
     }
+    const normalizedBrackets: PayrollPolicyConfig['ndflBrackets'] = [];
+    for (const [index, bracket] of brackets.entries()) {
+      const rate = inputToRateBps(bracket.rate);
+      if (rate === null) {
+        nextErrors[`bracket-${index}`] = 'Введите ставку в процентах, например 13 или 15,1';
+        continue;
+      }
+      let upTo: number | null = null;
+      if (bracket.upTo.trim() !== '') {
+        const parsed = parseRublesInput(bracket.upTo);
+        if (parsed === null) {
+          nextErrors[`bracket-${index}`] = 'Введите порог дохода в рублях или оставьте пустым для «свыше»';
+          continue;
+        }
+        upTo = Number(parsed);
+      }
+      normalizedBrackets.push({ upToKopecks: upTo, rateBps: rate });
+    }
+    const limitKopecks = parseRublesInput(limit);
+    if (limitKopecks === null) nextErrors.limit = 'Введите сумму в рублях, например 2 225 000';
+    const mrotKopecks = mrot.trim() === '' ? 0 : parseRublesInput(mrot);
+    if (mrotKopecks === null) nextErrors.mrot = 'Введите сумму МРОТ в рублях';
+    const coefficientBps = coefficientToBps(coefficient);
+    if (coefficientBps === null) {
+      nextErrors.coefficient = 'Введите коэффициент, например 1.0 или 1.15';
+    }
+    const nonResidentBps = inputToRateBps(nonResidentRate);
+    if (nonResidentBps === null) {
+      nextErrors.nonResident = 'Введите ставку нерезидента в процентах, например 30';
+    }
+    if (tariffs.length === 0) nextErrors.tariffs = 'Добавьте хотя бы один тариф взносов';
+    const normalizedTariffs: PayrollPolicyConfig['contributionTariffs'] = [];
+    for (const [index, tariff] of tariffs.entries()) {
+      if (tariff.code.trim() === '') {
+        nextErrors[`tariff-${index}`] = 'Укажите код тарифа';
+        continue;
+      }
+      const within = inputToRateBps(tariff.within);
+      const above = inputToRateBps(tariff.above);
+      if (within === null || above === null) {
+        nextErrors[`tariff-${index}`] = 'Введите ставки в процентах, например 30 и 15,1';
+        continue;
+      }
+      normalizedTariffs.push({
+        code: tariff.code.trim(),
+        withinLimitBps: within,
+        aboveLimitBps: above,
+      });
+    }
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const config: PayrollPolicyConfig = {
+      ...baseConfig,
+      ndflBrackets: normalizedBrackets,
+      contributionBaseLimitKopecks: Number(limitKopecks),
+      contributionTariffs: normalizedTariffs,
+      mrotKopecks: Number(mrotKopecks),
+      districtCoefficientBps: coefficientBps ?? 10000,
+      nonResidentNdflBps: nonResidentBps ?? 3000,
+    };
     try {
       if (policy) {
         await updateMutation.mutateAsync({
           id: policy.id,
-          payload: { name, effectiveFrom, status, config },
+          payload: { name: name.trim(), effectiveFrom, status, config },
         });
-        notifySuccess('Политика сохранена', name);
+        notifySuccess('Политика сохранена', name.trim());
       } else {
-        await createMutation.mutateAsync({ name, effectiveFrom, status, config });
-        notifySuccess('Политика создана', name);
+        await createMutation.mutateAsync({
+          name: name.trim(),
+          effectiveFrom,
+          status,
+          config,
+        });
+        notifySuccess('Политика создана', name.trim());
       }
       onClose();
-    } catch (saveError) {
-      setError(errorMessage(saveError));
+    } catch (error) {
+      setServerError(errorMessage(error));
     }
   };
 
@@ -127,40 +305,250 @@ function PayrollPolicyModal({
       <Dialog.Header caption={policy ? 'Изменить политику ФОТ' : 'Новая политика ФОТ'} />
       <Dialog.Body>
         <div className={styles.formStack}>
-          <TextInput label="Название" value={name} onUpdate={setName} qa="payroll-policy-name" />
-          <div className={styles.grid}>
-            <TextInput
-              label="Действует с (YYYY-MM-DD)"
-              value={effectiveFrom}
-              onUpdate={setEffectiveFrom}
-              qa="payroll-policy-effective-from"
-            />
-            <Select
-              label="Статус"
-              value={[status]}
-              options={POLICY_STATUS_OPTIONS}
-              onUpdate={(value) => setStatus((value[0] ?? 'active') as 'active' | 'archived')}
-              qa="payroll-policy-status"
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.label}>Конфигурация (JSON, ставки в базисных пунктах, суммы в копейках)</span>
-            <textarea
-              className={styles.textarea}
-              value={configText}
-              onChange={(event) => setConfigText(event.target.value)}
-              data-qa="payroll-policy-config"
-              spellCheck={false}
-            />
-            <span className={styles.hint}>
-              ndflBrackets[{"{upToKopecks, rateBps}"}], contributionBaseLimitKopecks, contributionTariffs[{"{code, withinLimitBps, aboveLimitBps}"}], mrotKopecks, districtCoefficientBps, nonResidentNdflBps
-            </span>
-          </div>
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
+          {serverError ? (
+            <PayrollNotice tone="danger" role="alert">
+              {serverError}
+            </PayrollNotice>
           ) : null}
+          <div className={styles.grid3}>
+            <PayrollField label="Название" htmlFor="policy-name" error={errors.name} required>
+              <TextInput
+                id="policy-name"
+                value={name}
+                onUpdate={setName}
+                placeholder="Например, Политика ФОТ 2026"
+                validationState={errors.name ? 'invalid' : undefined}
+                qa="payroll-policy-name"
+              />
+            </PayrollField>
+            <PayrollField label="Действует с" htmlFor="policy-effective" error={errors.effectiveFrom} required>
+              <DatePicker
+                format={UI_DATE_FORMAT}
+                value={fromApiDate(effectiveFrom)}
+                onUpdate={(value) => {
+                  if (value) setEffectiveFrom(toApiDate(value));
+                }}
+              />
+            </PayrollField>
+            <PayrollField label="Статус" htmlFor="policy-status">
+              <Select
+                id="policy-status"
+                width="max"
+                value={[status]}
+                options={POLICY_STATUS_OPTIONS}
+                onUpdate={(value) => setStatus((value[0] ?? 'active') as PayrollPolicyStatus)}
+                qa="payroll-policy-status"
+              />
+            </PayrollField>
+          </div>
+
+          <section className={styles.section}>
+            <h4 className={styles.cardTitle}>Ставки НДФЛ</h4>
+            <span className={styles.hint}>
+              Прогрессивная шкала: укажите порог дохода и ставку. Последний диапазон оставьте без порога — «свыше».
+            </span>
+            {errors.brackets ? (
+              <p className={styles.fieldError} role="alert">
+                {errors.brackets}
+              </p>
+            ) : null}
+            {brackets.map((bracket, index) => (
+              <div key={index} className={styles.grid3}>
+                <PayrollField
+                  label="Доход до"
+                  htmlFor={`policy-bracket-upto-${index}`}
+                  hint="Пусто — без верхнего ограничения (свыше)"
+                  error={errors[`bracket-${index}`]}
+                >
+                  <TextInput
+                    id={`policy-bracket-upto-${index}`}
+                    value={bracket.upTo}
+                    onUpdate={(value) =>
+                      setBrackets((previous) =>
+                        previous.map((row, rowIndex) => (rowIndex === index ? { ...row, upTo: value } : row)),
+                      )
+                    }
+                    endContent={<span aria-hidden>₽</span>}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    qa={`payroll-policy-bracket-upto-${index}`}
+                  />
+                </PayrollField>
+                <PayrollField label="Ставка" htmlFor={`policy-bracket-rate-${index}`} error={errors[`bracket-${index}`]}>
+                  <TextInput
+                    id={`policy-bracket-rate-${index}`}
+                    value={bracket.rate}
+                    onUpdate={(value) =>
+                      setBrackets((previous) =>
+                        previous.map((row, rowIndex) => (rowIndex === index ? { ...row, rate: value } : row)),
+                      )
+                    }
+                    endContent={<span aria-hidden>%</span>}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    qa={`payroll-policy-bracket-rate-${index}`}
+                  />
+                </PayrollField>
+                <div className={styles.field} style={{ justifyContent: 'flex-end' }}>
+                  <Button
+                    view="flat"
+                    size="s"
+                    onClick={() => setBrackets((previous) => previous.filter((_, rowIndex) => rowIndex !== index))}
+                    disabled={brackets.length <= 1}
+                    aria-label="Удалить диапазон"
+                  >
+                    <TrashBin width={14} height={14} aria-hidden />
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <div>
+              <Button
+                view="outlined"
+                size="s"
+                onClick={() => setBrackets((previous) => [...previous, { upTo: '', rate: '13,00' }])}
+              >
+                <Button.Icon>
+                  <Plus width={14} height={14} aria-hidden />
+                </Button.Icon>
+                Добавить диапазон
+              </Button>
+            </div>
+          </section>
+
+          <section className={styles.section}>
+            <h4 className={styles.cardTitle}>Взносы и лимиты</h4>
+            <div className={styles.grid3}>
+              <PayrollField
+                label="Предельная база взносов"
+                htmlFor="policy-limit"
+                error={errors.limit}
+                hint="Сумма доходов с начала года, после которой применяется ставка сверх лимита"
+                required
+              >
+                <TextInput
+                  id="policy-limit"
+                  value={limit}
+                  onUpdate={setLimit}
+                  endContent={<span aria-hidden>₽</span>}
+                  controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                  validationState={errors.limit ? 'invalid' : undefined}
+                />
+              </PayrollField>
+              <PayrollField label="МРОТ" htmlFor="policy-mrot" error={errors.mrot} hint="Федеральный МРОТ на год">
+                <TextInput
+                  id="policy-mrot"
+                  value={mrot}
+                  onUpdate={setMrot}
+                  endContent={<span aria-hidden>₽</span>}
+                  controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                  validationState={errors.mrot ? 'invalid' : undefined}
+                />
+              </PayrollField>
+              <PayrollField
+                label="Районный коэффициент"
+                htmlFor="policy-coefficient"
+                error={errors.coefficient}
+                hint="1.0 = без коэффициента"
+              >
+                <TextInput
+                  id="policy-coefficient"
+                  value={coefficient}
+                  onUpdate={setCoefficient}
+                  controlProps={{ inputMode: 'decimal' }}
+                  validationState={errors.coefficient ? 'invalid' : undefined}
+                />
+              </PayrollField>
+            </div>
+            <PayrollField
+              label="Ставка НДФЛ для нерезидентов"
+              htmlFor="policy-nonresident"
+              error={errors.nonResident}
+              hint="Плоская ставка для сотрудников-нерезидентов"
+            >
+              <TextInput
+                id="policy-nonresident"
+                value={nonResidentRate}
+                onUpdate={setNonResidentRate}
+                endContent={<span aria-hidden>%</span>}
+                controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                validationState={errors.nonResident ? 'invalid' : undefined}
+              />
+            </PayrollField>
+            <span className={styles.fieldLabel}>Тарифы страховых взносов</span>
+            {errors.tariffs ? (
+              <p className={styles.fieldError} role="alert">
+                {errors.tariffs}
+              </p>
+            ) : null}
+            {tariffs.map((tariff, index) => (
+              <div key={index} className={styles.grid3}>
+                <PayrollField label="Код тарифа" htmlFor={`policy-tariff-code-${index}`} error={errors[`tariff-${index}`]}>
+                  <TextInput
+                    id={`policy-tariff-code-${index}`}
+                    value={tariff.code}
+                    onUpdate={(value) =>
+                      setTariffs((previous) =>
+                        previous.map((row, rowIndex) => (rowIndex === index ? { ...row, code: value } : row)),
+                      )
+                    }
+                    placeholder="default"
+                    qa={`payroll-policy-tariff-code-${index}`}
+                  />
+                </PayrollField>
+                <PayrollField label="В пределах базы" htmlFor={`policy-tariff-within-${index}`} error={errors[`tariff-${index}`]}>
+                  <TextInput
+                    id={`policy-tariff-within-${index}`}
+                    value={tariff.within}
+                    onUpdate={(value) =>
+                      setTariffs((previous) =>
+                        previous.map((row, rowIndex) => (rowIndex === index ? { ...row, within: value } : row)),
+                      )
+                    }
+                    endContent={<span aria-hidden>%</span>}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                  />
+                </PayrollField>
+                <PayrollField label="Сверх лимита" htmlFor={`policy-tariff-above-${index}`} error={errors[`tariff-${index}`]}>
+                  <div className={styles.cardActions}>
+                    <TextInput
+                      id={`policy-tariff-above-${index}`}
+                      value={tariff.above}
+                      onUpdate={(value) =>
+                        setTariffs((previous) =>
+                          previous.map((row, rowIndex) => (rowIndex === index ? { ...row, above: value } : row)),
+                        )
+                      }
+                      endContent={<span aria-hidden>%</span>}
+                      controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    />
+                    {tariffs.length > 1 ? (
+                      <Button
+                        view="flat"
+                        size="s"
+                        onClick={() => setTariffs((previous) => previous.filter((_, rowIndex) => rowIndex !== index))}
+                        aria-label="Удалить тариф"
+                      >
+                        <TrashBin width={14} height={14} aria-hidden />
+                      </Button>
+                    ) : null}
+                  </div>
+                </PayrollField>
+              </div>
+            ))}
+            <div>
+              <Button
+                view="outlined"
+                size="s"
+                onClick={() =>
+                  setTariffs((previous) => [...previous, { code: '', within: '30,00', above: '15,10' }])
+                }
+              >
+                <Button.Icon>
+                  <Plus width={14} height={14} aria-hidden />
+                </Button.Icon>
+                Добавить тариф
+              </Button>
+            </div>
+          </section>
         </div>
       </Dialog.Body>
       <Dialog.Footer
@@ -184,31 +572,58 @@ export function PayrollPoliciesPanel() {
     policy: null,
   });
 
-  if (query.isLoading) return <SectionLoader />;
+  if (query.isLoading) {
+    return <TableSkeleton rows={5} columns={3} label="Загрузка политик ФОТ" />;
+  }
   if (query.isError) {
-    return <ErrorState message="Не удалось загрузить политики ФОТ" onRetry={() => void query.refetch()} />;
+    return (
+      <ErrorState
+        message="Не удалось загрузить политики ФОТ. Проверьте соединение и повторите попытку."
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
   const policies = query.data ?? [];
+  const readOnly = !canCreate && !canUpdate;
+
   return (
-    <div className={styles.panel}>
-      <div className={styles.toolbar}>
-        <Text color="secondary">
-          Эффективные политики: прогрессивный НДФЛ, тарифы и предельная база взносов. Выбирается последняя активная с датой начала не позже конца периода.
-        </Text>
-        <span className={styles.spacer} />
-        {canCreate ? (
-          <Button view="action" onClick={() => setModal({ open: true, policy: null })} qa="payroll-policy-create">
+    <div className={styles.panel} data-qa="payroll-policies-panel">
+      <div className={styles.sectionHeader}>
+        <div className={styles.stack} style={{ gap: 2 }}>
+          <h2 className={styles.sectionTitle}>Политики ФОТ</h2>
+          <span className={styles.hint}>
+            Прогрессивный НДФЛ, тарифы и предельная база взносов. Для расчёта выбирается последняя активная
+            политика с датой начала не позже конца периода начисления.
+          </span>
+        </div>
+        <PayrollDisabledHint
+          disabled={!canCreate}
+          reason="Только чтение: создание политик доступно администратору"
+        >
+          <Button
+            view="action"
+            onClick={() => setModal({ open: true, policy: null })}
+            disabled={!canCreate}
+            qa="payroll-policy-create"
+          >
             <Button.Icon>
-              <Plus width={16} height={16} />
+              <Plus width={16} height={16} aria-hidden />
             </Button.Icon>
             Новая политика
           </Button>
-        ) : null}
+        </PayrollDisabledHint>
       </div>
+
+      {readOnly ? (
+        <PayrollNotice tone="info">
+          Режим только чтения: у вас нет прав на изменение политик ФОТ. Обратитесь к администратору.
+        </PayrollNotice>
+      ) : null}
+
       {policies.length === 0 ? (
-        <EmptyState
+        <PayrollEmptyState
           title="Политик пока нет"
-          description="Создайте политику ФОТ, чтобы расчёт начислений стал доступен"
+          description="Создайте политику ФОТ, чтобы расчёт начислений и налогов стал доступен."
           action={
             canCreate ? (
               <Button view="action" onClick={() => setModal({ open: true, policy: null })}>
@@ -216,36 +631,46 @@ export function PayrollPoliciesPanel() {
               </Button>
             ) : undefined
           }
+          qa="payroll-policies-empty"
         />
       ) : (
         <div className={styles.list}>
-          {policies.map((policy) => (
-            <div key={policy.id} className={styles.card} data-qa={`payroll-policy-${policy.id}`}>
-              <div className={styles.cardHeader}>
-                <div className={styles.cardTitle}>
-                  <span>{policy.name}</span>
-                  <Label theme={policy.status === 'active' ? 'success' : 'normal'} size="xs">
-                    {policy.status === 'active' ? 'активна' : 'архив'}
-                  </Label>
-                </div>
-                {canUpdate ? (
-                  <Button
-                    view="flat"
-                    size="s"
-                    onClick={() => setModal({ open: true, policy })}
-                    aria-label={`Изменить политику «${policy.name}»`}
-                    qa={`payroll-policy-edit-${policy.id}`}
+          {policies.map((policy) => {
+            const summary = policyConfigSummary(policy.config);
+            return (
+              <article key={policy.id} className={styles.card} data-qa={`payroll-policy-${policy.id}`}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.sectionTitleWrap}>
+                    <h3 className={styles.cardTitle}>{policy.name}</h3>
+                    <PayrollBadge tone={policy.status === 'active' ? 'success' : 'neutral'}>
+                      {policy.status === 'active' ? 'Активна' : 'Архив'}
+                    </PayrollBadge>
+                  </div>
+                  <PayrollDisabledHint
+                    disabled={!canUpdate}
+                    reason="Только чтение: изменение политик доступно администратору"
                   >
-                    <Pencil width={16} height={16} />
-                  </Button>
-                ) : null}
-              </div>
-              <div className={styles.meta}>
-                <span>с {policy.effectiveFrom}</span>
-                <span>{policyConfigSummary(policy.config)}</span>
-              </div>
-            </div>
-          ))}
+                    <Button
+                      view="flat"
+                      size="s"
+                      onClick={() => setModal({ open: true, policy })}
+                      disabled={!canUpdate}
+                      aria-label={`Изменить политику «${policy.name}»`}
+                      qa={`payroll-policy-edit-${policy.id}`}
+                    >
+                      <Pencil width={16} height={16} aria-hidden />
+                    </Button>
+                  </PayrollDisabledHint>
+                </div>
+                <div className={styles.meta}>
+                  <span>Действует с {formatDateRu(policy.effectiveFrom)}</span>
+                  <span>{summary.ndfl}</span>
+                  <span>{summary.tariffs}</span>
+                  <span>{summary.limits}</span>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
       {modal.open ? (
@@ -253,356 +678,6 @@ export function PayrollPoliciesPanel() {
           key={modal.policy?.id ?? 'new'}
           policy={modal.policy}
           onClose={() => setModal({ open: false, policy: null })}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/* ===== Производственный календарь ===== */
-
-export function PayrollCalendarPanel() {
-  const [year, setYear] = useState(CURRENT_YEAR);
-  const query = usePayrollCalendarQuery(year);
-  const updateMutation = useUpdatePayrollCalendarMutation();
-  const canUpdate = usePermission(PERMISSIONS.payrollCalendarUpdate);
-  const [editOpen, setEditOpen] = useState(false);
-  const [daysText, setDaysText] = useState('[]');
-  const [error, setError] = useState<string | null>(null);
-
-  const yearOptions = Array.from({ length: 7 }, (_, index) => {
-    const value = CURRENT_YEAR - 3 + index;
-    return { value: String(value), content: String(value) };
-  });
-
-  const openEditor = (): void => {
-    setDaysText(JSON.stringify(query.data?.days ?? [], null, 2));
-    setError(null);
-    setEditOpen(true);
-  };
-
-  const save = async (): Promise<void> => {
-    setError(null);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(daysText);
-    } catch {
-      setError('Некорректный JSON');
-      return;
-    }
-    if (!Array.isArray(parsed)) {
-      setError('Ожидается JSON-массив дней');
-      return;
-    }
-    const days: ProductionCalendarDay[] = [];
-    for (const item of parsed) {
-      if (
-        typeof item !== 'object' ||
-        item === null ||
-        typeof (item as { date?: unknown }).date !== 'string' ||
-        typeof (item as { isWorking?: unknown }).isWorking !== 'boolean'
-      ) {
-        setError('Каждый день: {date: "YYYY-MM-DD", isWorking: boolean, note: string|null}');
-        return;
-      }
-      const note = (item as { note?: unknown }).note;
-      days.push({
-        date: (item as { date: string }).date,
-        isWorking: (item as { isWorking: boolean }).isWorking,
-        note: typeof note === 'string' ? note : null,
-      });
-    }
-    try {
-      await updateMutation.mutateAsync({ year, days });
-      notifySuccess('Календарь сохранён', String(year));
-      setEditOpen(false);
-    } catch (saveError) {
-      setError(errorMessage(saveError));
-    }
-  };
-
-  return (
-    <div className={styles.panel}>
-      <div className={styles.toolbar}>
-        <Select
-          label="Год"
-          width={140}
-          value={[String(year)]}
-          options={yearOptions}
-          onUpdate={(value) => setYear(Number(value[0] ?? CURRENT_YEAR))}
-          qa="payroll-calendar-year"
-        />
-        {query.data ? (
-          <div className={styles.summary}>
-            <span>Дней: {query.data.totalDays}</span>
-            <span>Рабочих: {query.data.workingDays}</span>
-          </div>
-        ) : null}
-        <span className={styles.spacer} />
-        {canUpdate ? (
-          <Button view="action" onClick={openEditor} qa="payroll-calendar-edit">
-            <Button.Icon>
-              <Pencil width={16} height={16} />
-            </Button.Icon>
-            Редактировать календарь
-          </Button>
-        ) : null}
-      </div>
-      {query.isLoading ? (
-        <SectionLoader />
-      ) : query.isError ? (
-        <ErrorState message="Не удалось загрузить календарь" onRetry={() => void query.refetch()} />
-      ) : !query.data || query.data.days.length === 0 ? (
-        <EmptyState
-          title="Календарь не заполнен"
-          description="Без производственного календаря за год расчёт RUB-начислений возвращает 422 production_calendar_missing"
-          action={
-            canUpdate ? (
-              <Button view="action" onClick={openEditor}>
-                Заполнить календарь
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <div className={styles.scroll}>
-          <table className={styles.table} data-qa="payroll-calendar-table">
-            <thead>
-              <tr>
-                <th>Дата</th>
-                <th>Тип</th>
-                <th>Примечание</th>
-              </tr>
-            </thead>
-            <tbody>
-              {query.data.days.map((day) => (
-                <tr key={day.date}>
-                  <td className={styles.mono}>{day.date}</td>
-                  <td>
-                    <Label theme={day.isWorking ? 'success' : 'normal'} size="xs">
-                      {day.isWorking ? 'рабочий' : 'выходной'}
-                    </Label>
-                  </td>
-                  <td className={styles.muted}>{day.note ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} size="l" qa="payroll-calendar-dialog">
-        <Dialog.Header caption={`Календарь на ${year} год`} />
-        <Dialog.Body>
-          <div className={styles.formStack}>
-            <Text color="secondary">
-              Массив дней года: date (YYYY-MM-DD), isWorking (bool), note (string|null). Сохранение заменяет календарь года целиком.
-            </Text>
-            <textarea
-              className={styles.textarea}
-              value={daysText}
-              onChange={(event) => setDaysText(event.target.value)}
-              data-qa="payroll-calendar-json"
-              spellCheck={false}
-            />
-            {error ? (
-              <p className={styles.error} role="alert">
-                {error}
-              </p>
-            ) : null}
-          </div>
-        </Dialog.Body>
-        <Dialog.Footer
-          onClickButtonCancel={() => setEditOpen(false)}
-          onClickButtonApply={() => void save()}
-          textButtonCancel="Отмена"
-          textButtonApply="Сохранить"
-          loading={updateMutation.isPending}
-          propsButtonApply={{ view: 'action', qa: 'payroll-calendar-save' }}
-        />
-      </Dialog>
-    </div>
-  );
-}
-
-/* ===== Профили сотрудников ===== */
-
-function PayrollProfileForm({
-  employeeId,
-  profile,
-  canUpdate,
-}: {
-  employeeId: number;
-  profile: NonNullable<ReturnType<typeof usePayrollProfileQuery>['data']>;
-  canUpdate: boolean;
-}) {
-  const updateMutation = useUpdatePayrollProfileMutation();
-  const [taxResidency, setTaxResidency] = useState(profile.taxResidency);
-  const [experience, setExperience] = useState(String(profile.insuranceExperienceMonths));
-  const [coefficient, setCoefficient] = useState(
-    profile.districtCoefficientBps === null ? '' : String(profile.districtCoefficientBps),
-  );
-  const [tariffCode, setTariffCode] = useState(profile.contributionTariffCode);
-  const [deduction, setDeduction] = useState(minorUnitsToInput(profile.monthlyNdflDeduction, 2));
-  const [regionalMrot, setRegionalMrot] = useState(
-    profile.regionalMrotKopecks === null ? '' : minorUnitsToInput(profile.regionalMrotKopecks, 2),
-  );
-  const [error, setError] = useState<string | null>(null);
-
-  const save = async (): Promise<void> => {
-    setError(null);
-    const deductionKopecks = parseRublesInput(deduction);
-    if (deductionKopecks === null) {
-      setError('Некорректный размер ежемесячного вычета');
-      return;
-    }
-    const mrotKopecks = regionalMrot.trim() === '' ? null : parseRublesInput(regionalMrot);
-    if (regionalMrot.trim() !== '' && mrotKopecks === null) {
-      setError('Некорректный региональный МРОТ');
-      return;
-    }
-    const experienceValue = Number(experience);
-    if (!Number.isInteger(experienceValue) || experienceValue < 0) {
-      setError('Страховой стаж должен быть целым неотрицательным числом месяцев');
-      return;
-    }
-    const coefficientValue = coefficient.trim() === '' ? null : Number(coefficient);
-    if (coefficientValue !== null && (!Number.isInteger(coefficientValue) || coefficientValue < 1)) {
-      setError('Районный коэффициент задаётся в базисных пунктах (10000 = 1.0)');
-      return;
-    }
-    try {
-      await updateMutation.mutateAsync({
-        employeeId,
-        payload: {
-          taxResidency: taxResidency as 'resident' | 'non_resident',
-          insuranceExperienceMonths: experienceValue,
-          districtCoefficientBps: coefficientValue,
-          contributionTariffCode: tariffCode.trim(),
-          monthlyNdflDeduction: deductionKopecks,
-          regionalMrotKopecks: mrotKopecks,
-        },
-      });
-      notifySuccess('Профиль сохранён');
-    } catch (saveError) {
-      setError(errorMessage(saveError));
-    }
-  };
-
-  return (
-    <div className={styles.card}>
-      <div className={styles.grid}>
-        <div className={styles.field}>
-          <span className={styles.label}>Налоговое резидентство</span>
-          <Select
-            value={[taxResidency]}
-            options={RESIDENCY_OPTIONS}
-            onUpdate={(value) => setTaxResidency((value[0] ?? 'resident') as 'resident' | 'non_resident')}
-            qa="payroll-profile-residency"
-          />
-        </div>
-        <TextInput
-          label="Страховой стаж, месяцев"
-          value={experience}
-          onUpdate={setExperience}
-          disabled={!canUpdate}
-          qa="payroll-profile-experience"
-        />
-        <TextInput
-          label="Районный коэффициент (bps, 10000 = 1.0; пусто — из политики)"
-          value={coefficient}
-          onUpdate={setCoefficient}
-          disabled={!canUpdate}
-          qa="payroll-profile-coefficient"
-        />
-        <TextInput
-          label="Код тарифа взносов"
-          value={tariffCode}
-          onUpdate={setTariffCode}
-          disabled={!canUpdate}
-          qa="payroll-profile-tariff"
-        />
-        <TextInput
-          label="Ежемесячный НДФЛ-вычет, ₽"
-          value={deduction}
-          onUpdate={setDeduction}
-          disabled={!canUpdate}
-          qa="payroll-profile-deduction"
-        />
-        <TextInput
-          label="Региональный МРОТ, ₽ (необязательно)"
-          value={regionalMrot}
-          onUpdate={setRegionalMrot}
-          disabled={!canUpdate}
-          qa="payroll-profile-mrot"
-        />
-      </div>
-      {error ? (
-        <p className={styles.error} role="alert">
-          {error}
-        </p>
-      ) : null}
-      {canUpdate ? (
-        <div className={styles.toolbar}>
-          <span className={styles.spacer} />
-          <Button
-            view="action"
-            loading={updateMutation.isPending}
-            onClick={() => void save()}
-            qa="payroll-profile-save"
-          >
-            Сохранить профиль
-          </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-export function PayrollProfilesPanel() {
-  const employeesQuery = useAllEmployeesQuery();
-  const canUpdate = usePermission(PERMISSIONS.payrollProfileUpdate);
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<number | null>(null);
-  const employees = employeesQuery.data ?? [];
-  const employeeId = selectedEmployeeId ?? (employees.length > 0 ? employees[0].id : null);
-  const profileQuery = usePayrollProfileQuery(employeeId);
-
-  const employeeOptions = employees.map((employee) => ({
-    value: String(employee.id),
-    content: `${employee.fullName} · ${employee.position}`,
-  }));
-
-  return (
-    <div className={styles.panel}>
-      <div className={styles.toolbar}>
-        <Select
-          label="Сотрудник"
-          width={320}
-          filterable
-          value={employeeId === null ? [] : [String(employeeId)]}
-          options={employeeOptions}
-          onUpdate={(value) => setSelectedEmployeeId(value[0] ? Number(value[0]) : null)}
-          qa="payroll-profile-employee"
-        />
-        {profileQuery.data ? (
-          <Label theme={profileQuery.data.isDefault ? 'normal' : 'success'} size="xs">
-            {profileQuery.data.isDefault ? 'по умолчанию' : 'сохранён'}
-          </Label>
-        ) : null}
-      </div>
-
-      {employeeId === null ? (
-        <EmptyState title="Нет сотрудников" description="Добавьте сотрудника, чтобы настроить налоговый профиль" />
-      ) : profileQuery.isLoading ? (
-        <SectionLoader />
-      ) : profileQuery.isError ? (
-        <ErrorState message="Не удалось загрузить профиль" onRetry={() => void profileQuery.refetch()} />
-      ) : profileQuery.data ? (
-        <PayrollProfileForm
-          key={`${employeeId}:${profileQuery.data.updatedAt ?? profileQuery.data.createdAt}:${profileQuery.data.isDefault}`}
-          employeeId={employeeId}
-          profile={profileQuery.data}
-          canUpdate={canUpdate}
         />
       ) : null}
     </div>
@@ -628,23 +703,32 @@ function PayrollAdjustmentModal({
   );
   const [period, setPeriod] = useState(adjustment?.period ?? today());
   const [kind, setKind] = useState<PayrollAdjustmentKind>(adjustment?.kind ?? 'bonus');
-  const [amount, setAmount] = useState(adjustment ? minorUnitsToInput(adjustment.amount, 2) : '0,00');
+  const [amount, setAmount] = useState(adjustment ? minorUnitsToInput(adjustment.amount, 2) : '');
   const [taxable, setTaxable] = useState(adjustment?.taxable ?? true);
   const [contributionBase, setContributionBase] = useState(adjustment?.contributionBase ?? true);
   const [comment, setComment] = useState(adjustment?.comment ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const validate = (): Record<string, string> => {
+    const next: Record<string, string> = {};
+    if (!employeeId) next.employee = 'Выберите сотрудника';
+    if (!period) next.period = 'Укажите дату периода';
+    const amountKopecks = parseRublesInput(amount);
+    if (amount.trim() === '') next.amount = 'Укажите сумму корректировки';
+    else if (amountKopecks === null || amountKopecks <= 0) {
+      next.amount = 'Введите положительную сумму в рублях, например 5000 или 5000,50';
+    }
+    return next;
+  };
 
   const save = async (): Promise<void> => {
-    setError(null);
+    setServerError(null);
+    const validation = validate();
+    setErrors(validation);
+    if (Object.keys(validation).length > 0) return;
     const amountKopecks = parseRublesInput(amount);
-    if (!employeeId) {
-      setError('Выберите сотрудника');
-      return;
-    }
-    if (amountKopecks === null || amountKopecks <= 0) {
-      setError('Введите положительную сумму');
-      return;
-    }
+    if (amountKopecks === null) return;
     const payload = {
       employeeId: Number(employeeId),
       period,
@@ -663,69 +747,101 @@ function PayrollAdjustmentModal({
         notifySuccess('Корректировка создана');
       }
       onClose();
-    } catch (saveError) {
-      setError(errorMessage(saveError));
+    } catch (error) {
+      const human = humanizePayrollError(error, 'Не удалось сохранить корректировку');
+      setServerError(human.message);
     }
   };
-
-  const employeeOptions = (employeesQuery.data ?? []).map((employee) => ({
-    value: String(employee.id),
-    content: `${employee.fullName} · ${employee.position}`,
-  }));
 
   return (
     <Dialog open onClose={onClose} size="m" qa="payroll-adjustment-dialog">
       <Dialog.Header caption={adjustment ? 'Изменить корректировку' : 'Новая корректировка'} />
       <Dialog.Body>
         <div className={styles.formStack}>
-          <Select
-            label="Сотрудник"
-            filterable
-            value={employeeId === '' ? [] : [employeeId]}
-            options={employeeOptions}
-            onUpdate={(value) => setEmployeeId(value[0] ?? '')}
-            qa="payroll-adjustment-employee"
-          />
-          <div className={styles.grid}>
-            <TextInput
-              label="Период (YYYY-MM-DD)"
-              value={period}
-              onUpdate={setPeriod}
-              qa="payroll-adjustment-period"
+          {serverError ? (
+            <PayrollNotice tone="danger" role="alert">
+              {serverError}
+            </PayrollNotice>
+          ) : null}
+          <PayrollField label="Сотрудник" htmlFor="adjustment-employee" error={errors.employee} required>
+            <EmployeeSearchSelect
+              id="adjustment-employee"
+              employees={employeesQuery.data ?? []}
+              value={employeeId}
+              onChange={(value) => {
+                setEmployeeId(value);
+                setErrors((previous) => ({ ...previous, employee: '' }));
+              }}
+              errorMessage={errors.employee}
+              qa="payroll-adjustment-employee"
             />
-            <Select
-              label="Вид"
-              value={[kind]}
-              options={ADJUSTMENT_KIND_OPTIONS}
-              onUpdate={(value) => setKind((value[0] ?? 'bonus') as PayrollAdjustmentKind)}
-              qa="payroll-adjustment-kind"
-            />
+          </PayrollField>
+          <div className={styles.grid2}>
+            <PayrollField
+              label="Период"
+              htmlFor="adjustment-period"
+              error={errors.period}
+              hint="Дата, к месяцу которой относится корректировка"
+              required
+            >
+              <DatePicker
+                format={UI_DATE_FORMAT}
+                value={fromApiDate(period)}
+                onUpdate={(value) => {
+                  if (value) setPeriod(toApiDate(value));
+                }}
+              />
+            </PayrollField>
+            <PayrollField label="Вид корректировки" htmlFor="adjustment-kind" required>
+              <Select
+                id="adjustment-kind"
+                width="max"
+                value={[kind]}
+                options={ADJUSTMENT_KIND_OPTIONS}
+                onUpdate={(value) => setKind((value[0] ?? 'bonus') as PayrollAdjustmentKind)}
+                qa="payroll-adjustment-kind"
+              />
+            </PayrollField>
           </div>
-          <TextInput
-            label="Сумма, ₽"
-            value={amount}
-            onUpdate={setAmount}
-            qa="payroll-adjustment-amount"
-          />
-          <div className={styles.controls}>
+          <PayrollField label="Сумма" htmlFor="adjustment-amount" error={errors.amount} required>
+            <TextInput
+              id="adjustment-amount"
+              value={amount}
+              onUpdate={(value) => {
+                setAmount(value);
+                setErrors((previous) => ({ ...previous, amount: '' }));
+              }}
+              placeholder="Например, 5 000,00"
+              endContent={<span aria-hidden>₽</span>}
+              controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+              validationState={errors.amount ? 'invalid' : undefined}
+              qa="payroll-adjustment-amount"
+            />
+          </PayrollField>
+          <div className={styles.stack} style={{ gap: 6 }}>
             <Checkbox checked={taxable} onUpdate={setTaxable} content="Облагается НДФЛ" />
             <Checkbox
               checked={contributionBase}
               onUpdate={setContributionBase}
-              content="Входит в базу взносов"
+              content="Входит в базу страховых взносов"
             />
+            <span className={styles.hint}>
+              Снимите флажок, если выплата не облагается налогом или не входит в базу взносов.
+            </span>
           </div>
-          <TextInput
+          <PayrollField
             label="Комментарий"
-            value={comment}
-            onUpdate={setComment}
-            qa="payroll-adjustment-comment"
-          />
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
+            htmlFor="adjustment-comment"
+            hint="Необязательно; например, основание премии или удержания"
+          >
+            <TextInput
+              id="adjustment-comment"
+              value={comment}
+              onUpdate={setComment}
+              controlProps={{ maxLength: 2000 }}
+              qa="payroll-adjustment-comment"
+            />
+          </PayrollField>
         </div>
       </Dialog.Body>
       <Dialog.Footer
@@ -748,6 +864,9 @@ export function PayrollAdjustmentsPanel() {
   const [employeeId, setEmployeeId] = useState('all');
   const [kind, setKind] = useState<'all' | PayrollAdjustmentKind>('all');
   const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [sort, setSort] = useState('period');
+  const [order, setOrder] = useState<SortOrder>('desc');
   const [modal, setModal] = useState<{ open: boolean; adjustment: PayrollAdjustment | null }>({
     open: false,
     adjustment: null,
@@ -761,40 +880,160 @@ export function PayrollAdjustmentsPanel() {
       kind: kind === 'all' ? null : kind,
     },
     page,
-    20,
+    perPage,
   );
 
-  const employeeOptions = [
-    { value: 'all', content: 'Все сотрудники' },
-    ...(employeesQuery.data ?? []).map((employee) => ({
-      value: String(employee.id),
-      content: `${employee.fullName} · ${employee.position}`,
-    })),
-  ];
+  const filterCount = (employeeId !== 'all' ? 1 : 0) + (kind !== 'all' ? 1 : 0);
+  const resetFilters = (): void => {
+    setEmployeeId('all');
+    setKind('all');
+    setPage(1);
+  };
 
   const deleteAdjustment = async (adjustment: PayrollAdjustment): Promise<void> => {
     try {
       await deleteMutation.mutateAsync(adjustment.id);
-      notifySuccess('Корректировка удалена');
+      notifySuccess('Корректировка удалена', adjustment.employeeName ?? '');
       setDeleting(null);
     } catch (error) {
-      notifyError('Не удалось удалить корректировку', errorMessage(error));
+      const human = humanizePayrollError(error, 'Не удалось удалить корректировку');
+      notifyError(human.title, human.message);
     }
   };
 
+  const changeSort = (field: string): void => {
+    const next = nextSortOrder(sort, order, field, field === 'employee' ? 'asc' : 'desc');
+    setSort(next.sort);
+    setOrder(next.order);
+  };
+
+  const sortedItems = useMemo(() => {
+    const items = query.data?.items ?? [];
+    const factor = order === 'asc' ? 1 : -1;
+    return [...items].sort((left, right) => {
+      let result = 0;
+      if (sort === 'employee') {
+        result = (left.employeeName ?? '').localeCompare(right.employeeName ?? '', 'ru');
+      } else if (sort === 'amount') {
+        result = left.amount - right.amount;
+      } else if (sort === 'kind') {
+        result = left.kind.localeCompare(right.kind);
+      } else {
+        result = left.period.localeCompare(right.period);
+      }
+      return result === 0 ? left.id - right.id : result * factor;
+    });
+  }, [order, query.data?.items, sort]);
+
+  const columns: Array<PayrollColumn<PayrollAdjustment>> = [
+    {
+      key: 'employee',
+      label: 'Сотрудник',
+      sortField: 'employee',
+      render: (row) => <span className={styles.strong}>{row.employeeName ?? 'Сотрудник'}</span>,
+    },
+    {
+      key: 'period',
+      label: 'Период',
+      sortField: 'period',
+      render: (row) => formatDateRu(row.period),
+    },
+    {
+      key: 'kind',
+      label: 'Вид',
+      sortField: 'kind',
+      render: (row) => ADJUSTMENT_KIND_LABEL[row.kind],
+    },
+    {
+      key: 'amount',
+      label: 'Сумма',
+      align: 'end',
+      sortField: 'amount',
+      render: (row) => <MoneyOrEmpty value={row.amount} />,
+    },
+    {
+      key: 'taxable',
+      label: 'НДФЛ',
+      render: (row) => (row.taxable ? 'Облагается' : 'Не облагается'),
+    },
+    {
+      key: 'contributionBase',
+      label: 'Взносы',
+      render: (row) => (row.contributionBase ? 'Входит в базу' : 'Не входит в базу'),
+    },
+    {
+      key: 'comment',
+      label: 'Комментарий',
+      render: (row) => row.comment ?? '—',
+    },
+    {
+      key: 'actions',
+      label: 'Действия',
+      align: 'end',
+      render: (row) => (
+        <div className={styles.actions}>
+          <PayrollDisabledHint disabled={!canUpdate} reason="Недостаточно прав для изменения корректировки">
+            <Button
+              view="flat"
+              size="s"
+              onClick={() => setModal({ open: true, adjustment: row })}
+              disabled={!canUpdate}
+              aria-label={`Изменить корректировку для ${row.employeeName ?? 'сотрудника'}`}
+            >
+              <Pencil width={16} height={16} aria-hidden />
+            </Button>
+          </PayrollDisabledHint>
+          <PayrollDisabledHint disabled={!canDelete} reason="Недостаточно прав для удаления корректировки">
+            <Button
+              view="flat"
+              size="s"
+              onClick={() => setDeleting(row)}
+              disabled={!canDelete}
+              aria-label={`Удалить корректировку для ${row.employeeName ?? 'сотрудника'}`}
+            >
+              <TrashBin width={16} height={16} aria-hidden />
+            </Button>
+          </PayrollDisabledHint>
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-qa="payroll-adjustments-panel">
+      <div className={styles.sectionHeader}>
+        <div className={styles.stack} style={{ gap: 2 }}>
+          <h2 className={styles.sectionTitle}>Корректировки ФОТ</h2>
+          <span className={styles.hint}>
+            Премии, удержания и разовые выплаты, которые учитываются в расчёте начислений за месяц периода.
+          </span>
+        </div>
+        <PayrollDisabledHint disabled={!canCreate} reason="Недостаточно прав для создания корректировки">
+          <Button
+            view="action"
+            disabled={!canCreate}
+            onClick={() => setModal({ open: true, adjustment: null })}
+            qa="payroll-adjustment-create"
+          >
+            <Button.Icon>
+              <Plus width={16} height={16} aria-hidden />
+            </Button.Icon>
+            Новая корректировка
+          </Button>
+        </PayrollDisabledHint>
+      </div>
+
       <div className={styles.toolbar}>
-        <Select
-          label="Сотрудник"
-          width={280}
-          filterable
-          value={[employeeId]}
-          options={employeeOptions}
-          onUpdate={(value) => {
-            setEmployeeId(value[0] ?? 'all');
+        <EmployeeSearchSelect
+          employees={employeesQuery.data ?? []}
+          value={employeeId}
+          onChange={(value) => {
+            setEmployeeId(value || 'all');
             setPage(1);
           }}
+          includeAll
+          label="Сотрудник"
+          width={300}
           qa="payroll-adjustment-filter-employee"
         />
         <Select
@@ -808,88 +1047,91 @@ export function PayrollAdjustmentsPanel() {
           }}
           qa="payroll-adjustment-filter-kind"
         />
-        <span className={styles.spacer} />
-        {canCreate ? (
-          <Button
-            view="action"
-            onClick={() => setModal({ open: true, adjustment: null })}
-            qa="payroll-adjustment-create"
-          >
-            <Button.Icon>
-              <Plus width={16} height={16} />
-            </Button.Icon>
-            Новая корректировка
+        {filterCount > 0 ? (
+          <Button view="flat" onClick={resetFilters} qa="payroll-adjustment-reset-filters">
+            Сбросить фильтры
           </Button>
         ) : null}
       </div>
 
       {query.isLoading ? (
-        <SectionLoader />
+        <TableSkeleton rows={5} columns={6} label="Загрузка корректировок ФОТ" />
       ) : query.isError ? (
-        <ErrorState message="Не удалось загрузить корректировки" onRetry={() => void query.refetch()} />
+        <ErrorState
+          message="Не удалось загрузить корректировки. Проверьте соединение и повторите попытку."
+          onRetry={() => void query.refetch()}
+        />
       ) : !query.data || query.data.items.length === 0 ? (
-        <EmptyState
-          title="Корректировок нет"
-          description="Премии и удержания за месяц включаются в расчёт при наличии периода"
+        <PayrollEmptyState
+          title={filterCount > 0 ? 'Корректировки не найдены' : 'Корректировок пока нет'}
+          description={
+            filterCount > 0
+              ? 'Измените фильтры или сбросьте их, чтобы увидеть все корректировки.'
+              : 'Добавьте премию или удержание за месяц, чтобы включить их в расчёт начислений.'
+          }
+          action={
+            filterCount > 0 ? (
+              <Button view="outlined" onClick={resetFilters}>
+                Сбросить фильтры
+              </Button>
+            ) : canCreate ? (
+              <Button view="action" onClick={() => setModal({ open: true, adjustment: null })}>
+                Новая корректировка
+              </Button>
+            ) : undefined
+          }
+          qa="payroll-adjustments-empty"
         />
       ) : (
         <>
-          <div className={styles.scroll}>
-            <table className={styles.table} data-qa="payroll-adjustments-table">
-              <thead>
-                <tr>
-                  <th>Сотрудник</th>
-                  <th>Период</th>
-                  <th>Вид</th>
-                  <th className={styles.right}>Сумма</th>
-                  <th>НДФЛ</th>
-                  <th>Взносы</th>
-                  <th>Комментарий</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {query.data.items.map((adjustment) => (
-                  <tr key={adjustment.id}>
-                    <td>{adjustment.employeeName ?? `#${adjustment.employeeId}`}</td>
-                    <td>{formatDateRu(adjustment.period)}</td>
-                    <td>{ADJUSTMENT_KIND_LABEL[adjustment.kind]}</td>
-                    <td className={styles.right}>{formatKopecks(adjustment.amount)}</td>
-                    <td>{adjustment.taxable ? 'да' : 'нет'}</td>
-                    <td>{adjustment.contributionBase ? 'да' : 'нет'}</td>
-                    <td className={styles.muted}>{adjustment.comment ?? '—'}</td>
-                    <td>
-                      <div className={styles.actions}>
-                        {canUpdate ? (
-                          <Button
-                            view="flat"
-                            size="s"
-                            onClick={() => setModal({ open: true, adjustment })}
-                            aria-label="Изменить корректировку"
-                          >
-                            <Pencil width={16} height={16} />
-                          </Button>
-                        ) : null}
-                        {canDelete ? (
-                          <Button
-                            view="flat"
-                            size="s"
-                            onClick={() => setDeleting(adjustment)}
-                            aria-label="Удалить корректировку"
-                          >
-                            <TrashBin width={16} height={16} />
-                          </Button>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <PayrollTable
+            columns={columns}
+            rows={sortedItems}
+            rowKey={(row) => row.id}
+            sort={sort}
+            order={order}
+            onSort={changeSort}
+            ariaLabel="Корректировки ФОТ"
+            qa="payroll-adjustments-table"
+            mobileCard={(row) => (
+              <div className={styles.card}>
+                <div className={styles.cardHeader}>
+                  <div className={styles.stack} style={{ gap: 2 }}>
+                    <span className={styles.strong}>{row.employeeName ?? 'Сотрудник'}</span>
+                    <span className={styles.hint}>
+                      {formatDateRu(row.period)} · {ADJUSTMENT_KIND_LABEL[row.kind]}
+                    </span>
+                  </div>
+                  <span className={styles.strong}>
+                    <MoneyOrEmpty value={row.amount} />
+                  </span>
+                </div>
+                <div className={styles.meta}>
+                  <span>{row.taxable ? 'Облагается НДФЛ' : 'Не облагается НДФЛ'}</span>
+                  <span>{row.contributionBase ? 'Входит в базу взносов' : 'Не входит в базу взносов'}</span>
+                  {row.comment ? <span>{row.comment}</span> : null}
+                </div>
+                <div className={styles.cardActions}>
+                  {canUpdate ? (
+                    <Button size="s" view="outlined" onClick={() => setModal({ open: true, adjustment: row })}>
+                      Изменить
+                    </Button>
+                  ) : null}
+                  {canDelete ? (
+                    <Button size="s" view="outlined-danger" onClick={() => setDeleting(row)}>
+                      Удалить
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            )}
+          />
           <DataPagination
             page={query.data}
-            onPageChange={(nextPage) => setPage(nextPage)}
+            onPageChange={(nextPage, nextPerPage) => {
+              setPage(nextPage);
+              setPerPage(nextPerPage);
+            }}
           />
         </>
       )}
@@ -905,7 +1147,13 @@ export function PayrollAdjustmentsPanel() {
       <ConfirmDialog
         open={deleting !== null}
         title="Удалить корректировку?"
-        message="Корректировка будет удалена; ранее созданные начисления не пересчитываются автоматически."
+        message={
+          <>
+            Корректировка для <b>{deleting?.employeeName ?? 'сотрудника'}</b> на сумму{' '}
+            <b>{deleting ? formatKopecks(deleting.amount) : '—'}</b> будет удалена. Ранее созданные начисления
+            не пересчитываются автоматически — при необходимости пересчитайте их вручную.
+          </>
+        }
         confirmLabel="Удалить"
         danger
         loading={deleteMutation.isPending}

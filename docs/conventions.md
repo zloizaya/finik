@@ -168,6 +168,25 @@
 - Tax: `patent`/`osno` считаются как `usn_income`; база = доходы, для
   `usn_income_expense` — доходы−расходы (не меньше нуля).
 
+### Производственный календарь (Payroll)
+- Тип дня — `ProductionCalendarDayType` (`working`/`weekend`/`holiday`/`shortened`),
+  часы — `numeric(5,2)` 0..24. Нормативы: `working=8`, `shortened=7`,
+  `weekend`/`holiday=0`; явный `hours` переопределяет норматив. `is_working`
+  всегда синхронизирован с типом (`working`/`shortened` → true), `note`
+  нормализуется (пусто → null). Legacy-вызовы `new ProductionCalendarDay($date,
+  $isWorking, $note)` и `PUT {days:[{date,isWorking,note}]}` остаются
+  совместимыми.
+- Эталон для сброса — `production_calendar_base_days`; миграция копирует туда
+  существующие настроенные годы и идемпотентно создаёт базу для текущего и
+  следующего года, `db:seed` повторно досоздаёт её без дублей. Сброс без базы
+  → `422` с `error_data.code = calendar_base_missing`.
+- Массовые операции — `POST /payroll/calendars/{year}/bulk` и `/reset` с
+  `Idempotency-Key`; имена маршрутов `payroll-calendar/*`: чтение доступно
+  admin/accountant, мутации — только admin (accountant не получает их по
+  префиксу `payroll/`, т.к. имена начинаются с `payroll-calendar/`).
+- Все изменения календаря пишутся в Audit (`entityType=payroll_calendar`) и
+  возвращают обновлённый календарь вместе с `affectedCount`.
+
 ### Идемпотентность
 - Webhook'и Bot: claim-first по `bot_processed_updates` unique `(provider, update_id)`.
 - CRM: unique `(provider, external_id, event_type)` в `crm_events`.
