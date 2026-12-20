@@ -36,7 +36,7 @@ final class MissingMasterKeyException extends RuntimeException
     {
         return new self(
             'No master key configured. Run `yii bank:credentials:generate-key` and set '
-            . 'BANK_CREDENTIALS_MASTER_KEY in the environment.',
+            . 'CREDENTIALS_MASTER_KEY in the environment.',
         );
     }
 }

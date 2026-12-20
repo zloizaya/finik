@@ -1066,13 +1066,16 @@ return [
             $container->get(DaDataSettingsServiceInterface::class),
         );
     },
-    // Мастер-ключ шифрования секретов: APP_MASTER_KEY (общий) с fallback на
-    // исторический BANK_CREDENTIALS_MASTER_KEY — старые установки продолжают
-    // работать без перенастройки.
+    // Мастер-ключ шифрования секретов: канонический CREDENTIALS_MASTER_KEY,
+    // deprecated fallback BANK_CREDENTIALS_MASTER_KEY и исторический
+    // APP_MASTER_KEY — старые установки продолжают работать без перенастройки.
     SecretBox::class => static function (): SecretBox {
-        $masterKey = getenv('APP_MASTER_KEY');
+        $masterKey = getenv('CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {
             $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        }
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('APP_MASTER_KEY');
         }
         if ($masterKey === false || trim($masterKey) === '') {
             $masterKey = '';
@@ -1081,7 +1084,13 @@ return [
         return new SecretBox($masterKey !== '' ? (string) $masterKey : null);
     },
     BankCredentialService::class => static function (): BankCredentialService {
-        $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        $masterKey = getenv('CREDENTIALS_MASTER_KEY');
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        }
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('APP_MASTER_KEY');
+        }
         if ($masterKey === false || trim($masterKey) === '') {
             $masterKey = '';
         }
@@ -1092,8 +1101,8 @@ return [
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
     },
     // Модуль Bot: репозитории привязок, настройки и транспорт мессенджеров.
-    // SecretBox — общий мастер-ключ шифрования секретов (APP_MASTER_KEY с
-    // fallback на исторический BANK_CREDENTIALS_MASTER_KEY).
+    // SecretBox — общий мастер-ключ шифрования секретов (CREDENTIALS_MASTER_KEY
+    // с fallback на deprecated BANK_CREDENTIALS_MASTER_KEY и APP_MASTER_KEY).
     BotUserLinkRepositoryInterface::class => CycleBotUserLinkRepository::class,
     BotLinkCodeRepositoryInterface::class => CycleBotLinkCodeRepository::class,
     BotProcessedUpdateRepositoryInterface::class => CycleBotProcessedUpdateRepository::class,

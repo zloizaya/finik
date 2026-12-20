@@ -23,7 +23,7 @@
 | `DB_HOST`, `POSTGRES_DB/USER/PASSWORD` | БД |
 | `APP_PORT=8080`, `POSTGRES_PORT=5432`, `FRONTEND_PORT=80` | Порты |
 | `MAX_REQUESTS` | Максимум запросов воркера FrankenPHP |
-| `BANK_CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM) |
+| `CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM, UIS, DaData, Imbox); deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY` |
 | `ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений (дефолт `/data/attachments`) |
 | `IMBOX_ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений Imbox (дефолт `/data/attachments/imbox`) |
 | `IMBOX_ATTACHMENT_MAX_SIZE` | Максимальный размер скачиваемого вложения Imbox в байтах (дефолт 50 МБ) |
@@ -35,7 +35,7 @@
 | `FINIK_API_URL`, `NEXT_PUBLIC_API_URL` | URL бэкенда для фронта |
 
 Генерация master key: `docker compose exec app php yii bank:credentials:generate-key`,
-результат — в `.env`. **Хардкода в коде нет**; тестовый ключ — только в `Makefile` `TEST_ENV`.
+результат — в `CREDENTIALS_MASTER_KEY` в `.env`. **Хардкода в коде нет**; тестовый ключ — только в `Makefile` `TEST_ENV`.
 
 ## Внешние источники производственного календаря
 Загрузка календаря (`GET /payroll/calendars/{year}/source-preview`, `POST
@@ -304,7 +304,7 @@ Registry API v2 чанками по 8 МиБ и публикует manifest по
 | `install-php-extensions xdebug` падает | Собирать из исходников GitHub (`ARG XDEBUG_VERSION`) |
 | `.dockerignore` с `*` и новый каталог | Добавить `!<путь>` в whitelist |
 | TLS Russian Trusted Root CA | `docker/ca/*.crt` + whitelist + `make build` |
-| `BANK_CREDENTIALS_MASTER_KEY` в dev | `bank:credentials:generate-key` + `.env` |
+| `CREDENTIALS_MASTER_KEY` в dev | `bank:credentials:generate-key` + `.env` |
 | Docker Desktop 4 vCPU / 3 ГБ RAM | Перед тестами `docker compose stop app frontend` |
 | Долгий прогон через `nohup &` | `docker compose run -d --name <n>` + `docker logs` |
 | Прогресс по логу | `grep -c '✔'`, не `cat -v` (UTF-8) |

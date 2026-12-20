@@ -2037,7 +2037,7 @@ disabled."}`.
 Доступ по умолчанию: **admin** (все `bank/*`), кроме `GET /bank/providers` — accountant и manager.
 
 Банковские подключения хранят учётные данные в зашифрованном виде (sodium secretbox, master-key
-из `BANK_CREDENTIALS_MASTER_KEY`). Синхронизация выписки создаёт операции (доходы/расходы) в
+из `CREDENTIALS_MASTER_KEY`). Синхронизация выписки создаёт операции (доходы/расходы) в
 привязанном кошельке и пополняет справочник контрагентов.
 
 ### GET `/bank/providers` — список провайдеров и полей подключения
@@ -7283,7 +7283,7 @@ Update без сообщения (подписка, реакция) → `{ok: tr
 |---|---|---|
 | `provider` | string | Какого мессенджера касаются `botToken`/`enabled` |
 | `enabled` | integer | `1` — включить, `0` — выключить |
-| `botToken` | string | Токен бота; `""` — удалить. Хранится зашифрованным (`SecretBox`, мастер-ключ `BANK_CREDENTIALS_MASTER_KEY`) |
+| `botToken` | string | Токен бота; `""` — удалить. Хранится зашифрованным (`SecretBox`, мастер-ключ `CREDENTIALS_MASTER_KEY`) |
 | `defaultWalletId` | integer\|null | Кошелёк по умолчанию; несуществующий → `422` |
 | `defaultDirection` | string | `expense` \| `income` |
 | `allowedChatIds` | array\<string\> | Разрешённые чаты; пустой массив снимает ограничение |
@@ -8616,10 +8616,10 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 исходящие звонки с внутреннего номера.
 
 - `GET /uis/settings` — настройки интеграции (admin). Содержит
-  `webhookConfigured` и `webhookError`; если `APP_MASTER_KEY` не задан,
+  `webhookConfigured` и `webhookError`; если `CREDENTIALS_MASTER_KEY` не задан,
   webhook-URL не генерируется, но настройки открываются без 500;
 - `PATCH /uis/settings` — `{accessToken?, apiEndpoint?, isEnabled?, employeeMap?}`
-  (admin, `accessToken` write-only). Без `APP_MASTER_KEY` сохранение токена
+  (admin, `accessToken` write-only). Без `CREDENTIALS_MASTER_KEY` сохранение токена
   возвращает 422 с пояснением;
 - `POST /uis/settings/test` — проверка подключения через `get.employees`
   (admin, без звонка);

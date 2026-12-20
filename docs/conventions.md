@@ -265,7 +265,7 @@
 
 ### Секреты (SecretBox)
 Единый `App\Shared\Security\SecretBox` (sodium secretbox, XChaCha20-Poly1305),
-master key — `BANK_CREDENTIALS_MASTER_KEY`. Payload =
+master key — `CREDENTIALS_MASTER_KEY` (deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY`). Payload =
 `base64(nonce(24B) + sealedbox)`, случайный nonce → каждый `encrypt()` даёт
 разный ciphertext. Признак наличия секрета проверять **без расшифровки**
 (`hasToken()`/`hasWebhookSecret()`), расшифровывать только при использовании.

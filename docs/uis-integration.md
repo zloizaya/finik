@@ -138,7 +138,7 @@ POST /uis/webhook/{secret}
 - **401 на webhook** — секрет в URL не совпадает с `uis_settings.webhook_secret`;
   скопируйте URL из настроек заново.
 - **`tokenConfigured: false`** — токен не сохранён или не расшифровывается;
-  проверьте `APP_MASTER_KEY`/`BANK_CREDENTIALS_MASTER_KEY`.
+  проверьте `CREDENTIALS_MASTER_KEY` (deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY`).
 - **Проверка подключения 422** — проверьте endpoint (без `/call_api/v4/`),
   токен и whitelist IP в UIS.
 - **Звонки не привязываются к контрагенту** — телефон в CRM должен совпадать

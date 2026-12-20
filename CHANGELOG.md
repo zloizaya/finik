@@ -247,6 +247,16 @@
 
 ### Changed
 
+- **Секреты: канонический env `CREDENTIALS_MASTER_KEY`.** Мастер-ключ
+  `SecretBox` переименован с `BANK_CREDENTIALS_MASTER_KEY` на
+  `CREDENTIALS_MASTER_KEY` (Bank, Bot, CRM, UIS, DaData, Imbox).
+  Старое имя `BANK_CREDENTIALS_MASTER_KEY` и исторический fallback
+  `APP_MASTER_KEY` продолжают работать; приоритет:
+  `CREDENTIALS_MASTER_KEY` → `BANK_CREDENTIALS_MASTER_KEY` → `APP_MASTER_KEY`.
+  Формат ключа, алгоритм шифрования и payload не менялись — существующие
+  зашифрованные данные расшифровываются без миграции; сообщения об отсутствии
+  ключа и `bank:credentials:generate-key` указывают новое имя. Обновлены
+  `Makefile` (`TEST_ENV`), `.env*.example`, документация и тесты.
 - **Imbox: предупреждение OAuth amoCRM перенесено в настройки CRM.** Со
   страницы Imbox полностью убран баннер OAuth (переавторизация, статус
   подключения и подсказка для не-админов). Предупреждение и кнопка

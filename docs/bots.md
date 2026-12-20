@@ -113,7 +113,7 @@ php yii bot:webhook:secret telegram
 **Токен бота и секрет webhook'а в API-ответах не отдаются** — только
 `tokenConfigured`/`webhookConfigured` (признак наличия). Шифрование —
 общий `App\Shared\Security\SecretBox`; мастер-ключ —
-`BANK_CREDENTIALS_MASTER_KEY` (тот же, что у банковских подключений).
+`CREDENTIALS_MASTER_KEY` (тот же, что у банковских подключений).
 
 ## Привязка аккаунта сотрудника
 
@@ -227,7 +227,7 @@ URL/заголовке вместо Bearer-токена). `bot/link-code` и `bo
 dev-БД:
 
 ```bash
-docker compose run -e BANK_CREDENTIALS_MASTER_KEY=<тестовый ключ> ...
+docker compose run -e CREDENTIALS_MASTER_KEY=<тестовый ключ> ...
 ```
 
 Признаки (`tokenConfigured`, `webhookConfigured`) теперь проверяются без
@@ -238,7 +238,7 @@ docker compose run -e BANK_CREDENTIALS_MASTER_KEY=<тестовый ключ> ..
 **Проверить, каким ключом записан blob:**
 
 ```php
-$key = base64_decode(getenv('BANK_CREDENTIALS_MASTER_KEY'), true);
+$key = base64_decode(getenv('CREDENTIALS_MASTER_KEY'), true);
 $p   = base64_decode($storedValue, true);
 $ok  = sodium_crypto_secretbox_open(substr($p, 24), substr($p, 0, 24), $key) !== false;
 ```
@@ -251,6 +251,7 @@ docker compose exec db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
 make yii bot:webhook:setup telegram     # затем bot:webhook:setup max
 ```
 
-Мастер-ключ — `APP_MASTER_KEY` с fallback на `BANK_CREDENTIALS_MASTER_KEY`
-(см. `config/common/di/modules.php`). Генерация:
+Мастер-ключ — `CREDENTIALS_MASTER_KEY` (deprecated fallback —
+`BANK_CREDENTIALS_MASTER_KEY`, исторический fallback — `APP_MASTER_KEY`;
+см. `config/common/di/modules.php`). Генерация:
 `make yii bank:credentials:generate-key`.

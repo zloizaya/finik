@@ -40,6 +40,8 @@ final class BankCredentialServiceTest extends Unit
 {
     private const MASTER_KEY = 'kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=';
 
+    private const LEGACY_CIPHERTEXT = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGteEwaCSbsNZ6y2Rr4ArKU/xWQjgUVn5l0tTgNzAPtP5WG0SHWMe5ZbsQQ6/6RKKR28muNmNL9ryeAoEXCbM/KNr5Xehcx7YULFoCBMJXFOaPdkXLJxQcfmdPhDFEXz8SIu+AzAGjDbPOt3r+Js=';
+
     private function service(?string $key = self::MASTER_KEY): BankCredentialService
     {
         return new BankCredentialService($key);
@@ -93,6 +95,25 @@ final class BankCredentialServiceTest extends Unit
     {
         $this->expectException(MissingMasterKeyException::class);
         $this->service(null)->encrypt(['k' => 'v']);
+    }
+
+    public function testMissingMasterKeyMessageReferencesCanonicalEnvVariable(): void
+    {
+        try {
+            $this->service(null)->encrypt(['k' => 'v']);
+            $this->fail('Expected MissingMasterKeyException was not thrown.');
+        } catch (MissingMasterKeyException $exception) {
+            $this->assertStringContainsString('CREDENTIALS_MASTER_KEY', $exception->getMessage());
+        }
+    }
+
+    public function testDecryptsLegacyCiphertextAfterEnvRename(): void
+    {
+        $this->assertSame([
+            'client_id' => 'legacy-client',
+            'client_secret' => 'legacy-secret',
+            'refresh_token' => 'legacy-refresh',
+        ], $this->service()->decrypt(self::LEGACY_CIPHERTEXT));
     }
 
     public function testDecryptWithoutMasterKeyThrows(): void

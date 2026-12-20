@@ -173,7 +173,7 @@
 | `install-php-extensions xdebug` | PECL-зеркало недоступно — собирать из исходников GitHub (`ARG XDEBUG_VERSION`) |
 | `.dockerignore` с `*` | Новый каталог под `docker/` требует `!<путь>` в whitelist |
 | TLS Russian Trusted Root CA | Корень в `docker/ca/`, whitelist в `.dockerignore`, `make build` после правки |
-| `BANK_CREDENTIALS_MASTER_KEY` в dev | `docker compose exec app php yii bank:credentials:generate-key` → `.env` |
+| `CREDENTIALS_MASTER_KEY` в dev | `docker compose exec app php yii bank:credentials:generate-key` → `.env` |
 | `SWAGGER_PUBLIC` в prod | `@if !env(SWAGGER_PUBLIC)` `{ respond /swagger* 404 }` в Caddyfile |
 | Проброс 5432 в dev | Комментарий «не для прода»; в prod-compose порт не пробрасывается |
 | FrankenPHP воркер (stale ORM) | Точечный `refreshHeap()` в местах, где проявлялось |

@@ -121,7 +121,7 @@ final readonly class UisSettingsController
                 $this->settings->setToken($token === '' || $token === null ? null : $token);
             } catch (MissingSecretBoxKeyException) {
                 return $this->responseFactory->fail(
-                    'Сохранение токена недоступно: не настроен мастер-ключ шифрования (APP_MASTER_KEY).',
+                    'Сохранение токена недоступно: не настроен мастер-ключ шифрования (CREDENTIALS_MASTER_KEY).',
                     httpCode: Status::UNPROCESSABLE_ENTITY,
                 );
             }
@@ -182,9 +182,9 @@ final readonly class UisSettingsController
         try {
             $secret = $this->settings->ensureWebhookSecret();
         } catch (MissingSecretBoxKeyException) {
-            // Настройки должны открываться даже без APP_MASTER_KEY: webhook
+            // Настройки должны открываться даже без CREDENTIALS_MASTER_KEY: webhook
             // останется недоступным, а UI покажет предупреждение.
-            $webhookError = 'Мастер-ключ шифрования не настроен (APP_MASTER_KEY).';
+            $webhookError = 'Мастер-ключ шифрования не настроен (CREDENTIALS_MASTER_KEY).';
         }
 
         return [

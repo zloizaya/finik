@@ -54,7 +54,7 @@ https://<host>/imbox/amocrm/oauth/callback
 права маршрутов: `make yii CLI_ARGS='migrate:up --no-interaction'` и
 `make yii CLI_ARGS='admin:sync'`.
 
-Access и refresh токены шифруются общим `SecretBox` (`APP_MASTER_KEY`).
+Access и refresh токены шифруются общим `SecretBox` (`CREDENTIALS_MASTER_KEY`).
 Refresh выполняется автоматически, если access token истёк и refresh token
 ещё действителен. Refresh token одноразовый: после обновления сохраняется
 новая пара.
