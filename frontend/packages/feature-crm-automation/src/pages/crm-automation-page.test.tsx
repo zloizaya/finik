@@ -550,11 +550,17 @@ describe('CrmAutomationPage', () => {
     const allChip = screen.getByRole('button', { name: 'Всего: 2' });
     const activeChip = screen.getByRole('button', { name: 'Активные: 1' });
     const inactiveChip = screen.getByRole('button', { name: 'Выключенные: 1' });
+    const reset = screen.getByRole('button', { name: 'Сбросить фильтры' });
+    expect(screen.queryByRole('button', { name: /Активных:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Выключенных:/ })).toBeNull();
+    expect(reset).toBeDisabled();
     expect(allChip).toHaveAttribute('aria-pressed', 'true');
     expect(allChip).toHaveAttribute('title', 'Всего правил: 2. Показать все правила');
     expect(activeChip.getAttribute('title')).toContain('Активные правила: 1');
     expect(activeChip).toHaveTextContent('Активные: 1');
     expect(activeChip).not.toHaveTextContent('…');
+    expect(activeChip).toHaveAttribute('aria-pressed', 'false');
+    expect(inactiveChip).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(activeChip);
     await waitFor(() => {
@@ -566,6 +572,7 @@ describe('CrmAutomationPage', () => {
     expect(activeChip).toHaveAttribute('aria-pressed', 'true');
     expect(allChip).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Активных фильтров: 1')).toBeInTheDocument();
+    expect(reset).not.toBeDisabled();
 
     // Повторный клик сбрасывает фильтр статуса.
     fireEvent.click(activeChip);
@@ -577,6 +584,7 @@ describe('CrmAutomationPage', () => {
     expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBeNull();
     expect(activeChip).toHaveAttribute('aria-pressed', 'false');
     expect(allChip).toHaveAttribute('aria-pressed', 'true');
+    expect(reset).toBeDisabled();
 
     fireEvent.click(inactiveChip);
     await waitFor(() => {
@@ -586,6 +594,7 @@ describe('CrmAutomationPage', () => {
     });
     expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBe('inactive');
     expect(inactiveChip).toHaveAttribute('aria-pressed', 'true');
+    expect(allChip).toHaveAttribute('aria-pressed', 'false');
     expect(inactiveChip.className).toMatch(/summaryChipSelected/);
 
     fireEvent.click(allChip);
@@ -593,21 +602,134 @@ describe('CrmAutomationPage', () => {
       expect(new URLSearchParams(window.location.hash.split('?')[1]).get('status')).toBeNull();
     });
     expect(allChip).toHaveAttribute('aria-pressed', 'true');
-
-    const reset = screen.getByRole('button', { name: 'Сбросить фильтры' });
+    expect(inactiveChip).toHaveAttribute('aria-pressed', 'false');
     expect(reset).toBeDisabled();
   });
 
-  it('keeps summary chips unclipped: nowrap full text and equal height CSS', () => {
+  it('keeps compact summary chips and shared footer CSS unclipped and aligned with contacts', () => {
     const css = readFileSync('packages/feature-crm-automation/src/ui/crm-automation.module.css', 'utf8');
-    const summaryBlock = /\.summaryChip\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    const block = (selector: string) => {
+      const match = new RegExp(`${selector.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\s*\\{([^}]*)\\}`).exec(css);
+      return match?.[1] ?? '';
+    };
+
+    const tabPanelBlock = block('.tabPanel');
+    expect(tabPanelBlock).toContain('display: flex');
+    expect(tabPanelBlock).toContain('flex-direction: column');
+    expect(tabPanelBlock).toContain('gap: var(--g-spacing-3)');
+
+    const summaryBarBlock = block('.summaryBar');
+    expect(summaryBarBlock).toContain('flex-wrap: wrap');
+    expect(summaryBarBlock).toContain('gap: var(--g-spacing-2)');
+    expect(summaryBarBlock).toContain('max-width: 100%');
+    expect(summaryBarBlock).toContain('overflow: visible');
+
+    const summaryBlock = block('.summaryChip');
+    expect(summaryBlock).toContain('box-sizing: border-box');
+    expect(summaryBlock).toContain('height: 32px');
+    expect(summaryBlock).toContain('padding: 6px 10px');
+    expect(summaryBlock).toContain('border-radius: 8px');
+    expect(summaryBlock).toContain('font-size: 13px');
+    expect(summaryBlock).toContain('font-weight: 500');
+    expect(summaryBlock).toContain('line-height: 20px');
     expect(summaryBlock).toContain('white-space: nowrap');
-    expect(summaryBlock).toContain('min-height: 44px');
-    expect(summaryBlock).toContain('border-radius: var(--g-border-radius-m)');
+
     const selectedSelector = ".summaryChip[aria-pressed='true']";
     expect(css).toContain(selectedSelector);
     const selectedBlock = css.slice(css.indexOf(selectedSelector)).split('}')[0];
-    expect(selectedBlock).toContain('background: var(--g-color-base-brand)');
+    expect(selectedBlock).toContain('border-color: var(--g-color-line-info)');
+    expect(selectedBlock).toContain('background: var(--g-color-base-info-light)');
+    expect(selectedBlock).toContain('color: var(--g-color-text-info-heavy)');
+    expect(selectedBlock).not.toContain('var(--g-color-base-brand)');
+    expect(selectedBlock).not.toContain('#fff');
+
+    const footerBlock = block('.tableFooter');
+    expect(footerBlock).toContain('border-top: 1px solid var(--g-color-line-generic)');
+    expect(footerBlock).toContain('padding: 0 var(--g-spacing-4) var(--g-spacing-4)');
+    expect(footerBlock).not.toContain('overflow-x: auto');
+    expect(css).not.toContain('.paginationWrap');
+  });
+
+  it('restores pagination from URL, syncs page/perPage and resets to page 1 on filters and search', async () => {
+    mocks.rules = Array.from({ length: 25 }, (_, index) =>
+      makeRule({
+        id: index + 1,
+        name: `Правило ${String(index + 1).padStart(2, '0')}`,
+        priority: (index + 1) * 10,
+        isActive: index % 2 === 0,
+      }),
+    );
+    window.history.replaceState(null, '', '#/crm/automation?page=2&perPage=20&other=keep');
+    await renderPage();
+    await screen.findByText('Правило 21');
+
+    expect(mocks.rulesQuery).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 2, perPage: 20 }),
+    );
+    const pagination = qa('automation-pagination') as HTMLElement;
+    const nav = screen.getByRole('navigation', { name: 'Постраничная навигация' });
+    expect(pagination).toContainElement(nav);
+    expect(screen.getByText('Найдено: 25')).toBeInTheDocument();
+    expect(qa('pagination-page-2')).toHaveAttribute('aria-pressed', 'true');
+    expect(qa('pagination-page-1')).toHaveAttribute('aria-pressed', 'false');
+    expect(qa('pagination-button-next')).toBeDisabled();
+    expect(qa('pagination-button-previous')).not.toBeDisabled();
+
+    fireEvent.click(qa('pagination-page-1') as HTMLElement);
+    await waitFor(() => {
+      expect(mocks.rulesQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, perPage: 20 }),
+      );
+    });
+    await screen.findByText('Правило 01');
+    let params = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(params.get('page')).toBeNull();
+    expect(params.get('perPage')).toBe('20');
+    expect(params.get('other')).toBe('keep');
+
+    // Возврат на вторую страницу и сброс на page=1 при клике по фильтру статуса.
+    fireEvent.click(qa('pagination-button-next') as HTMLElement);
+    await screen.findByText('Правило 21');
+    params = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(params.get('page')).toBe('2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Активные: 13' }));
+    await waitFor(() => {
+      expect(mocks.rulesQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ isActive: true, page: 1, perPage: 20 }),
+      );
+    });
+    await screen.findByText('Правило 01');
+    params = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(params.get('status')).toBe('active');
+    expect(params.get('page')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
+    await waitFor(() => {
+      expect(mocks.rulesQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ isActive: null, page: 1, perPage: 20 }),
+      );
+    });
+    await screen.findByText('Правило 01');
+
+    // Возврат на page=2 и сброс на page=1 после debounce-поиска.
+    fireEvent.click(qa('pagination-page-2') as HTMLElement);
+    await screen.findByText('Правило 21');
+    params = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(params.get('page')).toBe('2');
+
+    fireEvent.change(inputFor('automation-search'), { target: { value: 'Правило 2' } });
+    await waitFor(
+      () => {
+        expect(mocks.rulesQuery).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'Правило 2', page: 1, perPage: 20 }),
+        );
+      },
+      { timeout: 1500 },
+    );
+    params = new URLSearchParams(window.location.hash.split('?')[1]);
+    expect(params.get('search')).toBe('Правило 2');
+    expect(params.get('page')).toBeNull();
   });
 
   it('uses a single switch+label status control and confirms disabling active rules', async () => {

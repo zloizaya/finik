@@ -2154,10 +2154,31 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/contacts') {
       const counterpartyId = url.searchParams.get('counterpartyId');
-      const filtered = counterpartyId
-        ? mockContacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
-        : mockContacts;
-      return ok(route, LIST(filtered));
+      const status = url.searchParams.get('status');
+      const standalone = url.searchParams.get('standalone');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockContacts
+        .filter((contact) =>
+          counterpartyId ? String(contact.counterpartyId ?? '') === counterpartyId : true,
+        )
+        .filter((contact) => (status ? contact.status === status : true))
+        .filter((contact) => (standalone === 'true' ? contact.counterpartyId == null : true))
+        .filter((contact) => {
+          if (search === '') return true;
+          return [contact.fullName, contact.phone, contact.email].some((value) =>
+            String(value ?? '').toLowerCase().includes(search),
+          );
+        });
+      const page = Number(url.searchParams.get('page') ?? '1') || 1;
+      const perPage = Number(url.searchParams.get('perPage') ?? '50') || 50;
+      const start = (page - 1) * perPage;
+      return ok(route, {
+        items: filtered.slice(start, start + perPage),
+        total: filtered.length,
+        page,
+        perPage,
+        pages: Math.max(1, Math.ceil(filtered.length / perPage)),
+      });
     }
     if (method === 'POST' && pathname === '/contacts') {
       const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;

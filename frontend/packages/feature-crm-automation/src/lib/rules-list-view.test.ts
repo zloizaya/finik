@@ -35,6 +35,7 @@ import {
   summaryItemText,
   summaryItemTooltip,
   AUTOMATION_PER_PAGE_STORAGE_KEY,
+  AUTOMATION_SUMMARY_LABELS,
   AUTOMATION_TAB_STORAGE_KEY,
 } from './rules-list-view';
 import type { AutomationMeta, AutomationRule } from '@/finik/entities/crm-automation';
@@ -202,6 +203,11 @@ describe('automation URL state', () => {
 
 describe('automation summary and pluralization', () => {
   it('builds clickable summary items from real API counts', () => {
+    expect(AUTOMATION_SUMMARY_LABELS).toEqual({
+      all: 'Всего',
+      active: 'Активные',
+      inactive: 'Выключенные',
+    });
     const summary = buildRulesSummary({ total: 5, active: 3, inactive: 2 });
     expect(summary).toEqual({ total: 5, active: 3, inactive: 2 });
     expect(formatRulesSummaryText(summary)).toBe(

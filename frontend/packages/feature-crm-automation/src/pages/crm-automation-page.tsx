@@ -456,7 +456,7 @@ export function CrmAutomationPage() {
         onFocusHandled={onFocusHandled}
         compact={isCompact}
       />
-      <div className={styles.paginationWrap} data-qa="automation-pagination">
+      <div className={styles.tableFooter} data-qa="automation-pagination">
         <DataPagination page={rulesQuery.data} onPageChange={listState.onPageChange} />
       </div>
     </>
@@ -601,9 +601,9 @@ export function CrmAutomationPage() {
                 aria-label="Загрузка сводки по правилам"
                 data-qa="automation-summary-loading"
               >
-                <Skeleton width={132} height={44} />
-                <Skeleton width={148} height={44} />
-                <Skeleton width={168} height={44} />
+                <Skeleton width={100} height={32} />
+                <Skeleton width={110} height={32} />
+                <Skeleton width={130} height={32} />
               </div>
             ) : (
               <div
