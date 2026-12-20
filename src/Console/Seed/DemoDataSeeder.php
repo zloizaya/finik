@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Console\Seed;
 
+use App\Module\Absence\Domain\Entity\Absence;
+use App\Module\Absence\Domain\Entity\AbsenceType;
 use App\Module\Accounting\Domain\Entity\AccountingEntry;
 use App\Module\Accounting\Domain\Entity\AccountingEntryLine;
 use App\Module\Accounting\Domain\Entity\AccountingPeriod;
@@ -72,6 +74,7 @@ use App\Module\Employee\Domain\Entity\EmployeeCertification;
 use App\Module\Employee\Domain\Entity\EmployeeConsent;
 use App\Module\Employee\Domain\Entity\EmployeeContact;
 use App\Module\Employee\Domain\Entity\EmployeeEducation;
+use App\Module\Employee\Domain\Entity\EmployeeHistory;
 use App\Module\Employee\Domain\Entity\EmployeeMilitary;
 use App\Module\Employee\Domain\Entity\EmploymentContract;
 use App\Module\Employee\Domain\Entity\HrOrder;
@@ -114,14 +117,26 @@ use App\Module\PaymentRequest\Domain\Enum\DecidedVia;
 use App\Module\PaymentRequest\Domain\Enum\PaymentRequestStatus;
 use App\Module\PaymentRequest\Domain\Enum\StepMode;
 use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Entity\EmployeeBenefit;
 use App\Module\Payroll\Domain\Entity\EmployeePayrollProfile;
+use App\Module\Payroll\Domain\Entity\EnforcementDocument;
 use App\Module\Payroll\Domain\Entity\PayrollAdjustment;
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
 use App\Module\Payroll\Domain\Entity\PayrollPolicy;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarBaseDay;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
+use App\Module\Payroll\Domain\Entity\SeveranceCalculation;
+use App\Module\Payroll\Domain\Entity\SickLeave;
+use App\Module\Payroll\Domain\Entity\VacationCalculation;
 use App\Module\Payroll\Domain\Enum\EmployeeStatus;
 use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
+use App\Module\Payroll\Domain\Service\BenefitServiceInterface;
+use App\Module\Payroll\Domain\Service\EnforcementServiceInterface;
+use App\Module\Payroll\Domain\Service\NdflReportServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
+use App\Module\Payroll\Domain\Service\SeveranceServiceInterface;
+use App\Module\Payroll\Domain\Service\SickLeaveServiceInterface;
+use App\Module\Payroll\Domain\Service\VacationServiceInterface;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
 use App\Module\Project\Domain\Entity\Project;
 use App\Module\Project\Domain\Entity\ProjectMember;
@@ -184,6 +199,13 @@ final class DemoDataSeeder
         private readonly TaskWorkspaceRepositoryInterface $taskWorkspaceRepository,
         private readonly TaskStageRepositoryInterface $taskStageRepository,
         private readonly CustomFieldServiceInterface $customFields,
+        private readonly SickLeaveServiceInterface $sickLeaves,
+        private readonly VacationServiceInterface $vacations,
+        private readonly BenefitServiceInterface $benefits,
+        private readonly SeveranceServiceInterface $severances,
+        private readonly EnforcementServiceInterface $enforcement,
+        private readonly NdflReportServiceInterface $ndflReports,
+        private readonly PayrollServiceInterface $payrolls,
     ) {}
 
     public function seed(): int
@@ -207,7 +229,13 @@ final class DemoDataSeeder
         $this->seedEmployees($legalEntityId);
         $this->seedPayrollStatutory();
         $this->seedEmployeeHrDemo();
+        $this->seedEmployeeDocumentDemo();
         $this->seedEmployeeProfileDemo();
+        $this->seedStaffingDemo();
+        $this->seedEmployeeAbsenceDemo();
+        $this->seedEnforcementDemo($adminId);
+        $this->seedPayrollAccrualDemo($adminId);
+        $this->seedNdflDemo();
         $this->seedFixedAssets($legalEntityId);
         $this->seedDocuments($legalEntityId, $adminId);
         $this->seedAccounting($adminId);
@@ -934,53 +962,58 @@ final class DemoDataSeeder
 
     private function seedEmployeeHrDemo(): void
     {
+        $today = new DateTimeImmutable('today');
         $accountant = $this->findOne(Employee::class, ['fullName' => 'Смирнова Анна Сергеевна']);
         $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
-        if (!$accountant instanceof Employee || $accountant->getId() === null) {
-            return;
+        $analyst = $this->findOne(Employee::class, ['fullName' => 'Волкова Мария Павловна']);
+        $terminated = $this->findOne(Employee::class, ['fullName' => 'Соколов Илья Андреевич']);
+
+        if ($accountant instanceof Employee && $accountant->getId() !== null) {
+            $accountantId = (int) $accountant->getId();
+            $passport = $this->findOne(EmployeeDocumentKind::class, ['code' => 'passport']);
+            if ($passport instanceof EmployeeDocumentKind && $passport->getId() !== null) {
+                $passportId = (int) $passport->getId();
+                $this->ensure(EmployeeDocument::class, ['employee_id' => $accountantId, 'kind_id' => $passportId, 'number' => '123456'], fn(): EmployeeDocument => new EmployeeDocument(
+                    $accountantId,
+                    $passportId,
+                    '123456',
+                    '4510',
+                    new DateTimeImmutable('2016-04-15'),
+                    'ГУ МВД России по г. Москве',
+                    new DateTimeImmutable('2030-04-15'),
+                    status: 'active',
+                ));
+            }
+
+            $hireOrder = $this->ensure(HrOrder::class, ['number' => 'ПР-0001'], fn(): HrOrder => new HrOrder(
+                'hire',
+                'ПР-0001',
+                new DateTimeImmutable('first day of -24 months'),
+                $accountantId,
+                ['newPosition' => 'Главный бухгалтер', 'newSalary' => 18_000_000],
+                'signed',
+            ));
+            if ($hireOrder instanceof HrOrder) {
+                $this->ensure(EmploymentContract::class, ['number' => 'ТД-0001'], fn(): EmploymentContract => new EmploymentContract(
+                    $accountantId,
+                    'ТД-0001',
+                    'main',
+                    new DateTimeImmutable('first day of -24 months'),
+                    'Главный бухгалтер',
+                    18_000_000,
+                    new DateTimeImmutable('first day of -24 months'),
+                    null,
+                    3,
+                    'active',
+                    $hireOrder->getId(),
+                ));
+            }
         }
 
-        $accountantId = $accountant->getId();
-        $passport = $this->findOne(EmployeeDocumentKind::class, ['code' => 'passport']);
-        if ($passport instanceof EmployeeDocumentKind && $passport->getId() !== null) {
-            $this->ensure(EmployeeDocument::class, ['employee_id' => $accountantId, 'kind_id' => $passport->getId(), 'number' => '123456'], fn(): EmployeeDocument => new EmployeeDocument(
-                $accountantId,
-                $passport->getId(),
-                '123456',
-                '4510',
-                new DateTimeImmutable('2016-04-15'),
-                'ГУ МВД России по г. Москве',
-                new DateTimeImmutable('2030-04-15'),
-                status: 'active',
-            ));
-        }
-
-        $hireOrder = $this->ensure(HrOrder::class, ['number' => 'ПР-0001'], fn(): HrOrder => new HrOrder(
-            'hire',
-            'ПР-0001',
-            new DateTimeImmutable('first day of -24 months'),
-            $accountantId,
-            ['newPosition' => 'Главный бухгалтер', 'newSalary' => 18_000_000],
-            'signed',
-        ));
-        if ($hireOrder instanceof HrOrder) {
-            $this->ensure(EmploymentContract::class, ['number' => 'ТД-0001'], fn(): EmploymentContract => new EmploymentContract(
-                $accountantId,
-                'ТД-0001',
-                'main',
-                new DateTimeImmutable('first day of -24 months'),
-                'Главный бухгалтер',
-                18_000_000,
-                new DateTimeImmutable('first day of -24 months'),
-                null,
-                3,
-                'active',
-                $hireOrder->getId(),
-            ));
-        }
         if ($manager instanceof Employee && $manager->getId() !== null) {
+            $managerId = (int) $manager->getId();
             $this->ensure(EmploymentContract::class, ['number' => 'ТД-0002'], fn(): EmploymentContract => new EmploymentContract(
-                $manager->getId(),
+                $managerId,
                 'ТД-0002',
                 'main',
                 new DateTimeImmutable('first day of -12 months'),
@@ -992,6 +1025,166 @@ final class DemoDataSeeder
                 'active',
             ));
         }
+
+        if ($analyst instanceof Employee && $analyst->getId() !== null) {
+            $analystId = (int) $analyst->getId();
+            $analystStart = $analyst->getHireDate();
+            $this->ensure(EmploymentContract::class, ['number' => 'ТД-0003'], fn(): EmploymentContract => new EmploymentContract(
+                $analystId,
+                'ТД-0003',
+                'main',
+                $analystStart,
+                'Финансовый аналитик',
+                15_000_000,
+                $analystStart,
+                $today->modify('+20 days'),
+                3,
+                'active',
+            ));
+        }
+
+        if ($terminated instanceof Employee && $terminated->getId() !== null) {
+            $terminatedId = (int) $terminated->getId();
+            $terminationDate = $terminated->getTerminationDate() ?? $today->modify('-1 month');
+            $terminationOrder = $this->ensure(HrOrder::class, ['number' => 'ПР-0002'], fn(): HrOrder => new HrOrder(
+                'termination',
+                'ПР-0002',
+                $terminationDate,
+                $terminatedId,
+                ['terminationDate' => $terminationDate->format('Y-m-d'), 'reason' => 'Соглашение сторон'],
+                'signed',
+            ));
+            $orderId = $terminationOrder instanceof HrOrder ? $terminationOrder->getId() : null;
+            $this->ensure(EmploymentContract::class, ['number' => 'ТД-0004'], function () use ($terminatedId, $terminated, $terminationDate, $orderId): EmploymentContract {
+                $contract = new EmploymentContract(
+                    $terminatedId,
+                    'ТД-0004',
+                    'main',
+                    $terminated->getHireDate(),
+                    'Специалист по документообороту',
+                    10_000_000,
+                    $terminated->getHireDate(),
+                    null,
+                    3,
+                    'active',
+                );
+                $contract->terminate($terminationDate, 'Соглашение сторон', $orderId);
+
+                return $contract;
+            });
+            $this->ensure(EmployeeHistory::class, [
+                'employee_id' => $terminatedId,
+                'event_type' => 'order_signed',
+                'event_date' => $terminationDate,
+            ], static fn(): EmployeeHistory => new EmployeeHistory(
+                $terminatedId,
+                'order_signed',
+                $terminationDate,
+                ['status' => 'draft'],
+                ['status' => 'signed', 'orderId' => $orderId, 'type' => 'termination', 'number' => 'ПР-0002'],
+                $orderId,
+            ));
+            $this->ensure(EmployeeHistory::class, [
+                'employee_id' => $terminatedId,
+                'event_type' => 'contract_terminated',
+                'event_date' => $terminationDate,
+            ], static fn(): EmployeeHistory => new EmployeeHistory(
+                $terminatedId,
+                'contract_terminated',
+                $terminationDate,
+                ['status' => 'active'],
+                ['status' => 'terminated', 'terminationDate' => $terminationDate->format('Y-m-d'), 'terminationReason' => 'Соглашение сторон'],
+                $orderId,
+            ));
+            $this->ensure(EmployeeHistory::class, [
+                'employee_id' => $terminatedId,
+                'event_type' => 'status_change',
+                'event_date' => $terminationDate,
+            ], static fn(): EmployeeHistory => new EmployeeHistory(
+                $terminatedId,
+                'status_change',
+                $terminationDate,
+                ['status' => 'active'],
+                ['status' => 'terminated', 'terminationDate' => $terminationDate->format('Y-m-d')],
+                $orderId,
+            ));
+        }
+    }
+
+    private function seedEmployeeDocumentDemo(): void
+    {
+        $today = new DateTimeImmutable('today');
+        $documents = [
+            ['fullName' => 'Смирнова Анна Сергеевна', 'snils' => '112-233-445 01', 'inn' => '770512345650'],
+            ['fullName' => 'Кузнецов Дмитрий Игоревич', 'snils' => '112-233-446 02', 'inn' => '500712345680'],
+            ['fullName' => 'Волкова Мария Павловна', 'snils' => '112-233-447 03', 'inn' => null],
+            ['fullName' => 'Соколов Илья Андреевич', 'snils' => '112-233-448 04', 'inn' => null],
+        ];
+
+        foreach ($documents as $document) {
+            $employee = $this->findOne(Employee::class, ['fullName' => $document['fullName']]);
+            if (!$employee instanceof Employee || $employee->getId() === null) {
+                continue;
+            }
+            $employeeId = (int) $employee->getId();
+            $this->ensureEmployeeDocument(
+                $employeeId,
+                'snils',
+                $document['snils'],
+                $today->modify('-5 years'),
+                'СФР (демо)',
+            );
+            if ($document['inn'] !== null) {
+                $this->ensureEmployeeDocument(
+                    $employeeId,
+                    'inn',
+                    $document['inn'],
+                    $today->modify('-6 years'),
+                    'ФНС России',
+                );
+            }
+        }
+
+        $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $this->ensureEmployeeDocument(
+                (int) $manager->getId(),
+                'medical_book',
+                'МК-0001',
+                $today->modify('-1 year'),
+                'Городская поликлиника №1',
+                $today->modify('+10 days'),
+            );
+        }
+    }
+
+    private function ensureEmployeeDocument(
+        int $employeeId,
+        string $kindCode,
+        string $number,
+        ?DateTimeImmutable $issuedAt = null,
+        ?string $issuedBy = null,
+        ?DateTimeImmutable $expiresAt = null,
+    ): void {
+        $kind = $this->findOne(EmployeeDocumentKind::class, ['code' => $kindCode]);
+        if (!$kind instanceof EmployeeDocumentKind || $kind->getId() === null) {
+            return;
+        }
+        $kindId = (int) $kind->getId();
+        $this->ensure(
+            EmployeeDocument::class,
+            ['employee_id' => $employeeId, 'kind_id' => $kindId, 'number' => $number],
+            static fn(): EmployeeDocument => new EmployeeDocument(
+                $employeeId,
+                $kindId,
+                $number,
+                null,
+                $issuedAt,
+                $issuedBy,
+                $expiresAt,
+                status: 'active',
+            ),
+        );
     }
 
     private function seedEmployees(?int $legalEntityId): void
@@ -1039,6 +1232,25 @@ final class DemoDataSeeder
                 EmployeeStatus::ACTIVE,
                 $legalEntityId,
             ),
+        );
+        $this->ensure(
+            Employee::class,
+            ['fullName' => 'Соколов Илья Андреевич'],
+            static function () use ($today, $legalEntityId): Employee {
+                $employee = new Employee(
+                    'Соколов Илья Андреевич',
+                    'Специалист по документообороту',
+                    $today->modify('-14 months'),
+                    10_000_000,
+                    'RUB',
+                    10,
+                    EmployeeStatus::ACTIVE,
+                    $legalEntityId,
+                );
+                $employee->terminate($today->modify('-1 month'));
+
+                return $employee;
+            },
         );
 
         if (!$accountant instanceof Employee || $accountant->getId() === null) {
@@ -1149,7 +1361,7 @@ final class DemoDataSeeder
             ),
         );
 
-        foreach ([$year, $year + 1] as $calendarYear) {
+        foreach ([$year - 1, $year, $year + 1] as $calendarYear) {
             $this->seedCalendarBaseYear($calendarYear);
             if ($this->calendarYearExists($calendarYear)) {
                 continue;
@@ -3170,17 +3382,432 @@ final class DemoDataSeeder
 
     private function seedEmployeeProfileDemo(): void
     {
+        $today = new DateTimeImmutable('today');
+        $profiles = [
+            'Смирнова Анна Сергеевна' => [
+                'phone' => '+79990000011',
+                'email' => 'smirnova@finik.local',
+                'birthDate' => $this->birthdayWithinDays($today, 7, 1985),
+                'address' => 'г. Москва, ул. Тверская, д. 12, кв. 5',
+            ],
+            'Кузнецов Дмитрий Игоревич' => [
+                'phone' => '+79990000022',
+                'email' => 'kuznetsov@finik.local',
+                'birthDate' => $this->birthdayWithinDays($today, 18, 1988),
+                'address' => 'г. Москва, ул. Арбат, д. 7, кв. 14',
+            ],
+            'Волкова Мария Павловна' => [
+                'phone' => '+79990000033',
+                'email' => 'volkova@finik.local',
+                'birthDate' => $this->birthdayWithinDays($today, 26, 1992),
+                'probationEndDate' => $today->modify('+14 days'),
+            ],
+            'Соколов Илья Андреевич' => [
+                'phone' => '+79990000044',
+                'email' => 'sokolov@finik.local',
+                'birthDate' => new DateTimeImmutable('1987-05-15'),
+                'address' => 'г. Москва, ул. Лесная, д. 3, кв. 9',
+            ],
+        ];
+
+        foreach ($profiles as $fullName => $fields) {
+            $profileEmployee = $this->findOne(Employee::class, ['fullName' => $fullName]);
+            if ($profileEmployee instanceof Employee) {
+                $this->fillEmployeeProfileFields($profileEmployee, $fields);
+            }
+        }
+
         $employee = $this->findOne(Employee::class, ['fullName' => 'Смирнова Анна Сергеевна']);
         if (!$employee instanceof Employee || $employee->getId() === null) {
             return;
         }
-        $id = $employee->getId();
-        $today = new DateTimeImmutable('today');
+        $id = (int) $employee->getId();
 
         $this->ensure(EmployeeEducation::class, ['employee_id' => $id, 'institution' => 'МГУ им. М. В. Ломоносова'], static fn(): EmployeeEducation => new EmployeeEducation($id, 'higher', 'МГУ им. М. В. Ломоносова', 'Экономический', 'Бухгалтерский учёт', 2012, 'ВК-001'));
         $this->ensure(EmployeeCertification::class, ['employee_id' => $id, 'number' => 'CERT-001'], static fn(): EmployeeCertification => new EmployeeCertification($id, 'Главный бухгалтер', 'ИПБ России', $today->modify('-1 year'), $today->modify('+1 year'), 'CERT-001'));
+        $this->ensure(EmployeeCertification::class, ['employee_id' => $id, 'number' => 'CERT-002'], static fn(): EmployeeCertification => new EmployeeCertification($id, 'Охрана труда', 'Учебный центр «Профи»', $today->modify('-1 year'), $today->modify('+12 days'), 'CERT-002'));
         $this->ensure(EmployeeMilitary::class, ['employee_id' => $id], static fn(): EmployeeMilitary => new EmployeeMilitary($id, 'рядовой', 'годен', 'ВУС-1', 'general'));
         $this->ensure(EmployeeConsent::class, ['employee_id' => $id, 'type' => 'personal_data'], static fn(): EmployeeConsent => new EmployeeConsent($id, 'personal_data', $today->modify('-30 days'), $today->modify('+1 year')));
+        $this->ensure(EmployeeConsent::class, ['employee_id' => $id, 'type' => 'medical'], static fn(): EmployeeConsent => new EmployeeConsent($id, 'medical', $today->modify('-1 year'), $today->modify('+15 days')));
         $this->ensure(EmployeeContact::class, ['employee_id' => $id, 'phone' => '+79990000001'], static fn(): EmployeeContact => new EmployeeContact($id, 'emergency', 'Петрова Мария', 'супруга', '+79990000001', 'petrova@example.com'));
+    }
+
+    /**
+     * @param array<string, mixed> $fields
+     */
+    private function fillEmployeeProfileFields(Employee $employee, array $fields): void
+    {
+        $changed = false;
+
+        if (array_key_exists('phone', $fields) && $employee->getPhone() === null && is_string($fields['phone'])) {
+            $employee->changePhone($fields['phone']);
+            $changed = true;
+        }
+        if (array_key_exists('email', $fields) && $employee->getEmail() === null && is_string($fields['email'])) {
+            $employee->changeEmail($fields['email']);
+            $changed = true;
+        }
+        if (array_key_exists('birthDate', $fields) && $employee->getBirthDate() === null && $fields['birthDate'] instanceof DateTimeImmutable) {
+            $employee->changeBirthDate($fields['birthDate']);
+            $changed = true;
+        }
+        if (array_key_exists('address', $fields) && $employee->getAddress() === null && is_string($fields['address'])) {
+            $employee->changeAddress($fields['address']);
+            $changed = true;
+        }
+        if (array_key_exists('probationEndDate', $fields) && $employee->getProbationEndDate() === null && $fields['probationEndDate'] instanceof DateTimeImmutable) {
+            $employee->changeProbationEndDate($fields['probationEndDate']);
+            $changed = true;
+        }
+
+        if ($changed) {
+            $this->entityManager->persist($employee)->run();
+        }
+    }
+
+    private function birthdayWithinDays(DateTimeImmutable $today, int $offsetDays, int $birthYear): DateTimeImmutable
+    {
+        $upcoming = $today->modify(sprintf('+%d days', $offsetDays));
+        $month = (int) $upcoming->format('n');
+        $day = (int) $upcoming->format('j');
+        $year = $birthYear;
+        while (!checkdate($month, $day, $year)) {
+            $year--;
+        }
+
+        return new DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $day));
+    }
+
+    private function seedEmployeeAbsenceDemo(): void
+    {
+        $today = new DateTimeImmutable('today');
+        $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        if (!$manager instanceof Employee || $manager->getId() === null) {
+            return;
+        }
+        $managerId = (int) $manager->getId();
+
+        $sickLeaveType = $this->findOne(AbsenceType::class, ['code' => 'sick_leave']);
+        if ($sickLeaveType instanceof AbsenceType && $sickLeaveType->getId() !== null) {
+            $typeId = (int) $sickLeaveType->getId();
+            [$sickStart, $sickEnd] = $this->demoSickLeavePeriod($today);
+            $this->ensure(Absence::class, [
+                'employee_id' => $managerId,
+                'type_id' => $typeId,
+                'start_date' => $sickStart,
+                'end_date' => $sickEnd,
+                'deleted_at' => null,
+            ], static fn(): Absence => new Absence(
+                $managerId,
+                $typeId,
+                $sickStart,
+                $sickEnd,
+                'Больничный (демо)',
+            ));
+        }
+
+        $vacationType = $this->findOne(AbsenceType::class, ['code' => 'vacation']);
+        if ($vacationType instanceof AbsenceType && $vacationType->getId() !== null) {
+            $typeId = (int) $vacationType->getId();
+            [$vacationStart, $vacationEnd] = $this->demoUpcomingVacationPeriod($today);
+            $this->ensure(Absence::class, [
+                'employee_id' => $managerId,
+                'type_id' => $typeId,
+                'start_date' => $vacationStart,
+                'end_date' => $vacationEnd,
+                'deleted_at' => null,
+            ], static fn(): Absence => new Absence(
+                $managerId,
+                $typeId,
+                $vacationStart,
+                $vacationEnd,
+                'Ежегодный оплачиваемый отпуск (демо)',
+            ));
+        }
+    }
+
+    /**
+     * @return array{0: DateTimeImmutable, 1: DateTimeImmutable}
+     */
+    private function demoSickLeavePeriod(DateTimeImmutable $today): array
+    {
+        $start = new DateTimeImmutable($today->modify('-3 months')->format('Y-m-d'));
+
+        return [$start, $start->modify('+4 days')];
+    }
+
+    /**
+     * @return array{0: DateTimeImmutable, 1: DateTimeImmutable}
+     */
+    private function demoUpcomingVacationPeriod(DateTimeImmutable $today): array
+    {
+        $start = new DateTimeImmutable($today->modify('+5 days')->format('Y-m-d'));
+        $end = $start->modify('+6 days');
+        $yearEnd = new DateTimeImmutable($start->format('Y') . '-12-31');
+        if ($end > $yearEnd) {
+            $end = $yearEnd;
+        }
+
+        return [$start, $end];
+    }
+
+    private function seedEnforcementDemo(int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $periodStart = $today->format('Y') . '-01-01';
+
+        $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $managerId = (int) $manager->getId();
+            $basisDocument = 'Исполнительный лист №123-2026';
+            $existing = $this->findOne(EnforcementDocument::class, [
+                'employee_id' => $managerId,
+                'basis_document' => $basisDocument,
+            ]);
+            if (!$existing instanceof EnforcementDocument) {
+                $this->enforcement->createDocument([
+                    'employeeId' => $managerId,
+                    'kind' => 'alimony',
+                    'recipient' => 'Кузнецова Ольга Сергеевна',
+                    'basisDocument' => $basisDocument,
+                    'percentBps' => 2500,
+                    'periodStart' => $periodStart,
+                    'priority' => 1,
+                ], $adminId);
+                $this->created++;
+            }
+        }
+
+        $analyst = $this->findOne(Employee::class, ['fullName' => 'Волкова Мария Павловна']);
+        if ($analyst instanceof Employee && $analyst->getId() !== null) {
+            $analystId = (int) $analyst->getId();
+            $basisDocument = 'Исполнительный лист №456-2026';
+            $existing = $this->findOne(EnforcementDocument::class, [
+                'employee_id' => $analystId,
+                'basis_document' => $basisDocument,
+            ]);
+            if (!$existing instanceof EnforcementDocument) {
+                $this->enforcement->createDocument([
+                    'employeeId' => $analystId,
+                    'kind' => 'writ',
+                    'recipient' => 'Волков Сергей Петрович',
+                    'basisDocument' => $basisDocument,
+                    'fixedAmountKopecks' => 500_000,
+                    'periodStart' => $periodStart,
+                    'priority' => 2,
+                ], $adminId);
+                $this->created++;
+            }
+        }
+    }
+
+    private function seedPayrollAccrualDemo(int $adminId): void
+    {
+        $today = new DateTimeImmutable('today');
+        $manager = $this->findOne(Employee::class, ['fullName' => 'Кузнецов Дмитрий Игоревич']);
+        $analyst = $this->findOne(Employee::class, ['fullName' => 'Волкова Мария Павловна']);
+        $terminated = $this->findOne(Employee::class, ['fullName' => 'Соколов Илья Андреевич']);
+
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $managerId = (int) $manager->getId();
+            $existingSickLeave = $this->findOne(SickLeave::class, [
+                'employee_id' => $managerId,
+                'certificate_number' => 'ЭЛН-0001',
+            ]);
+            if (!$existingSickLeave instanceof SickLeave) {
+                [$sickStart, $sickEnd] = $this->demoSickLeavePeriod($today);
+                $sickLeave = $this->sickLeaves->create([
+                    'employeeId' => $managerId,
+                    'certificateNumber' => 'ЭЛН-0001',
+                    'issueDate' => $sickStart->format('Y-m-d'),
+                    'startDate' => $sickStart->format('Y-m-d'),
+                    'endDate' => $sickEnd->format('Y-m-d'),
+                    'cause' => 'general_illness',
+                ], $adminId);
+                $sickLeaveId = $sickLeave->getId();
+                if ($sickLeaveId !== null && $sickLeave->isDraft()) {
+                    $this->sickLeaves->approve($sickLeaveId, $adminId);
+                }
+                $this->created++;
+            }
+        }
+
+        if ($analyst instanceof Employee && $analyst->getId() !== null) {
+            $analystId = (int) $analyst->getId();
+            $existingSickLeave = $this->findOne(SickLeave::class, [
+                'employee_id' => $analystId,
+                'certificate_number' => 'ЭЛН-0002',
+            ]);
+            if (!$existingSickLeave instanceof SickLeave) {
+                $sickStart = new DateTimeImmutable($today->modify('-10 days')->format('Y-m-d'));
+                $sickEnd = $sickStart->modify('+4 days');
+                $this->sickLeaves->create([
+                    'employeeId' => $analystId,
+                    'certificateNumber' => 'ЭЛН-0002',
+                    'issueDate' => $sickStart->format('Y-m-d'),
+                    'startDate' => $sickStart->format('Y-m-d'),
+                    'endDate' => $sickEnd->format('Y-m-d'),
+                    'cause' => 'general_illness',
+                    'manualEarningsYear1Kopecks' => 36_500_000,
+                    'manualEarningsYear2Kopecks' => 39_000_000,
+                    'insuranceExperienceMonthsOverride' => 120,
+                ], $adminId);
+                $this->created++;
+            }
+        }
+
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $managerId = (int) $manager->getId();
+            [$vacationStart, $vacationEnd] = $this->demoUpcomingVacationPeriod($today);
+            $vacationOrder = $this->ensure(HrOrder::class, ['number' => 'ПР-0003'], static fn(): HrOrder => new HrOrder(
+                'vacation',
+                'ПР-0003',
+                $today,
+                $managerId,
+                ['startDate' => $vacationStart->format('Y-m-d'), 'endDate' => $vacationEnd->format('Y-m-d')],
+                'signed',
+            ));
+            $vacationOrderId = $vacationOrder instanceof HrOrder ? $vacationOrder->getId() : null;
+            $absence = $this->findOne(Absence::class, [
+                'employee_id' => $managerId,
+                'start_date' => $vacationStart,
+                'end_date' => $vacationEnd,
+                'deleted_at' => null,
+            ]);
+            $absenceId = $absence instanceof Absence ? $absence->getId() : null;
+            $existingVacation = $this->findOne(VacationCalculation::class, [
+                'employee_id' => $managerId,
+                'start_date' => $vacationStart,
+                'end_date' => $vacationEnd,
+            ]);
+            if (!$existingVacation instanceof VacationCalculation) {
+                $vacation = $this->vacations->create([
+                    'employeeId' => $managerId,
+                    'startDate' => $vacationStart->format('Y-m-d'),
+                    'endDate' => $vacationEnd->format('Y-m-d'),
+                    'hrOrderId' => $vacationOrderId,
+                    'absenceId' => $absenceId,
+                    'manualEarningsKopecks' => 12_000_000,
+                ], $adminId);
+                $vacationId = $vacation->getId();
+                if ($vacationId !== null && $vacation->isDraft()) {
+                    $this->vacations->approve($vacationId, $adminId);
+                }
+                $this->created++;
+            }
+        }
+
+        if ($analyst instanceof Employee && $analyst->getId() !== null) {
+            $analystId = (int) $analyst->getId();
+            $vacationStart = new DateTimeImmutable($today->modify('-5 months')->format('Y-m-d'));
+            $vacationEnd = $vacationStart->modify('+4 days');
+            $existingVacation = $this->findOne(VacationCalculation::class, [
+                'employee_id' => $analystId,
+                'start_date' => $vacationStart,
+                'end_date' => $vacationEnd,
+            ]);
+            if (!$existingVacation instanceof VacationCalculation) {
+                $this->vacations->create([
+                    'employeeId' => $analystId,
+                    'startDate' => $vacationStart->format('Y-m-d'),
+                    'endDate' => $vacationEnd->format('Y-m-d'),
+                    'manualEarningsKopecks' => 15_000_000,
+                ], $adminId);
+                $this->created++;
+            }
+        }
+
+        if ($analyst instanceof Employee && $analyst->getId() !== null) {
+            $analystId = (int) $analyst->getId();
+            $maternityStart = new DateTimeImmutable($today->modify('-140 days')->format('Y-m-d'));
+            $existingBenefit = $this->findOne(EmployeeBenefit::class, [
+                'employee_id' => $analystId,
+                'kind' => 'maternity',
+                'start_date' => $maternityStart,
+            ]);
+            if (!$existingBenefit instanceof EmployeeBenefit) {
+                $benefit = $this->benefits->create([
+                    'employeeId' => $analystId,
+                    'kind' => 'maternity',
+                    'mode' => 'informational',
+                    'startDate' => $maternityStart->format('Y-m-d'),
+                    'maternityCase' => 'normal',
+                ], $adminId);
+                $benefitId = $benefit->getId();
+                if ($benefitId !== null && $benefit->isDraft()) {
+                    $this->benefits->approve($benefitId, $adminId);
+                }
+                $this->created++;
+            }
+        }
+
+        if ($manager instanceof Employee && $manager->getId() !== null) {
+            $managerId = (int) $manager->getId();
+            $childcareStart = new DateTimeImmutable($today->modify('first day of next month')->format('Y-m-d'));
+            $existingBenefit = $this->findOne(EmployeeBenefit::class, [
+                'employee_id' => $managerId,
+                'kind' => 'childcare',
+                'start_date' => $childcareStart,
+            ]);
+            if (!$existingBenefit instanceof EmployeeBenefit) {
+                $this->benefits->create([
+                    'employeeId' => $managerId,
+                    'kind' => 'childcare',
+                    'mode' => 'employer_paid',
+                    'startDate' => $childcareStart->format('Y-m-d'),
+                    'childOrder' => 1,
+                    'manualEarningsYear1Kopecks' => 120_000_000,
+                    'manualEarningsYear2Kopecks' => 120_000_000,
+                ], $adminId);
+                $this->created++;
+            }
+        }
+
+        if ($terminated instanceof Employee && $terminated->getId() !== null) {
+            $terminatedId = (int) $terminated->getId();
+            $terminationDate = $terminated->getTerminationDate() ?? $today->modify('-1 month');
+            for ($offset = 1; $offset <= 3; $offset++) {
+                $periodStart = (new DateTimeImmutable($terminationDate->format('Y-m-01')))->modify(sprintf('-%d months', $offset));
+                $periodEnd = $periodStart->modify('last day of this month');
+                $existingPayment = $this->findOne(PayrollPayment::class, [
+                    'employee_id' => $terminatedId,
+                    'period_start' => $periodStart,
+                    'period_end' => $periodEnd,
+                ]);
+                if (!$existingPayment instanceof PayrollPayment) {
+                    $this->payrolls->create($terminatedId, $periodStart, $periodEnd);
+                    $this->created++;
+                }
+            }
+            $existingSeverance = $this->findOne(SeveranceCalculation::class, [
+                'employee_id' => $terminatedId,
+                'termination_date' => $terminationDate,
+            ]);
+            if (!$existingSeverance instanceof SeveranceCalculation) {
+                $payload = [
+                    'employeeId' => $terminatedId,
+                    'terminationDate' => $terminationDate->format('Y-m-d'),
+                ];
+                $terminationOrder = $this->findOne(HrOrder::class, ['number' => 'ПР-0002']);
+                if ($terminationOrder instanceof HrOrder && $terminationOrder->getId() !== null) {
+                    $payload['terminationHrOrderId'] = $terminationOrder->getId();
+                }
+                $contract = $this->findOne(EmploymentContract::class, ['number' => 'ТД-0004']);
+                if ($contract instanceof EmploymentContract && $contract->getId() !== null) {
+                    $payload['contractId'] = $contract->getId();
+                }
+                $severance = $this->severances->create($payload, $adminId);
+                $severanceId = $severance->getId();
+                if ($severanceId !== null && $severance->isDraft()) {
+                    $this->severances->approve($severanceId, $adminId);
+                }
+                $this->created++;
+            }
+        }
+    }
+
+    private function seedNdflDemo(): void
+    {
+        $this->ndflReports->syncAll();
     }
 }
