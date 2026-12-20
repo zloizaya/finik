@@ -33,10 +33,12 @@ use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\VacationCalculationRepositoryInterface;
 use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\ValueObject\PayrollAbsenceInterval;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationInput;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationResult;
 use App\Module\Payroll\Domain\ValueObject\PayrollSickLeave;
@@ -62,6 +64,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         private ?PayrollContractProviderInterface $contractProvider = null,
         private ?PayrollAbsenceProviderInterface $absenceProvider = null,
         private ?SickLeaveRepositoryInterface $sickLeaves = null,
+        private ?VacationCalculationRepositoryInterface $vacations = null,
     ) {
     }
 
@@ -96,6 +99,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         $adjustments = $this->adjustments->findForEmployeeAndPeriod($employeeId, $periodStart, $periodEnd);
         $contracts = $this->contractProvider?->activeContractsForEmployee($employeeId, $periodStart, $periodEnd) ?? [];
         $absences = $this->absenceProvider?->absencesForEmployee($employeeId, $periodStart, $periodEnd) ?? [];
+        $absences = $this->mergeVacationAbsences($employeeId, $periodStart, $periodEnd, $absences);
         $sickLeaves = $this->approvedSickLeaves($employeeId, $periodStart, $periodEnd);
         $priorYtd = $this->yearToDate($employeeId, $year, $periodEnd, $excludePaymentId);
 
@@ -112,6 +116,57 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
             $priorYtd,
             $sickLeaves,
         ));
+    }
+
+    /**
+     * Утверждённые/выплаченные отпуска вычитаются из рабочих дней оклада без
+     * двойного учёта связанного отсутствия (Absence) или совпадающего периода.
+     *
+     * @param list<PayrollAbsenceInterval> $absences
+     * @return list<PayrollAbsenceInterval>
+     */
+    private function mergeVacationAbsences(
+        int $employeeId,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        array $absences,
+    ): array {
+        if ($this->vacations === null) {
+            return $absences;
+        }
+        $absenceIds = [];
+        foreach ($absences as $absence) {
+            if ($absence->absenceId !== null) {
+                $absenceIds[$absence->absenceId] = true;
+            }
+        }
+        foreach ($this->vacations->findApprovedOverlapping($employeeId, $periodStart, $periodEnd) as $vacation) {
+            $absenceId = $vacation->getAbsenceId();
+            if ($absenceId !== null && isset($absenceIds[$absenceId])) {
+                continue;
+            }
+            $covered = false;
+            foreach ($absences as $absence) {
+                if (
+                    $absence->startDate->format('Y-m-d') === $vacation->getStartDate()->format('Y-m-d')
+                    && $absence->endDate->format('Y-m-d') === $vacation->getEndDate()->format('Y-m-d')
+                ) {
+                    $covered = true;
+                    break;
+                }
+            }
+            if ($covered) {
+                continue;
+            }
+            $absences[] = new PayrollAbsenceInterval(
+                $vacation->getStartDate(),
+                $vacation->getEndDate(),
+                'vacation',
+                'Отпуск',
+            );
+        }
+
+        return $absences;
     }
 
     /**

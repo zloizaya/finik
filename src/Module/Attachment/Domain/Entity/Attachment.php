@@ -47,6 +47,7 @@ class Attachment
     public const ENTITY_TYPE_CONTACT = 'contact';
     public const ENTITY_TYPE_DOCUMENT = 'document';
     public const ENTITY_TYPE_EMPLOYEE = 'employee';
+    public const ENTITY_TYPE_PAYROLL_REPORT = 'payroll-report';
 
     /** @var list<string> */
     public const ENTITY_TYPES = [
@@ -58,6 +59,7 @@ class Attachment
         self::ENTITY_TYPE_CONTACT,
         self::ENTITY_TYPE_DOCUMENT,
         self::ENTITY_TYPE_EMPLOYEE,
+        self::ENTITY_TYPE_PAYROLL_REPORT,
     ];
 
     #[Column(type: 'primary')]

@@ -38,10 +38,14 @@ use App\Module\Payroll\Domain\Exception\PayrollPaymentExistsException;
 use App\Module\Payroll\Domain\Exception\PayrollPaymentNotCancellableException;
 use App\Module\Payroll\Domain\Exception\PayrollPaymentNotFoundException;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Payroll\Domain\Service\EnforcementServiceInterface;
+use App\Module\Payroll\Domain\Service\NdflReportServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
 use App\Module\Payroll\Domain\ValueObject\PayrollPaymentSummary;
+use App\Module\Payroll\Domain\ValueObject\PayrollPolicyConfig;
 use App\Module\Payroll\Domain\ValueObject\PayrollRunResult;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Wallet\Domain\Exception\WalletNotFoundException;
@@ -69,6 +73,9 @@ final class PayrollService implements PayrollServiceInterface
         private readonly TransactionServiceInterface $transactionService,
         private readonly AuditServiceInterface $auditService,
         private readonly DatabaseInterface $database,
+        private readonly PayrollPolicyRepositoryInterface $policies,
+        private readonly EnforcementServiceInterface $enforcement,
+        private readonly NdflReportServiceInterface $ndfl,
     ) {
     }
 
@@ -125,6 +132,7 @@ final class PayrollService implements PayrollServiceInterface
         );
 
         $this->paymentRepository->save($payment);
+        $this->applyEnforcementAndSync($payment);
         $this->auditService->log(
             self::ENTITY_TYPE,
             (string) $payment->getId(),
@@ -135,6 +143,8 @@ final class PayrollService implements PayrollServiceInterface
                 'period' => $periodStart->format('Y-m'),
                 'gross' => $payment->getGrossAmount(),
                 'net' => $payment->getNetAmount(),
+                'deduction' => $payment->getDeductionAmount(),
+                'payable' => $payment->getPayableAmount(),
             ],
         );
 
@@ -172,6 +182,7 @@ final class PayrollService implements PayrollServiceInterface
         );
 
         $this->paymentRepository->save($payment);
+        $this->applyEnforcementAndSync($payment);
         $this->auditService->log(
             self::ENTITY_TYPE,
             (string) $id,
@@ -218,6 +229,7 @@ final class PayrollService implements PayrollServiceInterface
                 $result->breakdown,
             );
             $this->paymentRepository->save($payment);
+            $this->applyEnforcementAndSync($payment);
 
             $payments[] = new PayrollPaymentSummary(
                 (int) $payment->getId(),
@@ -273,6 +285,7 @@ final class PayrollService implements PayrollServiceInterface
         $payment->recalculate($result->amount, $result->policyId, $result->breakdown);
 
         $this->paymentRepository->save($payment);
+        $this->applyEnforcementAndSync($payment);
         $this->auditService->log(
             self::ENTITY_TYPE,
             (string) $id,
@@ -331,7 +344,7 @@ final class PayrollService implements PayrollServiceInterface
 
             $transaction = $this->transactionService->createExpense(
                 $walletId,
-                $payment->getNetAmount(),
+                $payment->getPayableAmount(),
                 $date,
                 $category?->getId(),
                 $this->describe($payment),
@@ -345,6 +358,8 @@ final class PayrollService implements PayrollServiceInterface
 
             $payment->markPaid($date, $walletId, $transactionId);
             $this->paymentRepository->save($payment);
+            $this->enforcement->markSourceTransferred('payroll', $paymentId, new DateTimeImmutable());
+            $this->ndfl->syncPayrollPayment($payment);
 
             $this->auditService->log(
                 self::ENTITY_TYPE,
@@ -375,6 +390,8 @@ final class PayrollService implements PayrollServiceInterface
 
         $payment->cancel();
         $this->paymentRepository->save($payment);
+        $this->enforcement->cancelSource('payroll', $id);
+        $this->ndfl->syncPayrollPayment($payment);
         $this->auditService->log(
             self::ENTITY_TYPE,
             (string) $id,
@@ -394,6 +411,8 @@ final class PayrollService implements PayrollServiceInterface
             throw PayrollPaymentAlreadyPaidException::create();
         }
 
+        $this->enforcement->deleteSource('payroll', $id);
+        $this->ndfl->deleteSource('payroll', $id);
         $this->paymentRepository->delete($payment);
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete);
     }
@@ -407,6 +426,31 @@ final class PayrollService implements PayrollServiceInterface
         }
 
         return $payment;
+    }
+
+    private function applyEnforcementAndSync(PayrollPayment $payment): void
+    {
+        $policyId = $payment->getPolicyId();
+        $policy = $policyId !== null ? $this->policies->findById($policyId) : null;
+        $policy ??= $this->policies->findEffectiveForDate($payment->getPeriodEnd());
+        $config = $policy !== null
+            ? $policy->getConfigValueObject()
+            : PayrollPolicyConfig::fromArray([
+                'ndflBrackets' => [['upToKopecks' => null, 'rateBps' => 1300]],
+                'contributionBaseLimitKopecks' => 0,
+                'contributionTariffs' => [['code' => 'default', 'withinLimitBps' => 3000, 'aboveLimitBps' => 1510]],
+            ]);
+        $result = $this->enforcement->applyToSource(
+            'payroll',
+            (int) $payment->getId(),
+            (int) $payment->getEmployee()->getId(),
+            $payment->getNetAmount(),
+            $config,
+            $payment->getPeriodEnd(),
+        );
+        $payment->applyEnforcement($result->totalDeduction);
+        $this->paymentRepository->save($payment);
+        $this->ndfl->syncPayrollPayment($payment);
     }
 
     private function assertPeriod(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): void

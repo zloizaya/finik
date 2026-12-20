@@ -36,6 +36,7 @@ final readonly class PayrollAbsenceInterval
         public DateTimeImmutable $endDate,
         public string $typeCode = 'other',
         public string $typeName = 'Отсутствие',
+        public ?int $absenceId = null,
     ) {
     }
 }

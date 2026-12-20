@@ -342,7 +342,10 @@ use App\Module\Inventory\Infrastructure\Repository\CycleStockMovementRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
 use App\Module\Absence\Application\Service\AbsencePayrollProvider;
 use App\Module\Employee\Application\Service\EmploymentContractPayrollProvider;
+use App\Module\Payroll\Application\Service\BenefitService;
 use App\Module\Payroll\Application\Service\EmployeeService;
+use App\Module\Payroll\Application\Service\EnforcementService;
+use App\Module\Payroll\Application\Service\NdflReportService;
 use App\Module\Payroll\Application\Service\PayrollAdjustmentService;
 use App\Module\Payroll\Application\Service\PayrollCalculationService;
 use App\Module\Payroll\Application\Service\PayrollPolicyService;
@@ -350,32 +353,66 @@ use App\Module\Payroll\Application\Service\PayrollProfileService;
 use App\Module\Payroll\Application\Service\PayrollService;
 use App\Module\Payroll\Application\Service\ProductionCalendarService;
 use App\Module\Payroll\Application\Service\SickLeaveService;
+use App\Module\Payroll\Application\Service\SeveranceService;
+use App\Module\Payroll\Application\Service\VacationService;
+use App\Module\Payroll\Domain\Repository\BenefitAccrualRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeBenefitRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeePayrollProfileRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EnforcementDocumentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EnforcementWithholdingRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollAdjustmentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollIncomeEntryRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollReportExportRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\SeveranceCalculationRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\VacationCalculationRepositoryInterface;
+use App\Module\Payroll\Domain\Service\BenefitCalculator;
+use App\Module\Payroll\Domain\Service\BenefitServiceInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Payroll\Domain\Service\EnforcementCalculator;
+use App\Module\Payroll\Domain\Service\EnforcementServiceInterface;
+use App\Module\Payroll\Domain\Service\NdflReportCalculator;
+use App\Module\Payroll\Domain\Service\NdflReportServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollAbsenceReferenceProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollAdjustmentServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollEmployeeInnProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollEmployeeReferenceProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollPolicyServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollProfileServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
+use App\Module\Payroll\Domain\Service\SeveranceCalculator;
+use App\Module\Payroll\Domain\Service\SeveranceServiceInterface;
 use App\Module\Payroll\Domain\Service\SickLeaveCalculator;
 use App\Module\Payroll\Domain\Service\SickLeaveServiceInterface;
 use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
+use App\Module\Payroll\Domain\Service\VacationCalculator;
+use App\Module\Payroll\Domain\Service\VacationServiceInterface;
+use App\Module\Payroll\Infrastructure\Repository\CycleBenefitAccrualRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeBenefitRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeePayrollProfileRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEnforcementDocumentRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEnforcementWithholdingRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollAdjustmentRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollIncomeEntryRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPolicyRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollReportExportRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleSeveranceCalculationRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleSickLeaveRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleVacationCalculationRepository;
+use App\Module\Absence\Application\Service\AbsencePayrollReferenceProvider;
+use App\Module\Employee\Application\Service\EmployeePayrollInnProvider;
+use App\Module\Employee\Application\Service\EmployeePayrollReferenceProvider;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
@@ -656,6 +693,27 @@ return [
     SickLeaveRepositoryInterface::class => CycleSickLeaveRepository::class,
     SickLeaveCalculator::class => SickLeaveCalculator::class,
     SickLeaveServiceInterface::class => SickLeaveService::class,
+    VacationCalculationRepositoryInterface::class => CycleVacationCalculationRepository::class,
+    EmployeeBenefitRepositoryInterface::class => CycleEmployeeBenefitRepository::class,
+    BenefitAccrualRepositoryInterface::class => CycleBenefitAccrualRepository::class,
+    SeveranceCalculationRepositoryInterface::class => CycleSeveranceCalculationRepository::class,
+    EnforcementDocumentRepositoryInterface::class => CycleEnforcementDocumentRepository::class,
+    EnforcementWithholdingRepositoryInterface::class => CycleEnforcementWithholdingRepository::class,
+    PayrollIncomeEntryRepositoryInterface::class => CyclePayrollIncomeEntryRepository::class,
+    PayrollReportExportRepositoryInterface::class => CyclePayrollReportExportRepository::class,
+    VacationCalculator::class => VacationCalculator::class,
+    BenefitCalculator::class => BenefitCalculator::class,
+    SeveranceCalculator::class => SeveranceCalculator::class,
+    EnforcementCalculator::class => EnforcementCalculator::class,
+    NdflReportCalculator::class => NdflReportCalculator::class,
+    VacationServiceInterface::class => VacationService::class,
+    BenefitServiceInterface::class => BenefitService::class,
+    SeveranceServiceInterface::class => SeveranceService::class,
+    EnforcementServiceInterface::class => EnforcementService::class,
+    NdflReportServiceInterface::class => NdflReportService::class,
+    PayrollEmployeeReferenceProviderInterface::class => EmployeePayrollReferenceProvider::class,
+    PayrollEmployeeInnProviderInterface::class => EmployeePayrollInnProvider::class,
+    PayrollAbsenceReferenceProviderInterface::class => AbsencePayrollReferenceProvider::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentKindRepository::class,
     \App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentRepository::class,
     \App\Module\Employee\Domain\Service\EmployeeDocumentServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeDocumentService::class,

@@ -218,6 +218,30 @@ export const qk = {
   payrollSickLeaveList: (filters: SickLeaveFilters & { page?: number; perPage?: number }) =>
     ['payroll-sick-leaves', filters] as const,
   payrollSickLeave: (id: number) => ['payroll-sick-leave', id] as const,
+  payrollVacations: ['payroll-vacations'] as const,
+  payrollVacationList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-vacations', filters] as const,
+  payrollVacation: (id: number) => ['payroll-vacation', id] as const,
+  payrollBenefits: ['payroll-benefits'] as const,
+  payrollBenefitList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-benefits', filters] as const,
+  payrollBenefit: (id: number) => ['payroll-benefit', id] as const,
+  payrollSeverances: ['payroll-severances'] as const,
+  payrollSeveranceList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-severances', filters] as const,
+  payrollSeverance: (id: number) => ['payroll-severance', id] as const,
+  payrollEnforcementDocuments: ['payroll-enforcement-documents'] as const,
+  payrollEnforcementDocumentList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-enforcement-documents', filters] as const,
+  payrollEnforcementWithholdings: ['payroll-enforcement-withholdings'] as const,
+  payrollEnforcementWithholdingList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-enforcement-withholdings', filters] as const,
+  payrollNdfl6: (year: number, quarter: number) => ['payroll-tax-reports', '6-ndfl', year, quarter] as const,
+  payrollNdfl2: (year: number, employeeId: number | null) =>
+    ['payroll-tax-reports', '2-ndfl', year, employeeId ?? 0] as const,
+  payrollReportExports: ['payroll-tax-exports'] as const,
+  payrollReportExportList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-tax-exports', filters] as const,
 
   products: ['products'] as const,
   productList: (filters: ProductFilters & { page?: number; perPage?: number }) =>

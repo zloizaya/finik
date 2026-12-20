@@ -291,6 +291,8 @@ export interface PayrollPayment {
   ndfl: Kopecks;
   contributions: Kopecks;
   netAmount: Kopecks;
+  deductionAmount?: Kopecks;
+  payableAmount?: Kopecks;
   currency: string;
   status: PayrollPaymentStatus;
   /** Y-m-d, null — не выплачено */
@@ -315,6 +317,8 @@ interface RawPayrollPayment {
   ndfl: number;
   contributions: number;
   netAmount: number;
+  deductionAmount?: number;
+  payableAmount?: number;
   currency: string;
   status: string;
   paidAt: string | null;
@@ -335,6 +339,8 @@ export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
     ndfl: asKopecks(raw.ndfl),
     contributions: asKopecks(raw.contributions),
     netAmount: asKopecks(raw.netAmount),
+    deductionAmount: asKopecks(raw.deductionAmount ?? 0),
+    payableAmount: asKopecks(raw.payableAmount ?? raw.netAmount),
     status: raw.status as PayrollPaymentStatus,
     policyId: raw.policyId ?? null,
     breakdown: raw.breakdown ?? null,

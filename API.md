@@ -4486,15 +4486,15 @@ legacy-расчёт 13 %/30 % с предупреждением.
 
 | Команда | Назначение |
 |---------|------------|
-| `php ./yii payroll:clear` | жёстко удалить все начисления, больничные (каскадом с сотрудниками) и карточки сотрудников (тестовая очистка) |
+| `php ./yii payroll:clear` | жёстко удалить все начисления, больничные, отпускные, пособия, расчёты при увольнении, исполнительные документы/удержания (каскадом с сотрудниками), налоговый регистр и карточки сотрудников (тестовая очистка) |
 
 ### 25.10. Ошибки
 
 | Код | Причина |
 |-----|---------|
-| `404` | `Employee not found.`, `Payroll payment not found.`, `Payroll policy ... not found.`, `Payroll adjustment ... not found.`, кошелёк или категория не найдены |
-| `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить, удалить или пересчитать; политика с этой датой уже существует; у сотрудника есть начисления; больничный: дубликат номера (`sick_leave_certificate_duplicate`), пересечение утверждённых (`sick_leave_overlap`), неверный статус перехода, попытка отменить больничный из выплаченного начисления (`sick_leave_in_paid_payroll`) |
-| `422` | период вне одного месяца; сотрудник в периоде не работал; нет политики (`payroll_policy_missing`) или производственного календаря (`production_calendar_missing`); некорректный конфиг политики; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации; больничный: даты/ручные данные вне допустимых значений |
+| `404` | `Employee not found.`, `Payroll payment not found.`, `Payroll policy ... not found.`, `Payroll adjustment ... not found.`, отпускные/пособие/расчёт при увольнении/исполнительный документ/удержание/выгрузка не найдены, кошелёк или категория не найдены |
+| `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить, удалить или пересчитать; политика с этой датой уже существует; у сотрудника есть начисления; больничный: дубликат номера (`sick_leave_certificate_duplicate`), пересечение утверждённых (`sick_leave_overlap`), неверный статус перехода, попытка отменить больничный из выплаченного начисления (`sick_leave_in_paid_payroll`); отпускные: пересечение активных отпусков (`vacation_overlap`) и неверный статус перехода; пособие: информационный режим нельзя выплатить (`benefit_informational_mode`) и неверный статус; расчёт при увольнении: неверный статус; удержание уже перечислено/отменено |
+| `422` | период вне одного месяца; сотрудник в периоде не работал; нет политики (`payroll_policy_missing`) или производственного календаря (`production_calendar_missing`); некорректный конфиг политики; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации; больничный/отпускные/пособия/увольнение: даты/ручные данные/ссылки вне допустимых значений; 2-НДФЛ: не хватает обязательных данных сотрудника (`ndfl_employee_data_incomplete` с `employees[].missingFields`) |
 
 ### 25.11. Документы сотрудников
 
@@ -4740,6 +4740,182 @@ UI: вкладка «Больничные» на `#/payroll` (список с ф
 ручными доходами/стажем, утверждение, отмена, удаление черновика, детали с
 разбивкой работодатель/СФР), а также вкладка «Больничные» в карточке сотрудника
 (видна при праве `payroll/sick-leave/index`).
+
+### 25.17. Отпускные
+
+Таблица `vacation_calculations` (employee, nullable `hr_order_id` типа
+`vacation`, nullable `absence_id`, snapshot `breakdown`, статусы
+`draft|approved|paid|cancelled`, отдельные поля выплаты `paid_at`,
+`wallet_id`, `transaction_id`). Маршруты `payroll/vacation/*`: admin/accountant
+(префикс `payroll`), manager — `403`; POST-мутации и расчёт поддерживают
+`Idempotency-Key`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/vacations` | `payroll/vacation/index` | список (постранично): `employeeId`, `status`, `from`, `to`; `id ASC` |
+| `POST` | `/payroll/vacations/calculate` | `payroll/vacation/calculate` | предварительный расчёт (`200`) |
+| `POST` | `/payroll/vacations` | `payroll/vacation/create` | черновик (`201`; пересечение активных отпусков — `409` `vacation_overlap`) |
+| `GET` | `/payroll/vacations/{id}` | `payroll/vacation/view` | карточка |
+| `PATCH` | `/payroll/vacations/{id}` | `payroll/vacation/update` | изменить/пересчитать только `draft` |
+| `DELETE` | `/payroll/vacations/{id}` | `payroll/vacation/delete` | удалить только `draft` |
+| `POST` | `/payroll/vacations/{id}/approve` | `payroll/vacation/approve` | `draft → approved` (с пересчётом) |
+| `POST` | `/payroll/vacations/{id}/pay` | `payroll/vacation/pay` | `approved → paid`, расходная операция на `payableAmount` (`{walletId, date?, categoryId?}`) |
+| `POST` | `/payroll/vacations/{id}/cancel` | `payroll/vacation/cancel` | отмена (кроме `paid` — `409`) |
+
+Тело расчёта/создания: `employeeId`, `startDate`, `endDate`, `days?`,
+`hrOrderId?`, `absenceId?`, `manualEarningsKopecks?` (алиасы
+`manualAverageEarningsKopecks`/`manualBaseKopecks`),
+`manualAverageDailyKopecks?`. Средний заработок: `vacationAverageMonths`
+(12) предшествующих месяцев, вес полного месяца `vacationAverageDaysTenths`
+(293 = 29,3), неполные месяцы — пропорционально дням, покрытым
+неотменёнными `payroll_payments`; исключения из политики —
+`vacationExcludedLineCodes`, `vacationExcludedPaymentIds`,
+`vacationExcludedPeriods`. `gross = halfUp(avgDaily × days)`, НДФЛ/взносы —
+по `PayrollTaxCalculator` с YTD-базой; `netAmount = gross − ndfl`,
+`deductionAmount`/`payableAmount` — удержания по исполнительным документам.
+Ответ содержит `averageEarningsKopecks`, `averageDailyKopecks`,
+`vacationPayKopecks` (= `grossAmount`), `ndfl`, `contributions`, `netAmount`,
+`deductionAmount`, `payableAmount`, `breakdown`, `warnings`. Утверждённые и
+выплаченные отпуска уменьшают рабочие дни оклада в расчёте ФОТ (дни
+объединяются с отсутствиями без двойного вычета). UI: вкладка «Отпускные» на
+`#/payroll` и в карточке сотрудника.
+
+### 25.18. Пособия
+
+Таблицы `employee_benefits` и `benefit_accruals` (месячный график). Режимы:
+`informational` (по умолчанию; доля СФР, без расходов, НДФЛ/взносов и
+исполнительных удержаний) и `employer_paid` (выплата работодателем, НДФЛ/взносы
+по `benefitEmployerNdflTaxable`/`benefitEmployerContributionBase`).
+Маршруты `payroll/benefit/*`: admin/accountant, manager — `403`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/benefits` | `payroll/benefit/index` | список: `employeeId`, `kind`, `status`, `mode`, `from`, `to` |
+| `POST` | `/payroll/benefits/calculate` | `payroll/benefit/calculate` | предварительный расчёт + `accruals` |
+| `POST` | `/payroll/benefits` | `payroll/benefit/create` | черновик |
+| `GET` | `/payroll/benefits/{id}` | `payroll/benefit/view` | карточка с `accruals` |
+| `PATCH` | `/payroll/benefits/{id}` | `payroll/benefit/update` | изменить только `draft` |
+| `DELETE` | `/payroll/benefits/{id}` | `payroll/benefit/delete` | удалить только `draft` |
+| `POST` | `/payroll/benefits/{id}/approve` | `payroll/benefit/approve` | утвердить черновик |
+| `POST` | `/payroll/benefits/{id}/pay` | `payroll/benefit/pay` | выплатить `employer_paid` (информационный — `409` `benefit_informational_mode`) |
+| `POST` | `/payroll/benefits/{id}/cancel` | `payroll/benefit/cancel` | отменить (кроме `paid`) |
+
+Поля: `employeeId`, `kind` (`maternity|childcare`), `mode`, `startDate`,
+`endDate?`, `maternityCase?` (`normal|complicated|multiple` → 140/156/194 дня
+из `maternityDaysDefault/Complicated/Multiple`), `childOrder?` (1+),
+`manualEarningsYear1Kopecks?`, `manualEarningsYear2Kopecks?`,
+`manualExcludedDays?`, `manualAmountKopecks?`. Беременность и роды: 2 года
+(`benefitBaseLimits`/`sickLeaveBaseLimits`) / `(730 − excludedDays)`, 100 %,
+МРОТ-минимум; уход до 1,5 лет: 40 % среднего месячного заработка
+(`childcareRateBps`), минимумы по порядку ребёнка
+(`childcareMinFirstKopecks`/`childcareMinSecondKopecks`) и максимум
+(`childcareMaxKopecks`), график по месяцам. Ручная сумма распределяется
+пропорционально графику. В ответе есть `isInformational`, `affectsPayroll`,
+`grossAmount`, `informationalAmount`, `employerAmount`, `ndfl`,
+`contributions`, `netAmount`, `deductionAmount`, `payableAmount`, `accruals`,
+`breakdown`, `warnings`. UI: вкладка «Пособия» и маркер
+«Информационно · СФР» / «Выплата работодателем» на `#/payroll` и в карточке
+сотрудника.
+
+### 25.19. Расчёт при увольнении
+
+Таблица `severance_calculations` (nullable `termination_hr_order_id` типа
+`termination`, `contract_id`, `termination_date`, `severance_days`,
+`severance_multiplier_bps`, `unused_vacation_days`, `exempt_amount`,
+`taxable_amount`, статусы/выплата как у отпускных). Маршруты
+`payroll/severance/*`, admin/accountant, manager — `403`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/severance` | `payroll/severance/index` | список: `employeeId`, `status`, `from`, `to` |
+| `POST` | `/payroll/severance/calculate` | `payroll/severance/calculate` | предварительный расчёт |
+| `POST` | `/payroll/severance` | `payroll/severance/create` | черновик |
+| `GET` | `/payroll/severance/{id}` | `payroll/severance/view` | карточка |
+| `PATCH` | `/payroll/severance/{id}` | `payroll/severance/update` | изменить только `draft` |
+| `DELETE` | `/payroll/severance/{id}` | `payroll/severance/delete` | удалить только `draft` |
+| `POST` | `/payroll/severance/{id}/approve` | `payroll/severance/approve` | утвердить |
+| `POST` | `/payroll/severance/{id}/pay` | `payroll/severance/pay` | выплатить (расход на `payableAmount`) |
+| `POST` | `/payroll/severance/{id}/cancel` | `payroll/severance/cancel` | отменить (кроме `paid`) |
+
+Поля: `employeeId`, `terminationDate?` (если не передан, берётся
+`payload.terminationDate` приказа или дата приказа), `terminationHrOrderId?`,
+`contractId?`, `severanceDays?` (`severanceDefaultDays`), `severanceMultiplierBps?`
+(`severanceDefaultMultiplierBps`), `unusedVacationDays?` (если `null` —
+`annualVacationDays − дни утверждённых/выплаченных отпусков за год`).
+Средний дневной заработок за `severanceAverageMonths` месяцев = доход /
+рабочие дни производственного календаря за окно. Выходное пособие =
+`avgDaily × severanceDays × multiplierBps / 10000`; освобождено в пределах
+`severanceExemptLimitKopecks` или `avgDaily × severanceDays ×
+severanceExemptMonths`; превышение и компенсация неиспользованного отпуска
+облагаются НДФЛ/взносами. Ответ: `severanceAmountKopecks`,
+`vacationCompensationKopecks`, `exemptAmountKopecks`, `taxableAmountKopecks`,
+`grossAmount`, `ndfl`, `contributions`, `netAmount`, `deductionAmount`,
+`payableAmount`, `breakdown`, `warnings`. UI: вкладка «Увольнение» в
+`#/payroll` и карточке сотрудника; при наличии приказа об увольнении поля
+заполняются из него.
+
+### 25.20. Исполнительные документы и удержания
+
+Таблицы `enforcement_documents` и `enforcement_withholdings`. Маршруты
+`payroll/enforcement-document/*`, `payroll/enforcement/*`; admin/accountant,
+manager — `403`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/enforcement-documents` | `payroll/enforcement-document/index` | список: `employeeId`, `status`, `kind` |
+| `POST` | `/payroll/enforcement-documents` | `payroll/enforcement-document/create` | создать (ровно один из `percentBps`/`fixedAmountKopecks`) |
+| `GET/PATCH/DELETE` | `/payroll/enforcement-documents/{id}` | `payroll/enforcement-document/view\|update\|delete` | карточка/изменение/удаление |
+| `GET` | `/payroll/enforcement/withholdings` | `payroll/enforcement/withholding/index` | журнал: `employeeId`, `documentId`, `status`, `sourceType`, `from`, `to` |
+| `POST` | `/payroll/enforcement/withholdings/{id}/transfer` | `payroll/enforcement/withholding/transfer` | отметить перечисленным (`status=transferred`) |
+| `POST` | `/payroll/enforcement/withholdings/{id}/mark-transferred` | `payroll/enforcement/withholding/mark-transferred` | алиас предыдущего |
+| `GET` | `/payroll/enforcement/register?from=&to=&format=csv\|json` | `payroll/enforcement/register` | локальный реестр удержаний за период |
+
+Документ: `employeeId`, `kind` (`alimony|writ|other`), `recipient`,
+`basisDocument`, `percentBps` (1..10000) или `fixedAmountKopecks` (>0),
+`periodStart`, `periodEnd?`, `maxWithholdingBps?`, `priority` (меньше — выше),
+`scanAttachmentId?` (вложение `payroll-report`/общего хранилища),
+`status` (`active|suspended|closed|cancelled`). Движок удержаний применяется к
+post-NDFL базе зарплаты, отпускных, расчёта при увольнении и пособий
+`employer_paid`: `claimed = due + arrearsBefore`, общий кап
+`enforcementMaxWithholdingBps` (50 %) или
+`enforcementMaxWithholdingArrearsBps` (70 %) при наличии долга, ограничение
+документа `maxWithholdingBps`, распределение по приоритетам и пропорционально
+внутри приоритета, остаток переносится в `arrearsAfter`. Для начислений
+сохраняется `netAmount = gross − НДФЛ`, добавляются `deductionAmount` и
+`payableAmount = netAmount − deductionAmount`; выплата создаёт расход именно на
+`payableAmount`. При выплате удержания становятся `transferred`, при отмене
+начисления — `cancelled`. Реестр CSV/JSON — только локальная выгрузка, без
+интеграции с банками и автоматической отправки.
+
+### 25.21. Налоговый регистр и отчётность НДФЛ
+
+Таблица `payroll_income_entries` — унифицированный регистр доходов по
+зарплате, отпускным, расчёту при увольнении и пособиям `employer_paid`
+(информационные пособия не попадают). Коды доходов настраиваются политикой
+(`ndflIncomeCodes`, по умолчанию 2000/2012/2300). Legacy-начисления не
+пересчитываются: записи регистра выводятся из сохранённых `grossAmount`,
+`ndfl`, `paidAt` с признаком `legacy=true` и предупреждением
+`legacy_payroll_payment_derived:<source>:<id>`. Сохранённые XML-выгрузки
+хранятся через общее вложение (`entityType=payroll-report`) и реестр
+`payroll_report_exports`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/tax-reports/6-ndfl?year=&quarter=` | `payroll/tax-report/6-ndfl` | предпросмотр 6-НДФЛ (разделы 1/2, итоги, `warnings`) |
+| `GET` | `/payroll/tax-reports/2-ndfl?year=&employeeId=` | `payroll/tax-report/2-ndfl` | список 2-НДФЛ с проверкой обязательных данных (`missingFields`, `ready`) |
+| `POST` | `/payroll/tax-reports/6-ndfl/exports` | `payroll/tax-report/6-ndfl-export` | сформировать XML 6-НДФЛ и сохранить (`201`) |
+| `POST` | `/payroll/tax-reports/2-ndfl/exports` | `payroll/tax-report/2-ndfl-export` | сформировать XML 2-НДФЛ (`201`; неполные данные — `422` `ndfl_employee_data_incomplete`) |
+| `GET` | `/payroll/tax-reports/exports` | `payroll/tax-report/export/index` | реестр сохранённых выгрузок |
+| `GET` | `/payroll/tax-reports/exports/{id}` | `payroll/tax-report/export/view` | метаданные выгрузки |
+| `GET` | `/payroll/tax-reports/exports/{id}/download` | `payroll/tax-report/export/download` | повторное скачивание XML |
+
+Обязательные данные 2-НДФЛ: ИНН из активного документа сотрудника вида `inn`
+(10/12 цифр), `birthDate`, `address`, валидный статус и коды доходов; при
+критическом пропуске экспорт возвращает `422` со списком сотрудников и
+`missingFields`. Никакой автоматической отправки в ФНС/СФР/банки/EDO нет: только
+предпросмотр, XML/CSV/JSON и локальные выгрузки. UI: вкладка «Отчётность НДФЛ»
+на `#/payroll` (6-НДФЛ, 2-НДФЛ, предупреждения, скачивание XML, реестр
+выгрузок; кнопки отправки отсутствуют).
 
 ---
 

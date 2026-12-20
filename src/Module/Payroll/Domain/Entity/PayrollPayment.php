@@ -65,6 +65,14 @@ class PayrollPayment
     #[Column(type: 'bigInteger')]
     private int $netAmount;
 
+    /** Удержания по исполнительным документам (post-NDFL). */
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $deductionAmount = 0;
+
+    /** К фактической выплате: netAmount − deductionAmount (nullable у legacy). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $payableAmount = null;
+
     /** Политика, по которой рассчитано начисление (null у legacy-строк). */
     #[Column(type: 'integer', nullable: true)]
     private ?int $policyId = null;
@@ -175,6 +183,25 @@ class PayrollPayment
     public function getNetAmount(): int
     {
         return $this->netAmount;
+    }
+
+    public function getDeductionAmount(): int
+    {
+        return $this->deductionAmount;
+    }
+
+    public function getPayableAmount(): int
+    {
+        return $this->payableAmount ?? max(0, $this->netAmount - $this->deductionAmount);
+    }
+
+    public function applyEnforcement(int $deductionAmount): void
+    {
+        if ($deductionAmount < 0 || $deductionAmount > $this->netAmount) {
+            throw new InvalidArgumentException('Payroll deduction must be between zero and net amount.');
+        }
+        $this->deductionAmount = $deductionAmount;
+        $this->payableAmount = $this->netAmount - $deductionAmount;
     }
 
     public function getCurrency(): string

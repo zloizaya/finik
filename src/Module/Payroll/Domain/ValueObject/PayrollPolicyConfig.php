@@ -70,6 +70,45 @@ final readonly class PayrollPolicyConfig
             'work_injury' => 10000,
             'childcare' => 10000,
         ],
+        /** @var list<string> */
+        public array $vacationExcludedLineCodes = ['sick_leave_employer', 'vacation'],
+        /** @var list<int> */
+        public array $vacationExcludedPaymentIds = [],
+        /** @var list<array{from: string, to: string}> */
+        public array $vacationExcludedPeriods = [],
+        public int $vacationAverageMonths = 12,
+        /** 29.3 дня в десятых (293 = 29,3). */
+        public int $vacationAverageDaysTenths = 293,
+        public int $maternityDaysDefault = 140,
+        public int $maternityDaysComplicated = 156,
+        public int $maternityDaysMultiple = 194,
+        /** @var list<array{year: int, limitKopecks: int}> */
+        public array $benefitBaseLimits = [],
+        public int $benefitDenominatorDays = 730,
+        public int $childcareRateBps = 4000,
+        public int $childcareMinFirstKopecks = 0,
+        public int $childcareMinSecondKopecks = 0,
+        public int $childcareMaxKopecks = 0,
+        public int $severanceAverageMonths = 12,
+        public int $severanceDefaultDays = 30,
+        public int $severanceDefaultMultiplierBps = 10000,
+        public int $severanceExemptMonths = 3,
+        public ?int $severanceExemptLimitKopecks = null,
+        public int $annualVacationDays = 28,
+        public int $enforcementMaxWithholdingBps = 5000,
+        public int $enforcementMaxWithholdingArrearsBps = 7000,
+        public bool $benefitEmployerNdflTaxable = true,
+        public bool $benefitEmployerContributionBase = true,
+        /** @var array<string, string> */
+        public array $ndflIncomeCodes = [
+            'salary' => '2000',
+            'vacation' => '2012',
+            'vacation_compensation' => '2012',
+            'severance' => '2000',
+            'benefit_maternity' => '2300',
+            'benefit_childcare' => '2300',
+            'benefit_other' => '2300',
+        ],
     ) {
     }
 
@@ -100,6 +139,20 @@ final readonly class PayrollPolicyConfig
             ? self::parseSickLeaveCauseRates($data['sickLeaveCauseRatesBps'])
             : ['work_injury' => 10000, 'childcare' => 10000];
 
+        $vacationExcludedLineCodes = array_key_exists('vacationExcludedLineCodes', $data) && $data['vacationExcludedLineCodes'] !== null
+            ? self::parseStringList($data['vacationExcludedLineCodes'], 'vacationExcludedLineCodes', 64)
+            : ['sick_leave_employer', 'vacation'];
+        $vacationExcludedPaymentIds = array_key_exists('vacationExcludedPaymentIds', $data) && $data['vacationExcludedPaymentIds'] !== null
+            ? self::parseIntList($data['vacationExcludedPaymentIds'], 'vacationExcludedPaymentIds')
+            : [];
+        $vacationExcludedPeriods = array_key_exists('vacationExcludedPeriods', $data) && $data['vacationExcludedPeriods'] !== null
+            ? self::parseDateRanges($data['vacationExcludedPeriods'], 'vacationExcludedPeriods')
+            : [];
+        $benefitBaseLimits = array_key_exists('benefitBaseLimits', $data) && $data['benefitBaseLimits'] !== null
+            ? self::parseSickLeaveBaseLimits($data['benefitBaseLimits'], 'benefitBaseLimits')
+            : [];
+        $ndflIncomeCodes = self::parseNdflIncomeCodes($data['ndflIncomeCodes'] ?? null);
+
         return new self(
             $brackets,
             $limit,
@@ -112,6 +165,31 @@ final readonly class PayrollPolicyConfig
             $sickBaseLimits,
             $sickExperienceRules,
             $sickCauseRates,
+            $vacationExcludedLineCodes,
+            $vacationExcludedPaymentIds,
+            $vacationExcludedPeriods,
+            self::optionalBoundedInt($data, 'vacationAverageMonths', 12, 1, 36),
+            self::optionalBoundedInt($data, 'vacationAverageDaysTenths', 293, 1, 10000),
+            self::optionalBoundedInt($data, 'maternityDaysDefault', 140, 1, 365),
+            self::optionalBoundedInt($data, 'maternityDaysComplicated', 156, 1, 365),
+            self::optionalBoundedInt($data, 'maternityDaysMultiple', 194, 1, 365),
+            $benefitBaseLimits,
+            self::optionalBoundedInt($data, 'benefitDenominatorDays', 730, 1, 3660),
+            self::optionalRateBps($data, 'childcareRateBps', 4000),
+            self::optionalNonNegativeInt($data, 'childcareMinFirstKopecks', 0),
+            self::optionalNonNegativeInt($data, 'childcareMinSecondKopecks', 0),
+            self::optionalNonNegativeInt($data, 'childcareMaxKopecks', 0),
+            self::optionalBoundedInt($data, 'severanceAverageMonths', 12, 1, 36),
+            self::optionalBoundedInt($data, 'severanceDefaultDays', 30, 1, 365),
+            self::optionalBoundedInt($data, 'severanceDefaultMultiplierBps', 10000, 1, 100000),
+            self::optionalBoundedInt($data, 'severanceExemptMonths', 3, 0, 12),
+            self::optionalNullableNonNegativeInt($data, 'severanceExemptLimitKopecks'),
+            self::optionalBoundedInt($data, 'annualVacationDays', 28, 0, 365),
+            self::optionalBoundedInt($data, 'enforcementMaxWithholdingBps', 5000, 0, 10000),
+            self::optionalBoundedInt($data, 'enforcementMaxWithholdingArrearsBps', 7000, 0, 10000),
+            self::optionalBool($data, 'benefitEmployerNdflTaxable', true),
+            self::optionalBool($data, 'benefitEmployerContributionBase', true),
+            $ndflIncomeCodes,
         );
     }
 
@@ -132,7 +210,48 @@ final readonly class PayrollPolicyConfig
             'sickLeaveBaseLimits' => $this->sickLeaveBaseLimits,
             'sickLeaveExperienceRules' => $this->sickLeaveExperienceRules,
             'sickLeaveCauseRatesBps' => $this->sickLeaveCauseRatesBps,
+            'vacationExcludedLineCodes' => $this->vacationExcludedLineCodes,
+            'vacationExcludedPaymentIds' => $this->vacationExcludedPaymentIds,
+            'vacationExcludedPeriods' => $this->vacationExcludedPeriods,
+            'vacationAverageMonths' => $this->vacationAverageMonths,
+            'vacationAverageDaysTenths' => $this->vacationAverageDaysTenths,
+            'maternityDaysDefault' => $this->maternityDaysDefault,
+            'maternityDaysComplicated' => $this->maternityDaysComplicated,
+            'maternityDaysMultiple' => $this->maternityDaysMultiple,
+            'benefitBaseLimits' => $this->benefitBaseLimits,
+            'benefitDenominatorDays' => $this->benefitDenominatorDays,
+            'childcareRateBps' => $this->childcareRateBps,
+            'childcareMinFirstKopecks' => $this->childcareMinFirstKopecks,
+            'childcareMinSecondKopecks' => $this->childcareMinSecondKopecks,
+            'childcareMaxKopecks' => $this->childcareMaxKopecks,
+            'severanceAverageMonths' => $this->severanceAverageMonths,
+            'severanceDefaultDays' => $this->severanceDefaultDays,
+            'severanceDefaultMultiplierBps' => $this->severanceDefaultMultiplierBps,
+            'severanceExemptMonths' => $this->severanceExemptMonths,
+            'severanceExemptLimitKopecks' => $this->severanceExemptLimitKopecks,
+            'annualVacationDays' => $this->annualVacationDays,
+            'enforcementMaxWithholdingBps' => $this->enforcementMaxWithholdingBps,
+            'enforcementMaxWithholdingArrearsBps' => $this->enforcementMaxWithholdingArrearsBps,
+            'benefitEmployerNdflTaxable' => $this->benefitEmployerNdflTaxable,
+            'benefitEmployerContributionBase' => $this->benefitEmployerContributionBase,
+            'ndflIncomeCodes' => $this->ndflIncomeCodes,
         ];
+    }
+
+    public function benefitBaseLimitForYear(int $year): ?int
+    {
+        foreach ($this->benefitBaseLimits as $limit) {
+            if ($limit['year'] === $year) {
+                return $limit['limitKopecks'];
+            }
+        }
+
+        return $this->sickLeaveBaseLimitForYear($year);
+    }
+
+    public function incomeCodeFor(string $key): string
+    {
+        return $this->ndflIncomeCodes[$key] ?? '2000';
     }
 
     /** Предельная база доходов за конкретный расчётный год (null — без предела). */
@@ -391,28 +510,28 @@ final readonly class PayrollPolicyConfig
     /**
      * @return list<array{year: int, limitKopecks: int}>
      */
-    private static function parseSickLeaveBaseLimits(mixed $raw): array
+    private static function parseSickLeaveBaseLimits(mixed $raw, string $field = 'sickLeaveBaseLimits'): array
     {
         if (!is_array($raw) || !array_is_list($raw)) {
-            throw new PayrollPolicyInvalidException('config.sickLeaveBaseLimits must be a list.');
+            throw new PayrollPolicyInvalidException(sprintf('config.%s must be a list.', $field));
         }
 
         $result = [];
         $seen = [];
         foreach ($raw as $index => $item) {
             if (!is_array($item)) {
-                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits[%d] must be an object.', $index));
+                throw new PayrollPolicyInvalidException(sprintf('config.%s[%d] must be an object.', $field, $index));
             }
             $year = $item['year'] ?? null;
             $limit = $item['limitKopecks'] ?? null;
             if (!is_int($year) || $year < 2000 || $year > 2200) {
-                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits[%d].year must be between 2000 and 2200.', $index));
+                throw new PayrollPolicyInvalidException(sprintf('config.%s[%d].year must be between 2000 and 2200.', $field, $index));
             }
             if (!is_int($limit) || $limit < 0) {
-                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits[%d].limitKopecks must be a non-negative integer.', $index));
+                throw new PayrollPolicyInvalidException(sprintf('config.%s[%d].limitKopecks must be a non-negative integer.', $field, $index));
             }
             if (isset($seen[$year])) {
-                throw new PayrollPolicyInvalidException(sprintf('config.sickLeaveBaseLimits: duplicate year %d.', $year));
+                throw new PayrollPolicyInvalidException(sprintf('config.%s: duplicate year %d.', $field, $year));
             }
             $seen[$year] = true;
             $result[] = ['year' => $year, 'limitKopecks' => $limit];
@@ -421,6 +540,128 @@ final readonly class PayrollPolicyConfig
         usort($result, static fn (array $a, array $b): int => $a['year'] <=> $b['year']);
 
         return $result;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function parseStringList(mixed $raw, string $field, int $maxLength): array
+    {
+        if (!is_array($raw) || !array_is_list($raw)) {
+            throw new PayrollPolicyInvalidException(sprintf('config.%s must be a list.', $field));
+        }
+
+        $result = [];
+        foreach ($raw as $item) {
+            if (!is_string($item) || trim($item) === '' || mb_strlen(trim($item)) > $maxLength) {
+                throw new PayrollPolicyInvalidException(sprintf('config.%s items must be non-empty strings up to %d characters.', $field, $maxLength));
+            }
+            $result[] = trim($item);
+        }
+
+        return array_values(array_unique($result));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function parseIntList(mixed $raw, string $field): array
+    {
+        if (!is_array($raw) || !array_is_list($raw)) {
+            throw new PayrollPolicyInvalidException(sprintf('config.%s must be a list.', $field));
+        }
+
+        $result = [];
+        foreach ($raw as $item) {
+            if (!is_int($item) || $item < 1) {
+                throw new PayrollPolicyInvalidException(sprintf('config.%s items must be positive integers.', $field));
+            }
+            $result[] = $item;
+        }
+
+        return array_values(array_unique($result));
+    }
+
+    /**
+     * @return list<array{from: string, to: string}>
+     */
+    private static function parseDateRanges(mixed $raw, string $field): array
+    {
+        if (!is_array($raw) || !array_is_list($raw)) {
+            throw new PayrollPolicyInvalidException(sprintf('config.%s must be a list.', $field));
+        }
+
+        $result = [];
+        foreach ($raw as $index => $item) {
+            if (!is_array($item)) {
+                throw new PayrollPolicyInvalidException(sprintf('config.%s[%d] must be an object.', $field, $index));
+            }
+            $from = $item['from'] ?? null;
+            $to = $item['to'] ?? null;
+            if (!is_string($from) || !is_string($to) || !self::isDate($from) || !self::isDate($to) || $from > $to) {
+                throw new PayrollPolicyInvalidException(sprintf('config.%s[%d] requires Y-m-d from <= to.', $field, $index));
+            }
+            $result[] = ['from' => $from, 'to' => $to];
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function parseNdflIncomeCodes(mixed $raw): array
+    {
+        $defaults = [
+            'salary' => '2000',
+            'vacation' => '2012',
+            'vacation_compensation' => '2012',
+            'severance' => '2000',
+            'benefit_maternity' => '2300',
+            'benefit_childcare' => '2300',
+            'benefit_other' => '2300',
+        ];
+        if ($raw === null) {
+            return $defaults;
+        }
+        if (!is_array($raw)) {
+            throw new PayrollPolicyInvalidException('config.ndflIncomeCodes must be an object.');
+        }
+
+        $result = $defaults;
+        foreach ($raw as $key => $code) {
+            if (!is_string($key) || trim($key) === '') {
+                throw new PayrollPolicyInvalidException('config.ndflIncomeCodes keys must be non-empty strings.');
+            }
+            if (!is_string($code) || trim($code) === '' || mb_strlen(trim($code)) > 16) {
+                throw new PayrollPolicyInvalidException(sprintf('config.ndflIncomeCodes.%s must be a non-empty string up to 16 characters.', $key));
+            }
+            $result[trim($key)] = trim($code);
+        }
+
+        return $result;
+    }
+
+    private static function isDate(string $value): bool
+    {
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+
+        return $date !== false && $date->format('Y-m-d') === $value;
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    private static function optionalBool(array $data, string $key, bool $default): bool
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return $default;
+        }
+        if (!is_bool($data[$key])) {
+            throw new PayrollPolicyInvalidException(sprintf('config.%s must be a boolean.', $key));
+        }
+
+        return $data[$key];
     }
 
     /**

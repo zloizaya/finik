@@ -105,6 +105,59 @@
 - Амортизация (FixedAsset): `linear` = `(initial − residual) / months`,
   `reducing_balance` = `book × 2 / months`; сумма ограничена остаточной;
   идемпотентно (unique `(asset_id, period_start)`).
+- Отпускные (Payroll, `vacation_calculations`): средний заработок за
+  `vacationAverageMonths` (12) месяцев, вес полного месяца 29,3 дня
+  (`vacationAverageDaysTenths=293`), неполные месяцы — пропорционально дням
+  неотменённых начислений; исключения — `vacationExcludedLineCodes`,
+  `vacationExcludedPaymentIds`, `vacationExcludedPeriods`; ручные
+  `manualEarningsKopecks`/`manualAverageDailyKopecks`. `gross =
+  halfUp(avgDaily × days)`, НДФЛ/взносы — `PayrollTaxCalculator`. Пересечение
+  активных отпусков → `409` `vacation_overlap`. Утверждённые/выплаченные
+  отпуска вычитают рабочие дни оклада без двойного учёта связанного Absence.
+- Пособия (Payroll, `employee_benefits`/`benefit_accruals`): режим
+  `informational` (по умолчанию; без расходов, НДФЛ, взносов и удержаний) или
+  `employer_paid` (налоги по `benefitEmployerNdflTaxable`/
+  `benefitEmployerContributionBase`). Беременность/роды: 2 года
+  (`benefitBaseLimits`, fallback `sickLeaveBaseLimits`) / `(730 − excludedDays)`,
+  100 %, МРОТ-минимум, 140/156/194 дня (`maternityDays*`). Уход до 1,5 лет:
+  40 % (`childcareRateBps`), минимумы по `childOrder` и максимум
+  (`childcareMin*`/`childcareMaxKopecks`), месячный график. Ручная сумма
+  распределяется пропорционально графику.
+- Расчёт при увольнении (Payroll, `severance_calculations`): средний дневной =
+  доход 12 месяцев / рабочие дни производственного календаря;
+  `severanceAmount = avgDaily × severanceDays × multiplierBps / 10000`;
+  освобождено `severanceExemptLimitKopecks` или `avgDaily × days ×
+  severanceExemptMonths` (по умолчанию 3), превышение и компенсация отпуска
+  облагаются. Неиспользованные дни отпуска — вручную или
+  `annualVacationDays − утверждённые/выплаченные отпуска за год`.
+- Удержания (Payroll, `enforcement_documents`/`enforcement_withholdings`):
+  база — post-NDFL net; `claimed = due + arrearsBefore`; общий кап
+  `enforcementMaxWithholdingBps` (5000 = 50 %) или
+  `enforcementMaxWithholdingArrearsBps` (7000 = 70 %) при долге; ограничение
+  документа `maxWithholdingBps`; приоритеты (меньше — выше) и пропорциональное
+  распределение внутри приоритета; остаток — `arrearsAfter`. `netAmount`
+  сохраняется (`gross − НДФЛ`), добавляются `deductionAmount` и
+  `payableAmount = netAmount − deductionAmount`; выплата создаёт расход на
+  `payableAmount`. При выплате удержания `transferred`, при отмене —
+  `cancelled`.
+- НДФЛ-отчётность (Payroll, `payroll_income_entries`): единый регистр по
+  зарплате/отпускным/расчёту при увольнении/пособиям `employer_paid`
+  (информационные не входят), коды доходов из `ndflIncomeCodes`; legacy
+  начисления выводятся из сохранённых полей с `legacy=true` и предупреждением.
+  6-НДФЛ: раздел 1 нарастающим итогом по ставкам, раздел 2 по датам выплат
+  квартала; 2-НДФЛ: агрегация по сотруднику/коду дохода. Экспорт — только
+  локальный XML через вложение (`payroll-report`) и реестр
+  `payroll_report_exports`, без автоматической отправки в ФНС/СФР/банки.
+  Обязательные данные 2-НДФЛ (ИНН из активного документа `inn`, `birthDate`,
+  `address`, статус, коды), критические пропуски → `422`
+  `ndfl_employee_data_incomplete`.
+- Идемпотентность: `POST /payroll/vacations|benefits|severance` (calculate,
+  create, approve, pay, cancel), `POST /payroll/enforcement-documents`,
+  `POST /payroll/enforcement/withholdings/{id}/transfer|mark-transferred`,
+  `POST /payroll/tax-reports/6-ndfl|2-ndfl/exports` — `Idempotency-Key`.
+- RBAC: все новые маршруты имеют имена `payroll/*` — admin и accountant
+  (полный доступ по префиксу `payroll`), manager — `403`; политики остаются
+  admin-only на мутации.
 - Inventory: moving weighted average **отдельно по паре** «товар + склад»,
   без валютной конвертации; положительная инвентаризация при нулевом остатке —
   по `costPrice` товара.

@@ -65,6 +65,7 @@ final readonly class AbsencePayrollProvider implements PayrollAbsenceProviderInt
                 $absence->getEndDate(),
                 $type?->getCode() ?? 'other',
                 $type?->getName() ?? 'Отсутствие',
+                $absence->getId(),
             );
         }
 

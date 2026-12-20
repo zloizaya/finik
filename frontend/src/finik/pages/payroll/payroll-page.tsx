@@ -44,6 +44,13 @@ import {
 } from '../../features/payroll/api/payroll-api';
 import { PayrollDetailsModal } from '../../features/payroll/ui/payroll-details-modal';
 import { SickLeavesPanel } from '../../features/payroll/ui/sick-leaves-panel';
+import {
+  BenefitsPanel,
+  EnforcementPanel,
+  NdflReportsPanel,
+  SeverancePanel,
+  VacationsPanel,
+} from '../../features/payroll/ui/stage8-panels';
 import { PayrollFormModal } from '../../features/payroll/ui/payroll-form-modal';
 import { PayrollPayModal } from '../../features/payroll/ui/payroll-pay-modal';
 import {
@@ -100,6 +107,11 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'calendar', title: 'Календарь' },
   { id: 'profiles', title: 'Профили' },
   { id: 'sick-leaves', title: 'Больничные' },
+  { id: 'vacations', title: 'Отпускные' },
+  { id: 'benefits', title: 'Пособия' },
+  { id: 'severance', title: 'Увольнение' },
+  { id: 'enforcement', title: 'Удержания' },
+  { id: 'tax-reports', title: 'Отчётность НДФЛ' },
   { id: 'report', title: 'Отчёт по ФОТ' },
 ];
 
@@ -109,7 +121,19 @@ const STATUS_THEMES: Record<PayrollPaymentStatus, 'info' | 'success' | 'unknown'
   cancelled: 'unknown',
 };
 
-type PayrollTab = 'payments' | 'adjustments' | 'policies' | 'calendar' | 'profiles' | 'sick-leaves' | 'report';
+type PayrollTab =
+  | 'payments'
+  | 'adjustments'
+  | 'policies'
+  | 'calendar'
+  | 'profiles'
+  | 'sick-leaves'
+  | 'vacations'
+  | 'benefits'
+  | 'severance'
+  | 'enforcement'
+  | 'tax-reports'
+  | 'report';
 type ReportRangeKey = 'current' | 'previous' | 'year';
 type PayrollStatusFilter = 'all' | PayrollPaymentStatus;
 
@@ -187,7 +211,20 @@ const STATUS_OPTIONS = [
   { value: 'cancelled', content: 'Отменено' },
 ];
 
-const PAYROLL_TABS: PayrollTab[] = ['payments', 'adjustments', 'policies', 'calendar', 'profiles', 'sick-leaves', 'report'];
+const PAYROLL_TABS: PayrollTab[] = [
+  'payments',
+  'adjustments',
+  'policies',
+  'calendar',
+  'profiles',
+  'sick-leaves',
+  'vacations',
+  'benefits',
+  'severance',
+  'enforcement',
+  'tax-reports',
+  'report',
+];
 
 function parseFilters(params: URLSearchParams): PayrollPageFilters {
   const tabParam = params.get('tab');
@@ -709,6 +746,16 @@ export function PayrollPage() {
   let content: React.ReactNode;
   if (filters.tab === 'sick-leaves') {
     content = <SickLeavesPanel />;
+  } else if (filters.tab === 'vacations') {
+    content = <VacationsPanel />;
+  } else if (filters.tab === 'benefits') {
+    content = <BenefitsPanel />;
+  } else if (filters.tab === 'severance') {
+    content = <SeverancePanel />;
+  } else if (filters.tab === 'enforcement') {
+    content = <EnforcementPanel />;
+  } else if (filters.tab === 'tax-reports') {
+    content = <NdflReportsPanel />;
   } else if (filters.tab === 'adjustments') {
     content = <PayrollAdjustmentsPanel />;
   } else if (filters.tab === 'policies') {
@@ -1036,7 +1083,17 @@ export function PayrollPage() {
                     ? 'Производственный календарь'
                     : filters.tab === 'sick-leaves'
                       ? 'Больничные'
-                      : 'Профили сотрудников'
+                      : filters.tab === 'vacations'
+                        ? 'Отпускные'
+                        : filters.tab === 'benefits'
+                          ? 'Пособия'
+                          : filters.tab === 'severance'
+                            ? 'Расчёт при увольнении'
+                            : filters.tab === 'enforcement'
+                              ? 'Удержания по исполнительным документам'
+                              : filters.tab === 'tax-reports'
+                                ? 'Отчётность НДФЛ'
+                                : 'Профили сотрудников'
         }
       >
         {content}

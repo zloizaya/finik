@@ -99,12 +99,17 @@ use App\Module\Inventory\Api\Controller\StockController;
 use App\Module\Inventory\Api\Controller\WarehouseController;
 use App\Module\Approval\Api\Controller\ApprovalController;
 use App\Module\Payroll\Api\Controller\EmployeeController;
+use App\Module\Payroll\Api\Controller\BenefitController;
+use App\Module\Payroll\Api\Controller\EnforcementController;
+use App\Module\Payroll\Api\Controller\NdflReportController;
 use App\Module\Payroll\Api\Controller\PayrollAdjustmentController;
 use App\Module\Payroll\Api\Controller\PayrollController;
 use App\Module\Payroll\Api\Controller\PayrollPolicyController;
 use App\Module\Payroll\Api\Controller\PayrollProfileController;
 use App\Module\Payroll\Api\Controller\ProductionCalendarController;
+use App\Module\Payroll\Api\Controller\SeveranceController;
 use App\Module\Payroll\Api\Controller\SickLeaveController;
+use App\Module\Payroll\Api\Controller\VacationController;
 use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
@@ -1776,6 +1781,160 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([SickLeaveController::class, 'cancel'])
         ->name('payroll/sick-leave/cancel'),
+
+    Route::get('/payroll/vacations')
+        ->action([VacationController::class, 'index'])
+        ->name('payroll/vacation/index'),
+    Route::post('/payroll/vacations/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'calculate'])
+        ->name('payroll/vacation/calculate'),
+    Route::post('/payroll/vacations')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'create'])
+        ->name('payroll/vacation/create'),
+    Route::get('/payroll/vacations/{id}')
+        ->action([VacationController::class, 'view'])
+        ->name('payroll/vacation/view'),
+    Route::patch('/payroll/vacations/{id}')
+        ->action([VacationController::class, 'update'])
+        ->name('payroll/vacation/update'),
+    Route::delete('/payroll/vacations/{id}')
+        ->action([VacationController::class, 'delete'])
+        ->name('payroll/vacation/delete'),
+    Route::post('/payroll/vacations/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'approve'])
+        ->name('payroll/vacation/approve'),
+    Route::post('/payroll/vacations/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'pay'])
+        ->name('payroll/vacation/pay'),
+    Route::post('/payroll/vacations/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'cancel'])
+        ->name('payroll/vacation/cancel'),
+
+    Route::get('/payroll/benefits')
+        ->action([BenefitController::class, 'index'])
+        ->name('payroll/benefit/index'),
+    Route::post('/payroll/benefits/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'calculate'])
+        ->name('payroll/benefit/calculate'),
+    Route::post('/payroll/benefits')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'create'])
+        ->name('payroll/benefit/create'),
+    Route::get('/payroll/benefits/{id}')
+        ->action([BenefitController::class, 'view'])
+        ->name('payroll/benefit/view'),
+    Route::patch('/payroll/benefits/{id}')
+        ->action([BenefitController::class, 'update'])
+        ->name('payroll/benefit/update'),
+    Route::delete('/payroll/benefits/{id}')
+        ->action([BenefitController::class, 'delete'])
+        ->name('payroll/benefit/delete'),
+    Route::post('/payroll/benefits/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'approve'])
+        ->name('payroll/benefit/approve'),
+    Route::post('/payroll/benefits/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'pay'])
+        ->name('payroll/benefit/pay'),
+    Route::post('/payroll/benefits/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'cancel'])
+        ->name('payroll/benefit/cancel'),
+
+    Route::get('/payroll/severance')
+        ->action([SeveranceController::class, 'index'])
+        ->name('payroll/severance/index'),
+    Route::post('/payroll/severance/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'calculate'])
+        ->name('payroll/severance/calculate'),
+    Route::post('/payroll/severance')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'create'])
+        ->name('payroll/severance/create'),
+    Route::get('/payroll/severance/{id}')
+        ->action([SeveranceController::class, 'view'])
+        ->name('payroll/severance/view'),
+    Route::patch('/payroll/severance/{id}')
+        ->action([SeveranceController::class, 'update'])
+        ->name('payroll/severance/update'),
+    Route::delete('/payroll/severance/{id}')
+        ->action([SeveranceController::class, 'delete'])
+        ->name('payroll/severance/delete'),
+    Route::post('/payroll/severance/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'approve'])
+        ->name('payroll/severance/approve'),
+    Route::post('/payroll/severance/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'pay'])
+        ->name('payroll/severance/pay'),
+    Route::post('/payroll/severance/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'cancel'])
+        ->name('payroll/severance/cancel'),
+
+    Route::get('/payroll/enforcement-documents')
+        ->action([EnforcementController::class, 'index'])
+        ->name('payroll/enforcement-document/index'),
+    Route::post('/payroll/enforcement-documents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EnforcementController::class, 'create'])
+        ->name('payroll/enforcement-document/create'),
+    Route::get('/payroll/enforcement-documents/{id}')
+        ->action([EnforcementController::class, 'view'])
+        ->name('payroll/enforcement-document/view'),
+    Route::patch('/payroll/enforcement-documents/{id}')
+        ->action([EnforcementController::class, 'update'])
+        ->name('payroll/enforcement-document/update'),
+    Route::delete('/payroll/enforcement-documents/{id}')
+        ->action([EnforcementController::class, 'delete'])
+        ->name('payroll/enforcement-document/delete'),
+    Route::get('/payroll/enforcement/withholdings')
+        ->action([EnforcementController::class, 'withholdings'])
+        ->name('payroll/enforcement/withholding/index'),
+    Route::post('/payroll/enforcement/withholdings/{id}/transfer')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EnforcementController::class, 'transfer'])
+        ->name('payroll/enforcement/withholding/transfer'),
+    Route::post('/payroll/enforcement/withholdings/{id}/mark-transferred')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EnforcementController::class, 'markTransferred'])
+        ->name('payroll/enforcement/withholding/mark-transferred'),
+    Route::get('/payroll/enforcement/register')
+        ->action([EnforcementController::class, 'register'])
+        ->name('payroll/enforcement/register'),
+
+    Route::get('/payroll/tax-reports/6-ndfl')
+        ->action([NdflReportController::class, 'report6Ndfl'])
+        ->name('payroll/tax-report/6-ndfl'),
+    Route::get('/payroll/tax-reports/2-ndfl')
+        ->action([NdflReportController::class, 'report2Ndfl'])
+        ->name('payroll/tax-report/2-ndfl'),
+    Route::post('/payroll/tax-reports/6-ndfl/exports')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([NdflReportController::class, 'export6Ndfl'])
+        ->name('payroll/tax-report/6-ndfl-export'),
+    Route::post('/payroll/tax-reports/2-ndfl/exports')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([NdflReportController::class, 'export2Ndfl'])
+        ->name('payroll/tax-report/2-ndfl-export'),
+    Route::get('/payroll/tax-reports/exports')
+        ->action([NdflReportController::class, 'exports'])
+        ->name('payroll/tax-report/export/index'),
+    Route::get('/payroll/tax-reports/exports/{id}/download')
+        ->action([NdflReportController::class, 'download'])
+        ->name('payroll/tax-report/export/download'),
+    Route::get('/payroll/tax-reports/exports/{id}')
+        ->action([NdflReportController::class, 'exportView'])
+        ->name('payroll/tax-report/export/view'),
 
     Route::post('/payroll/calculate')
         ->middleware(IdempotencyMiddleware::class)

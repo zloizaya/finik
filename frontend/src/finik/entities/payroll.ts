@@ -539,3 +539,749 @@ export interface SickLeaveFilters {
   from?: string | null;
   to?: string | null;
 }
+
+/* ===== Stage 8: отпускные, пособия, увольнение, удержания, НДФЛ ===== */
+
+export type AccrualStatus = 'draft' | 'approved' | 'paid' | 'cancelled';
+export const ACCRUAL_STATUS_LABEL: Record<AccrualStatus, string> = {
+  draft: 'Черновик',
+  approved: 'Утверждён',
+  paid: 'Выплачен',
+  cancelled: 'Отменён',
+};
+
+export interface VacationCalculation {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  hrOrderId: number | null;
+  absenceId: number | null;
+  policyId: number | null;
+  startDate: string;
+  endDate: string;
+  days: number;
+  status: AccrualStatus;
+  statusLabel: string;
+  manualEarningsKopecks: Kopecks | null;
+  manualAverageDailyKopecks: Kopecks | null;
+  averageEarningsKopecks: Kopecks;
+  averageDailyKopecks: Kopecks;
+  grossAmount: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  netAmount: Kopecks;
+  deductionAmount: Kopecks;
+  payableAmount: Kopecks;
+  currency: string;
+  breakdown: Record<string, unknown> | null;
+  warnings: string[];
+  paidAt: string | null;
+  walletId: number | null;
+  transactionId: number | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+interface RawVacationCalculation {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  hrOrderId?: number | null;
+  absenceId?: number | null;
+  policyId?: number | null;
+  startDate: string;
+  endDate: string;
+  days: number;
+  status: string;
+  statusLabel?: string;
+  manualEarningsKopecks?: number | null;
+  manualAverageDailyKopecks?: number | null;
+  averageEarningsKopecks?: number;
+  averageDailyKopecks?: number;
+  grossAmount: number;
+  ndfl: number;
+  contributions: number;
+  netAmount: number;
+  deductionAmount?: number;
+  payableAmount?: number;
+  currency?: string;
+  breakdown?: Record<string, unknown> | null;
+  warnings?: string[];
+  paidAt?: string | null;
+  walletId?: number | null;
+  transactionId?: number | null;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export function vacationCalculationFromApi(raw: RawVacationCalculation): VacationCalculation {
+  const status = raw.status as AccrualStatus;
+  return {
+    ...raw,
+    hrOrderId: raw.hrOrderId ?? null,
+    absenceId: raw.absenceId ?? null,
+    policyId: raw.policyId ?? null,
+    status,
+    statusLabel: raw.statusLabel ?? ACCRUAL_STATUS_LABEL[status] ?? raw.status,
+    manualEarningsKopecks: raw.manualEarningsKopecks == null ? null : asKopecks(raw.manualEarningsKopecks),
+    manualAverageDailyKopecks:
+      raw.manualAverageDailyKopecks == null ? null : asKopecks(raw.manualAverageDailyKopecks),
+    averageEarningsKopecks: asKopecks(raw.averageEarningsKopecks ?? 0),
+    averageDailyKopecks: asKopecks(raw.averageDailyKopecks ?? 0),
+    grossAmount: asKopecks(raw.grossAmount),
+    ndfl: asKopecks(raw.ndfl),
+    contributions: asKopecks(raw.contributions),
+    netAmount: asKopecks(raw.netAmount),
+    deductionAmount: asKopecks(raw.deductionAmount ?? 0),
+    payableAmount: asKopecks(raw.payableAmount ?? raw.netAmount),
+    currency: raw.currency ?? 'RUB',
+    breakdown: raw.breakdown ?? null,
+    warnings: raw.warnings ?? [],
+    paidAt: raw.paidAt ?? null,
+    walletId: raw.walletId ?? null,
+    transactionId: raw.transactionId ?? null,
+    updatedAt: raw.updatedAt ?? null,
+  };
+}
+
+export interface VacationPayload {
+  employeeId?: number;
+  startDate?: string;
+  endDate?: string;
+  days?: number | null;
+  hrOrderId?: number | null;
+  absenceId?: number | null;
+  manualEarningsKopecks?: number | null;
+  manualAverageDailyKopecks?: number | null;
+}
+
+export type BenefitKind = 'maternity' | 'childcare';
+export type BenefitMode = 'informational' | 'employer_paid';
+export const BENEFIT_KIND_LABEL: Record<BenefitKind, string> = {
+  maternity: 'Беременность и роды',
+  childcare: 'Уход за ребёнком до 1,5 лет',
+};
+export const BENEFIT_MODE_LABEL: Record<BenefitMode, string> = {
+  informational: 'Информационно (СФР)',
+  employer_paid: 'Выплата работодателем',
+};
+
+export interface BenefitAccrual {
+  id: number;
+  benefitId: number;
+  monthStart: string;
+  monthEnd: string;
+  periodStart: string;
+  periodEnd: string;
+  days: number;
+  grossAmount: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  netAmount: Kopecks;
+  isInformational: boolean;
+}
+
+export interface EmployeeBenefit {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  kind: BenefitKind;
+  kindLabel: string;
+  mode: BenefitMode;
+  modeLabel: string;
+  isInformational: boolean;
+  affectsPayroll: boolean;
+  startDate: string;
+  endDate: string | null;
+  maternityCase: string | null;
+  childOrder: number;
+  days: number;
+  status: AccrualStatus;
+  statusLabel: string;
+  grossAmount: Kopecks;
+  informationalAmount: Kopecks;
+  employerAmount: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  netAmount: Kopecks;
+  deductionAmount: Kopecks;
+  payableAmount: Kopecks;
+  taxableIncome: Kopecks;
+  currency: string;
+  accruals: BenefitAccrual[];
+  breakdown: Record<string, unknown> | null;
+  warnings: string[];
+  paidAt: string | null;
+  walletId: number | null;
+  transactionId: number | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+interface RawEmployeeBenefit extends Record<string, unknown> {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  kind: string;
+  startDate: string;
+  endDate?: string | null;
+  days?: number;
+  status: string;
+  grossAmount: number;
+  informationalAmount?: number;
+  employerAmount?: number;
+  ndfl: number;
+  contributions: number;
+  netAmount: number;
+  deductionAmount?: number;
+  payableAmount?: number;
+  taxableIncome?: number;
+  accruals?: {
+    id: number;
+    benefitId: number;
+    monthStart: string;
+    monthEnd: string;
+    periodStart: string;
+    periodEnd: string;
+    days: number;
+    grossAmount: number;
+    ndfl: number;
+    contributions: number;
+    netAmount: number;
+    isInformational: boolean;
+  }[];
+}
+
+export function employeeBenefitFromApi(raw: RawEmployeeBenefit): EmployeeBenefit {
+  const kind = raw.kind as BenefitKind;
+  const mode = ((raw.mode as BenefitMode | undefined) ?? 'informational') as BenefitMode;
+  const status = raw.status as AccrualStatus;
+  return {
+    id: raw.id,
+    employeeId: raw.employeeId,
+    employeeName: raw.employeeName,
+    kind,
+    kindLabel: (raw.kindLabel as string | undefined) ?? BENEFIT_KIND_LABEL[kind] ?? raw.kind,
+    mode,
+    modeLabel: (raw.modeLabel as string | undefined) ?? BENEFIT_MODE_LABEL[mode] ?? mode,
+    isInformational: (raw.isInformational as boolean | undefined) ?? mode === 'informational',
+    affectsPayroll: (raw.affectsPayroll as boolean | undefined) ?? mode === 'employer_paid',
+    startDate: raw.startDate,
+    endDate: raw.endDate ?? null,
+    maternityCase: (raw.maternityCase as string | null | undefined) ?? null,
+    childOrder: (raw.childOrder as number | undefined) ?? 1,
+    days: raw.days ?? 0,
+    status,
+    statusLabel: (raw.statusLabel as string | undefined) ?? ACCRUAL_STATUS_LABEL[status] ?? raw.status,
+    grossAmount: asKopecks(raw.grossAmount),
+    informationalAmount: asKopecks(raw.informationalAmount ?? 0),
+    employerAmount: asKopecks(raw.employerAmount ?? 0),
+    ndfl: asKopecks(raw.ndfl),
+    contributions: asKopecks(raw.contributions),
+    netAmount: asKopecks(raw.netAmount),
+    deductionAmount: asKopecks(raw.deductionAmount ?? 0),
+    payableAmount: asKopecks(raw.payableAmount ?? raw.netAmount),
+    taxableIncome: asKopecks(raw.taxableIncome ?? 0),
+    currency: (raw.currency as string | undefined) ?? 'RUB',
+    accruals: (raw.accruals ?? []).map((row) => ({
+      ...row,
+      grossAmount: asKopecks(row.grossAmount),
+      ndfl: asKopecks(row.ndfl),
+      contributions: asKopecks(row.contributions),
+      netAmount: asKopecks(row.netAmount),
+    })),
+    breakdown: (raw.breakdown as Record<string, unknown> | null | undefined) ?? null,
+    warnings: (raw.warnings as string[] | undefined) ?? [],
+    paidAt: (raw.paidAt as string | null | undefined) ?? null,
+    walletId: (raw.walletId as number | null | undefined) ?? null,
+    transactionId: (raw.transactionId as number | null | undefined) ?? null,
+    createdAt: raw.createdAt as string,
+    updatedAt: (raw.updatedAt as string | null | undefined) ?? null,
+  };
+}
+
+export interface BenefitPayload {
+  employeeId?: number;
+  kind?: BenefitKind;
+  mode?: BenefitMode;
+  startDate?: string;
+  endDate?: string | null;
+  maternityCase?: string | null;
+  childOrder?: number;
+  manualEarningsYear1Kopecks?: number | null;
+  manualEarningsYear2Kopecks?: number | null;
+  manualExcludedDays?: number | null;
+  manualAmountKopecks?: number | null;
+}
+
+export interface SeveranceCalculation {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  terminationHrOrderId: number | null;
+  contractId: number | null;
+  terminationDate: string;
+  severanceDays: number;
+  severanceMultiplierBps: number;
+  unusedVacationDays: number;
+  status: AccrualStatus;
+  statusLabel: string;
+  averageEarningsKopecks: Kopecks;
+  averageDailyKopecks: Kopecks;
+  severanceAmountKopecks: Kopecks;
+  vacationCompensationKopecks: Kopecks;
+  exemptAmountKopecks: Kopecks;
+  taxableAmountKopecks: Kopecks;
+  grossAmount: Kopecks;
+  ndfl: Kopecks;
+  contributions: Kopecks;
+  netAmount: Kopecks;
+  deductionAmount: Kopecks;
+  payableAmount: Kopecks;
+  currency: string;
+  breakdown: Record<string, unknown> | null;
+  warnings: string[];
+  paidAt: string | null;
+  walletId: number | null;
+  transactionId: number | null;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+interface RawSeveranceCalculation extends Record<string, unknown> {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  terminationHrOrderId?: number | null;
+  contractId?: number | null;
+  terminationDate: string;
+  severanceDays: number;
+  severanceMultiplierBps: number;
+  unusedVacationDays: number;
+  status: string;
+  averageEarningsKopecks?: number;
+  averageDailyKopecks?: number;
+  severanceAmountKopecks?: number;
+  vacationCompensationKopecks?: number;
+  exemptAmountKopecks?: number;
+  taxableAmountKopecks?: number;
+  grossAmount: number;
+  ndfl: number;
+  contributions: number;
+  netAmount: number;
+  deductionAmount?: number;
+  payableAmount?: number;
+  currency?: string;
+  breakdown?: Record<string, unknown> | null;
+  warnings?: string[];
+  paidAt?: string | null;
+  walletId?: number | null;
+  transactionId?: number | null;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export function severanceCalculationFromApi(raw: RawSeveranceCalculation): SeveranceCalculation {
+  const status = raw.status as AccrualStatus;
+  return {
+    id: raw.id,
+    employeeId: raw.employeeId,
+    employeeName: raw.employeeName,
+    terminationHrOrderId: raw.terminationHrOrderId ?? null,
+    contractId: raw.contractId ?? null,
+    terminationDate: raw.terminationDate,
+    severanceDays: raw.severanceDays,
+    severanceMultiplierBps: raw.severanceMultiplierBps,
+    unusedVacationDays: raw.unusedVacationDays,
+    status,
+    statusLabel: (raw.statusLabel as string | undefined) ?? ACCRUAL_STATUS_LABEL[status] ?? raw.status,
+    averageEarningsKopecks: asKopecks(raw.averageEarningsKopecks ?? 0),
+    averageDailyKopecks: asKopecks(raw.averageDailyKopecks ?? 0),
+    severanceAmountKopecks: asKopecks(raw.severanceAmountKopecks ?? 0),
+    vacationCompensationKopecks: asKopecks(raw.vacationCompensationKopecks ?? 0),
+    exemptAmountKopecks: asKopecks(raw.exemptAmountKopecks ?? 0),
+    taxableAmountKopecks: asKopecks(raw.taxableAmountKopecks ?? 0),
+    grossAmount: asKopecks(raw.grossAmount),
+    ndfl: asKopecks(raw.ndfl),
+    contributions: asKopecks(raw.contributions),
+    netAmount: asKopecks(raw.netAmount),
+    deductionAmount: asKopecks(raw.deductionAmount ?? 0),
+    payableAmount: asKopecks(raw.payableAmount ?? raw.netAmount),
+    currency: raw.currency ?? 'RUB',
+    breakdown: raw.breakdown ?? null,
+    warnings: raw.warnings ?? [],
+    paidAt: raw.paidAt ?? null,
+    walletId: raw.walletId ?? null,
+    transactionId: raw.transactionId ?? null,
+    createdAt: raw.createdAt,
+    updatedAt: raw.updatedAt ?? null,
+  };
+}
+
+export interface SeverancePayload {
+  employeeId?: number;
+  terminationDate?: string | null;
+  terminationHrOrderId?: number | null;
+  contractId?: number | null;
+  severanceDays?: number | null;
+  severanceMultiplierBps?: number | null;
+  unusedVacationDays?: number | null;
+}
+
+export type EnforcementDocumentKind = 'alimony' | 'writ' | 'other';
+export type EnforcementDocumentStatus = 'active' | 'suspended' | 'closed' | 'cancelled';
+export const ENFORCEMENT_KIND_LABEL: Record<EnforcementDocumentKind, string> = {
+  alimony: 'Алименты',
+  writ: 'Исполнительный лист',
+  other: 'Иное удержание',
+};
+
+export interface EnforcementDocument {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  kind: EnforcementDocumentKind;
+  kindLabel: string;
+  recipient: string;
+  basisDocument: string;
+  percentBps: number | null;
+  fixedAmountKopecks: Kopecks | null;
+  periodStart: string;
+  periodEnd: string | null;
+  maxWithholdingBps: number | null;
+  priority: number;
+  scanAttachmentId: number | null;
+  status: EnforcementDocumentStatus;
+  statusLabel: string;
+  createdAt: string;
+  updatedAt: string | null;
+}
+
+export function enforcementDocumentFromApi(raw: RawEnforcementDocument): EnforcementDocument {
+  const kind = raw.kind as EnforcementDocumentKind;
+  const status = raw.status as EnforcementDocumentStatus;
+  return {
+    ...raw,
+    kind,
+    kindLabel: raw.kindLabel ?? ENFORCEMENT_KIND_LABEL[kind] ?? raw.kind,
+    status,
+    statusLabel: raw.statusLabel ?? raw.status,
+    percentBps: raw.percentBps ?? null,
+    fixedAmountKopecks: raw.fixedAmountKopecks == null ? null : asKopecks(raw.fixedAmountKopecks),
+    periodEnd: raw.periodEnd ?? null,
+    maxWithholdingBps: raw.maxWithholdingBps ?? null,
+    priority: raw.priority ?? 100,
+    scanAttachmentId: raw.scanAttachmentId ?? null,
+    updatedAt: raw.updatedAt ?? null,
+  };
+}
+
+interface RawEnforcementDocument extends Record<string, unknown> {
+  id: number;
+  employeeId: number;
+  employeeName: string;
+  kind: string;
+  kindLabel?: string;
+  recipient: string;
+  basisDocument: string;
+  percentBps?: number | null;
+  fixedAmountKopecks?: number | null;
+  periodStart: string;
+  periodEnd?: string | null;
+  maxWithholdingBps?: number | null;
+  priority?: number;
+  scanAttachmentId?: number | null;
+  status: string;
+  statusLabel?: string;
+  createdAt: string;
+  updatedAt?: string | null;
+}
+
+export interface EnforcementDocumentPayload {
+  employeeId?: number;
+  kind?: EnforcementDocumentKind;
+  recipient?: string;
+  basisDocument?: string;
+  percentBps?: number | null;
+  fixedAmountKopecks?: number | null;
+  periodStart?: string;
+  periodEnd?: string | null;
+  maxWithholdingBps?: number | null;
+  priority?: number;
+  scanAttachmentId?: number | null;
+  status?: EnforcementDocumentStatus;
+}
+
+export type EnforcementWithholdingStatus = 'withheld' | 'transferred' | 'cancelled';
+export interface EnforcementWithholding {
+  id: number;
+  documentId: number;
+  employeeId: number;
+  sourceType: string;
+  sourceId: number;
+  accrualDate: string;
+  baseAmountKopecks: Kopecks;
+  claimedAmountKopecks: Kopecks;
+  withheldAmountKopecks: Kopecks;
+  transferredAmountKopecks: Kopecks;
+  arrearsBeforeKopecks: Kopecks;
+  arrearsAfterKopecks: Kopecks;
+  priority: number;
+  status: EnforcementWithholdingStatus;
+  statusLabel: string;
+  transferredAt: string | null;
+  createdAt: string;
+}
+
+export function enforcementWithholdingFromApi(raw: RawEnforcementWithholding): EnforcementWithholding {
+  const status = raw.status as EnforcementWithholdingStatus;
+  return {
+    ...raw,
+    status,
+    statusLabel: raw.statusLabel ?? raw.status,
+    baseAmountKopecks: asKopecks(raw.baseAmountKopecks ?? raw.baseAmount ?? 0),
+    claimedAmountKopecks: asKopecks(raw.claimedAmountKopecks ?? raw.claimedAmount ?? 0),
+    withheldAmountKopecks: asKopecks(raw.withheldAmountKopecks ?? raw.withheldAmount ?? 0),
+    transferredAmountKopecks: asKopecks(raw.transferredAmountKopecks ?? raw.transferredAmount ?? 0),
+    arrearsBeforeKopecks: asKopecks(raw.arrearsBeforeKopecks ?? 0),
+    arrearsAfterKopecks: asKopecks(raw.arrearsAfterKopecks ?? 0),
+    transferredAt: raw.transferredAt ?? null,
+  };
+}
+
+interface RawEnforcementWithholding extends Record<string, unknown> {
+  id: number;
+  documentId: number;
+  employeeId: number;
+  sourceType: string;
+  sourceId: number;
+  accrualDate: string;
+  baseAmountKopecks?: number;
+  baseAmount?: number;
+  claimedAmountKopecks?: number;
+  claimedAmount?: number;
+  withheldAmountKopecks?: number;
+  withheldAmount?: number;
+  transferredAmountKopecks?: number;
+  transferredAmount?: number;
+  arrearsBeforeKopecks?: number;
+  arrearsAfterKopecks?: number;
+  priority: number;
+  status: string;
+  statusLabel?: string;
+  transferredAt?: string | null;
+  createdAt: string;
+}
+
+export interface NdflReportEntry {
+  sourceType: string;
+  sourceId: number;
+  employeeId: number;
+  employeeName: string | null;
+  incomeDate: string;
+  paymentDate: string | null;
+  incomeCode: string;
+  amountKopecks: Kopecks;
+  deductionKopecks: Kopecks;
+  taxableBaseKopecks: Kopecks;
+  taxAssessedKopecks: Kopecks;
+  taxWithheldKopecks: Kopecks;
+  rateBps: number;
+  legacy: boolean;
+  sourceStatus: string;
+}
+
+export interface Ndfl6Report {
+  year: number;
+  quarter: number;
+  periodStart: string;
+  periodEnd: string;
+  generatedAt: string;
+  section1: {
+    rateBps: number;
+    rateLabel: string;
+    line020: number;
+    line030: number;
+    line040: number;
+    line060: number;
+    line070: number;
+    taxableBaseKopecks: number;
+  }[];
+  section2: {
+    incomeCode: string;
+    dateOfReceipt: string;
+    dateOfWithholding: string;
+    paymentDate: string;
+    deadlineDate: string;
+    amountKopecks: number;
+    taxWithheldKopecks: number;
+    count: number;
+  }[];
+  totals: {
+    incomeKopecks: number;
+    deductionKopecks: number;
+    taxableBaseKopecks: number;
+    taxAssessedKopecks: number;
+    taxWithheldKopecks: number;
+  };
+  entries: RawNdflEntry[];
+  warnings: string[];
+}
+
+interface RawNdflEntry {
+  sourceType: string;
+  sourceId: number;
+  employeeId: number;
+  employeeName?: string | null;
+  incomeDate: string;
+  paymentDate?: string | null;
+  incomeCode: string;
+  amountKopecks: number;
+  deductionKopecks: number;
+  taxableBaseKopecks: number;
+  taxAssessedKopecks: number;
+  taxWithheldKopecks: number;
+  rateBps?: number;
+  legacy?: boolean;
+  sourceStatus?: string;
+}
+
+export function ndfl6ReportFromApi(raw: Omit<Ndfl6Report, 'entries'> & { entries?: RawNdflEntry[] }): Ndfl6Report {
+  return {
+    ...raw,
+    entries: (raw.entries ?? []).map((entry) => ({
+      sourceType: entry.sourceType,
+      sourceId: entry.sourceId,
+      employeeId: entry.employeeId,
+      employeeName: entry.employeeName ?? null,
+      incomeDate: entry.incomeDate,
+      paymentDate: entry.paymentDate ?? null,
+      incomeCode: entry.incomeCode,
+      amountKopecks: asKopecks(entry.amountKopecks),
+      deductionKopecks: asKopecks(entry.deductionKopecks),
+      taxableBaseKopecks: asKopecks(entry.taxableBaseKopecks),
+      taxAssessedKopecks: asKopecks(entry.taxAssessedKopecks),
+      taxWithheldKopecks: asKopecks(entry.taxWithheldKopecks),
+      rateBps: entry.rateBps ?? 1300,
+      legacy: entry.legacy ?? false,
+      sourceStatus: entry.sourceStatus ?? '',
+    })),
+  };
+}
+
+export interface Ndfl2Item {
+  employeeId: number;
+  employeeName: string;
+  inn: string | null;
+  birthDate: string | null;
+  address: string | null;
+  status: string;
+  ready: boolean;
+  missingFields: string[];
+  incomeCodes: {
+    incomeCode: string;
+    amountKopecks: Kopecks;
+    deductionKopecks: Kopecks;
+    taxableBaseKopecks: Kopecks;
+    taxAssessedKopecks: Kopecks;
+    taxWithheldKopecks: Kopecks;
+    entriesCount: number;
+  }[];
+  totalIncomeKopecks: Kopecks;
+  totalDeductionKopecks: Kopecks;
+  totalTaxableBaseKopecks: Kopecks;
+  totalTaxAssessedKopecks: Kopecks;
+  totalTaxWithheldKopecks: Kopecks;
+  entriesCount: number;
+  warnings: string[];
+}
+
+export interface Ndfl2Report {
+  year: number;
+  employeeId: number | null;
+  generatedAt: string;
+  items: Ndfl2Item[];
+  warnings: string[];
+}
+
+interface RawNdfl2Report extends Omit<Ndfl2Report, 'items'> {
+  items?: {
+    employeeId: number;
+    employeeName: string;
+    inn?: string | null;
+    birthDate?: string | null;
+    address?: string | null;
+    status: string;
+    ready?: boolean;
+    missingFields?: string[];
+    incomeCodes?: {
+      incomeCode: string;
+      amountKopecks: number;
+      deductionKopecks: number;
+      taxableBaseKopecks: number;
+      taxAssessedKopecks: number;
+      taxWithheldKopecks: number;
+      entriesCount?: number;
+    }[];
+    totalIncomeKopecks?: number;
+    totalDeductionKopecks?: number;
+    totalTaxableBaseKopecks?: number;
+    totalTaxAssessedKopecks?: number;
+    totalTaxWithheldKopecks?: number;
+    entriesCount?: number;
+    warnings?: string[];
+  }[];
+}
+
+export function ndfl2ReportFromApi(raw: RawNdfl2Report): Ndfl2Report {
+  return {
+    year: raw.year,
+    employeeId: raw.employeeId ?? null,
+    generatedAt: raw.generatedAt,
+    warnings: raw.warnings ?? [],
+    items: (raw.items ?? []).map((item) => ({
+      employeeId: item.employeeId,
+      employeeName: item.employeeName,
+      inn: item.inn ?? null,
+      birthDate: item.birthDate ?? null,
+      address: item.address ?? null,
+      status: item.status,
+      ready: item.ready ?? false,
+      missingFields: item.missingFields ?? [],
+      incomeCodes: (item.incomeCodes ?? []).map((code) => ({
+        incomeCode: code.incomeCode,
+        amountKopecks: asKopecks(code.amountKopecks),
+        deductionKopecks: asKopecks(code.deductionKopecks),
+        taxableBaseKopecks: asKopecks(code.taxableBaseKopecks),
+        taxAssessedKopecks: asKopecks(code.taxAssessedKopecks),
+        taxWithheldKopecks: asKopecks(code.taxWithheldKopecks),
+        entriesCount: code.entriesCount ?? 0,
+      })),
+      totalIncomeKopecks: asKopecks(item.totalIncomeKopecks ?? 0),
+      totalDeductionKopecks: asKopecks(item.totalDeductionKopecks ?? 0),
+      totalTaxableBaseKopecks: asKopecks(item.totalTaxableBaseKopecks ?? 0),
+      totalTaxAssessedKopecks: asKopecks(item.totalTaxAssessedKopecks ?? 0),
+      totalTaxWithheldKopecks: asKopecks(item.totalTaxWithheldKopecks ?? 0),
+      entriesCount: item.entriesCount ?? 0,
+      warnings: item.warnings ?? [],
+    })),
+  };
+}
+
+export interface PayrollReportExport {
+  id: number;
+  reportType: string;
+  year: number;
+  quarter: number | null;
+  employeeId: number | null;
+  warnings: string[];
+  fileName: string;
+  mimeType: string;
+  size: number;
+  downloadUrl: string;
+  createdAt: string;
+}
+
+export function payrollReportExportFromApi(raw: PayrollReportExport): PayrollReportExport {
+  return { ...raw, warnings: raw.warnings ?? [] };
+}

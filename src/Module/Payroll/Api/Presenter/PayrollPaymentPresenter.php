@@ -55,6 +55,8 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
             'ndfl' => $value->getNdfl(),
             'contributions' => $value->getContributions(),
             'netAmount' => $value->getNetAmount(),
+            'deductionAmount' => $value->getDeductionAmount(),
+            'payableAmount' => $value->getPayableAmount(),
             'currency' => $value->getCurrency(),
             'policyId' => $value->getPolicyId(),
             'breakdown' => $value->getBreakdown(),
