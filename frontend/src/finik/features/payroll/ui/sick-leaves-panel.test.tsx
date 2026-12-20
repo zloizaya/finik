@@ -19,9 +19,6 @@ const mocks = vi.hoisted(() => ({
   useApproveSickLeaveMutation: vi.fn(),
   useCancelSickLeaveMutation: vi.fn(),
   useDeleteSickLeaveMutation: vi.fn(),
-  useCreateSickLeaveMutation: vi.fn(),
-  useUpdateSickLeaveMutation: vi.fn(),
-  usePreviewSickLeaveMutation: vi.fn(),
 }));
 
 vi.mock('../../auth/model/auth-store', () => ({
@@ -35,9 +32,6 @@ vi.mock('../api/payroll-api', () => ({
   useApproveSickLeaveMutation: mocks.useApproveSickLeaveMutation,
   useCancelSickLeaveMutation: mocks.useCancelSickLeaveMutation,
   useDeleteSickLeaveMutation: mocks.useDeleteSickLeaveMutation,
-  useCreateSickLeaveMutation: mocks.useCreateSickLeaveMutation,
-  useUpdateSickLeaveMutation: mocks.useUpdateSickLeaveMutation,
-  usePreviewSickLeaveMutation: mocks.usePreviewSickLeaveMutation,
 }));
 
 const SICK_LEAVE: SickLeave = {
@@ -111,14 +105,12 @@ describe('SickLeavesPanel', () => {
   beforeEach(() => {
     mocks.roles = ['admin'];
     mocks.permissions = [];
+    window.history.replaceState(null, '', '#/payroll?tab=sick-leaves');
     mocks.usePayrollSickLeavesQuery.mockReset();
     mocks.useAllEmployeesQuery.mockReset();
     mocks.useApproveSickLeaveMutation.mockReset();
     mocks.useCancelSickLeaveMutation.mockReset();
     mocks.useDeleteSickLeaveMutation.mockReset();
-    mocks.useCreateSickLeaveMutation.mockReset();
-    mocks.useUpdateSickLeaveMutation.mockReset();
-    mocks.usePreviewSickLeaveMutation.mockReset();
     mocks.usePayrollSickLeavesQuery.mockReturnValue(queryResult());
     mocks.useAllEmployeesQuery.mockReturnValue({
       ...queryResult(),
@@ -127,9 +119,6 @@ describe('SickLeavesPanel', () => {
     mocks.useApproveSickLeaveMutation.mockReturnValue(mutation());
     mocks.useCancelSickLeaveMutation.mockReturnValue(mutation());
     mocks.useDeleteSickLeaveMutation.mockReturnValue(mutation());
-    mocks.useCreateSickLeaveMutation.mockReturnValue(mutation());
-    mocks.useUpdateSickLeaveMutation.mockReturnValue(mutation());
-    mocks.usePreviewSickLeaveMutation.mockReturnValue(mutation());
   });
 
   it('renders the sick leave list with employer and informational SFR amounts', () => {
@@ -163,12 +152,22 @@ describe('SickLeavesPanel', () => {
     expect(screen.queryByLabelText('Сотрудник')).toBeNull();
   });
 
-  it('opens the create form with a preview button', () => {
+  it('navigates to the dedicated create page instead of opening a modal', () => {
+    window.history.replaceState(null, '', '#/payroll?tab=sick-leaves');
     renderWithProviders(<SickLeavesPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Новый больничный' }));
 
-    expect(screen.getByText('Рассчитать предварительно')).toBeInTheDocument();
-    expect(screen.getByText('Ручные данные (необязательно)')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/payroll/sick-leaves/new');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('navigates to the dedicated edit page from a draft row', () => {
+    window.history.replaceState(null, '', '#/payroll?tab=sick-leaves');
+    renderWithProviders(<SickLeavesPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить больничный ЭЛН-000123' }));
+
+    expect(window.location.hash).toBe('#/payroll/sick-leaves/4/edit');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -222,11 +221,12 @@ describe('SickLeaveBreakdownSummary', () => {
       />,
     );
 
-    expect(screen.getByText(/Информационно:/)).toBeInTheDocument();
-    expect(screen.getByText(/2024: 365\s000,00/)).toBeInTheDocument();
-    expect(screen.getByText(/2025: 365\s000,00/)).toBeInTheDocument();
-    expect(screen.getByText(/Апрель 2026/)).toBeInTheDocument();
-    expect(screen.getByText(/Использованы ручные данные дохода за 2024 год/)).toBeInTheDocument();
+    expect(screen.getByText(/Доля СФР справочная/)).toBeInTheDocument();
+    expect(screen.getByText('справочно')).toBeInTheDocument();
+    expect(screen.getByText('Доход за 2024 год')).toBeInTheDocument();
+    expect(screen.getByText('Доход за 2025 год')).toBeInTheDocument();
+    expect(screen.getAllByText(/Апрель 2026/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Использован ручной доход за 2024 год')).toBeInTheDocument();
     expect(screen.getByText(/Страховой стаж/)).toBeInTheDocument();
   });
 });

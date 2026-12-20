@@ -567,6 +567,18 @@ export function usePayrollSickLeavesQuery(
   });
 }
 
+/** GET /payroll/sick-leaves/{id} — карточка больничного с расчётом. */
+export function usePayrollSickLeaveQuery(id: number | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.payrollSickLeave(id ?? 0),
+    queryFn: async (): Promise<SickLeave> => {
+      const raw = await apiRequest<Parameters<typeof sickLeaveFromApi>[0]>(`/payroll/sick-leaves/${id}`);
+      return sickLeaveFromApi(raw);
+    },
+    enabled: enabled && id !== null,
+  });
+}
+
 /** POST /payroll/sick-leaves/calculate — предварительный расчёт без сохранения. */
 export function usePreviewSickLeaveMutation() {
   return useMutation({

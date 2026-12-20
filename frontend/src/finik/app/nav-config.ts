@@ -316,6 +316,9 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
     );
   }
   if (item.route === 'procurement') return route === 'procurement-batch';
+  if (item.route === 'payroll') {
+    return route === 'payroll' || route === 'sick-leave-new' || route === 'sick-leave-edit';
+  }
   if (item.route === 'employees') return route === 'employee';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;

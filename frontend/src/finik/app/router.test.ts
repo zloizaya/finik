@@ -5,20 +5,28 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import {
   currentEmployeeId,
   currentProjectId,
+  currentSickLeaveEditId,
   dealIdFromPath,
   dealsHash,
   employeeIdFromPath,
   hashPath,
   hashSearchParams,
+  isSickLeaveNewPath,
+  navigateToEditSickLeave,
+  navigateToImboxConversation,
+  navigateToNewSickLeave,
+  navigateToSickLeaves,
   procurementBatchIdFromPath,
   purchaseRequestEditIdFromPath,
   purchaseRequestIdFromPath,
   automationRuleIdFromPath,
   isAutomationRuleNewPath,
-  navigateToImboxConversation,
+  sickLeaveEditIdFromPath,
+  useHashRoute,
 } from './router';
 
 afterEach(() => {
@@ -109,5 +117,41 @@ describe('procurement routing helpers', () => {
     expect(procurementBatchIdFromPath('procurement/batches/7')).toBe(7);
     expect(procurementBatchIdFromPath('procurement/batches/abc')).toBeNull();
     expect(procurementBatchIdFromPath('procurement')).toBeNull();
+  });
+});
+
+
+describe('sick leave routing helpers', () => {
+  it('parses new/edit paths and navigates between them', () => {
+    expect(sickLeaveEditIdFromPath('payroll/sick-leaves/12/edit')).toBe(12);
+    expect(sickLeaveEditIdFromPath('payroll/sick-leaves/0/edit')).toBeNull();
+    expect(sickLeaveEditIdFromPath('payroll/sick-leaves/new')).toBeNull();
+    expect(sickLeaveEditIdFromPath('payroll/sick-leaves/12')).toBeNull();
+    expect(isSickLeaveNewPath('payroll/sick-leaves/new')).toBe(true);
+    expect(isSickLeaveNewPath('payroll/sick-leaves/12/edit')).toBe(false);
+
+    navigateToNewSickLeave();
+    expect(window.location.hash).toBe('#/payroll/sick-leaves/new');
+    navigateToNewSickLeave(7);
+    expect(window.location.hash).toBe('#/payroll/sick-leaves/new?employeeId=7');
+    navigateToEditSickLeave(12);
+    expect(window.location.hash).toBe('#/payroll/sick-leaves/12/edit');
+    expect(currentSickLeaveEditId()).toBe(12);
+    navigateToSickLeaves();
+    expect(window.location.hash).toBe('#/payroll?tab=sick-leaves');
+  });
+
+  it('resolves new/edit routes in the hash router', () => {
+    const { result } = renderHook(() => useHashRoute());
+    act(() => {
+      window.history.replaceState(null, '', '#/payroll/sick-leaves/new');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current).toBe('sick-leave-new');
+    act(() => {
+      window.history.replaceState(null, '', '#/payroll/sick-leaves/12/edit');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current).toBe('sick-leave-edit');
   });
 });

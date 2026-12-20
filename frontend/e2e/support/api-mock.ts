@@ -285,6 +285,24 @@ export interface MockAutomationLog {
   createdAt?: string;
 }
 
+export interface MockSickLeave {
+  id: number;
+  employeeId: number;
+  certificateNumber: string;
+  issueDate?: string;
+  startDate: string;
+  endDate: string;
+  cause?: 'general_illness' | 'work_injury' | 'childcare' | 'other';
+  status?: 'draft' | 'approved' | 'cancelled';
+  manualEarningsYear1Kopecks?: number | null;
+  manualEarningsYear2Kopecks?: number | null;
+  insuranceExperienceMonthsOverride?: number | null;
+  breakdown?: Record<string, unknown> | null;
+  warnings?: string[];
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
 export interface ApiMockOptions {
   wallets?: MockWallet[];
   categories?: MockCategory[];
@@ -330,6 +348,8 @@ export interface ApiMockOptions {
   requestLog?: string[];
   /** Состояние модулей, возвращаемое в GET /auth/me. */
   modules?: Record<string, boolean>;
+  /** Больничные листы для in-memory мока `/payroll/sick-leaves`. */
+  sickLeaves?: MockSickLeave[];
   /** Правила автоматизации CRM (in-memory, мутируют POST/PATCH). */
   automationRules?: MockAutomationRule[];
   /** Журнал срабатываний автоматизации. */
@@ -1007,6 +1027,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     counterparties = [],
     contacts = [],
     conversionRate = null,
+    sickLeaves = [],
   } = options;
   const mockContacts = contacts.map((contact) => ({
     position: null,
@@ -1548,6 +1569,255 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   ];
   const employeeNameById = (id: number): string =>
     mockPayrollEmployees.find((employee) => employee.id === id)?.fullName ?? 'Сотрудник';
+
+  const MOCK_SICK_LEAVE_CAUSE_LABEL: Record<string, string> = {
+    general_illness: 'Общее заболевание',
+    work_injury: 'Производственная травма',
+    childcare: 'Уход за ребёнком',
+    other: 'Иное',
+  };
+  const MOCK_SICK_LEAVE_STATUS_LABEL: Record<string, string> = {
+    draft: 'Черновик',
+    approved: 'Утверждён',
+    cancelled: 'Отменён',
+  };
+  const padSickDate = (value: number): string => String(value).padStart(2, '0');
+  type MockSickLeaveRecord = MockSickLeave & {
+    status: 'draft' | 'approved' | 'cancelled';
+    cause: 'general_illness' | 'work_injury' | 'childcare' | 'other';
+    issueDate: string;
+  };
+  const mockSickLeaves: MockSickLeaveRecord[] = sickLeaves.map((item) => ({
+    ...item,
+    status: item.status ?? 'draft',
+    cause: item.cause ?? 'general_illness',
+    issueDate: item.issueDate ?? item.startDate,
+  }));
+  let nextSickLeaveId =
+    Math.max(0, ...mockSickLeaves.map((item) => item.id)) + 1;
+
+  const buildMockSickLeaveCalculation = (input: {
+    employeeId: number;
+    certificateNumber: string;
+    issueDate: string;
+    startDate: string;
+    endDate: string;
+    cause: string;
+    manualEarningsYear1Kopecks?: number | null;
+    manualEarningsYear2Kopecks?: number | null;
+    insuranceExperienceMonthsOverride?: number | null;
+  }) => {
+    const startYear = Number(input.startDate.slice(0, 4)) || payrollYearNow;
+    const referenceYear1 = startYear - 2;
+    const referenceYear2 = startYear - 1;
+    const manual1 = input.manualEarningsYear1Kopecks ?? null;
+    const manual2 = input.manualEarningsYear2Kopecks ?? null;
+    const experienceOverride = input.insuranceExperienceMonthsOverride ?? null;
+    const earnings1 = manual1 ?? 36500000;
+    const earnings2 = manual2 ?? 48000000;
+    const limit1 = 222500000;
+    const limit2 = 266700000;
+    const capped1 = Math.min(earnings1, limit1);
+    const capped2 = Math.min(earnings2, limit2);
+    const averageDaily = Math.round((capped1 + capped2) / 730);
+    const mrotMonthly = 2709300;
+    const mrotDaily = Math.round((mrotMonthly * 24) / 730);
+    const mrotApplied = mrotDaily > averageDaily;
+    const dailyBase = mrotApplied ? mrotDaily : averageDaily;
+    const experienceMonths = experienceOverride ?? 96;
+    const rateBps = experienceMonths >= 96 ? 10000 : experienceMonths >= 60 ? 8000 : 6000;
+    const dailyBenefit = Math.round((dailyBase * rateBps) / 10000);
+
+    const parseDate = (value: string): Date | null => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      const [year, month, day] = value.split('-').map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      return Number.isNaN(date.getTime()) ? null : date;
+    };
+    const startDate = parseDate(input.startDate);
+    const endDate = parseDate(input.endDate);
+    let calendarDays = 10;
+    if (startDate && endDate && endDate >= startDate) {
+      calendarDays = Math.min(
+        366,
+        Math.max(1, Math.round((endDate.getTime() - startDate.getTime()) / 86400000) + 1),
+      );
+    }
+    const startBase = startDate ?? new Date(Date.UTC(startYear, 0, 1));
+    const employerPaidDays = Math.min(3, calendarDays);
+    const monthMap = new Map<string, {
+      month: string;
+      startDate: string;
+      endDate: string;
+      calendarDays: number;
+      employerDays: number;
+      sfrDays: number;
+    }>();
+    for (let index = 0; index < calendarDays; index += 1) {
+      const cursor = new Date(startBase.getTime() + index * 86400000);
+      const date = `${cursor.getUTCFullYear()}-${padSickDate(cursor.getUTCMonth() + 1)}-${padSickDate(cursor.getUTCDate())}`;
+      const monthKey = date.slice(0, 7);
+      const existing = monthMap.get(monthKey) ?? {
+        month: monthKey,
+        startDate: date,
+        endDate: date,
+        calendarDays: 0,
+        employerDays: 0,
+        sfrDays: 0,
+      };
+      existing.endDate = date;
+      existing.calendarDays += 1;
+      if (index < employerPaidDays) existing.employerDays += 1;
+      else existing.sfrDays += 1;
+      monthMap.set(monthKey, existing);
+    }
+    const months = [...monthMap.values()].map((month) => ({
+      ...month,
+      employerAmount: month.employerDays * dailyBenefit,
+      sfrAmount: month.sfrDays * dailyBenefit,
+      totalAmount: month.calendarDays * dailyBenefit,
+      limitApplied: false,
+      limitKopecks: null as number | null,
+    }));
+    const employerAmount = employerPaidDays * dailyBenefit;
+    const sfrAmount = (calendarDays - employerPaidDays) * dailyBenefit;
+    const grossAmount = employerAmount + sfrAmount;
+    const ndfl = Math.round((grossAmount * 1300) / 10000);
+    const ndflEmployer = Math.round((employerAmount * 1300) / 10000);
+    const ndflSfr = ndfl - ndflEmployer;
+    const contributions = Math.round((employerAmount * 3000) / 10000);
+    const netAmount = employerAmount - ndflEmployer;
+    const netSfrAmount = sfrAmount - ndflSfr;
+    const totalNetAmount = netAmount + netSfrAmount;
+    const warnings: string[] = [];
+    if (manual1 !== null) warnings.push(`manual_earnings_year_${referenceYear1}_used`);
+    if (manual2 !== null) warnings.push(`manual_earnings_year_${referenceYear2}_used`);
+    if (experienceOverride !== null) warnings.push('manual_experience_override_used');
+    const causeLabel =
+      MOCK_SICK_LEAVE_CAUSE_LABEL[input.cause] ?? input.cause;
+    const employeeName = employeeNameById(input.employeeId);
+    const breakdown = {
+      version: 1,
+      calculatedAt: new Date().toISOString(),
+      policy: { id: 1, name: `Политика ФОТ РФ на ${startYear} год`, effectiveFrom: `${startYear}-01-01` },
+      employee: { id: input.employeeId, fullName: employeeName, currency: 'RUB' },
+      certificateNumber: input.certificateNumber,
+      issueDate: input.issueDate || input.startDate,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      cause: input.cause,
+      causeLabel,
+      days: {
+        totalCalendarDays: calendarDays,
+        employerPaidDays,
+        employerDays: employerPaidDays,
+        sfrDays: calendarDays - employerPaidDays,
+      },
+      reference: {
+        year1: {
+          year: referenceYear1,
+          earningsKopecks: earnings1,
+          cappedEarningsKopecks: capped1,
+          limitKopecks: limit1,
+          manual: manual1 !== null,
+        },
+        year2: {
+          year: referenceYear2,
+          earningsKopecks: earnings2,
+          cappedEarningsKopecks: capped2,
+          limitKopecks: limit2,
+          manual: manual2 !== null,
+        },
+        totalCappedEarningsKopecks: capped1 + capped2,
+        averageDailyKopecks: averageDaily,
+      },
+      mrot: {
+        monthlyKopecks: mrotMonthly,
+        dailyKopecks: mrotDaily,
+        source: 'policy',
+        applied: mrotApplied,
+      },
+      experience: {
+        months: experienceMonths,
+        source: experienceOverride !== null ? 'manual' : 'profile',
+        overrideMonths: experienceOverride,
+        rateBps,
+        rateSource: 'experience',
+      },
+      daily: {
+        baseKopecks: dailyBase,
+        rateBps,
+        benefitKopecks: dailyBenefit,
+        mrotApplied,
+      },
+      months,
+      employerAmount,
+      sfrAmount,
+      grossAmount,
+      ndfl,
+      ndflEmployer,
+      ndflSfr,
+      contributions,
+      netAmount,
+      netSfrAmount,
+      totalNetAmount,
+      warnings,
+    };
+    return {
+      employeeId: input.employeeId,
+      employeeName,
+      certificateNumber: input.certificateNumber,
+      issueDate: input.issueDate || input.startDate,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      cause: input.cause,
+      causeLabel,
+      policyId: 1,
+      policyName: `Политика ФОТ РФ на ${startYear} год`,
+      currency: 'RUB',
+      employerAmount,
+      sfrAmount,
+      grossAmount,
+      ndfl,
+      ndflEmployer,
+      ndflSfr,
+      contributions,
+      netAmount,
+      netSfrAmount,
+      totalNetAmount,
+      breakdown,
+      warnings,
+    };
+  };
+  const presentMockSickLeave = (record: MockSickLeaveRecord): Record<string, unknown> => {
+    const calculated = buildMockSickLeaveCalculation({
+      employeeId: record.employeeId,
+      certificateNumber: record.certificateNumber,
+      issueDate: record.issueDate,
+      startDate: record.startDate,
+      endDate: record.endDate,
+      cause: record.cause,
+      manualEarningsYear1Kopecks: record.manualEarningsYear1Kopecks,
+      manualEarningsYear2Kopecks: record.manualEarningsYear2Kopecks,
+      insuranceExperienceMonthsOverride: record.insuranceExperienceMonthsOverride,
+    });
+    return {
+      ...calculated,
+      id: record.id,
+      status: record.status,
+      statusLabel: MOCK_SICK_LEAVE_STATUS_LABEL[record.status] ?? record.status,
+      manualEarningsYear1Kopecks: record.manualEarningsYear1Kopecks ?? null,
+      manualEarningsYear2Kopecks: record.manualEarningsYear2Kopecks ?? null,
+      insuranceExperienceMonthsOverride: record.insuranceExperienceMonthsOverride ?? null,
+      referenceYear1: Number(record.startDate.slice(0, 4)) - 2,
+      referenceYear2: Number(record.startDate.slice(0, 4)) - 1,
+      breakdown: record.breakdown ?? calculated.breakdown,
+      warnings: record.warnings ?? calculated.warnings,
+      createdByUserId: 1,
+      createdAt: record.createdAt ?? '2026-04-01T00:00:00+00:00',
+      updatedAt: record.updatedAt ?? null,
+    };
+  };
 
   const padCalendar = (value: number): string => String(value).padStart(2, '0');
   const buildMockCalendarBase = (year: number): Map<string, MockCalendarDay> => {
@@ -3904,6 +4174,165 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         return true;
       });
       return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/payroll/sick-leaves/calculate') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body['employeeId'] ?? 0);
+      const certificateNumber = String(body['certificateNumber'] ?? '').trim();
+      const startDate = String(body['startDate'] ?? '');
+      const endDate = String(body['endDate'] ?? '');
+      if (!Number.isInteger(employeeId) || employeeId < 1 || certificateNumber === '' || !startDate || !endDate) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { certificateNumber: ['Заполните обязательные поля больничного.'] },
+        });
+      }
+      return ok(
+        route,
+        buildMockSickLeaveCalculation({
+          employeeId,
+          certificateNumber,
+          issueDate: String(body['issueDate'] ?? startDate),
+          startDate,
+          endDate,
+          cause: String(body['cause'] ?? 'general_illness'),
+          manualEarningsYear1Kopecks:
+            typeof body['manualEarningsYear1Kopecks'] === 'number' ? body['manualEarningsYear1Kopecks'] : null,
+          manualEarningsYear2Kopecks:
+            typeof body['manualEarningsYear2Kopecks'] === 'number' ? body['manualEarningsYear2Kopecks'] : null,
+          insuranceExperienceMonthsOverride:
+            typeof body['insuranceExperienceMonthsOverride'] === 'number'
+              ? body['insuranceExperienceMonthsOverride']
+              : null,
+        }),
+      );
+    }
+    if (method === 'GET' && pathname === '/payroll/sick-leaves') {
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const status = url.searchParams.get('status');
+      const cause = url.searchParams.get('cause');
+      const filtered = [...mockSickLeaves]
+        .filter((item) => {
+          if (employeeId > 0 && item.employeeId !== employeeId) return false;
+          if (status && item.status !== status) return false;
+          if (cause && item.cause !== cause) return false;
+          return true;
+        })
+        .sort((left, right) => left.id - right.id)
+        .map(presentMockSickLeave);
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/payroll/sick-leaves') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body['employeeId'] ?? 0);
+      const certificateNumber = String(body['certificateNumber'] ?? '').trim();
+      if (
+        mockSickLeaves.some(
+          (item) =>
+            item.employeeId === employeeId &&
+            item.certificateNumber === certificateNumber &&
+            item.status !== 'cancelled',
+        )
+      ) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: 'Sick leave certificate with this number already exists for this employee.',
+          error_data: { code: 'sick_leave_certificate_duplicate' },
+        });
+      }
+      const record: MockSickLeaveRecord = {
+        id: nextSickLeaveId++,
+        employeeId,
+        certificateNumber,
+        issueDate: String(body['issueDate'] ?? body['startDate'] ?? ''),
+        startDate: String(body['startDate'] ?? ''),
+        endDate: String(body['endDate'] ?? ''),
+        cause: (body['cause'] as MockSickLeaveRecord['cause']) ?? 'general_illness',
+        status: 'draft',
+        manualEarningsYear1Kopecks:
+          typeof body['manualEarningsYear1Kopecks'] === 'number' ? body['manualEarningsYear1Kopecks'] : null,
+        manualEarningsYear2Kopecks:
+          typeof body['manualEarningsYear2Kopecks'] === 'number' ? body['manualEarningsYear2Kopecks'] : null,
+        insuranceExperienceMonthsOverride:
+          typeof body['insuranceExperienceMonthsOverride'] === 'number'
+            ? body['insuranceExperienceMonthsOverride']
+            : null,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockSickLeaves.push(record);
+      return json(route, 201, { status: 'success', data: presentMockSickLeave(record) });
+    }
+    const sickLeaveById = pathname.match(/^\/payroll\/sick-leaves\/(\d+)(?:\/(approve|cancel))?$/);
+    if (sickLeaveById) {
+      const id = Number(sickLeaveById[1]);
+      const actionName = sickLeaveById[2] ?? '';
+      const record = mockSickLeaves.find((item) => item.id === id);
+      if (!record) {
+        return json(route, 404, { status: 'failed', error_message: 'Sick leave not found.' });
+      }
+      if (actionName === 'approve' && method === 'POST') {
+        if (record.status !== 'draft') {
+          return json(route, 409, { status: 'failed', error_message: 'Sick leave is not a draft.' });
+        }
+        record.status = 'approved';
+        record.updatedAt = new Date().toISOString();
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === 'cancel' && method === 'POST') {
+        if (record.status === 'cancelled') {
+          return json(route, 409, { status: 'failed', error_message: 'Sick leave is already cancelled.' });
+        }
+        record.status = 'cancelled';
+        record.updatedAt = new Date().toISOString();
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === '' && method === 'GET') {
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === '' && method === 'PATCH') {
+        if (record.status !== 'draft') {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Only draft sick leave can be updated.',
+          });
+        }
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (typeof body['employeeId'] === 'number') record.employeeId = body['employeeId'];
+        if (typeof body['certificateNumber'] === 'string') record.certificateNumber = body['certificateNumber'];
+        if (typeof body['issueDate'] === 'string') record.issueDate = body['issueDate'];
+        if (typeof body['startDate'] === 'string') record.startDate = body['startDate'];
+        if (typeof body['endDate'] === 'string') record.endDate = body['endDate'];
+        if (typeof body['cause'] === 'string') record.cause = body['cause'] as MockSickLeaveRecord['cause'];
+        if ('manualEarningsYear1Kopecks' in body) {
+          record.manualEarningsYear1Kopecks =
+            typeof body['manualEarningsYear1Kopecks'] === 'number' ? body['manualEarningsYear1Kopecks'] : null;
+        }
+        if ('manualEarningsYear2Kopecks' in body) {
+          record.manualEarningsYear2Kopecks =
+            typeof body['manualEarningsYear2Kopecks'] === 'number' ? body['manualEarningsYear2Kopecks'] : null;
+        }
+        if ('insuranceExperienceMonthsOverride' in body) {
+          record.insuranceExperienceMonthsOverride =
+            typeof body['insuranceExperienceMonthsOverride'] === 'number'
+              ? body['insuranceExperienceMonthsOverride']
+              : null;
+        }
+        record.updatedAt = new Date().toISOString();
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === '' && method === 'DELETE') {
+        if (record.status !== 'draft') {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Only draft sick leave can be deleted.',
+          });
+        }
+        const index = mockSickLeaves.findIndex((item) => item.id === id);
+        if (index >= 0) mockSickLeaves.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
     }
     const calendarMatch = pathname.match(/^\/payroll\/calendars\/(\d{4})(?:\/(bulk|reset))?$/);
     if (calendarMatch) {

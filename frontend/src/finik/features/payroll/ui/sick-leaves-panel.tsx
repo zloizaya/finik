@@ -19,54 +19,38 @@
  */
 
 import { useState } from 'react';
-import { Button, Dialog, Label, Select, Text, TextInput } from '@gravity-ui/uikit';
-import { DatePicker } from '@gravity-ui/date-components';
+import { Button, Dialog, Select } from '@gravity-ui/uikit';
 import { Check, CircleInfo, Pencil, Plus, TrashBin, Xmark } from '@gravity-ui/icons';
+import { navigateToEditSickLeave, navigateToNewSickLeave } from '../../../app/router';
 import { ApiError } from '../../../shared/api/http-client';
 import { errorToMessage } from '../../../shared/lib/form';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import {
-  UI_DATE_FORMAT,
-  formatDateRu,
-  fromApiDate,
-  toApiDate,
-  today,
-} from '../../../shared/lib/date';
-import {
-  asKopecks,
-  formatKopecks,
-  minorUnitsToInput,
-  parseRublesInput,
-} from '../../../shared/lib/money';
+import { formatDateRu } from '../../../shared/lib/date';
+import { formatKopecks } from '../../../shared/lib/money';
 import {
   ConfirmDialog,
   DataPagination,
   ErrorState,
-  MoneyInput,
 } from '../../../shared/ui';
 import { TableSkeleton } from '../../../shared/ui/data-table';
 import {
   useAllEmployeesQuery,
   useApproveSickLeaveMutation,
   useCancelSickLeaveMutation,
-  useCreateSickLeaveMutation,
   useDeleteSickLeaveMutation,
   usePayrollSickLeavesQuery,
-  usePreviewSickLeaveMutation,
-  useUpdateSickLeaveMutation,
 } from '../api/payroll-api';
 import {
   SICK_LEAVE_CAUSE_LABEL,
   type SickLeave,
   type SickLeaveBreakdown,
   type SickLeaveCause,
-  type SickLeavePayload,
-  type SickLeavePreview,
   type SickLeaveStatus,
 } from '../../../entities/payroll';
 import { humanizePayrollWarnings } from '../lib/payroll-warnings';
-import { PayrollBadge, PayrollEmptyState, EmployeeSearchSelect } from './payroll-ui';
+import { PayrollBadge, PayrollEmptyState } from './payroll-ui';
+import { SickLeaveResultView, type SickLeaveResultData } from './sick-leave-result';
 import styles from './sick-leaves.module.css';
 
 const STATUS_OPTIONS = [
@@ -85,57 +69,9 @@ const CAUSE_OPTIONS = [
 
 const CAUSE_FILTER_OPTIONS = [{ value: 'all', content: 'Все причины' }, ...CAUSE_OPTIONS];
 
-function formatMonthLabel(value: string): string {
-  const [year, month] = value.split('-').map(Number);
-  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) return value;
-  const raw = new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
-  return raw.charAt(0).toUpperCase() + raw.slice(1);
-}
-
-function humanStatusLabel(status: string): string {
-  if (status === 'paid') return 'выплачено';
-  if (status === 'cancelled') return 'отменено';
-  if (status === 'calculated') return 'начислено';
-  return 'в работе';
-}
-
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return errorToMessage(error);
-}
-
-function formatMoney(value: number | null | undefined, currency: string): string {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
-  return formatKopecks(asKopecks(Math.trunc(value)), currency);
-}
-
-function percent(bps: number | null | undefined): string {
-  if (typeof bps !== 'number') return '—';
-  const value = bps / 100;
-  return `${Number.isInteger(value) ? value : value.toFixed(2)} %`;
-}
-
-function toNullableKopecks(value: string, field: string): { value: number | null; error?: string } {
-  const trimmed = value.trim();
-  if (trimmed === '') return { value: null };
-  const parsed = parseRublesInput(trimmed);
-  if (parsed === null) {
-    return { value: null, error: `Поле «${field}»: введите сумму в рублях, например 1500 или 1500,50` };
-  }
-  return { value: parsed };
-}
-
-function toNullableMonths(value: string): { value: number | null; error?: string } {
-  const trimmed = value.trim();
-  if (trimmed === '') return { value: null };
-  if (!/^\d+$/.test(trimmed)) {
-    return { value: null, error: 'Стаж в месяцах должен быть целым неотрицательным числом' };
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isSafeInteger(parsed) || parsed < 0) {
-    return { value: null, error: 'Стаж в месяцах должен быть целым неотрицательным числом' };
-  }
-  return { value: parsed };
 }
 
 export interface SickLeaveBreakdownSummaryProps {
@@ -154,7 +90,7 @@ export interface SickLeaveBreakdownSummaryProps {
   warnings?: string[];
 }
 
-/** Детали расчёта больничного: работодатель vs информационная доля СФР. */
+/** Детали расчёта больничного: KPI, детали, месяцы, замечания и пояснение по СФР. */
 export function SickLeaveBreakdownSummary({
   breakdown,
   currency = 'RUB',
@@ -170,174 +106,22 @@ export function SickLeaveBreakdownSummary({
   totalNetAmount,
   warnings,
 }: SickLeaveBreakdownSummaryProps) {
-  const b = breakdown ?? {};
-  const employer = employerAmount ?? b.employerAmount;
-  const sfr = sfrAmount ?? b.sfrAmount;
-  const gross = grossAmount ?? b.grossAmount;
-  const totalNdfl = ndfl ?? b.ndfl;
-  const employerNdfl = ndflEmployer ?? b.ndflEmployer;
-  const sfrNdfl = ndflSfr ?? b.ndflSfr;
-  const contributionAmount = contributions ?? b.contributions;
-  const employerNet = netAmount ?? b.netAmount;
-  const sfrNet = netSfrAmount ?? b.netSfrAmount;
-  const totalNet = totalNetAmount ?? b.totalNetAmount;
-  const reference = b.reference;
-  const year1 = reference?.year1;
-  const year2 = reference?.year2;
-  const warningsList = humanizePayrollWarnings((warnings ?? b.warnings ?? []).filter((item): item is string => typeof item === 'string'));
-  const months = b.months ?? [];
-  const overlappingPayments = b.approval?.overlappingPayments ?? [];
-
-  return (
-    <div className={styles.breakdown} data-qa="sick-leave-breakdown">
-      <div className={styles.note}>
-        <b>Информационно:</b> доля СФР ({formatMoney(sfr, currency)}) не входит в расходы и выплаты
-        работодателя. В расчёт ФОТ включается только доля работодателя за первые дни.
-      </div>
-
-      <div className={styles.summaryGrid}>
-        <div className={styles.metric} data-qa="sick-leave-employer-metric">
-          <span className={styles.label}>Работодатель (первые дни)</span>
-          <span className={styles.metricValue}>{formatMoney(employer, currency)}</span>
-          <span className={styles.hint}>
-            К выплате работодателем: {formatMoney(employerNet, currency)}
-          </span>
-        </div>
-        <div className={styles.metric} data-qa="sick-leave-sfr-metric">
-          <span className={styles.label}>СФР (информационно)</span>
-          <span className={`${styles.metricValue} ${styles.metricMuted}`}>
-            {formatMoney(sfr, currency)}
-          </span>
-          <span className={styles.hint}>К выплате СФР: {formatMoney(sfrNet, currency)}</span>
-        </div>
-        <div className={styles.metric}>
-          <span className={styles.label}>Начислено всего (информационно)</span>
-          <span className={`${styles.metricValue} ${styles.metricAccent}`}>
-            {formatMoney(gross, currency)}
-          </span>
-          <span className={styles.hint}>
-            К выплате с учётом СФР: {formatMoney(totalNet, currency)}
-          </span>
-        </div>
-        <div className={styles.metric}>
-          <span className={styles.label}>НДФЛ</span>
-          <span className={styles.metricValue}>{formatMoney(totalNdfl, currency)}</span>
-          <span className={styles.hint}>
-            Работодатель: {formatMoney(employerNdfl, currency)} · СФР:{' '}
-            {formatMoney(sfrNdfl, currency)}
-          </span>
-        </div>
-        <div className={styles.metric}>
-          <span className={styles.label}>Страховые взносы</span>
-          <span className={styles.metricValue}>{formatMoney(contributionAmount, currency)}</span>
-          <span className={styles.hint}>Начисляются только на долю работодателя</span>
-        </div>
-        <div className={styles.metric}>
-          <span className={styles.label}>Дни</span>
-          <span className={styles.metricValue}>
-            {b.days?.totalCalendarDays ?? '—'} календ. · {b.days?.employerDays ?? '—'} работодатель ·{' '}
-            {b.days?.sfrDays ?? '—'} СФР
-          </span>
-          <span className={styles.hint}>Первые дни оплачивает работодатель</span>
-        </div>
-      </div>
-
-      <div className={styles.detailsGrid}>
-        <div className={styles.detail}>
-          <span className={styles.label}>Расчётный период (2 года)</span>
-          <span>
-            {year1
-              ? `${year1.year}: ${formatMoney(year1.earningsKopecks, currency)}${year1.manual ? ' (ручной)' : ''} → ${formatMoney(year1.cappedEarningsKopecks, currency)}${year1.limitKopecks !== null ? ` (лимит ${formatMoney(year1.limitKopecks, currency)})` : ''}`
-              : '—'}
-          </span>
-          <span>
-            {year2
-              ? `${year2.year}: ${formatMoney(year2.earningsKopecks, currency)}${year2.manual ? ' (ручной)' : ''} → ${formatMoney(year2.cappedEarningsKopecks, currency)}${year2.limitKopecks !== null ? ` (лимит ${formatMoney(year2.limitKopecks, currency)})` : ''}`
-              : '—'}
-          </span>
-        </div>
-        <div className={styles.detail}>
-          <span className={styles.label}>Средний дневной заработок</span>
-          <span>{formatMoney(reference?.averageDailyKopecks, currency)}</span>
-          <span className={styles.hint}>
-            МРОТ-минимум: {formatMoney(b.mrot?.dailyKopecks, currency)} в день{' '}
-            {b.mrot?.applied ? '(применён)' : ''}
-          </span>
-        </div>
-        <div className={styles.detail}>
-          <span className={styles.label}>Страховой стаж</span>
-          <span>
-            {b.experience?.months ?? '—'} мес. ({b.experience?.source === 'manual' ? 'вручную' : 'из профиля'})
-          </span>
-        </div>
-        <div className={styles.detail}>
-          <span className={styles.label}>Процент пособия</span>
-          <span>
-            {percent(b.daily?.rateBps ?? b.experience?.rateBps)}{' '}
-            {b.experience?.rateSource === 'cause' ? '(по причине)' : '(по стажу)'}
-          </span>
-          <span className={styles.hint}>
-            Дневное пособие: {formatMoney(b.daily?.benefitKopecks, currency)}
-          </span>
-        </div>
-      </div>
-
-      {months.length > 0 ? (
-        <table className={styles.monthsTable} data-qa="sick-leave-months">
-          <thead>
-            <tr>
-              <th>Месяц</th>
-              <th>Дни (раб./СФР)</th>
-              <th className={styles.right}>Работодатель</th>
-              <th className={styles.right}>СФР (инфо)</th>
-              <th className={styles.right}>Итого</th>
-            </tr>
-          </thead>
-          <tbody>
-            {months.map((month) => (
-              <tr key={month.month}>
-                <td>
-                  {formatMonthLabel(month.month)}{' '}
-                  {month.limitApplied ? (
-                    <Label size="xs" theme="warning">
-                      лимит
-                    </Label>
-                  ) : null}
-                </td>
-                <td>
-                  {month.employerDays} / {month.sfrDays}
-                </td>
-                <td className={styles.right}>{formatMoney(month.employerAmount, currency)}</td>
-                <td className={styles.right}>{formatMoney(month.sfrAmount, currency)}</td>
-                <td className={styles.right}>{formatMoney(month.totalAmount, currency)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : null}
-
-      {overlappingPayments.length > 0 ? (
-        <div className={styles.note} data-qa="sick-leave-overlap-info">
-          Пересекающиеся начисления ФОТ не пересчитываются автоматически:{' '}
-          {overlappingPayments
-            .map(
-              (payment) =>
-                `начисление за ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} (${humanStatusLabel(payment.status)})`,
-            )
-            .join('; ')}
-          .
-        </div>
-      ) : null}
-
-      {warningsList.length > 0 ? (
-        <ul className={styles.warnings} data-qa="sick-leave-warnings">
-          {warningsList.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
+  const result: SickLeaveResultData = {
+    currency,
+    employerAmount,
+    sfrAmount,
+    grossAmount,
+    ndfl,
+    ndflEmployer,
+    ndflSfr,
+    contributions,
+    netAmount,
+    netSfrAmount,
+    totalNetAmount,
+    breakdown,
+    warnings: warnings ?? [],
+  };
+  return <SickLeaveResultView result={result} />;
 }
 
 /** Детали больничного листа с разбивкой расчёта. */
@@ -417,297 +201,6 @@ export function SickLeaveDetailsModal({
   );
 }
 
-interface SickLeaveFormState {
-  employeeId: string;
-  certificateNumber: string;
-  issueDate: string;
-  startDate: string;
-  endDate: string;
-  cause: SickLeaveCause;
-  manualYear1: string;
-  manualYear2: string;
-  experienceOverride: string;
-}
-
-function initialState(sickLeave: SickLeave | null, defaultEmployeeId?: number | null): SickLeaveFormState {
-  return {
-    employeeId:
-      sickLeave?.employeeId !== undefined
-        ? String(sickLeave.employeeId)
-        : defaultEmployeeId
-          ? String(defaultEmployeeId)
-          : '',
-    certificateNumber: sickLeave?.certificateNumber ?? '',
-    issueDate: sickLeave?.issueDate ?? today(),
-    startDate: sickLeave?.startDate ?? today(),
-    endDate: sickLeave?.endDate ?? today(),
-    cause: sickLeave?.cause ?? 'general_illness',
-    manualYear1:
-      sickLeave?.manualEarningsYear1Kopecks !== null && sickLeave?.manualEarningsYear1Kopecks !== undefined
-        ? minorUnitsToInput(sickLeave.manualEarningsYear1Kopecks, 2)
-        : '',
-    manualYear2:
-      sickLeave?.manualEarningsYear2Kopecks !== null && sickLeave?.manualEarningsYear2Kopecks !== undefined
-        ? minorUnitsToInput(sickLeave.manualEarningsYear2Kopecks, 2)
-        : '',
-    experienceOverride:
-      sickLeave?.insuranceExperienceMonthsOverride !== null &&
-      sickLeave?.insuranceExperienceMonthsOverride !== undefined
-        ? String(sickLeave.insuranceExperienceMonthsOverride)
-        : '',
-  };
-}
-
-/** Создание/изменение черновика больничного с предварительным расчётом. */
-export function SickLeaveFormModal({
-  open,
-  sickLeave,
-  defaultEmployeeId,
-  onClose,
-}: {
-  open: boolean;
-  sickLeave: SickLeave | null;
-  defaultEmployeeId?: number | null;
-  onClose: () => void;
-}) {
-  const isEdit = sickLeave !== null;
-  const [form, setForm] = useState<SickLeaveFormState>(() => initialState(sickLeave, defaultEmployeeId));
-  const [error, setError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<SickLeavePreview | null>(null);
-  const employeesQuery = useAllEmployeesQuery(open);
-  const previewMutation = usePreviewSickLeaveMutation();
-  const createMutation = useCreateSickLeaveMutation();
-  const updateMutation = useUpdateSickLeaveMutation();
-
-  const startYear = /^\d{4}-\d{2}-\d{2}$/.test(form.startDate)
-    ? Number(form.startDate.slice(0, 4))
-    : new Date().getFullYear();
-  const referenceYear1 = startYear - 2;
-  const referenceYear2 = startYear - 1;
-
-  const payload = (): { data: SickLeavePayload | null; error: string | null } => {
-    const employeeId = Number(form.employeeId);
-    if (!Number.isInteger(employeeId) || employeeId < 1) {
-      return { data: null, error: 'Выберите сотрудника' };
-    }
-    if (form.certificateNumber.trim() === '') {
-      return { data: null, error: 'Укажите номер больничного' };
-    }
-    if (!form.startDate || !form.endDate || !form.issueDate) {
-      return { data: null, error: 'Укажите даты больничного' };
-    }
-    if (form.endDate < form.startDate) {
-      return { data: null, error: 'Дата окончания не может быть раньше даты начала' };
-    }
-    const manual1 = toNullableKopecks(form.manualYear1, `доход за ${referenceYear1} год`);
-    if (manual1.error) return { data: null, error: manual1.error };
-    const manual2 = toNullableKopecks(form.manualYear2, `доход за ${referenceYear2} год`);
-    if (manual2.error) return { data: null, error: manual2.error };
-    const experience = toNullableMonths(form.experienceOverride);
-    if (experience.error) return { data: null, error: experience.error };
-
-    return {
-      data: {
-        employeeId,
-        certificateNumber: form.certificateNumber.trim(),
-        issueDate: form.issueDate,
-        startDate: form.startDate,
-        endDate: form.endDate,
-        cause: form.cause,
-        manualEarningsYear1Kopecks: manual1.value,
-        manualEarningsYear2Kopecks: manual2.value,
-        insuranceExperienceMonthsOverride: experience.value,
-      },
-      error: null,
-    };
-  };
-
-  const runPreview = async (): Promise<void> => {
-    setError(null);
-    const built = payload();
-    if (!built.data) {
-      setError(built.error);
-      return;
-    }
-    try {
-      const result = await previewMutation.mutateAsync(built.data);
-      setPreview(result);
-    } catch (previewError) {
-      setPreview(null);
-      setError(errorMessage(previewError));
-    }
-  };
-
-  const submit = async (): Promise<void> => {
-    setError(null);
-    const built = payload();
-    if (!built.data) {
-      setError(built.error);
-      return;
-    }
-    try {
-      if (isEdit && sickLeave) {
-        await updateMutation.mutateAsync({ id: sickLeave.id, payload: built.data });
-        notifySuccess('Больничный сохранён и пересчитан', sickLeave.certificateNumber);
-      } else {
-        await createMutation.mutateAsync(built.data);
-        notifySuccess('Черновик больничного создан', built.data.certificateNumber);
-      }
-      onClose();
-    } catch (saveError) {
-      setError(errorMessage(saveError));
-    }
-  };
-
-  const busy =
-    previewMutation.isPending || createMutation.isPending || updateMutation.isPending;
-
-  return (
-    <Dialog open={open} onClose={onClose} size="l" qa="sick-leave-form-dialog">
-      <Dialog.Header caption={isEdit ? 'Изменить больничный' : 'Новый больничный'} />
-      <Dialog.Body>
-        <div className={styles.formStack}>
-          <EmployeeSearchSelect
-            employees={(employeesQuery.data ?? []).filter((employee) => employee.status !== 'terminated' || employee.id === sickLeave?.employeeId)}
-            value={form.employeeId}
-            onChange={(value) => setForm((current) => ({ ...current, employeeId: value }))}
-            label="Сотрудник"
-            qa="sick-leave-employee"
-          />
-          <div className={styles.grid3}>
-            <TextInput
-              label="Номер больничного"
-              value={form.certificateNumber}
-              onUpdate={(value) => setForm((current) => ({ ...current, certificateNumber: value }))}
-              qa="sick-leave-certificate"
-            />
-            <Select
-              label="Причина"
-              value={[form.cause]}
-              options={CAUSE_OPTIONS}
-              onUpdate={(value) =>
-                setForm((current) => ({ ...current, cause: (value[0] ?? 'general_illness') as SickLeaveCause }))
-              }
-              qa="sick-leave-cause"
-            />
-            <div className={styles.field}>
-              <span className={styles.label}>Дата выдачи</span>
-              <DatePicker
-                format={UI_DATE_FORMAT}
-                value={fromApiDate(form.issueDate)}
-                onUpdate={(value) => {
-                  if (value) setForm((current) => ({ ...current, issueDate: toApiDate(value) }));
-                }}
-                className={styles.dateControl}
-              />
-            </div>
-          </div>
-          <div className={styles.grid}>
-            <div className={styles.field}>
-              <span className={styles.label}>Начало больничного</span>
-              <DatePicker
-                format={UI_DATE_FORMAT}
-                value={fromApiDate(form.startDate)}
-                onUpdate={(value) => {
-                  if (value) setForm((current) => ({ ...current, startDate: toApiDate(value) }));
-                }}
-                className={styles.dateControl}
-              />
-            </div>
-            <div className={styles.field}>
-              <span className={styles.label}>Окончание больничного</span>
-              <DatePicker
-                format={UI_DATE_FORMAT}
-                value={fromApiDate(form.endDate)}
-                onUpdate={(value) => {
-                  if (value) setForm((current) => ({ ...current, endDate: toApiDate(value) }));
-                }}
-                className={styles.dateControl}
-              />
-            </div>
-          </div>
-
-          <Text variant="subheader-2" as="h3" className={styles.sectionTitle}>
-            Ручные данные (необязательно)
-          </Text>
-          <div className={styles.hint}>
-            Если данные за расчётные годы отсутствуют в начислениях (например, предыдущий работодатель),
-            укажите доход вручную. Ручной доход заменяет автосумму за соответствующий год.
-          </div>
-          <div className={styles.grid3}>
-            <MoneyInput
-              label={`Доход за ${referenceYear1} год`}
-              value={form.manualYear1}
-              onUpdate={(value) => setForm((current) => ({ ...current, manualYear1: value }))}
-              formatThousands
-              qa="sick-leave-manual-year1"
-            />
-            <MoneyInput
-              label={`Доход за ${referenceYear2} год`}
-              value={form.manualYear2}
-              onUpdate={(value) => setForm((current) => ({ ...current, manualYear2: value }))}
-              formatThousands
-              qa="sick-leave-manual-year2"
-            />
-            <TextInput
-              label="Страховой стаж, мес. (ручной)"
-              value={form.experienceOverride}
-              onUpdate={(value) => setForm((current) => ({ ...current, experienceOverride: value }))}
-              qa="sick-leave-experience-override"
-            />
-          </div>
-
-          <div className={styles.actions}>
-            <Button
-              view="outlined"
-              onClick={() => void runPreview()}
-              loading={previewMutation.isPending}
-              disabled={busy}
-              qa="sick-leave-preview-button"
-            >
-              Рассчитать предварительно
-            </Button>
-          </div>
-
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          {preview ? (
-            <div data-qa="sick-leave-preview-result">
-              <SickLeaveBreakdownSummary
-                breakdown={preview.breakdown}
-                currency={preview.currency}
-                employerAmount={preview.employerAmount}
-                sfrAmount={preview.sfrAmount}
-                grossAmount={preview.grossAmount}
-                ndfl={preview.ndfl}
-                ndflEmployer={preview.ndflEmployer}
-                ndflSfr={preview.ndflSfr}
-                contributions={preview.contributions}
-                netAmount={preview.netAmount}
-                netSfrAmount={preview.netSfrAmount}
-                totalNetAmount={preview.totalNetAmount}
-                warnings={preview.warnings}
-              />
-            </div>
-          ) : null}
-        </div>
-      </Dialog.Body>
-      <Dialog.Footer
-        onClickButtonCancel={onClose}
-        onClickButtonApply={() => void submit()}
-        textButtonCancel="Отмена"
-        textButtonApply={isEdit ? 'Сохранить' : 'Создать черновик'}
-        loading={createMutation.isPending || updateMutation.isPending}
-        propsButtonApply={{ view: 'action', qa: 'sick-leave-submit' }}
-      />
-    </Dialog>
-  );
-}
-
 /** Вкладка «Больничные» в ФОТ и блок в карточке сотрудника. */
 export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } = {}) {
   const fixedEmployeeId = employeeId ?? null;
@@ -722,10 +215,6 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
   const [statusFilter, setStatusFilter] = useState<'all' | SickLeaveStatus>('all');
   const [causeFilter, setCauseFilter] = useState<'all' | SickLeaveCause>('all');
   const [page, setPage] = useState(1);
-  const [formModal, setFormModal] = useState<{ open: boolean; sickLeave: SickLeave | null }>({
-    open: false,
-    sickLeave: null,
-  });
   const [details, setDetails] = useState<SickLeave | null>(null);
   const [approving, setApproving] = useState<SickLeave | null>(null);
   const [cancelling, setCancelling] = useState<SickLeave | null>(null);
@@ -851,11 +340,11 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
         {canCreate ? (
           <Button
             view="action"
-            onClick={() => setFormModal({ open: true, sickLeave: null })}
+            onClick={() => navigateToNewSickLeave(fixedEmployeeId)}
             qa="sick-leave-create"
           >
             <Button.Icon>
-              <Plus width={16} height={16} />
+              <Plus width={16} height={16} aria-hidden />
             </Button.Icon>
             Новый больничный
           </Button>
@@ -879,9 +368,9 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
           }
           action={
             canCreate ? (
-              <Button view="action" onClick={() => setFormModal({ open: true, sickLeave: null })}>
+              <Button view="action" onClick={() => navigateToNewSickLeave(fixedEmployeeId)}>
                 <Button.Icon>
-                  <Plus />
+                  <Plus aria-hidden />
                 </Button.Icon>
                 Новый больничный
               </Button>
@@ -951,10 +440,11 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
                           <Button
                             view="flat"
                             size="s"
-                            onClick={() => setFormModal({ open: true, sickLeave })}
+                            onClick={() => navigateToEditSickLeave(sickLeave.id)}
                             aria-label={`Изменить больничный ${sickLeave.certificateNumber}`}
+                            qa={`sick-leave-edit-${sickLeave.id}`}
                           >
-                            <Pencil width={16} height={16} />
+                            <Pencil width={16} height={16} aria-hidden />
                           </Button>
                         ) : null}
                         {sickLeave.status === 'draft' && canApprove ? (
@@ -999,16 +489,6 @@ export function SickLeavesPanel({ employeeId }: { employeeId?: number | null } =
           <DataPagination page={query.data} onPageChange={(nextPage) => setPage(nextPage)} />
         </>
       )}
-
-      {formModal.open ? (
-        <SickLeaveFormModal
-          key={formModal.sickLeave?.id ?? `new-${fixedEmployeeId ?? 'all'}`}
-          open
-          sickLeave={formModal.sickLeave}
-          defaultEmployeeId={fixedEmployeeId}
-          onClose={() => setFormModal({ open: false, sickLeave: null })}
-        />
-      ) : null}
 
       <SickLeaveDetailsModal
         open={details !== null}

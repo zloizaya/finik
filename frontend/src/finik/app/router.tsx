@@ -83,6 +83,8 @@ export type RouteName =
   | 'employee'
   | 'absences'
   | 'payroll'
+  | 'sick-leave-new'
+  | 'sick-leave-edit'
   | 'products'
   | 'warehouses'
   | 'stock'
@@ -292,6 +294,19 @@ export function purchaseRequestEditIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses the numeric id of a sick leave edit page (`#/payroll/sick-leaves/123/edit`). */
+export function sickLeaveEditIdFromPath(path: string): number | null {
+  const match = /^payroll\/sick-leaves\/(\d+)\/edit$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** True when the hash points to the new sick leave page (`#/payroll/sick-leaves/new`). */
+export function isSickLeaveNewPath(path: string): boolean {
+  return path === 'payroll/sick-leaves/new';
+}
+
 /** Parses the numeric id of a purchase batch (`#/procurement/batches/123`). */
 export function procurementBatchIdFromPath(path: string): number | null {
   const match = /^procurement\/batches\/(\d+)$/.exec(path);
@@ -330,6 +345,8 @@ function parseHash(hash: string): RouteName {
   if (purchaseRequestEditIdFromPath(raw) !== null) return 'purchase-request-edit';
   if (purchaseRequestIdFromPath(raw) !== null) return 'purchase-request';
   if (procurementBatchIdFromPath(raw) !== null) return 'procurement-batch';
+  if (sickLeaveEditIdFromPath(raw) !== null) return 'sick-leave-edit';
+  if (isSickLeaveNewPath(raw)) return 'sick-leave-new';
   if (employeeIdFromPath(raw) !== null) return 'employee';
   return PATH_TO_ROUTE[raw] ?? 'not-found';
 }
@@ -596,6 +613,40 @@ export function navigateToEditPurchaseRequest(id: number): void {
   const nextHash = `#/purchase-requests/${id}/edit`;
   if (window.location.hash === nextHash) return;
   window.location.hash = nextHash;
+}
+
+/** Navigates to the sick leaves list (`#/payroll?tab=sick-leaves`). */
+export function navigateToSickLeaves(): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = '#/payroll?tab=sick-leaves';
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the new sick leave page (`#/payroll/sick-leaves/new`). */
+export function navigateToNewSickLeave(employeeId?: number | null): void {
+  if (typeof window === 'undefined') return;
+  const query =
+    employeeId !== undefined && employeeId !== null && Number.isInteger(employeeId) && employeeId > 0
+      ? `?employeeId=${employeeId}`
+      : '';
+  const nextHash = `#/payroll/sick-leaves/new${query}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Navigates to the sick leave edit page (`#/payroll/sick-leaves/{id}/edit`). */
+export function navigateToEditSickLeave(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/payroll/sick-leaves/${id}/edit`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
+/** Reads the id of the sick leave edit page from the hash. */
+export function currentSickLeaveEditId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return sickLeaveEditIdFromPath(hashPath(window.location.hash));
 }
 
 /** Navigates to a purchase batch detail page (`#/procurement/batches/{id}`). */

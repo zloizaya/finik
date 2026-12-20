@@ -94,6 +94,10 @@ import { EmployeesPage } from '../pages/payroll/employees-page';
 import { EmployeeDetailPage } from '../pages/payroll/employee-detail-page';
 import { EmployeeCalendarPage } from '../pages/employee-calendar/employee-calendar-page';
 import { PayrollPage } from '../pages/payroll/payroll-page';
+import {
+  SickLeaveCreatePage,
+  SickLeaveEditPage,
+} from '../pages/payroll/sick-leave-form-page';
 import { StaffingPage } from '../pages/payroll/staffing-page';
 import { AbsencesPage } from '../pages/absences/absences-page';
 import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
@@ -187,6 +191,8 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   employee: 'employee',
   staffing: 'employee',
   payroll: 'payroll',
+  'sick-leave-new': 'payroll',
+  'sick-leave-edit': 'payroll',
   absences: 'absence',
   products: 'inventory',
   warehouses: 'inventory',
@@ -261,6 +267,8 @@ const ROUTE_SECTION: Record<
   employee: 'employees',
   staffing: 'staffing',
   payroll: 'payroll',
+  'sick-leave-new': 'payroll',
+  'sick-leave-edit': 'payroll',
   absences: 'absences',
   products: 'products',
   warehouses: 'warehouses',
@@ -348,6 +356,8 @@ const ROUTE_PAGE: Record<
   employee: () => <EmployeeDetailPage />,
   staffing: () => <StaffingPage />,
   payroll: () => <PayrollPage />,
+  'sick-leave-new': () => <SickLeaveCreatePage />,
+  'sick-leave-edit': () => <SickLeaveEditPage />,
   absences: () => <AbsencesPage />,
   products: () => <ProductsPage />,
   warehouses: () => <WarehousesPage />,

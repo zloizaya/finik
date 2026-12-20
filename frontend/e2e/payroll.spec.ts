@@ -84,3 +84,97 @@ test('Зарплата: бухгалтер видит политики толь�
   await expect(page.locator('[data-qa="payroll-calendar-panel"]')).toBeVisible();
   await expect(page.locator('[data-qa="payroll-calendar-edit"]')).toBeDisabled();
 });
+
+test('Зарплата: больничный — создание, предварительный расчёт, сохранение и список', async ({ page }) => {
+  await login(page, 'admin');
+  await page.goto('/#/payroll?tab=sick-leaves');
+  await expect(page.locator('[data-qa="sick-leaves-panel"]')).toBeVisible();
+
+  await page.locator('[data-qa="sick-leave-create"]').click();
+  await expect(page).toHaveURL(/#\/payroll\/sick-leaves\/new/);
+  await expect(page.getByRole('heading', { name: 'Новый больничный' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Хлебные крошки' })).toContainText('Больничные');
+
+  await selectGravityOption(page, 'sick-leave-employee', 'Смирнова Анна Сергеевна');
+  const cert = page
+    .locator('[data-qa="sick-leave-certificate"] input, input[data-qa="sick-leave-certificate"]')
+    .first();
+  await cert.fill('ЭЛН-777888');
+
+  await page.getByRole('button', { name: 'Рассчитать предварительно' }).click();
+  await expect(page.locator('[data-qa="sick-leave-result"]')).toBeVisible();
+  await expect(page.locator('[data-qa="sick-leave-kpi-sfr"]')).toContainText('справочно');
+  await expect(page.getByText(/Доля СФР справочная/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await page.waitForURL((url) => url.hash === '#/payroll?tab=sick-leaves');
+  await expect(page.locator('[data-qa="sick-leaves-panel"]')).toContainText('ЭЛН-777888');
+
+  await page.locator('[data-qa="sick-leave-edit-1"]').click();
+  await expect(page).toHaveURL(/#\/payroll\/sick-leaves\/1\/edit/);
+  await expect(page.getByRole('heading', { name: 'Больничный лист №ЭЛН-777888' })).toBeVisible();
+  await expect(page.locator('[data-qa="sick-leave-employee"]')).toContainText('Смирнова Анна Сергеевна');
+
+  // Грязная форма: уход по «Назад»/«Отмена» требует подтверждения.
+  await cert.fill('ЭЛН-999000');
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await expect(page.getByText('Выйти без сохранения?')).toBeVisible();
+  await page.getByRole('button', { name: 'Остаться' }).click();
+  await expect(page.getByText('Выйти без сохранения?')).toBeHidden();
+  await expect(page).toHaveURL(/#\/payroll\/sick-leaves\/1\/edit/);
+
+  await page.getByRole('button', { name: 'Отмена' }).click();
+  await expect(page.getByText('Выйти без сохранения?')).toBeVisible();
+  await page.getByRole('button', { name: 'Выйти без сохранения' }).click();
+  await page.waitForURL((url) => url.hash === '#/payroll?tab=sick-leaves');
+});
+
+test('Зарплата: больничный — просмотр утверждённого листа только для чтения', async ({ page }) => {
+  await login(page, 'admin', {
+    sickLeaves: [
+      {
+        id: 4,
+        employeeId: 1,
+        certificateNumber: 'ЭЛН-READONLY',
+        issueDate: '2026-04-01',
+        startDate: '2026-04-01',
+        endDate: '2026-04-10',
+        cause: 'general_illness',
+        status: 'approved',
+      },
+    ],
+  });
+  await page.goto('/#/payroll/sick-leaves/4/edit');
+  await expect(page.getByRole('heading', { name: 'Больничный лист №ЭЛН-READONLY' })).toBeVisible();
+  await expect(page.locator('[data-qa="sick-leave-readonly-banner"]')).toContainText(
+    'доступен только для просмотра',
+  );
+  await expect(page.locator('[data-qa="sick-leave-submit"]')).toBeDisabled();
+  await expect(page.locator('[data-qa="sick-leave-certificate"] input, input[data-qa="sick-leave-certificate"]').first()).toBeDisabled();
+
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await page.waitForURL((url) => url.hash === '#/payroll?tab=sick-leaves');
+  await expect(page.locator('[data-qa="sick-leaves-panel"]')).toContainText('ЭЛН-READONLY');
+});
+
+test('Зарплата: больничный на мобильном — одна колонка, карточки месяцев и без горизонтального скролла', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page, 'admin');
+  await page.goto('/#/payroll/sick-leaves/new?employeeId=1');
+  await expect(page.getByRole('heading', { name: 'Новый больничный' })).toBeVisible();
+
+  const cert = page
+    .locator('[data-qa="sick-leave-certificate"] input, input[data-qa="sick-leave-certificate"]')
+    .first();
+  await cert.fill('ЭЛН-MOB1');
+  await page.getByRole('button', { name: 'Рассчитать предварительно' }).click();
+  await expect(page.locator('[data-qa="sick-leave-result"]')).toBeVisible();
+  await expect(page.locator('[data-qa="sick-leave-months-cards"]')).toBeVisible();
+  await expect(page.locator('[data-qa="sick-leave-months-table"]')).toBeHidden();
+  await expect(page.locator('[data-qa="sick-leave-action-bar"]')).toBeVisible();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+});
