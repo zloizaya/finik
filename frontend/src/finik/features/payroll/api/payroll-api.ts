@@ -713,6 +713,7 @@ function invalidateSickLeaves(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.payrollSickLeaves });
   void queryClient.invalidateQueries({ queryKey: qk.payroll });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
+  void queryClient.invalidateQueries({ queryKey: qk.reports });
 }
 
 /* ===== Stage 8: отпускные ===== */

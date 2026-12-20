@@ -162,6 +162,28 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
           </table>
         ) : null}
       </section>
+        {breakdown.sickLeaves?.length ? (
+          <section className={styles.section}>
+            <h4 className={styles.sectionTitle}>Больничные</h4>
+            <ul className={styles.list}>
+              {breakdown.sickLeaves.map((item, index) => (
+                <li key={`${item.sickLeaveId ?? index}-${index}`}>
+                  {item.certificateNumber ?? 'Больничный лист'} ·{' '}
+                  {item.startDate ? formatDateRu(item.startDate) : '—'} — {item.endDate ? formatDateRu(item.endDate) : '—'}
+                  {' · '}работодатель: {item.employerDays ?? 0} дн. / СФР: {item.sfrDays ?? 0} дн.
+                  {' · '}{kopecks(item.employerAmount ?? 0, currency)} / {kopecks(item.sfrAmount ?? 0, currency)}
+                </li>
+              ))}
+            </ul>
+            {(breakdown.sfrInformational?.amount ?? 0) > 0 ? (
+              <p className={styles.muted}>
+                Справочно: часть пособия, оплачиваемая СФР ({kopecks(breakdown.sfrInformational?.amount ?? 0, currency)}),
+                не входит в расходы и выплаты работодателя.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
 
       {breakdown.absences?.length ? (
         <section className={styles.section}>

@@ -452,6 +452,91 @@ final class SickLeaveCest
         ]]);
     }
 
+    public function approvingSickLeaveRecalculatesExistingAccrualAndReportAndCancelRemovesIt(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Больничный Автопересчёт']);
+        $this->ensureStatutory($I, '2026-07-01');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-07-01',
+            'periodEnd' => '2026-07-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1000000, 'ndfl' => 130000, 'contributions' => 300000, 'netAmount' => 870000]]);
+
+        $sickLeaveId = $this->createSickLeave(
+            $I,
+            $employeeId,
+            'CERT-AUTO-RECALC',
+            '2026-07-10',
+            '2026-07-19',
+            manualEarningsYear1: 36500000,
+            manualEarningsYear2: 36500000,
+            experienceMonths: 120,
+        );
+
+        // Черновик не влияет на начисление и отчёт.
+        $I->sendGET('/payroll/' . $paymentId);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1000000, 'ndfl' => 130000]]);
+
+        $I->sendPOST('/payroll/sick-leaves/' . $sickLeaveId . '/approve');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['status' => 'approved']]);
+
+        // Утверждение автоматически пересчитало существующее рассчитанное начисление.
+        $I->sendGET('/payroll/' . $paymentId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 977419,
+            'ndfl' => 127064,
+            'contributions' => 293226,
+            'netAmount' => 850355,
+        ]]);
+
+        // Отчёт по ФОТ видит пересчитанное начисление, KPI совпадают с таблицей.
+        $I->sendGET('/reports/payroll?from=2026-07-01&to=2026-07-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $report = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $I->assertSame(977419, $report['gross'] ?? null);
+        $I->assertSame(127064, $report['ndfl'] ?? null);
+        $I->assertSame(293226, $report['contributions'] ?? null);
+        $I->assertSame(850355, $report['net'] ?? null);
+        $I->assertSame(1270645, $report['totalCost'] ?? null);
+        $I->assertSame(1, $report['paymentsCount'] ?? null);
+        $I->assertSame(977419, $report['byEmployee'][0]['gross'] ?? null);
+
+        // Повторный пересчёт идемпотентен и не создаёт дубликатов.
+        $I->sendPOST('/payroll/' . $paymentId . '/recalculate');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 977419, 'ndfl' => 127064, 'netAmount' => 850355]]);
+        $I->sendGET('/payroll?employeeId=' . $employeeId . '&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $items = json_decode($I->grabResponse(), true)['data']['items'] ?? [];
+        $I->assertCount(1, $items);
+
+        // Отмена утверждённого больничного убирает его из начисления и отчёта.
+        $I->sendPOST('/payroll/sick-leaves/' . $sickLeaveId . '/cancel');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/payroll/' . $paymentId);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 1000000,
+            'ndfl' => 130000,
+            'contributions' => 300000,
+            'netAmount' => 870000,
+        ]]);
+        $I->sendGET('/reports/payroll?from=2026-07-01&to=2026-07-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $reportAfterCancel = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $I->assertSame(1000000, $reportAfterCancel['gross'] ?? null);
+        $I->assertSame(130000, $reportAfterCancel['ndfl'] ?? null);
+        $I->assertSame(300000, $reportAfterCancel['contributions'] ?? null);
+        $I->assertSame(870000, $reportAfterCancel['net'] ?? null);
+        $I->assertSame(1300000, $reportAfterCancel['totalCost'] ?? null);
+    }
+
     public function autoAverageFromTwoPriorYears(ApiTester $I): void
     {
         $employeeId = $this->makeEmployee($I, ['fullName' => 'Больничный Авто']);

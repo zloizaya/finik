@@ -30,6 +30,8 @@ describe('payroll warning mapper', () => {
     expect(humanizePayrollWarning('sick_leave_monthly_limit_applied:2026-04')).toBe(
       'Применён месячный лимит пособия',
     );
+    expect(humanizePayrollWarning('payroll_recalculation_failed:42; missing calendar')).toContain('№42');
+    expect(humanizePayrollWarning('payroll_recalculation_failed:42; missing calendar')).not.toContain('payroll_recalculation_failed');
   });
 
   it('hides raw codes for unknown warnings with neutral fallback', () => {

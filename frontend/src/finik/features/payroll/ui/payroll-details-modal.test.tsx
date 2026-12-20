@@ -66,6 +66,17 @@ describe('PayrollDetailsModal', () => {
             salarySource: { type: 'contract', baseMonthlyKopecks: 1000000, contracts: [] },
             districtCoefficient: { bps: 11500, source: 'policy' },
             lines: [{ code: 'salary', title: 'Оклад по производственному календарю', amount: 1000000 }],
+            sickLeaves: [{
+              sickLeaveId: 7,
+              certificateNumber: 'CERT-TEST-1',
+              startDate: '2026-09-05',
+              endDate: '2026-09-09',
+              employerDays: 3,
+              sfrDays: 2,
+              employerAmount: 30000,
+              sfrAmount: 20000,
+            }],
+            sfrInformational: { amount: 20000, includedInGross: false },
             ndfl: {
               mode: 'progressive',
               monthlyDeductionKopecks: 100000,
@@ -95,5 +106,8 @@ describe('PayrollDetailsModal', () => {
     expect(screen.getByText('Трудовые договоры (0)')).toBeInTheDocument();
     expect(screen.getByText('Прогрессивная ставка (нарастающий итог)')).toBeInTheDocument();
     expect(screen.getByText(/Оклад ниже МРОТ/)).toBeInTheDocument();
+    expect(screen.getByText('Больничные')).toBeInTheDocument();
+    expect(screen.getByText(/CERT-TEST-1/)).toBeInTheDocument();
+    expect(screen.getByText(/Справочно: часть пособия/)).toBeInTheDocument();
   });
 });

@@ -42,6 +42,7 @@ use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
 use App\Module\Payroll\Domain\Service\SickLeaveCalculator;
+use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
 use App\Module\Payroll\Domain\Service\SickLeaveServiceInterface;
 use App\Module\Payroll\Domain\ValueObject\SickLeaveCalculationInput;
 use App\Module\Payroll\Domain\ValueObject\SickLeaveCalculationResult;
@@ -50,6 +51,7 @@ use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
+use Throwable;
 
 use function array_key_exists;
 use function implode;
@@ -74,6 +76,7 @@ final readonly class SickLeaveService implements SickLeaveServiceInterface
         private EmployeePayrollProfileRepositoryInterface $profiles,
         private SickLeaveCalculator $calculator,
         private AuditServiceInterface $audit,
+        private PayrollServiceInterface $payroll,
     ) {
     }
 
@@ -322,11 +325,6 @@ final readonly class SickLeaveService implements SickLeaveServiceInterface
                     'overlaps_paid_payroll_payment:%d; paid payroll is not recalculated, use manual adjustment in the next period',
                     $paymentId,
                 );
-            } else {
-                $warnings[] = sprintf(
-                    'overlaps_calculated_payroll_payment:%d; recalculate the payment manually or adjust the next period',
-                    $paymentId,
-                );
             }
         }
 
@@ -339,12 +337,32 @@ final readonly class SickLeaveService implements SickLeaveServiceInterface
             $warnings,
         );
         $this->sickLeaves->save($sickLeave);
+
+        $recalculatedPaymentIds = [];
+        $hasFailures = false;
+        foreach ($overlappingPayments as $overlap) {
+            if ((string) $overlap['status'] !== 'calculated') {
+                continue;
+            }
+            $paymentId = (int) $overlap['paymentId'];
+            try {
+                $this->payroll->recalculate($paymentId);
+                $recalculatedPaymentIds[] = $paymentId;
+            } catch (Throwable $exception) {
+                $warnings[] = sprintf('payroll_recalculation_failed:%d; %s', $paymentId, $exception->getMessage());
+                $hasFailures = true;
+            }
+        }
+        if ($hasFailures) {
+            $sickLeave->addWarnings($warnings);
+            $this->sickLeaves->save($sickLeave);
+        }
         $this->audit->log(
             self::ENTITY_TYPE,
             (string) $id,
             AuditAction::Approve,
             $actorId,
-            $this->snapshot($sickLeave) + ['warnings' => $warnings],
+            $this->snapshot($sickLeave) + ['warnings' => $warnings, 'recalculatedPaymentIds' => $recalculatedPaymentIds],
         );
 
         return $sickLeave;
@@ -366,18 +384,39 @@ final readonly class SickLeaveService implements SickLeaveServiceInterface
             }
         }
 
+        $wasApproved = $sickLeave->isApproved();
         $statusBefore = $sickLeave->getStatus();
         $sickLeave->markCancelled([
             'cancelledAt' => (new DateTimeImmutable())->format(DATE_ATOM),
             'cancelledByUserId' => $actorId,
         ]);
         $this->sickLeaves->save($sickLeave);
+
+        $recalculatedPaymentIds = [];
+        $recalculationErrors = [];
+        if ($wasApproved) {
+            foreach ($this->overlappingPayments($employeeId, $sickLeave) as $payment) {
+                if ($payment->isCancelled() || $payment->isPaid()) {
+                    continue;
+                }
+                if ($payment->getStatus() !== 'calculated') {
+                    continue;
+                }
+                $paymentId = (int) $payment->getId();
+                try {
+                    $this->payroll->recalculate($paymentId);
+                    $recalculatedPaymentIds[] = $paymentId;
+                } catch (Throwable $exception) {
+                    $recalculationErrors[] = sprintf('%d: %s', $paymentId, $exception->getMessage());
+                }
+            }
+        }
         $this->audit->log(
             self::ENTITY_TYPE,
             (string) $id,
             AuditAction::Update,
             $actorId,
-            $this->snapshot($sickLeave) + ['statusBefore' => $statusBefore],
+            $this->snapshot($sickLeave) + ['statusBefore' => $statusBefore, 'recalculatedPaymentIds' => $recalculatedPaymentIds, 'recalculationErrors' => $recalculationErrors],
         );
 
         return $sickLeave;

@@ -79,6 +79,13 @@ export function humanizePayrollWarning(code: string): string {
   if (normalized.startsWith('sick_leave_monthly_limit_applied')) {
     return 'Применён месячный лимит пособия';
   }
+  const recalcFailed = /^payroll_recalculation_failed:(\d+);\s*(.*)$/.exec(normalized);
+  if (recalcFailed) {
+    const detail = recalcFailed[2].trim();
+    return 'Не удалось автоматически пересчитать начисление №' + recalcFailed[1]
+      + (detail ? ' — ' + detail : '') + '. Проверьте данные и пересчитайте вручную.';
+  }
+
   if (normalized === 'sick_leave_overlap_with_paid' || normalized.includes('overlap')) {
     return 'Больничный пересекается с уже выплаченным начислением — проверьте корректировки и пересечения периодов.';
   }

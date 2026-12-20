@@ -432,6 +432,25 @@ class SickLeave
     }
 
     /**
+     * Добавить предупреждения, не меняя статус записи.
+     *
+     * @param list<string> $warnings
+     */
+    public function addWarnings(array $warnings): void
+    {
+        $breakdown = is_array($this->breakdown) ? $this->breakdown : [];
+        $existing = $this->getWarnings();
+        foreach ($warnings as $warning) {
+            if (!in_array($warning, $existing, true)) {
+                $existing[] = $warning;
+            }
+        }
+        $breakdown['warnings'] = $existing;
+        $this->breakdown = $breakdown;
+    }
+
+
+    /**
      * Отменить черновик или утверждённый больничный.
      *
      * @param array<string, mixed> $cancelMeta
