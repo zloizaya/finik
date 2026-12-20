@@ -15,10 +15,16 @@ test('Зарплата: календарь, профили, удержания, 
   await expect(page.getByRole('tab', { name: 'Начисления' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-qa="payroll-accruals-panel"]')).toBeVisible();
 
-  // Календарь: месяц → год, редактирование и массовое изменение с сохранением по API.
+  // Календарь: по умолчанию открывается текущий месяц текущего года, URL
+  // сохраняет год/месяц и прочие параметры.
   await page.getByRole('tab', { name: 'Календарь' }).click();
   await expect(page.locator('[data-qa="payroll-calendar-panel"]')).toBeVisible();
   await expect(page.getByText('Дней:')).toBeVisible();
+  const now = new Date();
+  await expect.poll(() => new URL(page.url()).hash).toContain(`year=${now.getFullYear()}`);
+  await expect.poll(() => new URL(page.url()).hash).toContain(`month=${now.getMonth() + 1}`);
+  await expect.poll(() => new URL(page.url()).hash).toContain('tab=calendar');
+
   await page.locator('[data-qa="payroll-calendar-view-year"]').click();
   await expect(page.locator('[data-qa="payroll-calendar-year-grid"]')).toBeVisible();
   await expect(page.locator('[data-qa="payroll-calendar-month-1"]')).toBeVisible();
@@ -26,6 +32,19 @@ test('Зарплата: календарь, профили, удержания, 
 
   await page.locator('[data-qa="payroll-calendar-edit"]').click();
   await expect(page.locator('[data-qa="payroll-calendar-edit-toolbar"]')).toBeVisible();
+
+  // Редактор дня: один диалог, выбор типа не закрывает его, «Применить» сохраняет.
+  await page.locator('[data-qa^="payroll-calendar-edit-day-"]').first().click();
+  const dayDialog = page.getByRole('dialog');
+  await expect(dayDialog).toHaveCount(1);
+  await expect(dayDialog).toContainText('Редактировать день');
+  await selectGravityOption(page, 'payroll-calendar-day-type', 'Сокращённый', dayDialog);
+  await expect(dayDialog).toBeVisible();
+  await expect(dayDialog.locator('[data-qa="payroll-calendar-day-hours"] input')).toHaveValue('7');
+  await expect(dayDialog.getByRole('button', { name: 'Применить' })).toBeEnabled();
+  await dayDialog.getByRole('button', { name: 'Применить' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
   await page.locator('[data-qa^="payroll-calendar-day-"]').first().locator('button').first().click();
   await expect(page.getByText('Выбрано дней: 1')).toBeVisible();
   await page.getByRole('button', { name: 'Сделать сокращённым' }).click();
@@ -83,6 +102,82 @@ test('Зарплата: бухгалтер видит политики толь�
   await page.getByRole('tab', { name: 'Календарь' }).click();
   await expect(page.locator('[data-qa="payroll-calendar-panel"]')).toBeVisible();
   await expect(page.locator('[data-qa="payroll-calendar-edit"]')).toBeDisabled();
+  await expect(page.locator('[data-qa="payroll-calendar-sync"]')).toBeDisabled();
+});
+
+test('Зарплата: пустой календарь загружается из источника', async ({ page }) => {
+  await login(page, 'admin', {
+    payrollCalendar: { source: 'isdayoff.ru', empty: true },
+  });
+  await page.goto('/#/payroll?tab=calendar');
+  await expect(page.locator('[data-qa="payroll-calendar-panel"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Загрузить производственный календарь/ })).toBeEnabled();
+  await page.getByRole('button', { name: /Загрузить производственный календарь/ }).click();
+  await expect(page.locator('[data-qa="payroll-calendar-source"]')).toHaveText('isdayoff.ru');
+  await expect(page.getByText('Дней:', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('Зарплата: конфликт ручных правок при обновлении календаря', async ({ page }) => {
+  const year = new Date().getFullYear();
+  await login(page, 'admin', {
+    payrollCalendar: { source: 'xmlcalendar.ru', conflicts: [`${year}-01-01`] },
+  });
+  await page.goto('/#/payroll?tab=calendar');
+  await page.getByRole('button', { name: /Обновить из открытых источников/ }).click();
+  const conflictDialog = page.getByRole('dialog');
+  await expect(conflictDialog).toContainText('Обнаружены ручные правки');
+  await expect(conflictDialog.getByRole('button', { name: 'Сохранить ручные правки' })).toBeVisible();
+  await expect(conflictDialog.getByRole('button', { name: 'Перезаписать все' })).toBeVisible();
+  await expect(conflictDialog.getByRole('button', { name: 'Отмена' })).toBeVisible();
+  await conflictDialog.getByRole('button', { name: 'Сохранить ручные правки' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-qa="payroll-calendar-source"]')).toHaveText('xmlcalendar.ru');
+});
+
+test('Зарплата: предупреждение и загрузка прогнозного календаря', async ({ page }) => {
+  await login(page, 'admin', {
+    payrollCalendar: { source: 'forecast', forecast: true },
+  });
+  await page.goto('/#/payroll?tab=calendar');
+  await page.getByRole('button', { name: /Обновить из открытых источников/ }).click();
+  const forecastDialog = page.getByRole('dialog');
+  await expect(forecastDialog).toContainText('прогноз');
+  await forecastDialog.getByRole('button', { name: 'Продолжить' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('[data-qa="payroll-calendar-source"]')).toHaveText('прогноз');
+  await expect(page.locator('[data-qa="payroll-calendar-source-info"]')).toContainText('Прогноз');
+});
+
+test('Зарплата: ошибка источника показывает понятное сообщение и не блокирует ручное редактирование', async ({ page }) => {
+  await login(page, 'admin', { payrollCalendar: { previewError: true } });
+  await page.goto('/#/payroll?tab=calendar');
+  await page.getByRole('button', { name: /Обновить из открытых источников/ }).click();
+  await expect(page.locator('[data-qa="payroll-calendar-sync-error"]')).toContainText(
+    'Не удалось загрузить производственный календарь из открытых источников',
+  );
+  await expect(page.locator('body')).not.toContainText('calendar_source_unavailable');
+  await expect(page.locator('[data-qa="payroll-calendar-sync-retry"]')).toBeVisible();
+  await expect(page.locator('[data-qa="payroll-calendar-edit"]')).toBeEnabled();
+});
+
+test('Зарплата: менеджер видит только вкладку календаря и может его редактировать', async ({ page }) => {
+  await login(page, 'manager');
+  await page.locator('[data-qa="navbar-sidebar-toggle"]').click();
+  await expect(page.getByText('Зарплата', { exact: true }).first()).toBeVisible();
+
+  await page.goto('/#/payroll');
+  await expect(page.locator('[data-qa="payroll-page"]')).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(page.getByRole('tab', { name: 'Календарь' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-qa="payroll-calendar-panel"]')).toBeVisible();
+  await expect(page.locator('[data-qa="payroll-calendar-edit"]')).toBeEnabled();
+  await expect(page.locator('[data-qa="payroll-calendar-sync"]')).toBeEnabled();
+
+  await page.goto('/#/payroll?tab=payments');
+  await expect(page.locator('[data-qa="payroll-tab-access-denied"]')).toBeVisible();
+  await page.locator('[data-qa="payroll-access-denied-back"]').click();
+  await expect(page.getByRole('tab', { name: 'Календарь' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('Зарплата: больничный — создание, предварительный расчёт, сохранение и список', async ({ page }) => {

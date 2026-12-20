@@ -30,4 +30,5 @@ enum AuditAction: string
     case Restore = 'restore';
     case Approve = 'approve';
     case Reject = 'reject';
+    case Sync = 'sync';
 }

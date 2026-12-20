@@ -198,7 +198,18 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
   payroll: {
     key: 'payroll',
     routeName: 'payroll/index',
-    probe: () => apiRequest('/payroll?perPage=1', probeOptions),
+    // manager has only production-calendar rights in payroll; fall back to
+    // the calendar read route when the full payroll list is forbidden.
+    probe: async () => {
+      try {
+        await apiRequest('/payroll?perPage=1', probeOptions);
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+        await apiRequest(`/payroll/calendars/${new Date().getFullYear()}`, probeOptions);
+        return true;
+      }
+    },
   },
   absences: {
     key: 'absences',

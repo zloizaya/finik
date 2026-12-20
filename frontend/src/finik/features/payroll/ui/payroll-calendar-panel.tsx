@@ -1,22 +1,27 @@
 'use client';
 
+/* eslint-disable react-hooks/set-state-in-effect -- сброс состояния редактора/фокуса синхронизируется с периодом и закрытием диалога */
+
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button, Popover, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button, Dialog, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
 import {
+  ArrowRotateRight,
   Calendar,
   Check,
   CircleInfo,
   Clock,
+  CloudArrowUpIn,
   Pencil,
   TriangleExclamation,
   Xmark,
 } from '@gravity-ui/icons';
+import { hashSearchParams } from '../../../app/router';
 import { ApiError } from '../../../shared/api/http-client';
 import { formatDateRu } from '../../../shared/lib/date';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
@@ -24,19 +29,25 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import {
   useBulkUpdatePayrollCalendarMutation,
   usePayrollCalendarQuery,
+  usePreviewPayrollCalendarSourceMutation,
   useResetPayrollCalendarMutation,
+  useSyncPayrollCalendarSourceMutation,
   useUpdatePayrollCalendarMutation,
 } from '../api/payroll-api';
 import {
   CALENDAR_DAY_TYPE_DEFAULT_HOURS,
   CALENDAR_DAY_TYPE_LABEL,
+  calendarSourceLabel,
   isWorkingDayType,
+  type PayrollCalendar,
+  type PayrollCalendarPreview,
   type ProductionCalendarBulkAction,
   type ProductionCalendarDay,
   type ProductionCalendarDayType,
 } from '../../../entities/payroll';
 import { ConfirmDialog, ErrorState } from '../../../shared/ui';
 import { TableSkeleton } from '../../../shared/ui/data-table';
+import { humanizePayrollError } from '../lib/payroll-errors';
 import {
   PayrollBadge,
   PayrollDisabledHint,
@@ -52,6 +63,9 @@ const YEAR_STORAGE_KEY = 'payroll.calendar.year';
 const MONTH_STORAGE_KEY = 'payroll.calendar.month';
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const YEAR_MIN = 1900;
+const YEAR_MAX = 2200;
+const MAX_NOTE_LENGTH = 255;
 
 const BULK_ACTIONS: Array<{
   action: ProductionCalendarBulkAction;
@@ -64,6 +78,13 @@ const BULK_ACTIONS: Array<{
   { action: 'make_shortened', dayType: 'shortened', label: 'Сделать сокращённым' },
 ];
 
+const HOURS_NORM_HINT: Record<ProductionCalendarDayType, string> = {
+  working: 'Норматив: 8 ч (допустимо от 1 до 24 ч)',
+  shortened: 'Норматив: 7 ч (допустимо от 1 до 7 ч)',
+  weekend: 'Норматив: 0 ч — нерабочий день, часы не редактируются',
+  holiday: 'Норматив: 0 ч — праздничный день, часы не редактируются',
+};
+
 type CalendarView = 'month' | 'year';
 
 type CalendarConfirm =
@@ -71,6 +92,11 @@ type CalendarConfirm =
   | { kind: 'reset'; dates: string[] | null; count: number }
   | { kind: 'discard' }
   | { kind: 'fillFromBase'; count: number };
+
+type SourceSyncModal =
+  | { kind: 'forecast'; preview: PayrollCalendarPreview; force: boolean }
+  | { kind: 'conflicts'; preview: PayrollCalendarPreview; force: boolean }
+  | null;
 
 function pad(value: number): string {
   return String(value).padStart(2, '0');
@@ -111,8 +137,83 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
+function readStoredYear(): number | null {
+  const raw = readStorage(YEAR_STORAGE_KEY);
+  if (raw === null || raw === '') return null;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= YEAR_MIN && value <= YEAR_MAX ? value : null;
+}
+
+function readStoredMonth(): number | null {
+  const raw = readStorage(MONTH_STORAGE_KEY);
+  if (raw === null || raw === '') return null;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 0 && value <= 11 ? value : null;
+}
+
+function readUrlPeriod(now: Date): { year: number | null; month: number | null } {
+  if (typeof window === 'undefined') return { year: null, month: null };
+  const params = hashSearchParams(window.location.hash);
+  const yearRaw = params.get('year');
+  let year: number | null = null;
+  if (yearRaw !== null && /^\d{4}$/.test(yearRaw)) {
+    const candidate = Number(yearRaw);
+    if (Number.isInteger(candidate) && candidate >= YEAR_MIN && candidate <= YEAR_MAX) {
+      year = candidate;
+    }
+  }
+  const monthRaw = params.get('month');
+  let month: number | null = null;
+  if (monthRaw !== null && /^\d{1,2}$/.test(monthRaw)) {
+    const candidate = Number(monthRaw);
+    if (Number.isInteger(candidate) && candidate >= 1 && candidate <= 12) {
+      month = candidate - 1;
+    }
+  }
+  // keep parameter shape stable for callers that only need validation
+  void now;
+  return { year, month };
+}
+
+/**
+ * Приоритет: URL hash (`year`, `month=1..12`) → localStorage → текущий год/месяц.
+ * Для текущего года без валидного месяца всегда открывается текущий месяц,
+ * даже если в localStorage остался устаревший месяц.
+ */
+function resolveInitialPeriod(now: Date): { year: number; month: number } {
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const url = readUrlPeriod(now);
+  const storedYear = readStoredYear();
+
+  const year = url.year ?? storedYear ?? currentYear;
+  let month: number | null = url.month;
+
+  if (month === null) {
+    if (url.year !== null || storedYear !== null) {
+      if (year === currentYear) {
+        month = currentMonth;
+      } else {
+        month = readStoredMonth() ?? currentMonth;
+      }
+    } else {
+      month = currentMonth;
+    }
+  }
+
+  return { year, month };
+}
+
 function formatHours(value: number): string {
   return `${new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)} ч`;
+}
+
+function formatCalendarDateTime(value: string): string {
+  if (!value) return '';
+  const normalized = value.includes('T') ? value.replace('T', ' ') : value;
+  const [datePart = '', timePart = ''] = normalized.split(' ');
+  const formattedDate = formatDateRu(datePart);
+  return timePart ? `${formattedDate} ${timePart.slice(0, 5)}` : formattedDate;
 }
 
 function meaningfulNote(day: Pick<ProductionCalendarDay, 'note' | 'dayType'>): string | null {
@@ -134,16 +235,34 @@ function dayIcon(type: ProductionCalendarDayType, size = 14): ReactNode {
 }
 
 function calendarErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.details['code'] === 'calendar_base_missing') {
-    return 'Эталонная база календаря для выбранного года не настроена. Заполните календарь вручную и сохраните.';
+  if (error instanceof ApiError) {
+    const code = typeof error.details['code'] === 'string' ? error.details['code'] : undefined;
+    if (code === 'calendar_base_missing') {
+      return 'Эталонная база календаря для выбранного года не настроена. Заполните календарь вручную и сохраните.';
+    }
+    if (code === 'calendar_source_unavailable') {
+      return humanizePayrollError(error).message;
+    }
+    if (error.status === 403) {
+      return 'Недостаточно прав для выполнения операции. Обратитесь к администратору.';
+    }
+    if (error.status === 422) {
+      return 'Проверьте корректность введённых данных и повторите попытку.';
+    }
+    if (error.status === 0) {
+      return error.message;
+    }
+    return 'Не удалось выполнить операцию. Повторите попытку.';
   }
-  return error instanceof Error ? error.message : 'Не удалось выполнить операцию. Повторите попытку.';
+  return humanizePayrollError(error).message;
 }
 
 function normalizeDraftDay(day: ProductionCalendarDay): ProductionCalendarDay {
   return {
     ...day,
     isWorking: isWorkingDayType(day.dayType),
+    source: day.source ?? 'base',
+    isOverride: day.isOverride ?? false,
   };
 }
 
@@ -170,87 +289,293 @@ function summarize(days: ProductionCalendarDay[]) {
   };
 }
 
+function normalizeHoursInput(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(Math.round(value * 100) / 100);
+}
+
+function validateHours(type: ProductionCalendarDayType, raw: string): string | null {
+  if (type === 'weekend' || type === 'holiday') return null;
+  const normalized = raw.trim().replace(',', '.');
+  if (normalized === '') return 'Укажите количество часов';
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return 'Часы должны быть числом';
+  if (type === 'working') {
+    if (parsed < 1 || parsed > 24) return 'Для рабочего дня часы должны быть от 1 до 24';
+    return null;
+  }
+  if (parsed < 1 || parsed > 7) return 'Для сокращённого дня часы должны быть от 1 до 7';
+  return null;
+}
+
+function parseHoursValue(type: ProductionCalendarDayType, raw: string): number | null {
+  if (type === 'weekend' || type === 'holiday') return 0;
+  const normalized = raw.trim().replace(',', '.');
+  if (normalized === '') return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : null;
+}
+
+function markDialogAriaModal(qa: string): void {
+  if (typeof document === 'undefined') return;
+  const overlay = document.querySelector(`[data-qa="${qa}"]`);
+  const dialog = overlay?.querySelector('[role="dialog"]');
+  if (dialog && !dialog.hasAttribute('aria-modal')) {
+    dialog.setAttribute('aria-modal', 'true');
+  }
+}
+
+function observeDialogAriaModal(qa: string): () => void {
+  markDialogAriaModal(qa);
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
+    return () => undefined;
+  }
+  const observer = new MutationObserver(() => markDialogAriaModal(qa));
+  observer.observe(document.body, { childList: true, subtree: true });
+  return () => observer.disconnect();
+}
+
 function CalendarDayEditor({
   day,
+  saving,
   onApply,
   onClose,
 }: {
   day: ProductionCalendarDay;
-  onApply: (next: ProductionCalendarDay) => void;
+  saving: boolean;
+  onApply: (next: ProductionCalendarDay) => Promise<void> | void;
   onClose: () => void;
 }) {
   const [dayType, setDayType] = useState<ProductionCalendarDayType>(day.dayType);
-  const [hours, setHours] = useState(String(day.hours));
+  const [hours, setHours] = useState(() => normalizeHoursInput(day.hours));
   const [note, setNote] = useState(day.note ?? '');
-  const [error, setError] = useState<string | null>(null);
+  const [hoursTouched, setHoursTouched] = useState(false);
+  const [discardConfirm, setDiscardConfirm] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => observeDialogAriaModal('payroll-calendar-day-dialog'), [discardConfirm]);
+
+  const isNonWorking = dayType === 'weekend' || dayType === 'holiday';
+  const hoursError = hoursTouched ? validateHours(dayType, hours) : validateHours(dayType, hours);
+  const noteError = note.length > MAX_NOTE_LENGTH ? `Не более ${MAX_NOTE_LENGTH} символов` : null;
+  const parsedHours = parseHoursValue(dayType, hours);
+  const valid = hoursError === null && noteError === null && parsedHours !== null;
+  const trimmedNote = note.trim();
+  const originalNote = (day.note ?? '').trim();
+  const changed =
+    dayType !== day.dayType
+    || parsedHours === null
+    || Math.abs(parsedHours - day.hours) > 0.0001
+    || trimmedNote !== originalNote;
+  const dirty = changed;
+  const canApply = valid && changed && !saving;
+
+  const handleTypeChange = (nextRaw: string): void => {
+    const next = (nextRaw || 'working') as ProductionCalendarDayType;
+    setDayType(next);
+    setHoursTouched(false);
+    if (next === 'working') {
+      setHours('8');
+    } else if (next === 'shortened') {
+      setHours('7');
+    } else {
+      setHours('0');
+    }
+  };
 
   const apply = (): void => {
-    const normalized = hours.trim().replace(',', '.');
-    const parsedHours = Number(normalized);
-    if (normalized === '' || !Number.isFinite(parsedHours) || parsedHours < 0 || parsedHours > 24) {
-      setError('Часы должны быть числом от 0 до 24');
-      return;
-    }
-    setError(null);
-    onApply(
+    if (!canApply || parsedHours === null) return;
+    void onApply(
       normalizeDraftDay({
         ...day,
         dayType,
-        hours: Math.round(parsedHours * 100) / 100,
-        note: note.trim() === '' ? null : note.trim(),
+        hours: parsedHours,
+        isWorking: isWorkingDayType(dayType),
+        note: trimmedNote === '' ? null : trimmedNote,
+        source: 'manual',
+        isOverride: true,
       }),
     );
+  };
+
+  const requestClose = (): void => {
+    if (saving) return;
+    if (dirty) {
+      setDiscardConfirm(true);
+      return;
+    }
     onClose();
   };
 
-  return (
-    <div className={styles.dayEditor} role="dialog" aria-label={`Редактирование дня ${formatDateRu(day.date)}`}>
-      <span className={styles.strong}>{formatDateRu(day.date)}</span>
-      <PayrollField label="Тип дня" htmlFor={`calendar-day-type-${day.date}`}>
-        <Select
-          id={`calendar-day-type-${day.date}`}
-          width="max"
-          value={[dayType]}
-          options={(Object.keys(CALENDAR_DAY_TYPE_LABEL) as ProductionCalendarDayType[]).map((type) => ({
-            value: type,
-            content: CALENDAR_DAY_TYPE_LABEL[type],
-          }))}
-          onUpdate={(next) => setDayType((next[0] ?? 'working') as ProductionCalendarDayType)}
-          qa="payroll-calendar-day-type"
-        />
-      </PayrollField>
-      <PayrollField
-        label="Часы"
-        htmlFor={`calendar-day-hours-${day.date}`}
-        hint="От 0 до 24; норматив: рабочий — 8, сокращённый — 7, выходной/праздничный — 0"
-        error={error}
+  const handleDialogClose = (): void => {
+    if (discardConfirm) {
+      setDiscardConfirm(false);
+      return;
+    }
+    if (saving) return;
+    if (dirty) {
+      setDiscardConfirm(true);
+      return;
+    }
+    onClose();
+  };
+
+  const dialogTitleId = 'payroll-calendar-day-dialog-title';
+  const hoursId = `calendar-day-hours-${day.date}`;
+  const typeId = `calendar-day-type-${day.date}`;
+  const noteId = `calendar-day-note-${day.date}`;
+  const hoursDescribedBy = [hoursError ? `${hoursId}-error` : null, `${hoursId}-hint`]
+    .filter(Boolean)
+    .join(' ');
+
+  if (discardConfirm) {
+    return (
+      <Dialog
+        open
+        onClose={handleDialogClose}
+        qa="payroll-calendar-day-dialog"
+        size="s"
+        maxWidth="s"
+        hasCloseButton={false}
+        initialFocus={bodyRef}
+        aria-labelledby={dialogTitleId}
       >
-        <TextInput
-          id={`calendar-day-hours-${day.date}`}
-          value={hours}
-          onUpdate={setHours}
-          controlProps={{ inputMode: 'decimal' }}
-          qa="payroll-calendar-day-hours"
-        />
-      </PayrollField>
-      <PayrollField label="Примечание" htmlFor={`calendar-day-note-${day.date}`} hint="Необязательно, до 255 символов">
-        <TextInput
-          id={`calendar-day-note-${day.date}`}
-          value={note}
-          onUpdate={setNote}
-          controlProps={{ maxLength: 255 }}
-          qa="payroll-calendar-day-note"
-        />
-      </PayrollField>
-      <div className={styles.cardActions}>
-        <Button view="action" size="s" onClick={apply} qa="payroll-calendar-day-apply">
-          Применить
-        </Button>
-        <Button view="flat" size="s" onClick={onClose}>
-          Закрыть
-        </Button>
-      </div>
-    </div>
+        <Dialog.Header id={dialogTitleId} caption="Закрыть без сохранения?" />
+        <Dialog.Body>
+          <div ref={bodyRef} tabIndex={-1} className={styles.formStack}>
+            <p className={styles.hint} style={{ margin: 0 }}>
+              Изменения дня {formatDateRu(day.date)} не сохранены. Если закрыть окно, они будут потеряны.
+            </p>
+            <div className={styles.cardActions}>
+              <Button
+                view="action"
+                size="s"
+                onClick={() => setDiscardConfirm(false)}
+                qa="payroll-calendar-day-continue"
+              >
+                Отмена
+              </Button>
+              <Button
+                view="outlined-danger"
+                size="s"
+                onClick={onClose}
+                qa="payroll-calendar-day-close-without-save"
+              >
+                Закрыть без сохранения
+              </Button>
+            </div>
+          </div>
+        </Dialog.Body>
+      </Dialog>
+    );
+  }
+
+  return (
+    <Dialog
+      open
+      onClose={handleDialogClose}
+      qa="payroll-calendar-day-dialog"
+      size="s"
+      maxWidth="s"
+      hasCloseButton={false}
+      initialFocus={bodyRef}
+      aria-labelledby={dialogTitleId}
+    >
+      <Dialog.Header id={dialogTitleId} caption="Редактировать день" />
+      <Dialog.Body>
+        <div ref={bodyRef} tabIndex={-1} className={styles.formStack}>
+          <div className={styles.strong} data-qa="payroll-calendar-day-dialog-date">
+            {formatDateRu(day.date)}
+          </div>
+
+          <PayrollField label="Тип дня" htmlFor={typeId}>
+            <Select
+              id={typeId}
+              width="max"
+              value={[dayType]}
+              options={(Object.keys(CALENDAR_DAY_TYPE_LABEL) as ProductionCalendarDayType[]).map((type) => ({
+                value: type,
+                content: CALENDAR_DAY_TYPE_LABEL[type],
+              }))}
+              onUpdate={(next) => handleTypeChange(next[0] ?? 'working')}
+              qa="payroll-calendar-day-type"
+            />
+          </PayrollField>
+
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor={hoursId}>
+              Часы
+            </label>
+            <TextInput
+              id={hoursId}
+              value={isNonWorking ? '0' : hours}
+              onUpdate={(value) => {
+                setHoursTouched(true);
+                setHours(value);
+              }}
+              onBlur={() => setHoursTouched(true)}
+              disabled={isNonWorking}
+              validationState={hoursError ? 'invalid' : undefined}
+              controlProps={{
+                inputMode: 'decimal',
+                'aria-describedby': hoursDescribedBy,
+              }}
+              qa="payroll-calendar-day-hours"
+            />
+            {hoursError ? (
+              <p className={styles.fieldError} role="alert" id={`${hoursId}-error`}>
+                {hoursError}
+              </p>
+            ) : null}
+            <span className={styles.fieldHint} id={`${hoursId}-hint`}>
+              {HOURS_NORM_HINT[dayType]}
+            </span>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.fieldLabel} htmlFor={noteId}>
+              Примечание
+            </label>
+            <TextInput
+              id={noteId}
+              value={note}
+              onUpdate={setNote}
+              controlProps={{ maxLength: MAX_NOTE_LENGTH, 'aria-describedby': `${noteId}-counter` }}
+              qa="payroll-calendar-day-note"
+            />
+            <span className={styles.hint} id={`${noteId}-counter`} data-qa="payroll-calendar-day-note-counter">
+              {note.length} / {MAX_NOTE_LENGTH}
+            </span>
+            {noteError ? (
+              <p className={styles.fieldError} role="alert">
+                {noteError}
+              </p>
+            ) : null}
+          </div>
+
+          <div className={styles.cardActions}>
+            <Button
+              view="action"
+              size="s"
+              onClick={apply}
+              disabled={!canApply}
+              loading={saving}
+              qa="payroll-calendar-day-apply"
+            >
+              Применить
+            </Button>
+            <Button
+              view="outlined"
+              size="s"
+              onClick={requestClose}
+              disabled={saving}
+              qa="payroll-calendar-day-close"
+            >
+              Закрыть
+            </Button>
+          </div>
+        </div>
+      </Dialog.Body>
+    </Dialog>
   );
 }
 
@@ -260,17 +585,16 @@ export function PayrollCalendarPanel() {
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
   const canUpdate = usePermission(PERMISSIONS.payrollCalendarUpdate);
+  const canSync = usePermission(PERMISSIONS.payrollCalendarSync);
+  const initialPeriod = useMemo(() => resolveInitialPeriod(new Date()), []);
+  const [period, setPeriod] = useState<{ year: number; month: number }>(initialPeriod);
+  const year = period.year;
+  const month = period.month;
+  const setYear = (next: number): void => setPeriod((previous) => ({ ...previous, year: next }));
+  const setMonth = (next: number): void => setPeriod((previous) => ({ ...previous, month: next }));
   const [view, setView] = useState<CalendarView>(() => {
     const stored = readStorage(VIEW_STORAGE_KEY);
     return stored === 'year' ? 'year' : 'month';
-  });
-  const [year, setYear] = useState<number>(() => {
-    const stored = Number(readStorage(YEAR_STORAGE_KEY));
-    return Number.isInteger(stored) && stored >= 1900 && stored <= 2200 ? stored : currentYear;
-  });
-  const [month, setMonth] = useState<number>(() => {
-    const stored = Number(readStorage(MONTH_STORAGE_KEY));
-    return Number.isInteger(stored) && stored >= 0 && stored <= 11 ? stored : currentMonth;
   });
   const [editMode, setEditMode] = useState(false);
   const [draft, setDraft] = useState<Record<string, ProductionCalendarDay>>({});
@@ -279,25 +603,74 @@ export function PayrollCalendarPanel() {
   const [confirm, setConfirm] = useState<CalendarConfirm | null>(null);
   const [bulkNote, setBulkNote] = useState('');
   const [openDay, setOpenDay] = useState<string | null>(null);
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
   const [expandedMonths, setExpandedMonths] = useState<Set<number>>(new Set());
   const [operationError, setOperationError] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncAttempt, setLastSyncAttempt] = useState<{ force: boolean } | null>(null);
+  const [syncModal, setSyncModal] = useState<SourceSyncModal>(null);
+  const [lastSync, setLastSync] = useState<PayrollCalendar | null>(null);
 
   useEffect(() => {
     writeStorage(VIEW_STORAGE_KEY, view);
   }, [view]);
+
   useEffect(() => {
     writeStorage(YEAR_STORAGE_KEY, String(year));
-  }, [year]);
-  useEffect(() => {
     writeStorage(MONTH_STORAGE_KEY, String(month));
-  }, [month]);
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(hashSearchParams(window.location.hash).toString());
+    params.set('tab', 'calendar');
+    params.set('year', String(year));
+    params.set('month', String(month + 1));
+    const base = window.location.hash.split('?')[0] || '#/';
+    const nextHash = `${base}?${params.toString()}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [year, month]);
+
+  useEffect(() => {
+    const onHashChange = (): void => {
+      const url = readUrlPeriod(new Date());
+      if (url.year === null && url.month === null) return;
+      setPeriod((previous) => {
+        const nextYear = url.year ?? previous.year;
+        const nextMonth = url.month ?? (nextYear === currentYear ? currentMonth : previous.month);
+        if (nextYear === previous.year && nextMonth === previous.month) return previous;
+        return { year: nextYear, month: nextMonth };
+      });
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [currentMonth, currentYear]);
+
+  useEffect(() => {
+    setOpenDay(null);
+    setLastSync(null);
+  }, [year, month]);
+
+  useEffect(() => {
+    if (syncModal?.kind !== 'conflicts') return undefined;
+    return observeDialogAriaModal('payroll-calendar-conflict-dialog');
+  }, [syncModal]);
+
+  useEffect(() => {
+    if (openDay === null && lastTriggerRef.current) {
+      lastTriggerRef.current.focus();
+      lastTriggerRef.current = null;
+    }
+  }, [openDay]);
 
   const query = usePayrollCalendarQuery(year);
   const updateMutation = useUpdatePayrollCalendarMutation();
   const bulkMutation = useBulkUpdatePayrollCalendarMutation();
   const resetMutation = useResetPayrollCalendarMutation();
+  const previewSourceMutation = usePreviewPayrollCalendarSourceMutation();
+  const syncSourceMutation = useSyncPayrollCalendarSourceMutation();
 
-  const sourceDays = useMemo(() => query.data?.days ?? [], [query.data?.days]);
+  const activeCalendar = lastSync && lastSync.year === year ? lastSync : query.data;
+  const sourceDays = useMemo(() => activeCalendar?.days ?? [], [activeCalendar?.days]);
   const displayDays = useMemo(() => {
     const list = editMode ? Object.values(draft) : sourceDays;
     return [...list].sort((left, right) => left.date.localeCompare(right.date));
@@ -305,10 +678,7 @@ export function PayrollCalendarPanel() {
 
   const yearDays = useMemo(() => {
     if (editMode) {
-      // В годовом представлении показываем все дни черновика; при пустом
-      // черновике — дни из ответа API.
-      const list = Object.values(draft);
-      return [...list].sort((left, right) => left.date.localeCompare(right.date));
+      return [...Object.values(draft)].sort((left, right) => left.date.localeCompare(right.date));
     }
     return sourceDays;
   }, [draft, editMode, sourceDays]);
@@ -319,6 +689,20 @@ export function PayrollCalendarPanel() {
   );
 
   const summary = useMemo(() => summarize(editMode ? Object.values(draft) : sourceDays), [draft, editMode, sourceDays]);
+
+  const sourceName = activeCalendar?.source ?? 'base';
+  const isForecast = activeCalendar?.forecast === true || sourceName === 'forecast';
+  const fetchedAt = activeCalendar?.fetchedAt ?? null;
+  const overridesCount = useMemo(() => {
+    if (editMode) return Object.values(draft).filter((day) => day.isOverride === true).length;
+    if (typeof activeCalendar?.overridesCount === 'number') return activeCalendar.overridesCount;
+    return sourceDays.filter((day) => day.isOverride === true).length;
+  }, [activeCalendar?.overridesCount, draft, editMode, sourceDays]);
+
+  const openDayData = useMemo(() => {
+    if (openDay === null) return null;
+    return draft[openDay] ?? sourceDays.find((day) => day.date === openDay) ?? null;
+  }, [draft, openDay, sourceDays]);
 
   const yearOptions = useMemo(() => {
     const values = new Set<number>();
@@ -364,9 +748,8 @@ export function PayrollCalendarPanel() {
     exitEditMode();
   };
 
-  const saveDraft = async (): Promise<void> => {
-    setOperationError(null);
-    const days = Object.values(draft)
+  const buildDaysPayload = (source: Record<string, ProductionCalendarDay>) =>
+    Object.values(source)
       .sort((left, right) => left.date.localeCompare(right.date))
       .map((day) => ({
         date: day.date,
@@ -375,17 +758,23 @@ export function PayrollCalendarPanel() {
         isWorking: isWorkingDayType(day.dayType),
         note: day.note,
       }));
+
+  const saveDraft = async (): Promise<void> => {
+    setOperationError(null);
+    const days = buildDaysPayload(draft);
     if (days.length === 0) {
       setOperationError('Календарь пуст — сначала заполните дни или сбросьте год к эталонной базе.');
       return;
     }
     try {
       await updateMutation.mutateAsync({ year, days });
+      setLastSync(null);
       notifySuccess('Календарь сохранён', `${year} год · дней: ${days.length}`);
       exitEditMode();
     } catch (error) {
-      setOperationError(calendarErrorMessage(error));
-      notifyError('Не удалось сохранить календарь', calendarErrorMessage(error));
+      const message = calendarErrorMessage(error);
+      setOperationError(message);
+      notifyError('Не удалось сохранить календарь', message);
     }
   };
 
@@ -436,6 +825,8 @@ export function PayrollCalendarPanel() {
           dayType,
           hours: CALENDAR_DAY_TYPE_DEFAULT_HOURS[dayType],
           note: noteValue ?? existing.note,
+          source: 'manual',
+          isOverride: true,
         });
       }
       return next;
@@ -445,9 +836,48 @@ export function PayrollCalendarPanel() {
     setBulkNote('');
   };
 
-  const applyDayEdit = (nextDay: ProductionCalendarDay): void => {
-    setDraft((previous) => ({ ...previous, [nextDay.date]: normalizeDraftDay(nextDay) }));
-    setDirty(true);
+  const openDayEditor = (date: string, trigger?: HTMLElement | null): void => {
+    if (!canUpdate) return;
+    lastTriggerRef.current = trigger ?? null;
+    setOpenDay(date);
+  };
+
+  const applyDayEdit = async (nextDay: ProductionCalendarDay): Promise<void> => {
+    if (!canUpdate) return;
+    setOperationError(null);
+    const baseDraft: Record<string, ProductionCalendarDay> = {};
+    if (Object.keys(draft).length > 0) {
+      for (const [date, day] of Object.entries(draft)) baseDraft[date] = normalizeDraftDay({ ...day });
+    } else {
+      for (const day of sourceDays) baseDraft[day.date] = normalizeDraftDay({ ...day });
+    }
+    const nextDraft = { ...baseDraft, [nextDay.date]: normalizeDraftDay(nextDay) };
+    const days = buildDaysPayload(nextDraft);
+    if (days.length === 0) {
+      setOperationError('Календарь пуст — сначала заполните дни или сбросьте год к эталонной базе.');
+      return;
+    }
+    try {
+      const result = await updateMutation.mutateAsync({ year, days });
+      if (result && result.days.length > 0) {
+        const map: Record<string, ProductionCalendarDay> = {};
+        for (const day of result.days) map[day.date] = normalizeDraftDay({ ...day });
+        map[nextDay.date] = normalizeDraftDay(nextDay);
+        setDraft(map);
+      } else {
+        setDraft(nextDraft);
+      }
+      setDirty(false);
+      setOpenDay(null);
+      notifySuccess(
+        'День календаря сохранён',
+        `${formatDateRu(nextDay.date)} · ${CALENDAR_DAY_TYPE_LABEL[nextDay.dayType]}, ${formatHours(nextDay.hours)}`,
+      );
+    } catch (error) {
+      const message = calendarErrorMessage(error);
+      setOperationError(message);
+      notifyError('Не удалось сохранить день', message);
+    }
   };
 
   const requestReset = (dates: string[] | null): void => {
@@ -463,6 +893,7 @@ export function PayrollCalendarPanel() {
     setOperationError(null);
     try {
       const result = await resetMutation.mutateAsync({ year, dates });
+      setLastSync(null);
       notifySuccess(
         'Календарь сброшен к эталонной базе',
         `${year} год · дней: ${result.affectedCount}`,
@@ -493,6 +924,65 @@ export function PayrollCalendarPanel() {
       setConfirm(null);
       notifyError('Не удалось сбросить календарь', message);
     }
+  };
+
+  const performSync = async (
+    preview: PayrollCalendarPreview,
+    force: boolean,
+    overwriteOverrides: boolean,
+  ): Promise<void> => {
+    setSyncError(null);
+    try {
+      const result = await syncSourceMutation.mutateAsync({ year, force, overwriteOverrides });
+      setLastSync(result);
+      setSyncModal(null);
+      if (editMode) exitEditMode();
+      const sourceLabel = calendarSourceLabel(result.source ?? preview.source, result.forecast ?? preview.forecast);
+      const skipped = result.skippedOverrides > 0 ? ` · сохранено ручных правок: ${result.skippedOverrides}` : '';
+      notifySuccess(
+        'Производственный календарь загружен',
+        `Источник: ${sourceLabel} · обновлено дней: ${result.updated}${skipped}`,
+      );
+    } catch (error) {
+      const message = calendarErrorMessage(error);
+      setSyncModal(null);
+      setSyncError(message);
+      notifyError('Не удалось загрузить производственный календарь', message);
+    }
+  };
+
+  const startSourceSync = async (force: boolean): Promise<void> => {
+    if (!canSync || previewSourceMutation.isPending || syncSourceMutation.isPending) return;
+    setSyncError(null);
+    setSyncModal(null);
+    setLastSyncAttempt({ force });
+    try {
+      const preview = await previewSourceMutation.mutateAsync({ year, force });
+      if (preview.forecast) {
+        setSyncModal({ kind: 'forecast', preview, force });
+        return;
+      }
+      if (preview.conflictsCount > 0) {
+        setSyncModal({ kind: 'conflicts', preview, force });
+        return;
+      }
+      await performSync(preview, force, false);
+    } catch (error) {
+      const message = calendarErrorMessage(error);
+      setSyncError(message);
+      notifyError('Не удалось загрузить производственный календарь', message);
+    }
+  };
+
+  const confirmForecastSync = (): void => {
+    if (!syncModal || syncModal.kind !== 'forecast') return;
+    const current = syncModal;
+    setSyncModal(null);
+    if (current.preview.conflictsCount > 0) {
+      setSyncModal({ kind: 'conflicts', preview: current.preview, force: current.force });
+      return;
+    }
+    void performSync(current.preview, current.force, false);
   };
 
   const confirmDialog = confirm ? (
@@ -546,6 +1036,78 @@ export function PayrollCalendarPanel() {
     />
   ) : null;
 
+  const syncBusy = previewSourceMutation.isPending || syncSourceMutation.isPending;
+
+  const forecastModal = syncModal?.kind === 'forecast' ? (
+    <ConfirmDialog
+      open
+      title="Загрузить прогнозный календарь?"
+      message={
+        <div className={styles.formStack}>
+          <PayrollNotice tone="warning">
+            {syncModal.preview.warnings[0]
+              ?? `Официальный календарь на ${year} год ещё не опубликован — будет сформирован прогноз по ТК РФ без переносов выходных.`}
+          </PayrollNotice>
+          <span className={styles.hint}>
+            Источник: {calendarSourceLabel(syncModal.preview.source, true)}. Вы сможете отредактировать дни вручную после загрузки.
+          </span>
+        </div>
+      }
+      confirmLabel="Продолжить"
+      cancelLabel="Отмена"
+      loading={syncSourceMutation.isPending}
+      onClose={() => setSyncModal(null)}
+      onConfirm={confirmForecastSync}
+    />
+  ) : null;
+
+  const conflictModal = syncModal?.kind === 'conflicts' ? (
+    <Dialog
+      open
+      onClose={() => setSyncModal(null)}
+      qa="payroll-calendar-conflict-dialog"
+      size="m"
+      maxWidth="m"
+      aria-labelledby="payroll-calendar-conflict-title"
+    >
+      <Dialog.Header id="payroll-calendar-conflict-title" caption="Обнаружены ручные правки" />
+      <Dialog.Body>
+        <div className={styles.formStack}>
+          <p className={styles.hint} style={{ margin: 0 }}>
+            В календаре есть ручные правки, которые отличаются от данных источника{' '}
+            {calendarSourceLabel(syncModal.preview.source, syncModal.preview.forecast)}:{' '}
+            {syncModal.preview.conflictsCount} дн.
+            {syncModal.preview.conflictingDates.length > 0
+              ? ` (${syncModal.preview.conflictingDates.slice(0, 8).map((date) => formatDateRu(date)).join(', ')}${syncModal.preview.conflictingDates.length > 8 ? '…' : ''})`
+              : ''}
+            . Выберите, что сделать с ручными правками.
+          </p>
+          <div className={styles.cardActions}>
+            <Button
+              view="action"
+              onClick={() => void performSync(syncModal.preview, syncModal.force, false)}
+              loading={syncSourceMutation.isPending}
+              qa="payroll-calendar-conflict-keep"
+            >
+              Сохранить ручные правки
+            </Button>
+            <Button
+              view="outlined-danger"
+              onClick={() => void performSync(syncModal.preview, syncModal.force, true)}
+              loading={syncSourceMutation.isPending}
+              qa="payroll-calendar-conflict-overwrite"
+            >
+              Перезаписать все
+            </Button>
+            <Button view="flat" onClick={() => setSyncModal(null)} qa="payroll-calendar-conflict-cancel">
+              Отмена
+            </Button>
+          </div>
+        </div>
+      </Dialog.Body>
+    </Dialog>
+  ) : null;
+
   const dayCellContent = (day: ProductionCalendarDay): ReactNode => {
     const note = meaningfulNote(day);
     return (
@@ -555,6 +1117,16 @@ export function PayrollCalendarPanel() {
           <span className={styles.dayTypeLine}>
             {dayIcon(day.dayType, 12)}
             {CALENDAR_DAY_TYPE_LABEL[day.dayType]}
+            {day.isOverride ? (
+              <span
+                className={styles.dayOverrideMark}
+                title="Ручная правка"
+                aria-label="Ручная правка"
+                data-qa={`payroll-calendar-override-${day.date}`}
+              >
+                •
+              </span>
+            ) : null}
           </span>
           <span className={styles.dayHours}>{formatHours(day.hours)}</span>
           {note ? (
@@ -571,6 +1143,7 @@ export function PayrollCalendarPanel() {
     const classes = [styles.calendarCell, styles[`day${day.dayType[0].toUpperCase()}${day.dayType.slice(1)}`]];
     if (selected.has(day.date)) classes.push(styles.daySelected);
     if (editMode) classes.push(styles.dayEditing);
+    if (day.isOverride) classes.push(styles.dayOverride);
     if (updateMutation.isPending || resetMutation.isPending) classes.push(styles.dayBusy);
     return classes.join(' ');
   };
@@ -580,7 +1153,7 @@ export function PayrollCalendarPanel() {
       return (
         <PayrollEmptyState
           title="Календарь на этот месяц не заполнен"
-          description="Заполните год по эталонной базе или отредактируйте календарь."
+          description="Загрузите производственный календарь из открытых источников, заполните год по эталонной базе или отредактируйте календарь."
           action={
             canUpdate ? (
               <Button
@@ -625,7 +1198,12 @@ export function PayrollCalendarPanel() {
                 );
               }
               return (
-                <div key={date} className={dayWrapperClass(day)} data-qa={`payroll-calendar-day-${date}`}>
+                <div
+                  key={date}
+                  className={dayWrapperClass(day)}
+                  data-qa={`payroll-calendar-day-${date}`}
+                  data-override={day.isOverride ? 'true' : undefined}
+                >
                   {editMode ? (
                     <>
                       <button
@@ -637,29 +1215,16 @@ export function PayrollCalendarPanel() {
                       >
                         {dayCellContent(day)}
                       </button>
-                      <Popover
-                        open={openDay === date}
-                        onOpenChange={(open) => setOpenDay(open ? date : null)}
-                        trigger="click"
-                        placement="bottom"
-                        content={
-                          <CalendarDayEditor
-                            day={day}
-                            onApply={applyDayEdit}
-                            onClose={() => setOpenDay(null)}
-                          />
-                        }
+                      <Button
+                        view="flat"
+                        size="s"
+                        className={styles.dayEditButton}
+                        aria-label={`Изменить день ${formatDateRu(date)}`}
+                        onClick={(event) => openDayEditor(date, event.currentTarget)}
+                        qa={`payroll-calendar-edit-day-${date}`}
                       >
-                        <Button
-                          view="flat"
-                          size="s"
-                          className={styles.dayEditButton}
-                          aria-label={`Изменить день ${formatDateRu(date)}`}
-                          qa={`payroll-calendar-edit-day-${date}`}
-                        >
-                          <Pencil width={14} height={14} aria-hidden />
-                        </Button>
-                      </Popover>
+                        <Pencil width={14} height={14} aria-hidden />
+                      </Button>
                     </>
                   ) : (
                     <div className={styles.daySelectButton} aria-label={`${formatDateRu(date)}, ${CALENDAR_DAY_TYPE_LABEL[day.dayType]}, ${formatHours(day.hours)}`}>
@@ -674,7 +1239,12 @@ export function PayrollCalendarPanel() {
 
         <div className={styles.mobileCalendarList}>
           {monthDays.map((day) => (
-            <div key={day.date} className={dayWrapperClass(day)} data-qa={`payroll-calendar-mobile-day-${day.date}`}>
+            <div
+              key={day.date}
+              className={dayWrapperClass(day)}
+              data-qa={`payroll-calendar-mobile-day-${day.date}`}
+              data-override={day.isOverride ? 'true' : undefined}
+            >
               <div className={styles.cardHeader}>
                 <div className={styles.strong}>{formatDateRu(day.date)}</div>
                 <PayrollBadge
@@ -691,6 +1261,11 @@ export function PayrollCalendarPanel() {
                 >
                   {CALENDAR_DAY_TYPE_LABEL[day.dayType]}
                 </PayrollBadge>
+                {day.isOverride ? (
+                  <PayrollBadge tone="info" icon={<Pencil width={12} height={12} aria-hidden />}>
+                    Ручная правка
+                  </PayrollBadge>
+                ) : null}
               </div>
               <div className={styles.meta}>
                 <span>{formatHours(day.hours)}</span>
@@ -705,23 +1280,15 @@ export function PayrollCalendarPanel() {
                   >
                     {selected.has(day.date) ? 'Выбран' : 'Выбрать'}
                   </Button>
-                  <Popover
-                    open={openDay === day.date}
-                    onOpenChange={(open) => setOpenDay(open ? day.date : null)}
-                    trigger="click"
-                    placement="bottom"
-                    content={
-                      <CalendarDayEditor
-                        day={day}
-                        onApply={applyDayEdit}
-                        onClose={() => setOpenDay(null)}
-                      />
-                    }
+                  <Button
+                    size="s"
+                    view="outlined"
+                    aria-label={`Изменить день ${formatDateRu(day.date)} (мобильный список)`}
+                    onClick={(event) => openDayEditor(day.date, event.currentTarget)}
+                    qa={`payroll-calendar-mobile-edit-day-${day.date}`}
                   >
-                    <Button size="s" view="outlined" aria-label={`Изменить день ${formatDateRu(day.date)}`}>
-                      <Pencil width={14} height={14} aria-hidden /> Изменить
-                    </Button>
-                  </Popover>
+                    <Pencil width={14} height={14} aria-hidden /> Изменить
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -739,7 +1306,7 @@ export function PayrollCalendarPanel() {
         const stats = summarize(days);
         const expanded = expandedMonths.has(monthIndex);
         const specialDays = days.filter(
-          (day) => day.dayType !== 'working' || meaningfulNote(day) !== null,
+          (day) => day.dayType !== 'working' || meaningfulNote(day) !== null || day.isOverride,
         );
         return (
           <div key={monthIndex} className={styles.yearMonth} data-qa={`payroll-calendar-month-${monthIndex + 1}`}>
@@ -793,7 +1360,7 @@ export function PayrollCalendarPanel() {
                             ? styles.dateChipShortened
                             : styles.dateChipWorking
                       }`}
-                      title={`${CALENDAR_DAY_TYPE_LABEL[day.dayType]}${meaningfulNote(day) ? ` · ${meaningfulNote(day)}` : ''}`}
+                      title={`${CALENDAR_DAY_TYPE_LABEL[day.dayType]}${meaningfulNote(day) ? ` · ${meaningfulNote(day)}` : ''}${day.isOverride ? ' · ручная правка' : ''}`}
                     >
                       {Number(day.date.slice(8, 10))} {dayIcon(day.dayType, 10)}
                     </span>
@@ -831,6 +1398,9 @@ export function PayrollCalendarPanel() {
       })}
     </div>
   );
+
+  const syncPermissionReason = 'Недостаточно прав: загрузка производственного календаря доступна администратору и менеджеру';
+  const editPermissionReason = 'Недостаточно прав: редактирование календаря доступно администратору и менеджеру';
 
   return (
     <div className={styles.panel} data-qa="payroll-calendar-panel">
@@ -905,22 +1475,52 @@ export function PayrollCalendarPanel() {
         <span className={styles.spacer} />
 
         {!editMode ? (
-          <PayrollDisabledHint
-            disabled={!canUpdate}
-            reason="Недостаточно прав: редактирование календаря доступно администратору"
-          >
-            <Button
-              view="action"
-              onClick={enterEditMode}
-              disabled={!canUpdate}
-              qa="payroll-calendar-edit"
-            >
-              <Button.Icon>
-                <Pencil width={16} height={16} aria-hidden />
-              </Button.Icon>
-              Редактировать календарь
-            </Button>
-          </PayrollDisabledHint>
+          <>
+            <PayrollDisabledHint disabled={!canSync} reason={syncPermissionReason}>
+              <Button
+                view={sourceDays.length === 0 ? 'action' : 'outlined'}
+                loading={syncBusy}
+                disabled={!canSync || syncBusy || query.isLoading}
+                onClick={() => void startSourceSync(false)}
+                qa="payroll-calendar-sync"
+              >
+                <Button.Icon>
+                  {sourceDays.length === 0 ? (
+                    <CloudArrowUpIn width={16} height={16} aria-hidden />
+                  ) : (
+                    <ArrowRotateRight width={16} height={16} aria-hidden />
+                  )}
+                </Button.Icon>
+                {sourceDays.length === 0 ? 'Загрузить производственный календарь' : 'Обновить из открытых источников'}
+              </Button>
+            </PayrollDisabledHint>
+            {sourceDays.length > 0 ? (
+              <PayrollDisabledHint disabled={!canSync} reason={syncPermissionReason}>
+                <Button
+                  view="outlined"
+                  loading={syncBusy}
+                  disabled={!canSync || syncBusy || query.isLoading}
+                  onClick={() => void startSourceSync(true)}
+                  qa="payroll-calendar-sync-force"
+                >
+                  Обновить принудительно
+                </Button>
+              </PayrollDisabledHint>
+            ) : null}
+            <PayrollDisabledHint disabled={!canUpdate} reason={editPermissionReason}>
+              <Button
+                view="action"
+                onClick={enterEditMode}
+                disabled={!canUpdate}
+                qa="payroll-calendar-edit"
+              >
+                <Button.Icon>
+                  <Pencil width={16} height={16} aria-hidden />
+                </Button.Icon>
+                Редактировать календарь
+              </Button>
+            </PayrollDisabledHint>
+          </>
         ) : (
           <div className={styles.cardActions}>
             <Button
@@ -938,6 +1538,51 @@ export function PayrollCalendarPanel() {
         )}
       </div>
 
+      <div className={styles.calendarSourceBar} data-qa="payroll-calendar-source-info">
+        <span className={styles.sourceMeta}>
+          <span className={styles.muted}>Источник:</span>{' '}
+          <span className={styles.strong} data-qa="payroll-calendar-source">
+            {calendarSourceLabel(sourceName, isForecast)}
+          </span>
+        </span>
+        {fetchedAt ? (
+          <span className={styles.muted} data-qa="payroll-calendar-fetched-at">
+            получено {formatCalendarDateTime(fetchedAt)}
+          </span>
+        ) : null}
+        {isForecast ? (
+          <PayrollBadge tone="warning" icon={<TriangleExclamation width={12} height={12} aria-hidden />}>
+            Прогноз
+          </PayrollBadge>
+        ) : null}
+        {overridesCount > 0 ? (
+          <PayrollBadge tone="info" icon={<Pencil width={12} height={12} aria-hidden />}>
+            Ручных правок: {overridesCount}
+          </PayrollBadge>
+        ) : null}
+      </div>
+
+      {syncError ? (
+        <PayrollNotice tone="danger" role="alert" qa="payroll-calendar-sync-error">
+          <div className={styles.stack} style={{ gap: 8 }}>
+            <span>{syncError}</span>
+            {lastSyncAttempt ? (
+              <div>
+                <Button
+                  size="s"
+                  view="outlined"
+                  onClick={() => void startSourceSync(lastSyncAttempt.force)}
+                  disabled={syncBusy}
+                  qa="payroll-calendar-sync-retry"
+                >
+                  Повторить
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </PayrollNotice>
+      ) : null}
+
       {query.isLoading ? (
         <TableSkeleton rows={6} columns={7} label="Загрузка производственного календаря" />
       ) : query.isError ? (
@@ -947,7 +1592,7 @@ export function PayrollCalendarPanel() {
         />
       ) : (
         <>
-          {sourceDays.length > 0 ? (
+          {displayDays.length > 0 ? (
             <SummaryLine
               items={[
                 { label: 'Дней', value: summary.total },
@@ -1060,6 +1705,18 @@ export function PayrollCalendarPanel() {
       )}
 
       {confirmDialog}
+      {forecastModal}
+      {conflictModal}
+
+      {openDayData ? (
+        <CalendarDayEditor
+          key={openDayData.date}
+          day={openDayData}
+          saving={updateMutation.isPending}
+          onApply={applyDayEdit}
+          onClose={() => setOpenDay(null)}
+        />
+      ) : null}
     </div>
   );
 }

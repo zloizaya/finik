@@ -26,6 +26,8 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
 use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
 use App\Module\Payroll\Domain\Exception\ProductionCalendarBaseMissingException;
+use App\Module\Payroll\Domain\Exception\ProductionCalendarSourceUnavailableException;
+use App\Module\Payroll\Domain\Service\ProductionCalendarImportServiceInterface;
 use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -57,6 +59,7 @@ final readonly class ProductionCalendarController
 
     public function __construct(
         private ProductionCalendarServiceInterface $service,
+        private ProductionCalendarImportServiceInterface $importService,
         private ResponseFactory $responseFactory,
     ) {
     }
@@ -388,6 +391,171 @@ final readonly class ProductionCalendarController
         );
     }
 
+    #[OA\Get(
+        path: '/payroll/calendars/{year}/source-preview',
+        summary: 'Предпросмотр внешнего производственного календаря',
+        description: 'Загружает (или берёт из кеша) календарь из внешних источников и возвращает сводку, '
+            . 'предупреждения и список конфликтующих ручных правок. Требует право payroll-calendar/sync.',
+        tags: ['Payroll'],
+        parameters: [
+            new OA\Parameter(name: 'year', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+            new OA\Parameter(
+                name: 'force',
+                in: 'query',
+                required: false,
+                schema: new OA\Schema(type: 'boolean', default: false),
+                description: 'Принудительно обойти кеш (0/1)',
+            ),
+        ],
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Данные предпросмотра источника',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'year', type: 'integer'),
+                    new OA\Property(property: 'source', type: 'string', example: 'xmlcalendar.ru'),
+                    new OA\Property(property: 'fromCache', type: 'boolean'),
+                    new OA\Property(property: 'fetchedAt', type: 'string', format: 'date-time'),
+                    new OA\Property(property: 'forecast', type: 'boolean'),
+                    new OA\Property(property: 'totalDays', type: 'integer'),
+                    new OA\Property(property: 'workingDays', type: 'integer'),
+                    new OA\Property(property: 'weekendDays', type: 'integer'),
+                    new OA\Property(property: 'holidayDays', type: 'integer'),
+                    new OA\Property(property: 'shortenedDays', type: 'integer'),
+                    new OA\Property(property: 'totalHours', type: 'number'),
+                    new OA\Property(property: 'conflictsCount', type: 'integer'),
+                    new OA\Property(property: 'conflictingDates', type: 'array', items: new OA\Items(type: 'string', format: 'date')),
+                    new OA\Property(property: 'warnings', type: 'array', items: new OA\Items(type: 'string')),
+                ]),
+            ),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Некорректный год или параметр force', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'Источники недоступны (calendar_source_unavailable)', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function sourcePreview(ServerRequestInterface $request, #[RouteArgument] int $year): ResponseInterface
+    {
+        if (!$this->isValidYear($year)) {
+            return $this->failYear();
+        }
+
+        $query = $request->getQueryParams();
+        $forceRaw = $query['force'] ?? '0';
+        $force = $this->parseBool($forceRaw);
+        if ($force === null) {
+            return $this->responseFactory->fail('force: must be a boolean (0 or 1).', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        try {
+            $preview = $this->importService->preview($year, $force, $this->currentUserId($request));
+        } catch (ProductionCalendarSourceUnavailableException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                $exception->toErrorData(),
+                httpCode: Status::SERVICE_UNAVAILABLE,
+            );
+        }
+
+        return $this->responseFactory->success($preview);
+    }
+
+    #[OA\Post(
+        path: '/payroll/calendars/{year}/sync',
+        summary: 'Загрузить производственный календарь из внешних источников',
+        description: 'Загружает календарь года из открытых источников (xmlcalendar.ru → isdayoff.ru → production-calendar.ru), '
+            . 'кеширует ответ, сохраняет дни идемпотентным upsert по дате. Ручные правки сохраняются, '
+            . 'если не передан overwriteOverrides=true. Поддерживает Idempotency-Key.',
+        tags: ['Payroll'],
+        parameters: [
+            new OA\Parameter(name: 'year', in: 'path', required: true, schema: new OA\Schema(type: 'integer')),
+        ],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'force', type: 'boolean', default: false),
+                new OA\Property(property: 'overwriteOverrides', type: 'boolean', default: false),
+            ]),
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Календарь сохранён; поля календаря и сведения об источнике',
+                content: new OA\JsonContent(properties: [
+                    new OA\Property(property: 'year', type: 'integer'),
+                    new OA\Property(property: 'source', type: 'string', example: 'xmlcalendar.ru'),
+                    new OA\Property(property: 'fromCache', type: 'boolean'),
+                    new OA\Property(property: 'fetchedAt', type: 'string', format: 'date-time'),
+                    new OA\Property(property: 'forecast', type: 'boolean'),
+                    new OA\Property(property: 'updated', type: 'integer'),
+                    new OA\Property(property: 'skippedOverrides', type: 'integer'),
+                    new OA\Property(property: 'overridesCount', type: 'integer'),
+                    new OA\Property(property: 'warnings', type: 'array', items: new OA\Items(type: 'string')),
+                ]),
+            ),
+            new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 403, description: 'Доступ запрещён', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 409, description: 'Конфликт Idempotency-Key', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Некорректный год или тело запроса', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 503, description: 'Источники недоступны (calendar_source_unavailable)', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function sync(ServerRequestInterface $request, #[RouteArgument] int $year): ResponseInterface
+    {
+        if (!$this->isValidYear($year)) {
+            return $this->failYear();
+        }
+
+        $body = $request->getParsedBody();
+        if ($body !== null && !is_array($body)) {
+            return $this->responseFactory->fail('Request body must be an object.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        $force = false;
+        if (is_array($body) && array_key_exists('force', $body)) {
+            $parsed = $this->parseBool($body['force']);
+            if ($parsed === null) {
+                return $this->responseFactory->fail('force: must be boolean.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+            $force = $parsed;
+        }
+
+        $overwriteOverrides = false;
+        if (is_array($body) && array_key_exists('overwriteOverrides', $body)) {
+            $parsed = $this->parseBool($body['overwriteOverrides']);
+            if ($parsed === null) {
+                return $this->responseFactory->fail('overwriteOverrides: must be boolean.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+            $overwriteOverrides = $parsed;
+        }
+
+        try {
+            $result = $this->importService->sync(
+                $year,
+                $force,
+                $overwriteOverrides,
+                $this->currentUserId($request),
+            );
+        } catch (ProductionCalendarSourceUnavailableException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                $exception->toErrorData(),
+                httpCode: Status::SERVICE_UNAVAILABLE,
+            );
+        }
+
+        $payload = $this->presentYear($year, $result['days']);
+        $payload['source'] = $result['source'];
+        $payload['fromCache'] = $result['fromCache'];
+        $payload['fetchedAt'] = $result['fetchedAt'];
+        $payload['forecast'] = $result['forecast'];
+        $payload['updated'] = $result['updated'];
+        $payload['skippedOverrides'] = $result['skippedOverrides'];
+        $payload['warnings'] = $result['warnings'];
+
+        return $this->responseFactory->success($payload);
+    }
+
     /**
      * @param list<ProductionCalendarDay> $days
      * @return array<string, mixed>
@@ -419,6 +587,8 @@ final readonly class ProductionCalendarController
                 'note' => $day->getNote(),
                 'dayType' => $type,
                 'hours' => $day->getHours(),
+                'source' => $day->getSource(),
+                'isOverride' => $day->isOverride(),
             ];
         }
 
@@ -431,6 +601,7 @@ final readonly class ProductionCalendarController
             'shortenedDays' => $shortened,
             'totalHours' => round($totalHours, 2),
             'days' => $items,
+            ...$this->importService->yearMetadata($year, $days),
         ];
     }
 
@@ -445,6 +616,28 @@ final readonly class ProductionCalendarController
             sprintf('year: must be between %d and %d.', self::YEAR_MIN, self::YEAR_MAX),
             httpCode: Status::UNPROCESSABLE_ENTITY,
         );
+    }
+
+    private function parseBool(mixed $value): ?bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+        if ($value === 0 || $value === '0' || $value === 'false') {
+            return false;
+        }
+        if ($value === 1 || $value === '1' || $value === 'true') {
+            return true;
+        }
+
+        return null;
+    }
+
+    private function currentUserId(ServerRequestInterface $request): ?string
+    {
+        $userId = $request->getAttribute('userId');
+
+        return is_string($userId) && $userId !== '' ? $userId : null;
     }
 
     private function parseDate(mixed $value): ?DateTimeImmutable

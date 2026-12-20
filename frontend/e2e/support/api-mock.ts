@@ -285,6 +285,19 @@ export interface MockAutomationLog {
   createdAt?: string;
 }
 
+export interface MockPayrollCalendarOptions {
+  /** Источник, который вернёт source-preview/sync. */
+  source?: string;
+  /** Прогнозный календарь (показывать предупреждение). */
+  forecast?: boolean;
+  /** Даты конфликтов с ручными правками. */
+  conflicts?: string[];
+  /** Имитировать недоступность источников (503). */
+  previewError?: boolean;
+  /** Изначально пустой календарь (кнопка загрузки). */
+  empty?: boolean;
+}
+
 export interface MockSickLeave {
   id: number;
   employeeId: number;
@@ -348,6 +361,8 @@ export interface ApiMockOptions {
   requestLog?: string[];
   /** Состояние модулей, возвращаемое в GET /auth/me. */
   modules?: Record<string, boolean>;
+  /** Настройки мока внешнего производственного календаря. */
+  payrollCalendar?: MockPayrollCalendarOptions;
   /** Больничные листы для in-memory мока `/payroll/sick-leaves`. */
   sickLeaves?: MockSickLeave[];
   /** Правила автоматизации CRM (in-memory, мутируют POST/PATCH). */
@@ -421,6 +436,13 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
     if (pathname === '/crm/automation/draft') return false;
     return true;
   }
+  // Производственный календарь: manager получает все календарные маршруты,
+  // accountant — только чтение; source-preview требует sync-права.
+  if (/^\/payroll\/calendars\/\d{4}(?:\/(?:bulk|reset|sync|source-preview))?$/.test(pathname)) {
+    if (pathname.endsWith('/source-preview')) return role !== 'admin' && role !== 'manager';
+    if (role === 'accountant' && method !== 'GET') return true;
+    return false;
+  }
   return DENIED_PREFIXES[role].some((prefix) => pathname.startsWith(prefix));
 }
 
@@ -451,6 +473,11 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'purchase-batch/mark-sent',
     'crm-automation/rule-test',
     'crm-automation/rule-run',
+    'payroll-calendar/view',
+    'payroll-calendar/update',
+    'payroll-calendar/bulk',
+    'payroll-calendar/reset',
+    'payroll-calendar/sync',
   ],
   accountant: [
     'task-type/index',
@@ -1483,6 +1510,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     note: string | null;
     dayType: 'working' | 'weekend' | 'holiday' | 'shortened';
     hours: number;
+    source?: string;
+    isOverride?: boolean;
   };
   const mockPayrollEmployees = [
     {
@@ -1833,6 +1862,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         note: null,
         dayType: isWorking ? 'working' : 'weekend',
         hours: isWorking ? 8 : 0,
+        source: 'base',
+        isOverride: false,
       });
       cursor.setDate(cursor.getDate() + 1);
     }
@@ -1840,6 +1871,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   };
   const mockCalendarBaseYears = new Map<number, Map<string, MockCalendarDay>>();
   const mockCalendarYears = new Map<number, Map<string, MockCalendarDay>>();
+  const mockCalendarMeta = new Map<number, { source: string; fetchedAt: string | null; forecast: boolean }>();
   const ensureMockBase = (year: number): Map<string, MockCalendarDay> | null => {
     if (year === payrollYearNow || year === payrollYearNow + 1) {
       if (!mockCalendarBaseYears.has(year)) {
@@ -1851,13 +1883,22 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   };
   const ensureMockCalendar = (year: number): Map<string, MockCalendarDay> => {
     if (!mockCalendarYears.has(year)) {
-      const base = ensureMockBase(year);
-      mockCalendarYears.set(year, base ? new Map(base) : new Map());
+      if (options.payrollCalendar?.empty) {
+        mockCalendarYears.set(year, new Map());
+      } else {
+        const base = ensureMockBase(year);
+        mockCalendarYears.set(year, base ? new Map(base) : new Map());
+      }
     }
     return mockCalendarYears.get(year) as Map<string, MockCalendarDay>;
   };
   const presentMockCalendar = (year: number): Record<string, unknown> => {
     const days = [...ensureMockCalendar(year).values()].sort((left, right) => left.date.localeCompare(right.date));
+    const meta = mockCalendarMeta.get(year) ?? {
+      source: 'base',
+      fetchedAt: null as string | null,
+      forecast: false,
+    };
     return {
       year,
       totalDays: days.length,
@@ -1867,6 +1908,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       shortenedDays: days.filter((day) => day.dayType === 'shortened').length,
       totalHours: days.reduce((sum, day) => sum + day.hours, 0),
       days,
+      source: meta.source,
+      fetchedAt: meta.fetchedAt,
+      forecast: meta.forecast,
+      overridesCount: days.filter((day) => day.isOverride === true).length,
     };
   };
   const calendarTypeDefaults = { working: 8, shortened: 7, weekend: 0, holiday: 0 } as const;
@@ -4334,10 +4379,110 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         return ok(route, { deleted: true });
       }
     }
-    const calendarMatch = pathname.match(/^\/payroll\/calendars\/(\d{4})(?:\/(bulk|reset))?$/);
+    const calendarMatch = pathname.match(/^\/payroll\/calendars\/(\d{4})(?:\/(bulk|reset|sync|source-preview))?$/);
     if (calendarMatch) {
       const year = Number(calendarMatch[1]);
       const actionName = calendarMatch[2] ?? '';
+      const calendarOptions = options.payrollCalendar ?? {};
+      const sourceCal = (): Map<string, MockCalendarDay> => {
+        const base = ensureMockBase(year) ?? buildMockCalendarBase(year);
+        const forecast = calendarOptions.forecast === true;
+        const result = new Map<string, MockCalendarDay>();
+        for (const [date, day] of base) {
+          result.set(date, {
+            ...day,
+            source: forecast ? 'forecast' : 'external',
+            isOverride: false,
+            ...(date === `${year}-01-01`
+              ? { dayType: 'holiday' as const, isWorking: false, hours: 0, note: 'Новогодние каникулы' }
+              : {}),
+          });
+        }
+        return result;
+      };
+      const previewResponse = () => {
+        const days = [...sourceCal().values()];
+        const source = calendarOptions.source ?? 'xmlcalendar.ru';
+        const forecast = calendarOptions.forecast === true;
+        const conflicts = calendarOptions.conflicts ?? [];
+        return {
+          year,
+          source,
+          fromCache: false,
+          fetchedAt: new Date().toISOString(),
+          forecast,
+          totalDays: days.length,
+          workingDays: days.filter((day) => day.isWorking).length,
+          weekendDays: days.filter((day) => day.dayType === 'weekend').length,
+          holidayDays: days.filter((day) => day.dayType === 'holiday').length,
+          shortenedDays: days.filter((day) => day.dayType === 'shortened').length,
+          totalHours: days.reduce((sum, day) => sum + day.hours, 0),
+          conflictsCount: conflicts.length,
+          conflictingDates: conflicts,
+          warnings: forecast
+            ? [`Официальный производственный календарь на ${year} год ещё не опубликован — сформирован прогноз по ТК РФ.`]
+            : [],
+        };
+      };
+      if (actionName === 'source-preview' && method === 'GET') {
+        if (calendarOptions.previewError) {
+          return json(route, 503, {
+            status: 'failed',
+            error_message: 'Production calendar source is unavailable.',
+            error_data: { code: 'calendar_source_unavailable', year },
+          });
+        }
+        return ok(route, previewResponse());
+      }
+      if (actionName === 'sync' && method === 'POST') {
+        if (calendarOptions.previewError) {
+          return json(route, 503, {
+            status: 'failed',
+            error_message: 'Production calendar source is unavailable.',
+            error_data: { code: 'calendar_source_unavailable', year },
+          });
+        }
+        const body = (request.postDataJSON() ?? {}) as { overwriteOverrides?: boolean };
+        const overwrite = body.overwriteOverrides === true;
+        const incoming = sourceCal();
+        const days = ensureMockCalendar(year);
+        let updated = 0;
+        let skippedOverrides = 0;
+        for (const [date, nextDay] of incoming) {
+          const existing = days.get(date);
+          if (existing?.isOverride && !overwrite) {
+            skippedOverrides++;
+            continue;
+          }
+          if (
+            !existing
+            || existing.dayType !== nextDay.dayType
+            || existing.hours !== nextDay.hours
+            || existing.note !== nextDay.note
+            || existing.source !== nextDay.source
+            || existing.isOverride === true
+          ) {
+            days.set(date, nextDay);
+            updated++;
+          }
+        }
+        const source = calendarOptions.source ?? 'xmlcalendar.ru';
+        const forecast = calendarOptions.forecast === true;
+        const fetchedAt = new Date().toISOString();
+        mockCalendarMeta.set(year, { source, fetchedAt, forecast });
+        return ok(route, {
+          ...presentMockCalendar(year),
+          source,
+          fromCache: false,
+          fetchedAt,
+          forecast,
+          updated,
+          skippedOverrides,
+          warnings: forecast
+            ? [`Официальный производственный календарь на ${year} год ещё не опубликован — сформирован прогноз по ТК РФ.`]
+            : [],
+        });
+      }
       if (actionName === '') {
         if (method === 'GET') return ok(route, presentMockCalendar(year));
         if (method === 'PUT') {
@@ -4363,6 +4508,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
               note: typeof item['note'] === 'string' && item['note'].trim() !== '' ? item['note'] : null,
               dayType,
               hours,
+              source: 'manual',
+              isOverride: true,
             });
           }
           mockCalendarYears.set(year, next);
@@ -4389,6 +4536,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
             dayType,
             hours: calendarTypeDefaults[dayType],
+            source: 'manual',
+            isOverride: true,
           });
         }
         return ok(route, { ...presentMockCalendar(year), affectedCount: body.dates.length });
@@ -4407,8 +4556,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         const requested = Array.isArray(body.dates) && body.dates.length > 0 ? body.dates : [...base.keys()];
         for (const date of requested) {
           const baseDay = base.get(date);
-          if (baseDay) days.set(date, { ...baseDay });
+          if (baseDay) days.set(date, { ...baseDay, source: 'base', isOverride: false });
         }
+        mockCalendarMeta.set(year, { source: 'base', fetchedAt: null, forecast: false });
         return ok(route, { ...presentMockCalendar(year), affectedCount: requested.length });
       }
     }

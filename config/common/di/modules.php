@@ -351,6 +351,7 @@ use App\Module\Payroll\Application\Service\PayrollCalculationService;
 use App\Module\Payroll\Application\Service\PayrollPolicyService;
 use App\Module\Payroll\Application\Service\PayrollProfileService;
 use App\Module\Payroll\Application\Service\PayrollService;
+use App\Module\Payroll\Application\Service\ProductionCalendarImportService;
 use App\Module\Payroll\Application\Service\ProductionCalendarService;
 use App\Module\Payroll\Application\Service\SickLeaveService;
 use App\Module\Payroll\Application\Service\SeveranceService;
@@ -368,6 +369,7 @@ use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollReportExportRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\SeveranceCalculationRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\ProductionCalendarExternalCacheRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\VacationCalculationRepositoryInterface;
 use App\Module\Payroll\Domain\Service\BenefitCalculator;
@@ -392,6 +394,7 @@ use App\Module\Payroll\Domain\Service\SeveranceCalculator;
 use App\Module\Payroll\Domain\Service\SeveranceServiceInterface;
 use App\Module\Payroll\Domain\Service\SickLeaveCalculator;
 use App\Module\Payroll\Domain\Service\SickLeaveServiceInterface;
+use App\Module\Payroll\Domain\Service\ProductionCalendarImportServiceInterface;
 use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
 use App\Module\Payroll\Domain\Service\VacationCalculator;
 use App\Module\Payroll\Domain\Service\VacationServiceInterface;
@@ -406,6 +409,12 @@ use App\Module\Payroll\Infrastructure\Repository\CyclePayrollIncomeEntryReposito
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPolicyRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollReportExportRepository;
+use App\Module\Payroll\Infrastructure\Calendar\IsDayOffSource;
+use App\Module\Payroll\Infrastructure\Calendar\ProductionCalendarForecastGenerator;
+use App\Module\Payroll\Infrastructure\Calendar\ProductionCalendarRuSource;
+use App\Module\Payroll\Infrastructure\Calendar\ProductionCalendarTokenProvider;
+use App\Module\Payroll\Infrastructure\Calendar\XmlCalendarRuSource;
+use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarExternalCacheRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleSeveranceCalculationRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleSickLeaveRepository;
@@ -515,6 +524,7 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
+use App\Tests\Support\Helper\ProductionCalendarSourceStub;
 use App\Module\Settings\Application\Service\DatabasePurgeService;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
@@ -680,10 +690,34 @@ return [
     PayrollPaymentRepositoryInterface::class => CyclePayrollPaymentRepository::class,
     PayrollPolicyRepositoryInterface::class => CyclePayrollPolicyRepository::class,
     ProductionCalendarRepositoryInterface::class => CycleProductionCalendarRepository::class,
+    ProductionCalendarExternalCacheRepositoryInterface::class => CycleProductionCalendarExternalCacheRepository::class,
     EmployeePayrollProfileRepositoryInterface::class => CycleEmployeePayrollProfileRepository::class,
     PayrollAdjustmentRepositoryInterface::class => CyclePayrollAdjustmentRepository::class,
     PayrollPolicyServiceInterface::class => PayrollPolicyService::class,
     ProductionCalendarServiceInterface::class => ProductionCalendarService::class,
+    ProductionCalendarForecastGenerator::class => ProductionCalendarForecastGenerator::class,
+    ProductionCalendarTokenProvider::class => ProductionCalendarTokenProvider::class,
+    XmlCalendarRuSource::class => XmlCalendarRuSource::class,
+    IsDayOffSource::class => IsDayOffSource::class,
+    ProductionCalendarRuSource::class => ProductionCalendarRuSource::class,
+    ProductionCalendarImportServiceInterface::class => static function (ContainerInterface $container): ProductionCalendarImportServiceInterface {
+        $sources = Environment::isTest()
+            ? [$container->get(ProductionCalendarSourceStub::class)]
+            : [
+                $container->get(XmlCalendarRuSource::class),
+                $container->get(IsDayOffSource::class),
+                $container->get(ProductionCalendarRuSource::class),
+            ];
+
+        return new ProductionCalendarImportService(
+            array_values($sources),
+            $container->get(ProductionCalendarForecastGenerator::class),
+            $container->get(ProductionCalendarRepositoryInterface::class),
+            $container->get(ProductionCalendarExternalCacheRepositoryInterface::class),
+            $container->get(\Psr\Log\LoggerInterface::class),
+            $container->get(AuditServiceInterface::class),
+        );
+    },
     PayrollProfileServiceInterface::class => PayrollProfileService::class,
     PayrollAdjustmentServiceInterface::class => PayrollAdjustmentService::class,
     PayrollCalculationServiceInterface::class => PayrollCalculationService::class,

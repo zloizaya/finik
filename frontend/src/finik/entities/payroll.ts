@@ -79,12 +79,32 @@ export function isWorkingDayType(type: ProductionCalendarDayType): boolean {
   return type === 'working' || type === 'shortened';
 }
 
+export type ProductionCalendarDaySource = 'base' | 'manual' | 'external' | 'forecast';
+
+export const CALENDAR_SOURCE_LABEL: Record<string, string> = {
+  base: 'эталонная база',
+  manual: 'ручные правки',
+  external: 'открытые источники',
+  forecast: 'прогноз',
+  'xmlcalendar.ru': 'xmlcalendar.ru',
+  'isdayoff.ru': 'isdayoff.ru',
+  'production-calendar.ru': 'production-calendar.ru',
+};
+
+export function calendarSourceLabel(source: string | null | undefined, forecast = false): string {
+  if (source && CALENDAR_SOURCE_LABEL[source]) return CALENDAR_SOURCE_LABEL[source];
+  if (forecast) return 'прогноз';
+  return source && source.trim() !== '' ? source : 'эталонная база';
+}
+
 export interface ProductionCalendarDay {
   date: string;
   isWorking: boolean;
   note: string | null;
   dayType: ProductionCalendarDayType;
   hours: number;
+  source?: ProductionCalendarDaySource | string;
+  isOverride?: boolean;
 }
 
 export interface PayrollCalendar {
@@ -96,6 +116,34 @@ export interface PayrollCalendar {
   shortenedDays: number;
   totalHours: number;
   days: ProductionCalendarDay[];
+  source?: string;
+  fetchedAt?: string | null;
+  forecast?: boolean;
+  overridesCount?: number;
+}
+
+export interface PayrollCalendarPreview {
+  year: number;
+  source: string;
+  fromCache: boolean;
+  fetchedAt: string;
+  forecast: boolean;
+  totalDays: number;
+  workingDays: number;
+  weekendDays: number;
+  holidayDays: number;
+  shortenedDays: number;
+  totalHours: number;
+  conflictsCount: number;
+  conflictingDates: string[];
+  warnings: string[];
+}
+
+export interface PayrollCalendarSyncResult extends PayrollCalendar {
+  updated: number;
+  skippedOverrides: number;
+  warnings: string[];
+  fromCache?: boolean;
 }
 
 export interface PayrollCalendarMutationResult extends PayrollCalendar {
@@ -122,6 +170,8 @@ interface RawPayrollCalendarDay {
   note?: string | null;
   dayType?: string;
   hours?: number;
+  source?: string;
+  isOverride?: boolean;
 }
 
 interface RawPayrollCalendar {
@@ -134,6 +184,14 @@ interface RawPayrollCalendar {
   totalHours?: number;
   days?: RawPayrollCalendarDay[];
   affectedCount?: number;
+  source?: string;
+  fetchedAt?: string | null;
+  forecast?: boolean;
+  overridesCount?: number;
+  updated?: number;
+  skippedOverrides?: number;
+  warnings?: string[];
+  fromCache?: boolean;
 }
 
 export function payrollCalendarFromApi(raw: RawPayrollCalendar): PayrollCalendar {
@@ -152,12 +210,21 @@ export function payrollCalendarFromApi(raw: RawPayrollCalendar): PayrollCalendar
       typeof day.hours === 'number' && Number.isFinite(day.hours)
         ? day.hours
         : CALENDAR_DAY_TYPE_DEFAULT_HOURS[dayType];
+    const source: ProductionCalendarDaySource | string =
+      day.source === 'base'
+      || day.source === 'manual'
+      || day.source === 'external'
+      || day.source === 'forecast'
+        ? day.source
+        : 'base';
     return {
       date: day.date,
       isWorking: day.isWorking ?? isWorkingDayType(dayType),
       note: day.note ?? null,
       dayType,
       hours,
+      source,
+      isOverride: day.isOverride ?? false,
     };
   });
   const weekendDays = raw.weekendDays ?? days.filter((day) => day.dayType === 'weekend').length;
@@ -178,6 +245,10 @@ export function payrollCalendarFromApi(raw: RawPayrollCalendar): PayrollCalendar
     shortenedDays,
     totalHours,
     days,
+    source: raw.source ?? 'base',
+    fetchedAt: raw.fetchedAt ?? null,
+    forecast: raw.forecast ?? false,
+    overridesCount: raw.overridesCount ?? days.filter((day) => day.isOverride === true).length,
   };
 }
 
@@ -185,6 +256,51 @@ export function payrollCalendarMutationFromApi(raw: RawPayrollCalendar): Payroll
   return {
     ...payrollCalendarFromApi(raw),
     affectedCount: raw.affectedCount ?? 0,
+  };
+}
+
+export function payrollCalendarPreviewFromApi(raw: {
+  year: number;
+  source?: string;
+  fromCache?: boolean;
+  fetchedAt?: string;
+  forecast?: boolean;
+  totalDays?: number;
+  workingDays?: number;
+  weekendDays?: number;
+  holidayDays?: number;
+  shortenedDays?: number;
+  totalHours?: number;
+  conflictsCount?: number;
+  conflictingDates?: string[];
+  warnings?: string[];
+}): PayrollCalendarPreview {
+  return {
+    year: raw.year,
+    source: raw.source ?? 'xmlcalendar.ru',
+    fromCache: raw.fromCache ?? false,
+    fetchedAt: raw.fetchedAt ?? '',
+    forecast: raw.forecast ?? false,
+    totalDays: raw.totalDays ?? 0,
+    workingDays: raw.workingDays ?? 0,
+    weekendDays: raw.weekendDays ?? 0,
+    holidayDays: raw.holidayDays ?? 0,
+    shortenedDays: raw.shortenedDays ?? 0,
+    totalHours: raw.totalHours ?? 0,
+    conflictsCount: raw.conflictsCount ?? 0,
+    conflictingDates: raw.conflictingDates ?? [],
+    warnings: raw.warnings ?? [],
+  };
+}
+
+export function payrollCalendarSyncFromApi(raw: RawPayrollCalendar): PayrollCalendarSyncResult {
+  const calendar = payrollCalendarFromApi(raw);
+  return {
+    ...calendar,
+    updated: raw.updated ?? 0,
+    skippedOverrides: raw.skippedOverrides ?? 0,
+    warnings: raw.warnings ?? [],
+    fromCache: raw.fromCache ?? false,
   };
 }
 

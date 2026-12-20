@@ -31,10 +31,36 @@
 | `API_TOKEN_TTL_DAYS` | TTL API-токенов (дефолт 30, `0` — бессрочные) |
 | `SWAGGER_PUBLIC` | `1` — показать Swagger в проде (иначе 404) |
 | `TELEGRAM_WEBHOOK_SECRET`, `MAX_BOT_TOKEN` | Секреты webhook-ов |
+| `PRODUCTION_CALENDAR_TOKEN` | Токен платного источника production-calendar.ru (пусто — источник пропускается); альтернатива — настройка `payroll.calendar.production_calendar_token` |
 | `FINIK_API_URL`, `NEXT_PUBLIC_API_URL` | URL бэкенда для фронта |
 
 Генерация master key: `docker compose exec app php yii bank:credentials:generate-key`,
 результат — в `.env`. **Хардкода в коде нет**; тестовый ключ — только в `Makefile` `TEST_ENV`.
+
+## Внешние источники производственного календаря
+Загрузка календаря (`GET /payroll/calendars/{year}/source-preview`, `POST
+/payroll/calendars/{year}/sync`) идёт по приоритету:
+1. **xmlcalendar.ru** — официальный XML `data/ru/{year}/calendar.xml` (основной);
+2. **isdayoff.ru** — резервный текстовый API (`year`, `pre=1`, `holiday=1`);
+3. **production-calendar.ru** (v2 API) — только если задан токен:
+   `PRODUCTION_CALENDAR_TOKEN` в окружении или настройка
+   `payroll.calendar.production_calendar_token` в таблице `settings`.
+   Без токена источник молча пропускается.
+
+Сбой источника логируется (`LoggerInterface`), оркестратор переходит к
+следующему. Ответы кешируются в `payroll_calendar_external_cache`: прошлые
+годы бессрочно (`expires_at = null`), текущий и будущие годы — 30 дней,
+прогноз — 7 дней; `force=1`/`force: true` обходит кеш. Если официальные
+источники недоступны для будущего года, формируется прогноз по ТК РФ
+(Пн–Пт 8 ч, Сб–Вс выходные, фиксированные праздники, без переносов) с
+`forecast=true` и предупреждением; для не-будущих лет возвращается `503
+calendar_source_unavailable`. Ручные правки при sync сохраняются по
+умолчанию (перезапись — `overwriteOverrides=true`). В `APP_ENV=test`
+адаптеры подменяются управляемой заглушкой `ProductionCalendarSourceStub`
+(файл `tests/_output/production-calendar-stub.json`), реальные сетевые
+запросы в тестах не выполняются. Токен не логируется; в ответах источник
+показывается как `xmlcalendar.ru` / `isdayoff.ru` / `production-calendar.ru` /
+`forecast`.
 
 ## Консоль
 ```bash

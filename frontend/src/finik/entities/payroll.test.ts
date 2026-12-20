@@ -36,9 +36,19 @@ describe('payroll entity mappers', () => {
       year: 2026,
       totalDays: 1,
       workingDays: 0,
-      days: [{ date: '2026-01-01', isWorking: false }],
+      source: 'xmlcalendar.ru',
+      fetchedAt: '2026-12-20T10:30:00+03:00',
+      forecast: false,
+      overridesCount: 1,
+      days: [{ date: '2026-01-01', isWorking: false, source: 'manual', isOverride: true }],
     });
     expect(calendar.days[0].note).toBeNull();
+    expect(calendar.days[0].source).toBe('manual');
+    expect(calendar.days[0].isOverride).toBe(true);
+    expect(calendar.source).toBe('xmlcalendar.ru');
+    expect(calendar.fetchedAt).toBe('2026-12-20T10:30:00+03:00');
+    expect(calendar.forecast).toBe(false);
+    expect(calendar.overridesCount).toBe(1);
 
     const profile = payrollProfileFromApi({
       employeeId: 7,

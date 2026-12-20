@@ -49,6 +49,14 @@ export function humanizePayrollError(
         setupTab: 'calendar',
       };
     }
+    if (code === 'calendar_source_unavailable') {
+      return {
+        title: 'Источник календаря недоступен',
+        message:
+          'Не удалось загрузить производственный календарь из открытых источников. Попробуйте позже — ручное редактирование календаря остаётся доступным.',
+        setupTab: 'calendar',
+      };
+    }
     if (code === 'payroll_payment_already_paid') {
       return {
         title: 'Начисление уже выплачено',

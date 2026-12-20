@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Payroll\Domain\Entity;
 
 use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
+use App\Module\Payroll\Domain\Enum\ProductionCalendarSource;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
@@ -30,14 +31,16 @@ use Cycle\ORM\Entity\Behavior\UpdatedAt;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
+use function in_array;
 use function mb_strlen;
 use function trim;
 
 /**
- * День производственного календаря: тип дня, часы, флаг рабочего дня и примечание.
+ * День производственного календаря: тип дня, часы, флаг рабочего дня,
+ * примечание, источник и признак ручной правки.
  *
  * Конструктор обратносовместим: старые вызовы с `bool $isWorking` дают
- * `working`/`weekend` и нормативные 8/0 часов.
+ * `working`/`weekend`, нормативные 8/0 часов и источник `base`.
  */
 #[Entity(table: 'production_calendar_days')]
 #[CreatedAt(field: 'createdAt', column: 'created_at')]
@@ -62,6 +65,12 @@ class ProductionCalendarDay
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $note = null;
 
+    #[Column(type: 'string(16)', defaultValue: 'base')]
+    private string $source = 'base';
+
+    #[Column(type: 'boolean', defaultValue: false)]
+    private bool $isOverride = false;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -74,6 +83,8 @@ class ProductionCalendarDay
         ?string $note = null,
         ProductionCalendarDayType|string|null $dayType = null,
         int|float|string|null $hours = null,
+        ProductionCalendarSource|string $source = ProductionCalendarSource::BASE,
+        bool $isOverride = false,
     ) {
         $type = $dayType === null
             ? ($isWorking ? ProductionCalendarDayType::WORKING : ProductionCalendarDayType::WEEKEND)
@@ -86,6 +97,8 @@ class ProductionCalendarDay
         $this->isWorking = $type->isWorking();
         $this->hours = ProductionCalendarBaseDay::normalizeHours($hours, $type);
         $this->note = self::normalizeNote($note);
+        $this->source = self::normalizeSource($source);
+        $this->isOverride = $isOverride;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -124,6 +137,16 @@ class ProductionCalendarDay
         return $this->note;
     }
 
+    public function getSource(): string
+    {
+        return $this->source;
+    }
+
+    public function isOverride(): bool
+    {
+        return $this->isOverride;
+    }
+
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
@@ -143,6 +166,8 @@ class ProductionCalendarDay
         int|float|string|null $hours = null,
         ?string $note = null,
         bool $replaceNote = false,
+        ProductionCalendarSource|string|null $source = null,
+        ?bool $isOverride = null,
     ): void {
         $type = $dayType instanceof ProductionCalendarDayType
             ? $dayType
@@ -153,7 +178,29 @@ class ProductionCalendarDay
         if ($replaceNote) {
             $this->note = self::normalizeNote($note);
         }
+        if ($source !== null) {
+            $this->source = self::normalizeSource($source);
+        }
+        if ($isOverride !== null) {
+            $this->isOverride = $isOverride;
+        }
         $this->updatedAt = new DateTimeImmutable();
+    }
+
+    public function markSource(ProductionCalendarSource|string $source, bool $isOverride): void
+    {
+        $this->source = self::normalizeSource($source);
+        $this->isOverride = $isOverride;
+    }
+
+    public static function normalizeSource(ProductionCalendarSource|string $source): string
+    {
+        $value = $source instanceof ProductionCalendarSource ? $source->value : $source;
+        if (!in_array($value, ProductionCalendarSource::values(), true)) {
+            throw new InvalidArgumentException('Unknown production calendar source.');
+        }
+
+        return $value;
     }
 
     private static function normalizeNote(?string $note): ?string

@@ -1059,6 +1059,35 @@
   padding: var(--g-spacing-3);
 }
 
+.calendarSourceBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+  font-size: 13px;
+}
+
+.sourceMeta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.dayOverride {
+  border-style: dashed;
+}
+
+.dayOverrideMark {
+  margin-inline-start: 4px;
+  color: var(--g-color-text-info);
+  font-weight: 700;
+  cursor: help;
+}
+
 .mobileCalendarList {
   display: none;
 }

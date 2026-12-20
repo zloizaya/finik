@@ -225,7 +225,7 @@ final class ProductionCalendarCest
         $I->seeResponseContainsJson(['error_data' => ['code' => 'calendar_base_missing', 'year' => 2099]]);
     }
 
-    public function calendarRbacAdminAndAccountantReadOnlyManagerForbidden(ApiTester $I): void
+    public function calendarRbacAdminAndAccountantReadOnlyManagerCalendarOnly(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
 
@@ -250,11 +250,22 @@ final class ProductionCalendarCest
         $I->sendPOST('/payroll/calendars/' . self::YEAR . '/reset');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
 
-        // manager: 403 everywhere
+        // manager: calendar routes allowed, remaining payroll routes forbidden
         $this->loginAs($I, 'manager@finik.local', 'mng123');
         $I->sendGET('/payroll/calendars/' . self::YEAR);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendPOST('/payroll/calendars/' . self::YEAR . '/bulk', [
+            'dates' => ['2027-01-04'],
+            'action' => 'make_working',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendPOST('/payroll/calendars/' . self::YEAR . '/reset', ['dates' => ['2027-01-04']]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/payroll');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
-        $I->sendPOST('/payroll/calendars/' . self::YEAR . '/reset');
+        $I->sendGET('/payroll/policies');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendGET('/payroll/profiles/1');
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
     }
 

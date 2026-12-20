@@ -374,6 +374,13 @@ final class RbacService implements RbacServiceInterface
                 'task-type/index',
                 'task-workspace/index',
                 'task-stage/index',
+                // Производственный календарь: менеджеру доступны только
+                // календарные маршруты (без остального ФОТ).
+                'payroll-calendar/view',
+                'payroll-calendar/update',
+                'payroll-calendar/bulk',
+                'payroll-calendar/reset',
+                'payroll-calendar/sync',
                 // Менеджер ведёт отсутствия любых сотрудников (префикс
                 // `absence` выше), но справочник типов только читает.
                 'absence-type/index',

@@ -1724,6 +1724,13 @@ return [
     Route::patch('/payroll/policies/{id}')
         ->action([PayrollPolicyController::class, 'update'])
         ->name('payroll-policy/update'),
+    Route::get('/payroll/calendars/{year}/source-preview')
+        ->action([ProductionCalendarController::class, 'sourcePreview'])
+        ->name('payroll-calendar/source-preview'),
+    Route::post('/payroll/calendars/{year}/sync')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductionCalendarController::class, 'sync'])
+        ->name('payroll-calendar/sync'),
     Route::get('/payroll/calendars/{year}')
         ->action([ProductionCalendarController::class, 'view'])
         ->name('payroll-calendar/view'),

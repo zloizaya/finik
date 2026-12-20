@@ -180,10 +180,28 @@
   существующие настроенные годы и идемпотентно создаёт базу для текущего и
   следующего года, `db:seed` повторно досоздаёт её без дублей. Сброс без базы
   → `422` с `error_data.code = calendar_base_missing`.
+- Источник дня — `ProductionCalendarSource` (`base`/`manual`/`external`/
+  `forecast`), признак ручной правки — `is_override`. `PUT` помечает
+  отличающиеся от эталона дни `manual/is_override=true`; `bulk` всегда
+  помечает затронутые дни ручными правками; `reset` возвращает
+  `base/is_override=false`. Legacy-конструктор без source даёт `base`.
 - Массовые операции — `POST /payroll/calendars/{year}/bulk` и `/reset` с
   `Idempotency-Key`; имена маршрутов `payroll-calendar/*`: чтение доступно
-  admin/accountant, мутации — только admin (accountant не получает их по
-  префиксу `payroll/`, т.к. имена начинаются с `payroll-calendar/`).
+  admin/accountant/manager, мутации (`update/bulk/reset/sync`) — admin и
+  manager; accountant остаётся read-only. Manager получает только календарные
+  маршруты (без остального `payroll/*`), а `source-preview` проверяется по
+  праву `payroll-calendar/sync` через `AccessControlMiddleware`.
+- Внешние источники: адаптеры реализуют `ProductionCalendarSourceInterface`
+  и вызываются `ProductionCalendarImportService` по приоритету
+  `xmlcalendar.ru` → `isdayoff.ru` → `production-calendar.ru` (только при
+  токене); сбой логируется через `LoggerInterface` и передаёт управление
+  следующему. Для будущего года при недоступности всех источников
+  генерируется прогноз по ТК РФ без переносов (`forecast=true` + warning);
+  для остальных лет — `503 calendar_source_unavailable`. Кеш —
+  `payroll_calendar_external_cache` (TTL: прошлые годы бессрочно, текущий/
+  будущие 30 дней, прогноз 7 дней; `force` обходит кеш). Sync идемпотентно
+  upsert-ит дни по дате, сохраняет ручные правки без `overwriteOverrides=true`
+  и пишет Audit с `AuditAction::Sync`.
 - Все изменения календаря пишутся в Audit (`entityType=payroll_calendar`) и
   возвращают обновлённый календарь вместе с `affectedCount`.
 

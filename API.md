@@ -4396,12 +4396,29 @@ legacy-расчёт 13 %/30 % с предупреждением.
 ### 25.6. Производственный календарь
 
 Таблица `production_calendar_days` хранит тип дня `day_type`
-(`working`\|`weekend`\|`holiday`\|`shortened`) и часы `hours` (numeric,
-0..24); `is_working` синхронизирован с типом (`working`/`shortened` — true).
-Эталонная база для сброса — `production_calendar_base_days` — заполняется
-миграцией из уже настроенных лет и идемпотентно сидируется для текущего и
-следующего года. Существующие строки после миграции получают
-`working/8` при `is_working=true` и `weekend/0` при `is_working=false`.
+(`working`\|`weekend`\|`holiday`\|`shortened`), часы `hours` (numeric,
+0..24), источник `source` (`base`\|`manual`\|`external`\|`forecast`) и
+признак ручной правки `is_override`; `is_working` синхронизирован с типом
+(`working`/`shortened` — true). Эталонная база для сброса —
+`production_calendar_base_days` — заполняется миграцией из уже настроенных
+лет и идемпотентно сидируется для текущего и следующего года. Существующие
+строки после миграции получают `working/8` при `is_working=true` и
+`weekend/0` при `is_working=false`; сравнение с эталонной базой задаёт
+`source=base/is_override=false` для совпадающих дней и
+`source=manual/is_override=true` для отличающихся.
+
+Внешние источники загружаются по приоритету: официальный XML
+`xmlcalendar.ru` → резервный `isdayoff.ru` → `production-calendar.ru`
+(только при настроенном `PRODUCTION_CALENDAR_TOKEN`). Ответ кешируется в
+`payroll_calendar_external_cache` (`year` PK, `source`, `days` JSONB,
+`fetched_at`, `expires_at`, `forecast`, `fetched_by`): прошлые годы — бессрочно
+(`expires_at = null`), текущий и будущие — 30 дней, прогноз — 7 дней.
+`force=1`/`force: true` обходит кеш. Если официальные источники недоступны
+для будущего года, формируется прогноз по ТК РФ (Пн–Пт 8 ч, Сб–Вс выходные,
+праздники 1–8 января, 23 февраля, 8 марта, 1 мая, 9 мая, 12 июня, 4 ноября;
+без переносов) с `forecast=true` и предупреждением. Ручные правки при sync
+сохраняются, если не передан `overwriteOverrides=true`; повторный sync
+идемпотентно обновляет дни по дате без дублей.
 
 | Поле | Тип | Описание |
 |------|-----|----------|
@@ -4412,33 +4429,69 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `holidayDays` | int | число праздничных дней |
 | `shortenedDays` | int | число сокращённых рабочих дней |
 | `totalHours` | number | сумма часов за сохранённые дни |
-| `days[]` | array | `{date: Y-m-d, isWorking: bool, note: string\|null, dayType: working\|weekend\|holiday\|shortened, hours: number}` (сортировка по дате ASC) |
+| `source` | string | источник календаря/последней загрузки (`xmlcalendar.ru`, `isdayoff.ru`, `production-calendar.ru`, `forecast`, `base`, `manual`) |
+| `fetchedAt` | string \| null | время последней загрузки внешнего источника (ISO 8601) |
+| `forecast` | bool | календарь является прогнозным |
+| `overridesCount` | int | число дней с ручными правками (`isOverride=true`) |
+| `days[]` | array | `{date: Y-m-d, isWorking: bool, note: string\|null, dayType: working\|weekend\|holiday\|shortened, hours: number, source: base\|manual\|external\|forecast, isOverride: bool}` (сортировка по дате ASC) |
 
 | Метод | Путь | Имя маршрута | Назначение |
 |--------|------|--------------|------------|
-| `GET` | `/payroll/calendars/{year}` | `payroll-calendar/view` | календарь года и сводка (пустой `days: []`, если не задан); admin/accountant |
-| `PUT` | `/payroll/calendars/{year}` | `payroll-calendar/update` | заменить календарь года (тело `{"days": [...]}`; admin-only) |
-| `POST` | `/payroll/calendars/{year}/bulk` | `payroll-calendar/bulk` | массово изменить дни (`Idempotency-Key`; admin-only) |
-| `POST` | `/payroll/calendars/{year}/reset` | `payroll-calendar/reset` | сбросить выбранные дни/год к эталонной базе (`Idempotency-Key`; admin-only) |
+| `GET` | `/payroll/calendars/{year}` | `payroll-calendar/view` | календарь года, сводка и метаданные источника (пустой `days: []`, если не задан); admin/accountant/manager |
+| `PUT` | `/payroll/calendars/{year}` | `payroll-calendar/update` | заменить календарь года (тело `{"days": [...]}`); admin/manager |
+| `POST` | `/payroll/calendars/{year}/bulk` | `payroll-calendar/bulk` | массово изменить дни (`Idempotency-Key`); admin/manager |
+| `POST` | `/payroll/calendars/{year}/reset` | `payroll-calendar/reset` | сбросить выбранные дни/год к эталонной базе (`Idempotency-Key`); admin/manager |
+| `GET` | `/payroll/calendars/{year}/source-preview?force=0` | `payroll-calendar/source-preview` | предпросмотр внешнего источника (требует право `payroll-calendar/sync`); admin/manager |
+| `POST` | `/payroll/calendars/{year}/sync` | `payroll-calendar/sync` | загрузить внешний календарь (`Idempotency-Key`); admin/manager |
 
 `PUT` поддерживает legacy-формат `{date, isWorking, note}` (нормализуется в
 `working/8` или `weekend/0`) и расширенный `{date, dayType, hours, isWorking,
 note}`. Нормативы часов: `working=8`, `shortened=7`, `weekend`/`holiday=0`;
 явный `hours` (0..24) переопределяет норматив. Флаг `isWorking` всегда
 выводится из типа, `note` нормализуется (пустая строка → `null`). `PUT`
-проверяет, что все даты принадлежат году, уникальны (повтор — `422`).
+проверяет, что все даты принадлежат году, уникальны (повтор — `422`);
+отличающиеся от эталонной базы дни получают `source=manual`,
+`isOverride=true`.
 
 `POST .../bulk`: тело `{"dates": ["YYYY-MM-DD", ...], "action":
 "make_working"|"make_weekend"|"make_holiday"|"make_shortened", "note"?}`;
-создаёт отсутствующие дни и возвращает обновлённый календарь вместе с
-`affectedCount` (число затронутых дат). Непустой `dates` обязателен, даты
-уникальны и принадлежат году.
+создаёт отсутствующие дни, помечает затронутые дни ручными правками
+(`source=manual`, `isOverride=true`) и возвращает обновлённый календарь
+вместе с `affectedCount` (число затронутых дат). Непустой `dates` обязателен,
+даты уникальны и принадлежат году.
 
 `POST .../reset`: тело `{"dates": [...]}` сбрасывает выбранные даты к
 эталонной базе, без `dates` (или с пустым массивом) — весь год. Возвращает
-обновлённый календарь и `affectedCount`. Если эталонной базы за год (или для
-выбранной даты) нет — `422` с
+обновлённый календарь и `affectedCount`; затронутые дни очищают ручную
+правку (`source=base`, `isOverride=false`). Если эталонной базы за год (или
+для выбранной даты) нет — `422` с
 `error_data.code = calendar_base_missing` и `year`.
+
+`GET .../source-preview` возвращает `year, source, fromCache, fetchedAt,
+forecast, totalDays, workingDays, weekendDays, holidayDays, shortenedDays,
+totalHours, conflictsCount, conflictingDates[], warnings[]`; при этом
+загруженные данные сохраняются в кеш. Конфликты — ручные правки
+(`isOverride=true`), значения которых отличаются от данных источника.
+Если все официальные источники недоступны для не-будущего года — `503` с
+`error_data.code = calendar_source_unavailable` и `year`; ручное
+редактирование календаря при этом продолжает работать. Для будущего года
+вместо ошибки формируется прогноз (`forecast=true`, `warnings`).
+
+`POST .../sync`: тело `{"force"?: bool, "overwriteOverrides"?: bool}`.
+Возвращает поля календаря года и `source, fromCache, fetchedAt, forecast,
+updated, skippedOverrides, warnings`. Без `overwriteOverrides=true` ручные
+правки сохраняются (учитываются в `skippedOverrides`), с
+`overwriteOverrides=true` перезаписываются данными источника
+(`source=external|forecast`, `isOverride=false`). Ошибки: `422` — год/тело,
+`503 calendar_source_unavailable` — источники недоступны для не-будущего
+года, `409` — конфликт `Idempotency-Key`, `403` — нет права
+`payroll-calendar/sync`. Sync пишется в Audit с действием `sync`
+(`entityType=payroll_calendar`).
+
+Права: `admin` — все маршруты; `manager` получает только календарные
+маршруты `payroll-calendar/view|update|bulk|reset|sync` (остальные
+`payroll/*` для него `403`, а раздел «Зарплата» показывает только вкладку
+«Календарь»); `accountant` — только чтение `payroll-calendar/view`.
 
 Отсутствие календаря за год периода расчёта даёт `422` с
 `error_data.code = production_calendar_missing` (с `year` или `date`).
@@ -8376,7 +8429,8 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 | Контрагенты | полный | чтение | чтение + сверка |
 | Договоры, счета, плановые платежи | полный | полный | чтение, PDF, платежи по счетам |
 | Отчёты (`report/*`) | полный | рабочие (P&L/EBITDA, ОСВ, карточка, прогноз, аномалии, клиенты) | полный |
-| Экспорт в 1С, валюты, НДС, зарплата, налоги | полный | — | полный |
+| Экспорт в 1С, валюты, НДС, зарплата, налоги | полный | только производственный календарь (`payroll-calendar/*`) | полный |
+| Производственный календарь (`payroll-calendar/*`) | полный | `view`, `update`, `bulk`, `reset`, `sync` (+ `source-preview` по праву `sync`) | чтение (`view`) |
 | Настройки, RBAC, очередь задач | полный | — | — |
 | Банковские подключения | полный | — | чтение провайдеров |
 | Вложения и печатные формы | полный | полный | чтение |

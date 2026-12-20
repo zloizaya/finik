@@ -43,6 +43,8 @@ import {
   payrollAdjustmentFromApi,
   payrollCalendarFromApi,
   payrollCalendarMutationFromApi,
+  payrollCalendarPreviewFromApi,
+  payrollCalendarSyncFromApi,
   payrollPolicyFromApi,
   payrollProfileFromApi,
   payrollReportExportFromApi,
@@ -59,6 +61,8 @@ import {
   type PayrollAdjustmentPayload,
   type PayrollCalendar,
   type PayrollCalendarMutationResult,
+  type PayrollCalendarPreview,
+  type PayrollCalendarSyncResult,
   type PayrollPolicyPayload,
   type ProductionCalendarBulkAction,
   type ProductionCalendarDayType,
@@ -430,6 +434,50 @@ export function useResetPayrollCalendarMutation() {
     },
   });
 }
+
+/** GET /payroll/calendars/{year}/source-preview — предпросмотр внешнего источника. */
+export function usePreviewPayrollCalendarSourceMutation() {
+  return useMutation({
+    mutationFn: async (input: { year: number; force?: boolean }): Promise<PayrollCalendarPreview> => {
+      const raw = await apiRequest<Parameters<typeof payrollCalendarPreviewFromApi>[0]>(
+        `/payroll/calendars/${input.year}/source-preview`,
+        { params: { force: input.force ? 1 : 0 } },
+      );
+      return payrollCalendarPreviewFromApi(raw);
+    },
+  });
+}
+
+/** POST /payroll/calendars/{year}/sync — загрузить внешний календарь в год. */
+export function useSyncPayrollCalendarSourceMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      year: number;
+      force?: boolean;
+      overwriteOverrides?: boolean;
+    }): Promise<PayrollCalendarSyncResult> => {
+      const raw = await apiRequest<Parameters<typeof payrollCalendarSyncFromApi>[0]>(
+        `/payroll/calendars/${input.year}/sync`,
+        {
+          method: 'POST',
+          body: {
+            force: input.force ?? false,
+            overwriteOverrides: input.overwriteOverrides ?? false,
+          },
+        },
+      );
+      return payrollCalendarSyncFromApi(raw);
+    },
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.payrollCalendar(variables.year) });
+    },
+  });
+}
+
+/** Синонимы для внешних вызовов/тестов. */
+export const usePayrollCalendarSourcePreviewMutation = usePreviewPayrollCalendarSourceMutation;
+export const useSyncPayrollCalendarMutation = useSyncPayrollCalendarSourceMutation;
 
 /** Сохранить календарь с явными типами/часами (используется редактором). */
 export function useSavePayrollCalendarMutation() {

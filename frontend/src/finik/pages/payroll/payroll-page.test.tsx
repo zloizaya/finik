@@ -196,4 +196,42 @@ describe('PayrollPage shell', () => {
     const button = screen.getByRole('button', { name: /Рассчитать ФОТ/ });
     expect(button).toBeDisabled();
   });
+
+  it('shows only the calendar tab for a manager with calendar-only payroll rights', async () => {
+    mocks.roles = ['manager'];
+    mocks.permissions = [
+      'payroll-calendar/view',
+      'payroll-calendar/update',
+      'payroll-calendar/bulk',
+      'payroll-calendar/reset',
+      'payroll-calendar/sync',
+    ];
+    setHash('#/payroll');
+    renderWithProviders(<PayrollPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Календарь' })).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.queryByRole('tab', { name: 'Начисления' })).toBeNull();
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Календарь');
+    expect(screen.getByRole('button', { name: /Рассчитать ФОТ/ })).toBeDisabled();
+  });
+
+  it('shows access denied for a manager opening an unauthorized payroll tab directly', async () => {
+    mocks.roles = ['manager'];
+    mocks.permissions = ['payroll-calendar/view', 'payroll-calendar/update', 'payroll-calendar/sync'];
+    setHash('#/payroll?tab=payments');
+    renderWithProviders(<PayrollPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Доступ к разделу ограничен')).toBeInTheDocument();
+    });
+    const back = screen.getByRole('button', { name: /Вернуться к разделу «Календарь»/ });
+    fireEvent.click(back);
+    await waitFor(() => {
+      expect(screen.getByRole('tabpanel')).toHaveTextContent('Календарь');
+    });
+    expect(getHashParams().get('tab')).toBe('calendar');
+  });
 });

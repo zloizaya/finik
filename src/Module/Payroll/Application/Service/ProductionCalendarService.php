@@ -27,6 +27,7 @@ use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarBaseDay;
 use App\Module\Payroll\Domain\Entity\ProductionCalendarDay;
 use App\Module\Payroll\Domain\Enum\ProductionCalendarDayType;
+use App\Module\Payroll\Domain\Enum\ProductionCalendarSource;
 use App\Module\Payroll\Domain\Exception\ProductionCalendarBaseMissingException;
 use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
 use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
@@ -53,6 +54,11 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
 
     public function replaceYear(int $year, array $days): array
     {
+        $baseMap = [];
+        foreach ($this->calendar->findBaseByYear($year) as $baseDay) {
+            $baseMap[$baseDay->getDate()->format('Y-m-d')] = $baseDay;
+        }
+
         $entities = [];
         $seen = [];
 
@@ -66,12 +72,18 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
             $seen[$key] = true;
 
             $dayType = ProductionCalendarDayType::from($item['dayType']);
+            $hours = ProductionCalendarBaseDay::normalizeHours($item['hours'], $dayType);
+            $note = ProductionCalendarBaseDay::normalizeNote($item['note']);
+            $base = $baseMap[$key] ?? null;
+            $matchesBase = $base !== null && self::matchesBase($base, $dayType, (float) $hours, $note);
             $entities[] = new ProductionCalendarDay(
                 $date,
                 $dayType->isWorking(),
-                $item['note'],
+                $note,
                 $dayType,
-                $item['hours'],
+                (float) $hours,
+                $matchesBase ? ProductionCalendarSource::BASE : ProductionCalendarSource::MANUAL,
+                !$matchesBase,
             );
         }
 
@@ -100,7 +112,14 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
             $key = $date->format('Y-m-d');
             $entity = $existing[$key] ?? null;
             if ($entity !== null) {
-                $entity->change($action, null, $note, true);
+                $entity->change(
+                    $action,
+                    null,
+                    $note,
+                    true,
+                    ProductionCalendarSource::MANUAL,
+                    true,
+                );
                 $changed[] = $entity;
                 continue;
             }
@@ -109,6 +128,9 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
                 $action->isWorking(),
                 $note,
                 $action,
+                null,
+                ProductionCalendarSource::MANUAL,
+                true,
             );
         }
 
@@ -183,6 +205,8 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
                     $base->getHours(),
                     $base->getNote(),
                     true,
+                    ProductionCalendarSource::BASE,
+                    false,
                 );
                 $changed[] = $entity;
                 continue;
@@ -239,6 +263,18 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
         }
     }
 
+    private static function matchesBase(
+        ProductionCalendarBaseDay $base,
+        ProductionCalendarDayType $type,
+        float $hours,
+        ?string $note,
+    ): bool {
+        return $base->getDayType() === $type->value
+            && abs($base->getHours() - $hours) < 0.0001
+            && $base->getNote() === $note
+            && $base->isWorking() === $type->isWorking();
+    }
+
     private static function fromBase(ProductionCalendarBaseDay $baseDay): ProductionCalendarDay
     {
         return new ProductionCalendarDay(
@@ -247,6 +283,8 @@ final readonly class ProductionCalendarService implements ProductionCalendarServ
             $baseDay->getNote(),
             $baseDay->getDayTypeEnum(),
             $baseDay->getHours(),
+            ProductionCalendarSource::BASE,
+            false,
         );
     }
 }

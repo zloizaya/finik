@@ -103,6 +103,17 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
      *
      * @var array<string, 'wallet'|'budget'|'project'|'legal-entity'>
      */
+    /**
+     * Маршруты, для которых RBAC проверяется по другому имени права.
+     * Предпросмотр источника календаря относится к операции синхронизации
+     * и требует права `payroll-calendar/sync`.
+     *
+     * @var array<string, string>
+     */
+    private const ROUTE_PERMISSION_OVERRIDES = [
+        'payroll-calendar/source-preview' => 'payroll-calendar/sync',
+    ];
+
     private const OBJECT_ROUTES = [
         'wallet/view' => 'wallet',
         'wallet/rename' => 'wallet',
@@ -173,7 +184,8 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
             return $handler->handle($request);
         }
 
-        if (!$this->rbacService->userHasPermission($userId, $routeName)) {
+        $permissionName = self::ROUTE_PERMISSION_OVERRIDES[$routeName] ?? $routeName;
+        if (!$this->rbacService->userHasPermission($userId, $permissionName)) {
             return $this->responseFactory->fail(
                 'Forbidden.',
                 httpCode: Status::FORBIDDEN,

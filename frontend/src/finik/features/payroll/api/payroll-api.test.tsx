@@ -18,8 +18,10 @@ import { apiRequest } from '../../../shared/api/http-client';
 import {
   useCreatePayrollAdjustmentMutation,
   useCreateSickLeaveMutation,
+  usePreviewPayrollCalendarSourceMutation,
   usePreviewSickLeaveMutation,
   useRecalculatePayrollMutation,
+  useSyncPayrollCalendarSourceMutation,
   useUpdateEmployeeUserMutation,
   useUpdatePayrollCalendarMutation,
 } from './payroll-api';
@@ -94,6 +96,66 @@ describe('payroll statutory API hooks', () => {
     expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/calendars/2026', {
       method: 'PUT',
       body: { days },
+    });
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll-calendar', 2026] });
+    });
+  });
+
+  it('previews and syncs an external production calendar source', async () => {
+    mockedApiRequest.mockReset();
+    const queryClient = makeQueryClient();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    function TestWrapper({ children }: { children: ReactNode }) {
+      return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    }
+
+    mockedApiRequest.mockResolvedValueOnce({
+      year: 2026,
+      source: 'xmlcalendar.ru',
+      fromCache: false,
+      fetchedAt: '2026-12-20T10:30:00+03:00',
+      forecast: false,
+      totalDays: 365,
+      workingDays: 247,
+      weekendDays: 118,
+      holidayDays: 14,
+      shortenedDays: 4,
+      totalHours: 1972,
+      conflictsCount: 1,
+      conflictingDates: ['2026-01-01'],
+      warnings: [],
+    } as never);
+    const preview = renderHook(() => usePreviewPayrollCalendarSourceMutation(), { wrapper: TestWrapper });
+    let previewResult: Awaited<ReturnType<typeof preview.result.current.mutateAsync>> | undefined;
+    await act(async () => {
+      previewResult = await preview.result.current.mutateAsync({ year: 2026, force: true });
+    });
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/calendars/2026/source-preview', {
+      params: { force: 1 },
+    });
+    expect(previewResult?.conflictingDates).toEqual(['2026-01-01']);
+
+    mockedApiRequest.mockResolvedValueOnce({
+      year: 2026,
+      source: 'xmlcalendar.ru',
+      fromCache: false,
+      fetchedAt: '2026-12-20T10:30:00+03:00',
+      forecast: false,
+      totalDays: 1,
+      workingDays: 1,
+      days: [{ date: '2026-01-01', isWorking: true, dayType: 'working', hours: 8, note: null, source: 'external', isOverride: false }],
+      updated: 1,
+      skippedOverrides: 2,
+      warnings: [],
+    } as never);
+    const sync = renderHook(() => useSyncPayrollCalendarSourceMutation(), { wrapper: TestWrapper });
+    await act(async () => {
+      await sync.result.current.mutateAsync({ year: 2026, force: false, overwriteOverrides: true });
+    });
+    expect(mockedApiRequest).toHaveBeenCalledWith('/payroll/calendars/2026/sync', {
+      method: 'POST',
+      body: { force: false, overwriteOverrides: true },
     });
     await waitFor(() => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['payroll-calendar', 2026] });
