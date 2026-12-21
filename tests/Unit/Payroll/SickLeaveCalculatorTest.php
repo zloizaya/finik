@@ -354,13 +354,13 @@ final class SickLeaveCalculatorTest extends Unit
             $this->assertSame(20, $result->breakdown['days']['workedWorkingDays']);
             $this->assertSame(10, $result->breakdown['days']['absentWorkingDays']);
             $this->assertSame(10, $result->breakdown['days']['sickLeaveWorkingDays']);
-            // Оклад 1 000 000 × 20/30 = 666 667; доля работодателя 300 000;
-            // итого gross 966 667; СФР 700 000 информационно.
-            $this->assertSame(666667, $result->breakdown['salary']['proratedKopecks']);
-            $this->assertSame(966667, $result->amount->gross);
-            $this->assertSame(125667, $result->amount->ndfl);
-            $this->assertSame(290000, $result->amount->contributions);
-            $this->assertSame(841000, $result->amount->net);
+            // Оклад «на руки» 1 000 000 × 20/30 = 666 667 net → gross 766 284;
+            // доля работодателя 300 000; итого gross 1 066 284; СФР 700 000 информационно.
+            $this->assertSame(766284, $result->breakdown['salary']['proratedKopecks']);
+            $this->assertSame(1066284, $result->amount->gross);
+            $this->assertSame(138617, $result->amount->ndfl);
+            $this->assertSame(319885, $result->amount->contributions);
+            $this->assertSame(927667, $result->amount->net);
             $this->assertSame(700000, $result->breakdown['sfrInformational']['amount']);
             $this->assertFalse($result->breakdown['sfrInformational']['includedInGross']);
             $this->assertCount(1, $result->breakdown['sickLeaves']);

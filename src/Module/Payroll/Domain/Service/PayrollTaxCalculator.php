@@ -27,6 +27,7 @@ use App\Module\Payroll\Domain\ValueObject\PayrollPolicyConfig;
 use App\Shared\Domain\Money\Rounding;
 use InvalidArgumentException;
 
+use function intdiv;
 use function max;
 use function min;
 
@@ -178,5 +179,64 @@ final class PayrollTaxCalculator
             'priorContributions' => max(0, $priorContributions),
             'withheld' => $withheld,
         ];
+    }
+
+    /**
+     * Подбирает минимальную гросс-сумму, при которой на руки после удержания
+     * НДФЛ остаётся не меньше targetNet (оклад задаётся суммой «на руки»).
+     */
+    public function grossUp(
+        PayrollPolicyConfig $config,
+        TaxResidency $residency,
+        int $monthlyDeduction,
+        int $targetNet,
+        int $priorTaxableBase = 0,
+        int $priorWithheld = 0,
+    ): int {
+        if ($targetNet < 0) {
+            throw new InvalidArgumentException('Target net amount must not be negative.');
+        }
+        if ($targetNet === 0) {
+            return 0;
+        }
+
+        $low = 0;
+        $high = $targetNet;
+        $attempts = 0;
+        while ($this->netAfterNdfl($config, $residency, $monthlyDeduction, $high, $priorTaxableBase, $priorWithheld) < $targetNet) {
+            $low = $high + 1;
+            if ($high > intdiv(PHP_INT_MAX, 2)) {
+                throw new InvalidArgumentException('Unable to gross up target net amount.');
+            }
+            $high *= 2;
+            $attempts++;
+            if ($attempts > 64) {
+                throw new InvalidArgumentException('Unable to gross up target net amount.');
+            }
+        }
+
+        while ($low < $high) {
+            $mid = $low + intdiv($high - $low, 2);
+            if ($this->netAfterNdfl($config, $residency, $monthlyDeduction, $mid, $priorTaxableBase, $priorWithheld) >= $targetNet) {
+                $high = $mid;
+            } else {
+                $low = $mid + 1;
+            }
+        }
+
+        return $low;
+    }
+
+    private function netAfterNdfl(
+        PayrollPolicyConfig $config,
+        TaxResidency $residency,
+        int $monthlyDeduction,
+        int $gross,
+        int $priorTaxableBase,
+        int $priorWithheld,
+    ): int {
+        $ndfl = $this->ndfl($config, $residency, $monthlyDeduction, $gross, $priorTaxableBase, $priorWithheld);
+
+        return $gross - (int) $ndfl['withheld'];
     }
 }

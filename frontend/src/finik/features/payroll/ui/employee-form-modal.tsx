@@ -405,7 +405,7 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
 
             <div className={styles.grid}>
               <div className={styles.field}>
-                <span className={styles.label}>Оклад *</span>
+                <span className={styles.label}>Оклад (на руки) *</span>
                 <MoneyInput
                   value={form.watch('salary')}
                   onUpdate={(value) => form.setValue('salary', value, { shouldValidate: true })}

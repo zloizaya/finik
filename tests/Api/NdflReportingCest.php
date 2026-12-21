@@ -59,27 +59,27 @@ final class NdflReportingCest
             'periodStart' => '2026-01-01',
             'periodEnd' => '2026-03-31',
             'totals' => [
-                'incomeKopecks' => 2000000,
+                'incomeKopecks' => 2149425,
                 'deductionKopecks' => 0,
-                'taxableBaseKopecks' => 2000000,
-                'taxAssessedKopecks' => 260000,
-                'taxWithheldKopecks' => 130000,
+                'taxableBaseKopecks' => 2149425,
+                'taxAssessedKopecks' => 279425,
+                'taxWithheldKopecks' => 149425,
             ],
             'section1' => [[
                 'rateBps' => 1300,
                 'rateLabel' => '13%',
-                'line020' => 2000000,
+                'line020' => 2149425,
                 'line030' => 0,
-                'line040' => 260000,
-                'line070' => 130000,
+                'line040' => 279425,
+                'line070' => 149425,
             ]],
             'section2' => [[
                 'incomeCode' => '2000',
                 'dateOfReceipt' => '2026-02-28',
                 'dateOfWithholding' => '2026-03-05',
                 'paymentDate' => '2026-03-05',
-                'amountKopecks' => 1000000,
-                'taxWithheldKopecks' => 130000,
+                'amountKopecks' => 1149425,
+                'taxWithheldKopecks' => 149425,
                 'count' => 1,
             ]],
         ]]);
@@ -114,7 +114,7 @@ final class NdflReportingCest
         $I->assertStringContainsString('<Расчет6НДФЛ', $xml);
         $I->assertStringContainsString('Год="2026"', $xml);
         $I->assertStringContainsString('Квартал="1"', $xml);
-        $I->assertStringContainsString('СуммаДохода="1000000"', $xml);
+        $I->assertStringContainsString('СуммаДохода="1149425"', $xml);
 
         $I->sendGET('/attachments/' . $attachmentId);
         $I->seeResponseCodeIs(HttpCode::OK);
@@ -166,8 +166,8 @@ final class NdflReportingCest
                 'missingFields' => [],
                 'incomeCodes' => [[
                     'incomeCode' => '2000',
-                    'amountKopecks' => 1000000,
-                    'taxAssessedKopecks' => 130000,
+                    'amountKopecks' => 1149425,
+                    'taxAssessedKopecks' => 149425,
                 ]],
             ], [
                 'employeeId' => $incompleteEmployee,
@@ -222,7 +222,7 @@ final class NdflReportingCest
         $I->assertStringContainsString('ФИО="Полный Налоговый"', $xml);
         $I->assertStringContainsString('ИНН="780123456789"', $xml);
         $I->assertStringContainsString('Код="2000"', $xml);
-        $I->assertStringContainsString('Сумма="1000000"', $xml);
+        $I->assertStringContainsString('Сумма="1149425"', $xml);
 
         $I->sendPOST('/payroll/tax-reports/2-ndfl/exports', ['year' => 2026, 'employeeId' => 999999999]);
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);

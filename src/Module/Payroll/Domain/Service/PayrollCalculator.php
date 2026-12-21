@@ -43,7 +43,6 @@ use InvalidArgumentException;
 
 use function count;
 use function max;
-use function min;
 use function sprintf;
 
 /**
@@ -60,6 +59,11 @@ final class PayrollCalculator
     public const LEGACY_NDFL_RATE_PERCENT = 13;
     public const LEGACY_CONTRIBUTION_RATE_PERCENT = 30;
     private const BASIS_POINTS = 10000;
+
+    public function __construct(
+        private readonly PayrollTaxCalculator $taxCalculator = new PayrollTaxCalculator(),
+    ) {
+    }
 
     public function calculate(PayrollCalculationInput $input): PayrollCalculationResult
     {
@@ -89,6 +93,8 @@ final class PayrollCalculator
         $config = $policy->getConfigValueObject();
         $profile = $input->profile;
         $warnings = [];
+        $residency = $profile->getTaxResidencyEnum();
+        $monthlyDeduction = $profile->getMonthlyNdflDeduction();
 
         $monthStart = new DateTimeImmutable($periodStart->format('Y-m-01'));
         $monthEnd = $monthStart->modify('last day of this month');
@@ -115,14 +121,30 @@ final class PayrollCalculator
         $baseMonthly = $salary['baseMonthly'];
         if ($config->mrotKopecks > 0) {
             $mrot = $profile->getRegionalMrotKopecks() ?? $config->mrotKopecks;
-            if ($baseMonthly < $mrot) {
+            $baseMonthlyGross = $this->taxCalculator->grossUp(
+                $config,
+                $residency,
+                $monthlyDeduction,
+                $baseMonthly,
+                $input->priorYtd->taxableBase,
+                $input->priorYtd->ndfl,
+            );
+            if ($baseMonthlyGross < $mrot) {
                 $warnings[] = 'salary_below_mrot';
             }
         }
 
         $coefficientBps = $profile->getDistrictCoefficientBps() ?? $config->districtCoefficientBps;
         $coefficientSource = $profile->getDistrictCoefficientBps() !== null ? 'profile' : 'policy';
-        $adjustedMonthly = Rounding::halfUp($baseMonthly * $coefficientBps, self::BASIS_POINTS);
+        $adjustedMonthlyNet = Rounding::halfUp($baseMonthly * $coefficientBps, self::BASIS_POINTS);
+        $adjustedMonthlyGross = $this->taxCalculator->grossUp(
+            $config,
+            $residency,
+            $monthlyDeduction,
+            $adjustedMonthlyNet,
+            $input->priorYtd->taxableBase,
+            $input->priorYtd->ndfl,
+        );
 
         $absenceDetails = [];
         /** @var array<string, true> $absentDates */
@@ -167,7 +189,15 @@ final class PayrollCalculator
         $sickLeaveWorkingDays = count($sickLeaveDates);
         $sickLeaveDedupedWorkingDays = count($sickLeaveDedupedDates);
         $workedWorkingDays = max(0, $workingDaysBeforeAbsences - $absentWorkingDays);
-        $salaryGross = Rounding::halfUp($adjustedMonthly * $workedWorkingDays, $totalWorkingDays);
+        $salaryNetProrated = Rounding::halfUp($adjustedMonthlyNet * $workedWorkingDays, $totalWorkingDays);
+        $salaryGross = $this->taxCalculator->grossUp(
+            $config,
+            $residency,
+            $monthlyDeduction,
+            $salaryNetProrated,
+            $input->priorYtd->taxableBase,
+            $input->priorYtd->ndfl,
+        );
 
         $lines = [[
             'code' => 'salary',
@@ -241,16 +271,15 @@ final class PayrollCalculator
         $taxableIncome = max(0, $salaryGross + $taxableAdjustmentTotal + $sickLeaveEmployerTotal);
         $contributionBase = max(0, $salaryGross + $contributionAdjustmentTotal + $sickLeaveEmployerTotal);
 
-        $ndflDetail = $this->calculateNdfl(
+        $ndflDetail = $this->taxCalculator->ndfl(
             $config,
-            $profile->getTaxResidencyEnum(),
-            $profile->getMonthlyNdflDeduction(),
+            $residency,
+            $monthlyDeduction,
             $taxableIncome,
             $input->priorYtd->taxableBase,
             $input->priorYtd->ndfl,
-            $totalGross,
         );
-        $contributionsDetail = $this->calculateContributions(
+        $contributionsDetail = $this->taxCalculator->contributions(
             $config,
             $profile->getContributionTariffCode(),
             $contributionBase,
@@ -273,7 +302,8 @@ final class PayrollCalculator
         );
 
         $breakdown = [
-            'version' => 1,
+            'version' => 2,
+            'salarySemantics' => 'net',
             'legacy' => false,
             'calculatedAt' => (new DateTimeImmutable())->format(DATE_ATOM),
             'policy' => [
@@ -313,14 +343,21 @@ final class PayrollCalculator
             'districtCoefficient' => [
                 'bps' => $coefficientBps,
                 'source' => $coefficientSource,
-                'adjustedMonthlyKopecks' => $adjustedMonthly,
+                'adjustedMonthlyKopecks' => $adjustedMonthlyNet,
+                'adjustedMonthlyNetKopecks' => $adjustedMonthlyNet,
+                'adjustedMonthlyGrossKopecks' => $adjustedMonthlyGross,
             ],
             'salary' => [
                 'baseMonthlyKopecks' => $baseMonthly,
-                'adjustedMonthlyKopecks' => $adjustedMonthly,
+                'adjustedMonthlyKopecks' => $adjustedMonthlyNet,
                 'proratedKopecks' => $salaryGross,
                 'totalWorkingDays' => $totalWorkingDays,
                 'workedWorkingDays' => $workedWorkingDays,
+                'baseMonthlyNetKopecks' => $baseMonthly,
+                'adjustedMonthlyNetKopecks' => $adjustedMonthlyNet,
+                'adjustedMonthlyGrossKopecks' => $adjustedMonthlyGross,
+                'proratedNetKopecks' => $salaryNetProrated,
+                'proratedGrossKopecks' => $salaryGross,
             ],
             'absences' => $absenceDetails,
             'sickLeaves' => $sickLeaveDetails,
@@ -377,7 +414,9 @@ final class PayrollCalculator
             throw PayrollEmployeeNotWorkingException::create();
         }
 
-        $gross = $employee->getSalary() * $months;
+        $targetNet = $employee->getSalary() * $months;
+        $legacyConfig = self::legacyPolicyConfig();
+        $gross = $this->taxCalculator->grossUp($legacyConfig, TaxResidency::RESIDENT, 0, $targetNet);
         $ndfl = Rounding::percentOf($gross, self::LEGACY_NDFL_RATE_PERCENT);
         $contributions = Rounding::percentOf($gross, self::LEGACY_CONTRIBUTION_RATE_PERCENT);
         $net = $gross - $ndfl;
@@ -390,7 +429,8 @@ final class PayrollCalculator
 
         $amount = new PayrollAmount($gross, $ndfl, $contributions, $net, $currency, $months);
         $breakdown = [
-            'version' => 1,
+            'version' => 2,
+            'salarySemantics' => 'net',
             'legacy' => true,
             'calculatedAt' => (new DateTimeImmutable())->format(DATE_ATOM),
             'policy' => null,
@@ -640,141 +680,6 @@ final class PayrollCalculator
         ];
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private function calculateNdfl(
-        PayrollPolicyConfig $config,
-        TaxResidency $residency,
-        int $monthlyDeduction,
-        int $taxableIncome,
-        int $priorTaxableBase,
-        int $priorWithheld,
-        int $totalGross,
-    ): array {
-        $isResident = $residency === TaxResidency::RESIDENT;
-        $deduction = $isResident ? max(0, $monthlyDeduction) : 0;
-        $monthlyTaxableIncome = $isResident
-            ? max(0, $taxableIncome - $deduction)
-            : $taxableIncome;
-        $cumulativeBase = $priorTaxableBase + $monthlyTaxableIncome;
-
-        if ($isResident) {
-            $taxCumulative = 0;
-            $bracketsApplied = [];
-            $previousLimit = 0;
-            $remaining = $cumulativeBase;
-
-            foreach ($config->ndflBrackets as $bracket) {
-                $upTo = $bracket['upToKopecks'];
-                $rate = $bracket['rateBps'];
-
-                if ($remaining <= 0) {
-                    $taxableInBracket = 0;
-                } elseif ($upTo === null) {
-                    $taxableInBracket = $remaining;
-                } else {
-                    $width = $upTo - $previousLimit;
-                    $taxableInBracket = min($remaining, max(0, $width));
-                }
-
-                $tax = $taxableInBracket > 0
-                    ? Rounding::halfUp($taxableInBracket * $rate, self::BASIS_POINTS)
-                    : 0;
-                $taxCumulative += $tax;
-                $bracketsApplied[] = [
-                    'upToKopecks' => $upTo,
-                    'rateBps' => $rate,
-                    'taxableInBracket' => $taxableInBracket,
-                    'tax' => $tax,
-                ];
-                $remaining -= $taxableInBracket;
-                if ($upTo !== null) {
-                    $previousLimit = $upTo;
-                }
-            }
-
-            $mode = 'progressive';
-        } else {
-            $rate = $config->nonResidentNdflBps;
-            $taxCumulative = Rounding::halfUp($cumulativeBase * $rate, self::BASIS_POINTS);
-            $bracketsApplied = [[
-                'upToKopecks' => null,
-                'rateBps' => $rate,
-                'taxableInBracket' => $cumulativeBase,
-                'tax' => $taxCumulative,
-            ]];
-            $mode = 'non_resident_flat';
-        }
-
-        $withheld = max(0, $taxCumulative - $priorWithheld);
-        $withheld = min($totalGross, $withheld);
-
-        return [
-            'mode' => $mode,
-            'taxResidency' => $residency->value,
-            'monthlyDeductionKopecks' => $deduction,
-            'taxableIncome' => $taxableIncome,
-            'monthlyTaxableIncome' => $monthlyTaxableIncome,
-            'priorTaxableBase' => $priorTaxableBase,
-            'cumulativeTaxableBase' => $cumulativeBase,
-            'taxCumulative' => $taxCumulative,
-            'priorWithheld' => $priorWithheld,
-            'withheld' => $withheld,
-            'brackets' => $bracketsApplied,
-        ];
-    }
-
-    /**
-     * @param list<string> $warnings
-     * @return array<string, mixed>
-     */
-    private function calculateContributions(
-        PayrollPolicyConfig $config,
-        string $tariffCode,
-        int $base,
-        int $priorBase,
-        int $priorContributions,
-        array &$warnings,
-    ): array {
-        $tariff = $config->tariff($tariffCode);
-        if (!$config->hasTariff($tariffCode)) {
-            $warnings[] = 'unknown_contribution_tariff_code:' . $tariffCode;
-        }
-
-        $limit = $config->contributionBaseLimitKopecks;
-        $baseYtd = $priorBase + $base;
-        $withinBase = min($baseYtd, $limit);
-        $aboveBase = $baseYtd - $withinBase;
-
-        $withinContribution = Rounding::halfUp(
-            $withinBase * $tariff['withinLimitBps'],
-            self::BASIS_POINTS,
-        );
-        $aboveContribution = Rounding::halfUp(
-            $aboveBase * $tariff['aboveLimitBps'],
-            self::BASIS_POINTS,
-        );
-        $cumulative = $withinContribution + $aboveContribution;
-        $withheld = max(0, $cumulative - $priorContributions);
-
-        return [
-            'tariffCode' => $tariff['code'],
-            'tariffRequestedCode' => $tariffCode,
-            'withinLimitBps' => $tariff['withinLimitBps'],
-            'aboveLimitBps' => $tariff['aboveLimitBps'],
-            'limitKopecks' => $limit,
-            'withinLimitBase' => $withinBase,
-            'aboveLimitBase' => $aboveBase,
-            'base' => $base,
-            'priorBase' => $priorBase,
-            'baseYtd' => $baseYtd,
-            'cumulativeContributions' => $cumulative,
-            'priorContributions' => $priorContributions,
-            'withheld' => $withheld,
-        ];
-    }
-
     private static function adjustmentTitle(PayrollAdjustmentKind $kind): string
     {
         return match ($kind) {
@@ -782,5 +687,21 @@ final class PayrollCalculator
             PayrollAdjustmentKind::DEDUCTION => 'Удержание',
             PayrollAdjustmentKind::OTHER => 'Прочее начисление',
         };
+    }
+
+    private static function legacyPolicyConfig(): PayrollPolicyConfig
+    {
+        return PayrollPolicyConfig::fromArray([
+            'ndflBrackets' => [[
+                'upToKopecks' => null,
+                'rateBps' => self::LEGACY_NDFL_RATE_PERCENT * 100,
+            ]],
+            'contributionBaseLimitKopecks' => 0,
+            'contributionTariffs' => [[
+                'code' => 'default',
+                'withinLimitBps' => self::LEGACY_CONTRIBUTION_RATE_PERCENT * 100,
+                'aboveLimitBps' => self::LEGACY_CONTRIBUTION_RATE_PERCENT * 100,
+            ]],
+        ]);
     }
 }

@@ -48,6 +48,12 @@ interface CounterpartyServiceInterface
         ?int $responsibleUserId = null,
         bool $isAvailableForAll = true,
         ?array $customFields = null,
+        ?string $okved = null,
+        ?string $legalAddress = null,
+        ?string $actualAddress = null,
+        ?string $directorName = null,
+        ?string $externalId = null,
+        ?string $status = null,
     ): Counterparty;
 
     /**

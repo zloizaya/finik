@@ -508,6 +508,16 @@ use App\Module\DaData\Application\Service\DaDataSettingsService;
 use App\Module\DaData\Domain\Service\DaDataClientInterface;
 use App\Module\DaData\Domain\Service\DaDataSettingsServiceInterface;
 use App\Module\DaData\Infrastructure\Client\DaDataClient;
+use App\Module\MoyskladImport\Application\Mapper\MoyskladCounterpartyMapper;
+use App\Module\MoyskladImport\Application\Service\MoyskladFileLogger;
+use App\Module\MoyskladImport\Application\Service\MoyskladImportService;
+use App\Module\MoyskladImport\Application\Service\MoyskladImportServiceInterface;
+use App\Module\MoyskladImport\Application\Service\MoyskladSettingsService;
+use App\Module\MoyskladImport\Application\Service\MoyskladSettingsServiceInterface;
+use App\Module\MoyskladImport\Domain\Repository\MoyskladImportMapRepositoryInterface;
+use App\Module\MoyskladImport\Domain\Service\MoyskladClientInterface;
+use App\Module\MoyskladImport\Infrastructure\Client\MoyskladClient;
+use App\Module\MoyskladImport\Infrastructure\Repository\CycleMoyskladImportMapRepository;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Application\Service\BankStatementSyncService;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
@@ -1069,6 +1079,48 @@ return [
     // Мастер-ключ шифрования секретов: канонический CREDENTIALS_MASTER_KEY,
     // deprecated fallback BANK_CREDENTIALS_MASTER_KEY и исторический
     // APP_MASTER_KEY — старые установки продолжают работать без перенастройки.
+    // Модуль MoyskladImport: импорт справочников и документов из МойСклад.
+    MoyskladSettingsServiceInterface::class => MoyskladSettingsService::class,
+    MoyskladImportMapRepositoryInterface::class => CycleMoyskladImportMapRepository::class,
+    MoyskladFileLogger::class => static fn (): MoyskladFileLogger => new MoyskladFileLogger(),
+    MoyskladClientInterface::class => static function (ContainerInterface $container): MoyskladClientInterface {
+        return new MoyskladClient(
+            $container->get(ClientInterface::class),
+            $container->get(RequestFactoryInterface::class),
+            $container->get(MoyskladSettingsServiceInterface::class),
+            $container->get(MoyskladFileLogger::class),
+        );
+    },
+    MoyskladCounterpartyMapper::class => MoyskladCounterpartyMapper::class,
+    MoyskladImportServiceInterface::class => static function (ContainerInterface $container): MoyskladImportServiceInterface {
+        return new MoyskladImportService(
+            $container->get(MoyskladClientInterface::class),
+            $container->get(MoyskladCounterpartyMapper::class),
+            $container->get(MoyskladImportMapRepositoryInterface::class),
+            $container->get(\App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface::class),
+            $container->get(\App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface::class),
+            $container->get(MoyskladFileLogger::class),
+            new \App\Module\MoyskladImport\Application\Mapper\MoyskladCatalogMapper(),
+            $container->get(\App\Module\LegalEntity\Domain\Service\LegalEntityServiceInterface::class),
+            $container->get(\App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface::class),
+            $container->get(\App\Module\Inventory\Domain\Service\ProductServiceInterface::class),
+            $container->get(\App\Module\Inventory\Domain\Repository\ProductRepositoryInterface::class),
+            $container->get(\App\Module\Payroll\Domain\Service\EmployeeServiceInterface::class),
+            $container->get(\App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface::class),
+            $container->get(\App\Module\Contract\Domain\Service\ContractServiceInterface::class),
+            $container->get(\App\Module\Contract\Domain\Repository\ContractRepositoryInterface::class),
+            $container->get(\App\Module\Project\Domain\Service\ProjectServiceInterface::class),
+            $container->get(\App\Module\Project\Domain\Repository\ProjectRepositoryInterface::class),
+            $container->get(\App\Module\Auth\Domain\Repository\UserRepositoryInterface::class),
+            new \App\Module\MoyskladImport\Application\Mapper\MoyskladDocumentMapper(),
+            $container->get(\App\Module\Invoice\Domain\Service\InvoiceServiceInterface::class),
+            $container->get(\App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface::class),
+            $container->get(\App\Module\Transaction\Domain\Service\TransactionServiceInterface::class),
+            $container->get(\App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface::class),
+            $container->get(\App\Module\Wallet\Domain\Repository\WalletRepositoryInterface::class),
+            $container->get(\App\Module\Currency\Domain\Service\CurrencyServiceInterface::class),
+        );
+    },
     SecretBox::class => static function (): SecretBox {
         $masterKey = getenv('CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {

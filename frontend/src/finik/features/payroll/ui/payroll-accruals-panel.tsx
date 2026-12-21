@@ -295,7 +295,7 @@ export function PayrollAccrualsPanel({
       .then((updated) => {
         notifySuccess(
           'Начисление пересчитано',
-          `${updated.employeeName}: начислено ${formatKopecks(updated.grossAmount, updated.currency)}`,
+          `${updated.employeeName}: на руки ${formatKopecks(updated.netAmount, updated.currency)}`,
         );
         setRecalculating(null);
       })
@@ -445,7 +445,7 @@ export function PayrollAccrualsPanel({
       align: 'end',
       width: '13%',
       template: (payment) => (
-        <NumberCell value={formatKopecks(payment.grossAmount, payment.currency)} />
+        <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
       ),
     },
     {
@@ -480,7 +480,7 @@ export function PayrollAccrualsPanel({
       width: '12%',
       template: (payment) => (
         <span className={styles.strong}>
-          <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
+          <NumberCell value={formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)} />
         </span>
       ),
     },
@@ -670,7 +670,7 @@ export function PayrollAccrualsPanel({
                   {employeePositions.get(payment.employeeId) ?? '—'}
                 </DataCardRow>
                 <DataCardRow label="Начислено">
-                  <NumberCell value={formatKopecks(payment.grossAmount, payment.currency)} />
+                  <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
                 </DataCardRow>
                 <DataCardRow label="НДФЛ">
                   <NumberCell value={formatKopecks(payment.ndfl, payment.currency)} />
@@ -680,7 +680,7 @@ export function PayrollAccrualsPanel({
                 </DataCardRow>
                 <DataCardRow label="К выплате">
                   <span className={styles.strong}>
-                    <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
+                    <NumberCell value={formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)} />
                   </span>
                 </DataCardRow>
               </DataCard>

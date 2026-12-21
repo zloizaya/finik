@@ -42,8 +42,8 @@ final class EmployeeBenefitsCest
             'isInformational' => true,
             'affectsPayroll' => false,
             'days' => 140,
-            'grossAmount' => 14000000,
-            'informationalAmount' => 14000000,
+            'grossAmount' => 16092020,
+            'informationalAmount' => 16092020,
             'employerAmount' => 0,
             'ndfl' => 0,
             'contributions' => 0,
@@ -52,11 +52,11 @@ final class EmployeeBenefitsCest
             'payableAmount' => 0,
         ]]);
         $I->seeResponseContainsJson(['data' => ['accruals' => [
-            ['monthStart' => '2026-03-01', 'grossAmount' => 3100000, 'isInformational' => true],
-            ['monthStart' => '2026-04-01', 'grossAmount' => 3000000],
-            ['monthStart' => '2026-05-01', 'grossAmount' => 3100000],
-            ['monthStart' => '2026-06-01', 'grossAmount' => 3000000],
-            ['monthStart' => '2026-07-01', 'grossAmount' => 1800000],
+            ['monthStart' => '2026-03-01', 'grossAmount' => 3563233, 'isInformational' => true],
+            ['monthStart' => '2026-04-01', 'grossAmount' => 3448290],
+            ['monthStart' => '2026-05-01', 'grossAmount' => 3563233],
+            ['monthStart' => '2026-06-01', 'grossAmount' => 3448290],
+            ['monthStart' => '2026-07-01', 'grossAmount' => 2068974],
         ]]]);
 
         $I->sendPOST('/payroll/benefits', [
@@ -69,7 +69,7 @@ final class EmployeeBenefitsCest
         $I->seeResponseContainsJson(['data' => [
             'status' => 'draft',
             'isInformational' => true,
-            'grossAmount' => 14000000,
+            'grossAmount' => 16092020,
             'accruals' => [['monthStart' => '2026-03-01'], ['monthStart' => '2026-07-01']],
         ]]);
 
@@ -111,12 +111,12 @@ final class EmployeeBenefitsCest
         $I->seeResponseContainsJson(['data' => [
             'mode' => 'employer_paid',
             'isInformational' => false,
-            'grossAmount' => 14000000,
-            'employerAmount' => 14000000,
-            'ndfl' => 1820000,
-            'contributions' => 4200000,
-            'netAmount' => 12180000,
-            'payableAmount' => 12180000,
+            'grossAmount' => 16092020,
+            'employerAmount' => 16092020,
+            'ndfl' => 2091963,
+            'contributions' => 4827606,
+            'netAmount' => 14000057,
+            'payableAmount' => 14000057,
         ]]);
 
         $I->sendPOST('/payroll/benefits/' . $employerBenefitId . '/approve');
@@ -131,7 +131,7 @@ final class EmployeeBenefitsCest
             'status' => 'paid',
             'paidAt' => '2026-04-01',
             'walletId' => $walletId,
-            'payableAmount' => 12180000,
+            'payableAmount' => 14000057,
         ]]);
         $transactionId = (int) ($I->grabDataFromResponseByJsonPath('$.data.transactionId')[0] ?? 0);
         $I->assertGreaterThan(0, $transactionId);
@@ -139,7 +139,7 @@ final class EmployeeBenefitsCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'type' => 'expense',
-            'amount' => 12180000,
+            'amount' => 14000057,
             'walletId' => $walletId,
             'date' => '2026-04-01',
         ]);

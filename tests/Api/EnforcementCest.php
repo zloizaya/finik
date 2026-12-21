@@ -69,16 +69,16 @@ final class EnforcementCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['recipient' => 'Банк-взыскатель 2']]);
 
-        // Зарплата за февраль: net 870 000, кап 50% = 435 000.
+        // Зарплата за февраль: net 1 000 000, кап 50% = 500 000.
         $febPaymentId = $this->stage8Payroll($I, $employeeId, '2026-02-01', '2026-02-28');
         $I->sendGET('/payroll/' . $febPaymentId);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 1000000,
-            'ndfl' => 130000,
-            'netAmount' => 870000,
-            'deductionAmount' => 435000,
-            'payableAmount' => 435000,
+            'grossAmount' => 1149425,
+            'ndfl' => 149425,
+            'netAmount' => 1000000,
+            'deductionAmount' => 500000,
+            'payableAmount' => 500000,
         ]]);
 
         $I->sendGET('/payroll/enforcement/withholdings?employeeId=' . $employeeId . '&documentId=' . $doc1);
@@ -88,9 +88,9 @@ final class EnforcementCest
             'employeeId' => $employeeId,
             'sourceType' => 'payroll',
             'sourceId' => $febPaymentId,
-            'baseAmountKopecks' => 870000,
-            'claimedAmountKopecks' => 217500,
-            'withheldAmountKopecks' => 217500,
+            'baseAmountKopecks' => 1000000,
+            'claimedAmountKopecks' => 250000,
+            'withheldAmountKopecks' => 250000,
             'arrearsBeforeKopecks' => 0,
             'arrearsAfterKopecks' => 0,
             'status' => 'withheld',
@@ -99,10 +99,10 @@ final class EnforcementCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['total' => 1, 'items' => [[
             'documentId' => $doc2,
-            'baseAmountKopecks' => 870000,
-            'claimedAmountKopecks' => 435000,
-            'withheldAmountKopecks' => 217500,
-            'arrearsAfterKopecks' => 217500,
+            'baseAmountKopecks' => 1000000,
+            'claimedAmountKopecks' => 500000,
+            'withheldAmountKopecks' => 250000,
+            'arrearsAfterKopecks' => 250000,
             'status' => 'withheld',
         ]]]]);
 
@@ -110,32 +110,32 @@ final class EnforcementCest
         $walletId = $this->stage8Wallet($I, 'Алиментный кошелёк');
         $I->sendPOST('/payroll/' . $febPaymentId . '/pay', ['walletId' => $walletId, 'date' => '2026-02-28']);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => ['status' => 'paid', 'payableAmount' => 435000]]);
+        $I->seeResponseContainsJson(['data' => ['status' => 'paid', 'payableAmount' => 500000]]);
         $transactionId = (int) ($I->grabDataFromResponseByJsonPath('$.data.transactionId')[0] ?? 0);
         $I->sendGET('/transactions/' . $transactionId);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['type' => 'expense', 'amount' => 435000, 'walletId' => $walletId]);
+        $I->seeResponseContainsJson(['type' => 'expense', 'amount' => 500000, 'walletId' => $walletId]);
         $I->sendGET('/payroll/enforcement/withholdings?employeeId=' . $employeeId . '&status=transferred');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['total' => 2]]);
 
-        // Март: долг 217 500 по второму документу → кап 70% = 609 000.
+        // Март: долг 250 000 по второму документу → кап 70% = 700 000.
         $marPaymentId = $this->stage8Payroll($I, $employeeId, '2026-03-01', '2026-03-31');
         $I->sendGET('/payroll/' . $marPaymentId);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
-            'netAmount' => 870000,
-            'deductionAmount' => 609000,
-            'payableAmount' => 261000,
+            'netAmount' => 1000000,
+            'deductionAmount' => 700000,
+            'payableAmount' => 300000,
         ]]);
         $I->sendGET('/payroll/enforcement/withholdings?employeeId=' . $employeeId . '&documentId=' . $doc2 . '&status=withheld');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['total' => 1, 'items' => [[
             'sourceId' => $marPaymentId,
-            'claimedAmountKopecks' => 652500,
-            'withheldAmountKopecks' => 391500,
-            'arrearsBeforeKopecks' => 217500,
-            'arrearsAfterKopecks' => 261000,
+            'claimedAmountKopecks' => 750000,
+            'withheldAmountKopecks' => 450000,
+            'arrearsBeforeKopecks' => 250000,
+            'arrearsAfterKopecks' => 300000,
             'status' => 'withheld',
         ]]]]);
         $withholdings = json_decode((string) $I->grabResponse(), true)['data']['items'] ?? [];
@@ -144,7 +144,7 @@ final class EnforcementCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
             'status' => 'transferred',
-            'transferredAmountKopecks' => 391500,
+            'transferredAmountKopecks' => 450000,
         ]]);
         $I->sendPOST('/payroll/enforcement/withholdings/' . $marchWithholdingId . '/mark-transferred');
         $I->seeResponseCodeIs(HttpCode::CONFLICT);
@@ -155,7 +155,7 @@ final class EnforcementCest
         $register = json_decode((string) $I->grabResponse(), true);
         $I->assertIsArray($register);
         $I->assertCount(4, $register['items']);
-        $I->assertSame(1044000, $register['totals']['withheldAmount']);
+        $I->assertSame(1200000, $register['totals']['withheldAmount']);
         $I->sendGET('/payroll/enforcement/register?from=2026-02-01&to=2026-03-31&format=csv');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->assertStringContainsString('id,documentId,employeeId,employeeName', (string) $I->grabResponse());

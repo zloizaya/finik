@@ -71,7 +71,7 @@ export function humanizePayrollWarning(code: string): string {
     return `Применён предельный лимит доходов за ${limitYear[1]} год`;
   }
   if (normalized === 'salary_below_mrot') {
-    return 'Оклад ниже МРОТ — проверьте оклад сотрудника и настройки МРОТ в политике ФОТ.';
+    return 'Расчётный оклад (гросс) ниже МРОТ — проверьте оклад сотрудника (на руки) и настройки МРОТ в политике ФОТ.';
   }
   if (normalized === 'mrot_daily_floor_applied' || normalized.includes('mrot')) {
     return 'Средний дневной заработок ниже МРОТ — применён МРОТ-минимум';

@@ -123,7 +123,7 @@ export interface EmployeeFilters {
   order?: 'asc' | 'desc' | null;
 }
 
-/** Тело POST /employees. Оклад — в копейках. */
+/** Тело POST /employees. Оклад (на руки) — в копейках. */
 export interface CreateEmployeePayload {
   fullName: string;
   position: string;
@@ -167,6 +167,8 @@ export interface PayrollBreakdownBracket {
 /** Детальный снимок статутного расчёта начисления (GET /payroll). */
 export interface PayrollBreakdown {
   version?: number;
+  /** Семантика оклада: 'net' — оклад задан суммой «на руки». */
+  salarySemantics?: string;
   legacy?: boolean;
   calculatedAt?: string;
   policy?: { id: number | null; name: string; effectiveFrom: string } | null;
@@ -195,6 +197,8 @@ export interface PayrollBreakdown {
     bps?: number;
     source?: string;
     adjustedMonthlyKopecks?: number;
+    adjustedMonthlyNetKopecks?: number;
+    adjustedMonthlyGrossKopecks?: number;
   };
   salary?: {
     baseMonthlyKopecks?: number;
@@ -202,6 +206,11 @@ export interface PayrollBreakdown {
     proratedKopecks?: number;
     totalWorkingDays?: number;
     workedWorkingDays?: number;
+    baseMonthlyNetKopecks?: number;
+    adjustedMonthlyNetKopecks?: number;
+    adjustedMonthlyGrossKopecks?: number;
+    proratedNetKopecks?: number;
+    proratedGrossKopecks?: number;
   };
   absences?: {
     typeCode?: string;
@@ -340,7 +349,9 @@ export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
     contributions: asKopecks(raw.contributions),
     netAmount: asKopecks(raw.netAmount),
     deductionAmount: asKopecks(raw.deductionAmount ?? 0),
-    payableAmount: asKopecks(raw.payableAmount ?? raw.netAmount),
+    payableAmount: asKopecks(
+      raw.payableAmount ?? Math.max(0, raw.netAmount - (raw.deductionAmount ?? 0)),
+    ),
     status: raw.status as PayrollPaymentStatus,
     policyId: raw.policyId ?? null,
     breakdown: raw.breakdown ?? null,

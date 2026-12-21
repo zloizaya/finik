@@ -331,10 +331,10 @@ final class SickLeaveCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $paymentId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 966667,
-            'ndfl' => 125667,
-            'contributions' => 290000,
-            'netAmount' => 841000,
+            'grossAmount' => 1066284,
+            'ndfl' => 138617,
+            'contributions' => 319885,
+            'netAmount' => 927667,
             'breakdown' => [
                 'days' => [
                     'totalWorkingDaysInMonth' => 30,
@@ -343,9 +343,9 @@ final class SickLeaveCest
                     'workedWorkingDays' => 20,
                 ],
                 'bases' => [
-                    'gross' => 966667,
-                    'taxableIncome' => 966667,
-                    'contributionBase' => 966667,
+                    'gross' => 1066284,
+                    'taxableIncome' => 1066284,
+                    'contributionBase' => 1066284,
                     'sickLeaveEmployer' => 300000,
                     'sfrInformational' => 700000,
                 ],
@@ -364,7 +364,7 @@ final class SickLeaveCest
         $payment = json_decode($I->grabResponse(), true)['data'] ?? [];
         $lineCodes = array_column($payment['breakdown']['lines'] ?? [], 'code');
         $I->assertContains('sick_leave_employer', $lineCodes);
-        $I->assertSame(666667, $payment['breakdown']['salary']['proratedKopecks'] ?? null);
+        $I->assertSame(766284, $payment['breakdown']['salary']['proratedKopecks'] ?? null);
 
         $walletId = $this->createWallet($I, 'Больничный Кошелёк ' . $this->token());
         $I->sendPOST('/payroll/' . $paymentId . '/pay', ['walletId' => $walletId]);
@@ -389,10 +389,10 @@ final class SickLeaveCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
             'status' => 'paid',
-            'grossAmount' => 966667,
-            'ndfl' => 125667,
-            'contributions' => 290000,
-            'netAmount' => 841000,
+            'grossAmount' => 1066284,
+            'ndfl' => 138617,
+            'contributions' => 319885,
+            'netAmount' => 927667,
         ]]);
 
         $I->sendPOST('/payroll/sick-leaves/' . $overlapId . '/cancel');
@@ -418,7 +418,7 @@ final class SickLeaveCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $paymentId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
-        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1000000, 'ndfl' => 130000]]);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1149425, 'ndfl' => 149425]]);
 
         $sickLeaveId = $this->createSickLeave(
             $I,
@@ -436,10 +436,10 @@ final class SickLeaveCest
         $I->sendPOST('/payroll/' . $paymentId . '/recalculate');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 977419,
-            'ndfl' => 127064,
-            'contributions' => 293226,
-            'netAmount' => 850355,
+            'grossAmount' => 1078642,
+            'ndfl' => 140223,
+            'contributions' => 323593,
+            'netAmount' => 938419,
             'breakdown' => [
                 'days' => [
                     'totalWorkingDaysInMonth' => 31,
@@ -465,7 +465,7 @@ final class SickLeaveCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
-        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1000000, 'ndfl' => 130000, 'contributions' => 300000, 'netAmount' => 870000]]);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1149425, 'ndfl' => 149425, 'contributions' => 344828, 'netAmount' => 1000000]]);
 
         $sickLeaveId = $this->createSickLeave(
             $I,
@@ -480,7 +480,7 @@ final class SickLeaveCest
 
         // Черновик не влияет на начисление и отчёт.
         $I->sendGET('/payroll/' . $paymentId);
-        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1000000, 'ndfl' => 130000]]);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1149425, 'ndfl' => 149425]]);
 
         $I->sendPOST('/payroll/sick-leaves/' . $sickLeaveId . '/approve');
         $I->seeResponseCodeIs(HttpCode::OK);
@@ -490,28 +490,28 @@ final class SickLeaveCest
         $I->sendGET('/payroll/' . $paymentId);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 977419,
-            'ndfl' => 127064,
-            'contributions' => 293226,
-            'netAmount' => 850355,
+            'grossAmount' => 1078642,
+            'ndfl' => 140223,
+            'contributions' => 323593,
+            'netAmount' => 938419,
         ]]);
 
         // Отчёт по ФОТ видит пересчитанное начисление, KPI совпадают с таблицей.
         $I->sendGET('/reports/payroll?from=2026-07-01&to=2026-07-31');
         $I->seeResponseCodeIs(HttpCode::OK);
         $report = json_decode($I->grabResponse(), true)['data'] ?? [];
-        $I->assertSame(977419, $report['gross'] ?? null);
-        $I->assertSame(127064, $report['ndfl'] ?? null);
-        $I->assertSame(293226, $report['contributions'] ?? null);
-        $I->assertSame(850355, $report['net'] ?? null);
-        $I->assertSame(1270645, $report['totalCost'] ?? null);
+        $I->assertSame(1078642, $report['gross'] ?? null);
+        $I->assertSame(140223, $report['ndfl'] ?? null);
+        $I->assertSame(323593, $report['contributions'] ?? null);
+        $I->assertSame(938419, $report['net'] ?? null);
+        $I->assertSame(1402235, $report['totalCost'] ?? null);
         $I->assertSame(1, $report['paymentsCount'] ?? null);
-        $I->assertSame(977419, $report['byEmployee'][0]['gross'] ?? null);
+        $I->assertSame(1078642, $report['byEmployee'][0]['gross'] ?? null);
 
         // Повторный пересчёт идемпотентен и не создаёт дубликатов.
         $I->sendPOST('/payroll/' . $paymentId . '/recalculate');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => ['grossAmount' => 977419, 'ndfl' => 127064, 'netAmount' => 850355]]);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 1078642, 'ndfl' => 140223, 'netAmount' => 938419]]);
         $I->sendGET('/payroll?employeeId=' . $employeeId . '&perPage=200');
         $I->seeResponseCodeIs(HttpCode::OK);
         $items = json_decode($I->grabResponse(), true)['data']['items'] ?? [];
@@ -522,19 +522,19 @@ final class SickLeaveCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->sendGET('/payroll/' . $paymentId);
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 1000000,
-            'ndfl' => 130000,
-            'contributions' => 300000,
-            'netAmount' => 870000,
+            'grossAmount' => 1149425,
+            'ndfl' => 149425,
+            'contributions' => 344828,
+            'netAmount' => 1000000,
         ]]);
         $I->sendGET('/reports/payroll?from=2026-07-01&to=2026-07-31');
         $I->seeResponseCodeIs(HttpCode::OK);
         $reportAfterCancel = json_decode($I->grabResponse(), true)['data'] ?? [];
-        $I->assertSame(1000000, $reportAfterCancel['gross'] ?? null);
-        $I->assertSame(130000, $reportAfterCancel['ndfl'] ?? null);
-        $I->assertSame(300000, $reportAfterCancel['contributions'] ?? null);
-        $I->assertSame(870000, $reportAfterCancel['net'] ?? null);
-        $I->assertSame(1300000, $reportAfterCancel['totalCost'] ?? null);
+        $I->assertSame(1149425, $reportAfterCancel['gross'] ?? null);
+        $I->assertSame(149425, $reportAfterCancel['ndfl'] ?? null);
+        $I->assertSame(344828, $reportAfterCancel['contributions'] ?? null);
+        $I->assertSame(1000000, $reportAfterCancel['net'] ?? null);
+        $I->assertSame(1494253, $reportAfterCancel['totalCost'] ?? null);
     }
 
     public function autoAverageFromTwoPriorYears(ApiTester $I): void
@@ -568,33 +568,33 @@ final class SickLeaveCest
         $I->seeResponseCodeIs(HttpCode::OK);
         // 2 × 1 000 000 / 730 = 2 739,73 → 2 740; стаж 24 мес → 60 % = 1 644.
         $I->seeResponseContainsJson(['data' => [
-            'employerAmount' => 1644,
+            'employerAmount' => 1889,
             'sfrAmount' => 0,
-            'grossAmount' => 1644,
-            'ndfl' => 214,
-            'contributions' => 493,
-            'netAmount' => 1430,
+            'grossAmount' => 1889,
+            'ndfl' => 246,
+            'contributions' => 567,
+            'netAmount' => 1643,
             'warnings' => [],
             'breakdown' => [
                 'reference' => [
                     'year1' => [
                         'year' => 2024,
-                        'earningsKopecks' => 1000000,
+                        'earningsKopecks' => 1149425,
                         'manual' => false,
                     ],
                     'year2' => [
                         'year' => 2025,
-                        'earningsKopecks' => 1000000,
+                        'earningsKopecks' => 1149425,
                         'manual' => false,
                     ],
-                    'averageDailyKopecks' => 2740,
+                    'averageDailyKopecks' => 3149,
                 ],
                 'experience' => [
                     'months' => 24,
                     'source' => 'profile',
                     'rateBps' => 6000,
                 ],
-                'daily' => ['benefitKopecks' => 1644],
+                'daily' => ['benefitKopecks' => 1889],
             ],
         ]]);
     }

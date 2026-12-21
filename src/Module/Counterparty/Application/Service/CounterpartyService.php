@@ -83,6 +83,12 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?int $responsibleUserId = null,
         bool $isAvailableForAll = true,
         ?array $customFields = null,
+        ?string $okved = null,
+        ?string $legalAddress = null,
+        ?string $actualAddress = null,
+        ?string $directorName = null,
+        ?string $externalId = null,
+        ?string $status = null,
     ): Counterparty {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
@@ -104,7 +110,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
         );
 
         $counterparty = new Counterparty(
-            null,
+            $this->nullableOrNull($externalId),
             trim($name),
             $inn,
             $kpp,
@@ -125,6 +131,11 @@ final class CounterpartyService implements CounterpartyServiceInterface
             $this->nullableOrNull($phone),
             responsibleUserId: $responsibleUserId,
             isAvailableForAll: $isAvailableForAll,
+            okved: $this->nullableOrNull($okved),
+            legalAddress: $this->nullableOrNull($legalAddress),
+            actualAddress: $this->nullableOrNull($actualAddress),
+            directorName: $this->nullableOrNull($directorName),
+            status: $status !== null ? CounterpartyStatus::from($status)->value : CounterpartyStatus::Active->value,
         );
 
         $this->database->transaction(function () use ($counterparty, $customFieldValues): void {
@@ -185,6 +196,11 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'notes' => 'changeNotes',
             'phone' => 'changePhone',
             'responsibleUserId' => 'changeResponsibleUser',
+            'okved' => 'changeOkved',
+            'legalAddress' => 'changeLegalAddress',
+            'actualAddress' => 'changeActualAddress',
+            'directorName' => 'changeDirectorName',
+            'externalId' => 'changeExternalId',
         ];
 
         if (\array_key_exists('isAvailableForAll', $fields)) {

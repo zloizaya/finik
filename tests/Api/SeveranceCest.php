@@ -46,22 +46,22 @@ final class SeveranceCest
             'severanceMultiplierBps' => 10000,
             'unusedVacationDays' => 5,
             'unusedVacationDaysSource' => 'manual',
-            'averageEarningsKopecks' => 1000000,
-            'averageDailyKopecks' => 2740,
-            'severanceAmountKopecks' => 82200,
-            'vacationCompensationKopecks' => 13700,
-            'exemptAmountKopecks' => 82200,
-            'taxableAmountKopecks' => 13700,
-            'grossAmount' => 95900,
-            'ndfl' => 1781,
-            'contributions' => 4110,
-            'netAmount' => 94119,
+            'averageEarningsKopecks' => 1149425,
+            'averageDailyKopecks' => 3149,
+            'severanceAmountKopecks' => 94470,
+            'vacationCompensationKopecks' => 15745,
+            'exemptAmountKopecks' => 94470,
+            'taxableAmountKopecks' => 15745,
+            'grossAmount' => 110215,
+            'ndfl' => 2047,
+            'contributions' => 4724,
+            'netAmount' => 108168,
             'deductionAmount' => 0,
-            'payableAmount' => 94119,
+            'payableAmount' => 108168,
         ]]);
         $I->seeResponseContainsJson(['data' => ['breakdown' => [
-            'average' => ['workingDaysInWindow' => 365, 'averageDailyKopecks' => 2740],
-            'severanceBaseAmountKopecks' => 82200,
+            'average' => ['workingDaysInWindow' => 365, 'averageDailyKopecks' => 3149],
+            'severanceBaseAmountKopecks' => 94470,
         ]]]);
 
         $I->sendPOST('/payroll/severance', [
@@ -75,8 +75,8 @@ final class SeveranceCest
         $I->seeResponseContainsJson(['data' => [
             'status' => 'draft',
             'statusLabel' => 'Черновик',
-            'grossAmount' => 95900,
-            'netAmount' => 94119,
+            'grossAmount' => 110215,
+            'netAmount' => 108168,
         ]]);
 
         $I->sendGET('/payroll/severance?employeeId=' . $employeeId . '&status=draft&from=2026-01-01&to=2026-01-31');
@@ -115,7 +115,7 @@ final class SeveranceCest
             'status' => 'paid',
             'paidAt' => '2026-01-15',
             'walletId' => $walletId,
-            'payableAmount' => 94119,
+            'payableAmount' => 108168,
         ]]);
         $transactionId = (int) ($I->grabDataFromResponseByJsonPath('$.data.transactionId')[0] ?? 0);
         $I->assertGreaterThan(0, $transactionId);
@@ -123,7 +123,7 @@ final class SeveranceCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'type' => 'expense',
-            'amount' => 94119,
+            'amount' => 108168,
             'walletId' => $walletId,
             'date' => '2026-01-15',
         ]);
@@ -181,7 +181,7 @@ final class SeveranceCest
             'severanceDays' => 10,
             'severanceMultiplierBps' => 5000,
             'unusedVacationDays' => 0,
-            'grossAmount' => 13700,
+            'grossAmount' => 15745,
         ]]);
         $I->sendPOST('/payroll/severance/' . $severanceId . '/cancel');
         $I->seeResponseCodeIs(HttpCode::OK);

@@ -45,21 +45,21 @@ final class VacationPayCest
             'employeeId' => $employeeId,
             'hrOrderId' => $orderId,
             'days' => 10,
-            'averageEarningsKopecks' => 1000000,
-            'averageDailyKopecks' => 34130,
-            'grossAmount' => 341300,
-            'vacationPayKopecks' => 341300,
-            'ndfl' => 44369,
-            'contributions' => 102390,
-            'netAmount' => 296931,
+            'averageEarningsKopecks' => 1149425,
+            'averageDailyKopecks' => 39230,
+            'grossAmount' => 392300,
+            'vacationPayKopecks' => 392300,
+            'ndfl' => 50999,
+            'contributions' => 117690,
+            'netAmount' => 341301,
             'deductionAmount' => 0,
-            'payableAmount' => 296931,
+            'payableAmount' => 341301,
             'warnings' => [],
         ]]);
         $I->seeResponseContainsJson(['data' => ['breakdown' => ['days' => 10, 'average' => [
             'monthsCount' => 12,
             'denominatorTenths' => 293,
-            'earningsKopecks' => 1000000,
+            'earningsKopecks' => 1149425,
         ]]]]);
 
         $I->sendPOST('/payroll/vacations', [
@@ -74,8 +74,8 @@ final class VacationPayCest
         $I->seeResponseContainsJson(['data' => [
             'status' => 'draft',
             'statusLabel' => 'Черновик',
-            'grossAmount' => 341300,
-            'netAmount' => 296931,
+            'grossAmount' => 392300,
+            'netAmount' => 341301,
         ]]);
 
         // Пересечение с неотменённым отпуском — 409.
@@ -93,10 +93,10 @@ final class VacationPayCest
         $I->seeResponseContainsJson(['data' => [
             'endDate' => '2026-01-14',
             'days' => 5,
-            'grossAmount' => 170650,
-            'ndfl' => 22185,
-            'contributions' => 51195,
-            'netAmount' => 148465,
+            'grossAmount' => 196150,
+            'ndfl' => 25500,
+            'contributions' => 58845,
+            'netAmount' => 170650,
         ]]);
 
         $I->sendGET('/payroll/vacations?employeeId=' . $employeeId . '&status=draft&from=2026-01-01&to=2026-01-31');
@@ -133,7 +133,7 @@ final class VacationPayCest
             'status' => 'paid',
             'paidAt' => '2026-01-15',
             'walletId' => $walletId,
-            'payableAmount' => 148465,
+            'payableAmount' => 170650,
         ]]);
         $transactionId = (int) ($I->grabDataFromResponseByJsonPath('$.data.transactionId')[0] ?? 0);
         $I->assertGreaterThan(0, $transactionId);
@@ -142,7 +142,7 @@ final class VacationPayCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'type' => 'expense',
-            'amount' => 148465,
+            'amount' => 170650,
             'walletId' => $walletId,
             'date' => '2026-01-15',
         ]);
@@ -327,10 +327,10 @@ final class VacationPayCest
         // Все 28 дней календаря рабочие: 10 дней отпуска, 18 отработано.
         // 2 800 000 × 18 / 28 = 1 800 000; + отпускные в ФОТ не входят.
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 1800000,
-            'ndfl' => 234000,
-            'contributions' => 540000,
-            'netAmount' => 1566000,
+            'grossAmount' => 2068965,
+            'ndfl' => 268965,
+            'contributions' => 620690,
+            'netAmount' => 1800000,
             'breakdown' => [
                 'days' => [
                     'totalWorkingDaysInMonth' => 28,

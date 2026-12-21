@@ -50,6 +50,7 @@ use App\Module\Inventory\Console\InventoryClearCommand;
 use App\Module\Payroll\Console\PayrollClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
 use App\Module\Import\Console\ImportPurgeCommand;
+use App\Module\MoyskladImport\Console\MoyskladImportCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
@@ -111,6 +112,7 @@ return [
     'queue:purge' => QueuePurgeCommand::class,
     'idempotency:purge' => IdempotencyPurgeCommand::class,
     'import:purge' => ImportPurgeCommand::class,
+    'import:moysklad' => MoyskladImportCommand::class,
     'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
     // Двойная запись: повтор неудавшихся проводок и проверка баланса.
     'accounting:retry-failed' => AccountingRetryCommand::class,

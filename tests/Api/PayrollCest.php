@@ -340,15 +340,16 @@ final class PayrollCest
         ]);
 
         $I->seeResponseCodeIs(HttpCode::CREATED);
-        // 1 000 000 gross, НДФЛ 13% = 130 000, взносы 30% = 300 000, к выплате 870 000
+        // Оклад «на руки» 1 000 000 → gross 1 149 425, НДФЛ 13% = 149 425,
+        // взносы 30% = 344 828, к выплате 1 000 000
         $I->seeResponseContainsJson(['data' => [
             'employeeId' => $employeeId,
             'periodStart' => '2026-02-01',
             'periodEnd' => '2026-02-28',
-            'grossAmount' => 1000000,
-            'ndfl' => 130000,
-            'contributions' => 300000,
-            'netAmount' => 870000,
+            'grossAmount' => 1149425,
+            'ndfl' => 149425,
+            'contributions' => 344828,
+            'netAmount' => 1000000,
             'currency' => 'RUB',
             'status' => 'calculated',
         ]]);
@@ -437,11 +438,11 @@ final class PayrollCest
 
         $I->seeResponseCodeIs(HttpCode::CREATED);
         // Принят 15 июня: 16 рабочих дней из 30 (календарь теста — все дни рабочие)
-        // 500 000 × 16/30 = 266 667; НДФЛ 13 % = 34 667; к выплате 232 000
+        // 500 000 × 16/30 = 266 667 net → gross 306 514; НДФЛ = 39 847; к выплате 266 667
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 266667,
-            'ndfl' => 34667,
-            'netAmount' => 232000,
+            'grossAmount' => 306514,
+            'ndfl' => 39847,
+            'netAmount' => 266667,
             'breakdown' => ['days' => ['workedWorkingDays' => 16, 'totalWorkingDaysInMonth' => 30]],
         ]]);
 
@@ -461,7 +462,7 @@ final class PayrollCest
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/payroll/calculate', ['periodStart' => '2026-07-01', 'periodEnd' => '2026-07-31']);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['employeesProcessed' => 2, 'created' => 2, 'skipped' => 0, 'totalGross' => 1000000]);
+        $I->seeResponseContainsJson(['employeesProcessed' => 2, 'created' => 2, 'skipped' => 0, 'totalGross' => 1149426]);
 
         // Повторный расчёт идемпотентен
         $I->sendPOST('/payroll/calculate', ['periodStart' => '2026-07-01', 'periodEnd' => '2026-07-31']);
@@ -472,8 +473,8 @@ final class PayrollCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'data' => ['items' => [
-                ['employeeId' => $first, 'grossAmount' => 300000, 'ndfl' => 39000, 'netAmount' => 261000],
-                ['employeeId' => $second, 'grossAmount' => 700000, 'ndfl' => 91000, 'netAmount' => 609000],
+                ['employeeId' => $first, 'grossAmount' => 344828, 'ndfl' => 44828, 'netAmount' => 300000],
+                ['employeeId' => $second, 'grossAmount' => 804598, 'ndfl' => 104598, 'netAmount' => 700000],
             ]],
         ]);
 
@@ -514,7 +515,7 @@ final class PayrollCest
         $I->sendPATCH("/payroll/{$paymentId}", ['periodStart' => '2026-08-01', 'periodEnd' => '2026-08-31']);
 
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['periodStart' => '2026-08-01', 'grossAmount' => 400000]);
+        $I->seeResponseContainsJson(['periodStart' => '2026-08-01', 'grossAmount' => 459770]);
 
         $I->sendPATCH("/payroll/{$paymentId}", ['periodStart' => '2026-08-01', 'periodEnd' => '2026-10-01']);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
@@ -536,7 +537,7 @@ final class PayrollCest
             'status' => 'paid',
             'paidAt' => '2026-10-31',
             'walletId' => $walletId,
-            'netAmount' => 870000,
+            'netAmount' => 1000000,
         ]]);
 
         $transactionId = (int) $I->grabDataFromResponseByJsonPath('$.data.transactionId')[0];
@@ -546,7 +547,7 @@ final class PayrollCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'type' => 'expense',
-            'amount' => 870000,
+            'amount' => 1000000,
             'walletId' => $walletId,
             'date' => '2026-10-31',
         ]);
@@ -669,13 +670,13 @@ final class PayrollCest
             'from' => '2019-01-01',
             'to' => '2019-01-31',
             'baseCurrency' => 'RUB',
-            'gross' => 1000000,
-            'ndfl' => 130000,
-            'contributions' => 300000,
-            'net' => 870000,
-            'totalCost' => 1300000,
+            'gross' => 1149425,
+            'ndfl' => 149425,
+            'contributions' => 344828,
+            'net' => 1000000,
+            'totalCost' => 1494253,
         ]);
-        $I->seeResponseContainsJson(['data' => ['byEmployee' => [['employeeId' => $employeeId, 'gross' => 1000000]]]]);
+        $I->seeResponseContainsJson(['data' => ['byEmployee' => [['employeeId' => $employeeId, 'gross' => 1149425]]]]);
 
         $this->purgeEmployee($I, $employeeId);
     }
@@ -950,13 +951,14 @@ final class PayrollCest
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
-        // Оклад 1 000 000 × 1.1 = 1 100 000 + премия 250 000 = 1 350 000;
-        // НДФЛ: (1 350 000 − 100 000) × 13 % = 162 500; взносы 30 % = 405 000.
+        // Оклад «на руки» 1 000 000 × 1.1 = 1 100 000 net → gross 1 249 425;
+        // + премия 250 000 = 1 499 425; НДФЛ: (1 499 425 − 100 000) × 13 % = 181 925;
+        // взносы 30 % = 449 828; к выплате 1 317 500.
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 1350000,
-            'ndfl' => 162500,
-            'contributions' => 405000,
-            'netAmount' => 1187500,
+            'grossAmount' => 1499425,
+            'ndfl' => 181925,
+            'contributions' => 449828,
+            'netAmount' => 1317500,
             'breakdown' => [
                 'salarySource' => ['type' => 'employee.salary'],
                 'districtCoefficient' => ['bps' => 11000],
@@ -970,7 +972,7 @@ final class PayrollCest
         $I->sendPOST("/payroll/{$paymentId}/recalculate");
         $I->seeResponseCodeIs(HttpCode::OK);
         $recalculated = json_decode($I->grabResponse(), true)['data'] ?? [];
-        $I->assertSame(1350000, $recalculated['grossAmount'] ?? null);
+        $I->assertSame(1499425, $recalculated['grossAmount'] ?? null);
         $I->assertNotNull($recalculated['recalculatedAt'] ?? null);
     }
 
@@ -998,13 +1000,13 @@ final class PayrollCest
             'periodEnd' => '2085-01-31',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
-        // 2 000 000: НДФЛ 1 000 000×13% + 1 000 000×15% = 280 000;
-        // взносы: 1 500 000×30% + 500 000×15.1% = 525 500.
+        // 2 000 000 net → gross 2 329 412; НДФЛ 13% от 2 329 412 = 329 412;
+        // взносы: 1 500 000×30% + 829 412×15.1% = 575 241.
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 2000000,
-            'ndfl' => 280000,
-            'contributions' => 525500,
-            'netAmount' => 1720000,
+            'grossAmount' => 2329412,
+            'ndfl' => 329412,
+            'contributions' => 575241,
+            'netAmount' => 2000000,
         ]]);
 
         $I->sendPOST('/payroll', [
@@ -1013,14 +1015,13 @@ final class PayrollCest
             'periodEnd' => '2085-02-28',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
-        // YTD база 4 000 000 → НДФЛ 130 000 + 2 900 000×15% = 565 000? нет:
-        // 130 000 + 3 000 000×15% = 580 000; минус 280 000 = 300 000.
-        // Взносы YTD: 450 000 + 2 500 000×15.1% = 827 500; минус 525 500 = 302 000.
+        // Месяц 2: YTD база 2 329 412 → gross 2 352 941; НДФЛ 13% + 15% = 352 941;
+        // взносы YTD: 1 500 000×30% + (2 352 941+2 352 941−1 500 000)×15.1% → к доплате 355 294.
         $I->seeResponseContainsJson(['data' => [
-            'grossAmount' => 2000000,
-            'ndfl' => 300000,
-            'contributions' => 302000,
-            'netAmount' => 1700000,
+            'grossAmount' => 2352941,
+            'ndfl' => 352941,
+            'contributions' => 355294,
+            'netAmount' => 2000000,
         ]]);
 
         $I->sendDELETE("/payroll/adjustments/999999999");

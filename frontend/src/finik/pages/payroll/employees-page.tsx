@@ -245,7 +245,7 @@ export function EmployeesPage() {
       id: 'salary',
       name: () => (
         <SortableHeader
-          label="Оклад"
+          label="Оклад (на руки)"
           field="salary"
           sort={filters.sort}
           order={filters.order}
@@ -382,7 +382,7 @@ export function EmployeesPage() {
                   {formatDateRu(employee.terminationDate)}
                 </DataCardRow>
               ) : null}
-              <DataCardRow label="Оклад">
+              <DataCardRow label="Оклад (на руки)">
                 <NumberCell value={formatKopecks(employee.salary, employee.currency)} />
               </DataCardRow>
               <DataCardRow label="День выплаты">

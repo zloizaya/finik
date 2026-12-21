@@ -116,16 +116,31 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             </span>
           </div>
           <div>
-            <span className={styles.label}>Оклад в месяц (с коэффициентом)</span>
+            <span className={styles.label}>Оклад в месяц (на руки)</span>
             <span>
               {kopecks(
-                breakdown.salary?.adjustedMonthlyKopecks ??
+                breakdown.salary?.adjustedMonthlyNetKopecks ??
+                  breakdown.districtCoefficient?.adjustedMonthlyNetKopecks ??
+                  breakdown.salary?.adjustedMonthlyKopecks ??
                   breakdown.districtCoefficient?.adjustedMonthlyKopecks ??
                   breakdown.salarySource?.baseMonthlyKopecks,
                 currency,
               )}
             </span>
           </div>
+          {breakdown.salary?.adjustedMonthlyGrossKopecks !== undefined ||
+          breakdown.districtCoefficient?.adjustedMonthlyGrossKopecks !== undefined ? (
+            <div>
+              <span className={styles.label}>Оклад в месяц (гросс)</span>
+              <span>
+                {kopecks(
+                  breakdown.salary?.adjustedMonthlyGrossKopecks ??
+                    breakdown.districtCoefficient?.adjustedMonthlyGrossKopecks,
+                  currency,
+                )}
+              </span>
+            </div>
+          ) : null}
         </div>
         {breakdown.salarySource?.contracts?.length ? (
           <ul className={styles.list}>
@@ -340,8 +355,8 @@ export function PayrollDetailsModal({
                 </span>
               </div>
               <div>
-                <span className={styles.label}>Начислено</span>
-                <span>{formatKopecks(payment.grossAmount, payment.currency)}</span>
+                <span className={styles.label}>Начислено (на руки)</span>
+                <span>{formatKopecks(payment.netAmount, payment.currency)}</span>
               </div>
               <div>
                 <span className={styles.label}>НДФЛ</span>
@@ -353,18 +368,14 @@ export function PayrollDetailsModal({
               </div>
               <div>
                 <span className={styles.label}>К выплате</span>
-                <span className={styles.strong}>{formatKopecks(payment.netAmount, payment.currency)}</span>
+                <span className={styles.strong}>
+                  {formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)}
+                </span>
               </div>
               {payment.deductionAmount && payment.deductionAmount > 0 ? (
                 <div>
                   <span className={styles.label}>Удержания по исполнительным документам</span>
                   <span>{formatKopecks(payment.deductionAmount, payment.currency)}</span>
-                </div>
-              ) : null}
-              {payment.payableAmount !== undefined && payment.payableAmount !== payment.netAmount ? (
-                <div>
-                  <span className={styles.label}>К выплате после удержаний</span>
-                  <span>{formatKopecks(payment.payableAmount, payment.currency)}</span>
                 </div>
               ) : null}
               {payment.recalculatedAt ? (
