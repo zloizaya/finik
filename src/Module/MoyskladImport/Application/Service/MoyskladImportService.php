@@ -826,12 +826,12 @@ final class MoyskladImportService implements MoyskladImportServiceInterface
 
     private function importInvoicesOut(MoyskladImportOptions $options, MoyskladImportSummary $summary): void
     {
-        $this->importInvoices('invoiceOut', 'invoiceOut', 'receivable', $options, $summary);
+        $this->importInvoices('invoiceout', 'invoiceOut', 'receivable', $options, $summary);
     }
 
     private function importInvoicesIn(MoyskladImportOptions $options, MoyskladImportSummary $summary): void
     {
-        $this->importInvoices('invoiceIn', 'invoiceIn', 'payable', $options, $summary);
+        $this->importInvoices('invoicein', 'invoiceIn', 'payable', $options, $summary);
     }
 
     private function importInvoices(
@@ -858,12 +858,12 @@ final class MoyskladImportService implements MoyskladImportServiceInterface
 
     private function importPaymentsIn(MoyskladImportOptions $options, MoyskladImportSummary $summary): void
     {
-        $this->importPayments('paymentIn', self::ENTITY_TYPE_PAYMENT_IN, 'income', $options, $summary);
+        $this->importPayments('paymentin', self::ENTITY_TYPE_PAYMENT_IN, 'income', $options, $summary);
     }
 
     private function importPaymentsOut(MoyskladImportOptions $options, MoyskladImportSummary $summary): void
     {
-        $this->importPayments('paymentOut', self::ENTITY_TYPE_PAYMENT_OUT, 'expense', $options, $summary);
+        $this->importPayments('paymentout', self::ENTITY_TYPE_PAYMENT_OUT, 'expense', $options, $summary);
     }
 
     private function importDemands(MoyskladImportOptions $options, MoyskladImportSummary $summary): void
