@@ -46,7 +46,7 @@ final class MoyskladDocumentMapperTest extends Unit
             'contract' => ['meta' => ['href' => 'https://api.moysklad.ru/api/remap/1.2/entity/contract/con-1']],
             'moment' => '2026-04-15 10:00:00',
             'paymentPlannedMoment' => '2026-04-20 00:00:00',
-            'sum' => 1234.56,
+            'sum' => 123456,
             'currency' => ['isoCode' => 'RUB'],
             'description' => 'Тестовый счёт',
         ], 'receivable');
@@ -72,7 +72,7 @@ final class MoyskladDocumentMapperTest extends Unit
             'number' => 'ВХ-2',
             'agent' => ['id' => 'cp-2'],
             'moment' => '2026-05-01 09:00:00+03:00',
-            'sum' => '1000.00',
+            'sum' => '100000',
             'currency' => 'USD',
             'rate' => ['value' => 90.5],
         ], 'payable');
@@ -90,7 +90,7 @@ final class MoyskladDocumentMapperTest extends Unit
     {
         $dto = $this->mapper->mapPayment([
             'id' => 'pay-1',
-            'sum' => 500.25,
+            'sum' => 50025,
             'currency' => ['isoCode' => 'USD'],
             'rate' => ['value' => 90.5],
             'moment' => '2026-04-15 12:30:00+03:00',

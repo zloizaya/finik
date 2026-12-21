@@ -433,7 +433,7 @@ final class MoyskladCatalogMapper
                 throw new MoyskladMappingException(sprintf('Поле %s имеет некорректную денежную сумму.', $key));
             }
 
-            return MoyskladMoneyConverter::rublesToKopecks($value);
+            return MoyskladMoneyConverter::apiMoneyToKopecks($value);
         }
 
         return null;
@@ -448,10 +448,10 @@ final class MoyskladCatalogMapper
         if (is_array($salePrices)) {
             $first = $salePrices[0] ?? $salePrices;
             if (is_array($first) && array_key_exists('value', $first) && (is_int($first['value']) || is_float($first['value']) || is_numeric($first['value']))) {
-                return MoyskladMoneyConverter::rublesToKopecks($first['value']);
+                return MoyskladMoneyConverter::apiMoneyToKopecks($first['value']);
             }
             if (is_int($first) || is_float($first) || is_numeric($first)) {
-                return MoyskladMoneyConverter::rublesToKopecks($first);
+                return MoyskladMoneyConverter::apiMoneyToKopecks($first);
             }
         }
 

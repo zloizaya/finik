@@ -59,4 +59,26 @@ final class MoyskladMoneyConverter
 
         return $kopecks;
     }
+
+    public static function apiMoneyToKopecks(mixed $value): int
+    {
+        if (is_int($value) || is_float($value)) {
+            $minor = (float) $value;
+        } elseif (is_string($value) && is_numeric(trim($value))) {
+            $minor = (float) trim($value);
+        } else {
+            throw new MoyskladMappingException('Сумма МойСклад должна быть числом.');
+        }
+
+        if (!is_finite($minor)) {
+            throw new MoyskladMappingException('Сумма МойСклад должна быть конечным числом.');
+        }
+
+        $kopecks = (int) round($minor);
+        if (abs($kopecks) > self::MAX_SAFE_INTEGER) {
+            throw new MoyskladMappingException(sprintf('Сумма МойСклад вне безопасного диапазона: %s.', (string) $value));
+        }
+
+        return $kopecks;
+    }
 }

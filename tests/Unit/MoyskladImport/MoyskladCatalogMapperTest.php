@@ -58,8 +58,8 @@ final class MoyskladCatalogMapperTest extends Unit
             'name' => '  Бумага А4  ',
             'article' => 'A4-500',
             'uom' => ['name' => 'пачка'],
-            'buyPrice' => ['value' => 150.5],
-            'salePrices' => [['value' => 250.25]],
+            'buyPrice' => ['value' => 15050],
+            'salePrices' => [['value' => 25025]],
             'vat' => 20,
             'archived' => true,
         ]);
@@ -108,7 +108,7 @@ final class MoyskladCatalogMapperTest extends Unit
             'id' => 'contract-1',
             'name' => 'Д-15',
             'moment' => '2026-03-01 10:00:00',
-            'sum' => 125000.5,
+            'sum' => 12500050,
             'agent' => ['meta' => ['href' => 'https://api.moysklad.ru/api/remap/1.2/entity/counterparty/abc-1']],
             'description' => 'Поставка бумаги',
         ]);
@@ -135,7 +135,7 @@ final class MoyskladCatalogMapperTest extends Unit
             'status' => 'paused',
             'startsAt' => '2026-04-01',
             'endsAt' => '2026-12-31',
-            'budgetAmount' => 5000.00,
+            'budgetAmount' => 500000.0,
             'customer' => ['meta' => ['href' => 'https://api.moysklad.ru/api/remap/1.2/entity/counterparty/cp-1']],
             'description' => 'Описание проекта',
         ]);

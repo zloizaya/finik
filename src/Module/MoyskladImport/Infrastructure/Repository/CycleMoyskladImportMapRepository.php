@@ -23,8 +23,11 @@ declare(strict_types=1);
 namespace App\Module\MoyskladImport\Infrastructure\Repository;
 
 use App\Module\MoyskladImport\Domain\Entity\MoyskladImportMap;
+use Cycle\ORM\Select;
 use App\Module\MoyskladImport\Domain\Repository\MoyskladImportMapRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
+
+use function iterator_to_array;
 
 final class CycleMoyskladImportMapRepository extends AbstractCycleRepository implements MoyskladImportMapRepositoryInterface
 {
@@ -48,6 +51,20 @@ final class CycleMoyskladImportMapRepository extends AbstractCycleRepository imp
         ]);
 
         return $map instanceof MoyskladImportMap ? $map : null;
+    }
+
+    /**
+     * @return list<MoyskladImportMap>
+     */
+    public function findAll(): array
+    {
+        /** @var Select<MoyskladImportMap> $select */
+        $select = $this->repository()->select();
+        $select->orderBy('id', 'ASC');
+        /** @var list<MoyskladImportMap> $items */
+        $items = iterator_to_array($select->fetchAll(), false);
+
+        return $items;
     }
 
     public function save(MoyskladImportMap $map): void

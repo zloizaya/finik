@@ -124,6 +124,29 @@ MOYSKLAD_BASE_URL=https://api.moysklad.ru/api/remap/1.2
   используется `rate.value` из ответа МойСклад, а при отсутствии обоих —
   пишется `warning` и запись пропускается без падения импорта.
 
+
+## Денежные единицы МойСклад
+
+В JSON API 1.2 денежные поля МойСклад (`sum`, `salePrices[].value`, `buyPrice.value`,
+`budgetAmount`, суммы документов) уже передаются в **копейках** (минорных единицах),
+поэтому импорт сохраняет их в Finik без умножения на 100. Курс `rate.value`
+передаётся в рублях за единицу валюты и переводится в копейки (×100) для fallback-
+конвертации. Курсы Finik (`CurrencyService`) имеют приоритет.
+
+## Служебные команды
+
+```bash
+php yii wallet:create "Основной" --currency=RUB
+php yii moysklad:clear
+php yii import:moysklad --entity=all
+```
+
+- `wallet:create <name> [--currency=RUB] [--legal-entity-id=N]` — создать кошелёк
+  (например, один дефолтный RUB-кошелёк для импорта платежей).
+- `moysklad:clear` — удалить все записи, импортированные из МойСклад (по карте
+  `moysklad_import_map`), и очистить саму карту импорта; удобно перед полным
+  повторным импортом.
+
 ## Тесты
 
 ```bash

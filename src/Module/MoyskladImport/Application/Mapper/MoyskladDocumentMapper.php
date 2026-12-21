@@ -259,7 +259,7 @@ final class MoyskladDocumentMapper
             throw new MoyskladMappingException(sprintf('Запись МойСклад (%s) содержит пустую сумму.', $label));
         }
 
-        return MoyskladMoneyConverter::rublesToKopecks($value);
+        return MoyskladMoneyConverter::apiMoneyToKopecks($value);
     }
 
     /**

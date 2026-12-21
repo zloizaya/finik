@@ -30,6 +30,11 @@ interface MoyskladImportMapRepositoryInterface
 
     public function findByMoyskladId(string $entityType, string $moyskladId): ?MoyskladImportMap;
 
+    /**
+     * @return list<MoyskladImportMap>
+     */
+    public function findAll(): array;
+
     public function save(MoyskladImportMap $map): void;
 
     public function delete(MoyskladImportMap $map): void;

@@ -55,4 +55,12 @@ final class MoyskladMoneyConverterTest extends Unit
             $this->addToAssertionCount(1);
         }
     }
+
+    public function testConvertsApiMoneyKopecks(): void
+    {
+        self::assertSame(5445000, MoyskladMoneyConverter::apiMoneyToKopecks(5445000.0));
+        self::assertSame(300000, MoyskladMoneyConverter::apiMoneyToKopecks('300000'));
+        self::assertSame(124, MoyskladMoneyConverter::apiMoneyToKopecks(123.6));
+        self::assertSame(0, MoyskladMoneyConverter::apiMoneyToKopecks('0'));
+    }
 }

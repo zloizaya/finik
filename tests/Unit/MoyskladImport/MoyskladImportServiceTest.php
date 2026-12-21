@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\MoyskladImport;
 
+use function array_values;
+
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Exception\DuplicateCounterpartyException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
@@ -321,6 +323,14 @@ final class InMemoryMoyskladImportMapRepository implements MoyskladImportMapRepo
 {
     /** @var array<string, MoyskladImportMap> */
     private array $maps = [];
+
+    /**
+     * @return list<MoyskladImportMap>
+     */
+    public function findAll(): array
+    {
+        return array_values($this->maps);
+    }
 
     public function findById(int $id): ?MoyskladImportMap
     {
