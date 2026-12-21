@@ -30,6 +30,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpWord\PhpWord;
 use PhpOffice\PhpWord\Writer\Word2007 as Word2007Writer;
+use ZipArchive;
 
 use function bin2hex;
 use function file_exists;
@@ -143,6 +144,55 @@ final class DealDocxCest
         Assert::assertGreaterThan(1_000, strlen($contents));
     }
 
+    public function dealItemsAreRenderedIntoDocxTable(ApiTester $I): void
+    {
+        $dealId = $this->createDeal($I, [
+            'title' => 'DOCX items ' . bin2hex(random_bytes(4)),
+            'amount' => 0,
+        ]);
+        $this->dealIds[] = $dealId;
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/deals/' . $dealId . '/items', [
+            'name' => 'Товар для документа A',
+            'quantity' => '2',
+            'price' => 10000,
+            'unit' => 'шт',
+            'vatRate' => 20,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->sendPOST('/deals/' . $dealId . '/items', [
+            'name' => 'Товар для документа B',
+            'quantity' => '1',
+            'price' => 5000,
+            'unit' => 'шт',
+            'vatRate' => null,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $templateId = $this->createTableTemplate($I);
+
+        $I->sendPOST('/deals/' . $dealId . '/documents', [
+            'documentType' => 'contract',
+            'templateId' => $templateId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $documentId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+        $this->documentIds[] = $documentId;
+
+        $I->deleteHeader('Content-Type');
+        $I->sendGET('/deals/' . $dealId . '/documents/' . $documentId . '/docx');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $contents = (string) $I->grabResponse();
+
+        $xml = $this->docxDocumentXml($contents);
+        Assert::assertStringContainsString('Товар для документа A', $xml);
+        Assert::assertStringContainsString('Товар для документа B', $xml);
+        Assert::assertStringContainsString('200,00', $xml);
+        Assert::assertStringContainsString('50,00', $xml);
+        Assert::assertStringNotContainsString('${item.', $xml);
+    }
+
     public function documentOfAnotherDealIsRejected(ApiTester $I): void
     {
         $dealId = $this->createDeal($I, ['title' => 'DOCX A ' . bin2hex(random_bytes(3))]);
@@ -229,6 +279,60 @@ final class DealDocxCest
         $this->templateIds[] = $templateId;
 
         return $templateId;
+    }
+
+    private function createTableTemplate(ApiTester $I): int
+    {
+        $phpWord = new PhpWord();
+        $section = $phpWord->addSection();
+        $section->addText('Позиций: {{items_count}}');
+        $table = $section->addTable();
+        $table->addRow();
+        $table->addCell(2000)->addText('${item.name}');
+        $table->addCell(1000)->addText('${item.quantity}');
+        $table->addCell(1500)->addText('${item.unit}');
+        $table->addCell(1500)->addText('${item.price}');
+        $table->addCell(1500)->addText('${item.amount}');
+
+        $path = $this->tempPath('table.docx');
+        (new Word2007Writer($phpWord))->save($path);
+        $contents = (string) file_get_contents($path);
+
+        $I->deleteHeader('Content-Type');
+        $I->sendPOST('/document-templates', [
+            'name' => 'Табличный шаблон сделки ' . bin2hex(random_bytes(4)),
+            'documentType' => 'contract',
+        ], [
+            'file' => [
+                'name' => 'template.docx',
+                'type' => 'application/msword',
+                'error' => UPLOAD_ERR_OK,
+                'size' => strlen($contents),
+                'tmp_name' => $path,
+            ],
+        ]);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $templateId = (int) ($I->grabDataFromResponseByJsonPath('$.data.template.id')[0] ?? 0);
+        $this->templateIds[] = $templateId;
+
+        return $templateId;
+    }
+
+    private function docxDocumentXml(string $contents): string
+    {
+        $path = $this->tempPath('rendered.docx');
+        file_put_contents($path, $contents);
+        $zip = new ZipArchive();
+        if ($zip->open($path) !== true) {
+            throw new \RuntimeException('Cannot open rendered DOCX.');
+        }
+        try {
+            return (string) $zip->getFromName('word/document.xml');
+        } finally {
+            $zip->close();
+        }
     }
 
     private function createXlsxTemplate(ApiTester $I): int

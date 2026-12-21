@@ -38,7 +38,14 @@ final readonly class StockBalance
         public Product $product,
         public Warehouse $warehouse,
         public int $quantity,
+        public int $reserve = 0,
+        public ?int $minStock = null,
     ) {
+    }
+
+    public function getAvailable(): int
+    {
+        return $this->quantity - $this->reserve;
     }
 
     /** Средняя себестоимость единицы в копейках (0, если остаток <= 0). */
@@ -58,6 +65,9 @@ final readonly class StockBalance
             'warehouseId' => $this->warehouse->getId(),
             'warehouseName' => $this->warehouse->getName(),
             'quantity' => $this->quantity,
+            'reserve' => $this->reserve,
+            'available' => $this->getAvailable(),
+            'minStock' => $this->minStock ?? $this->product->getMinStock(),
         ];
     }
 }

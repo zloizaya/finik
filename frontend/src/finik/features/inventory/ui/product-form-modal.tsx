@@ -22,7 +22,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Checkbox, Dialog, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
@@ -40,6 +40,14 @@ const schema = z.object({
   salePrice: z.string(),
   vatRate: z.string(),
   isActive: z.boolean(),
+  article: z.string().trim().max(255, 'Не больше 255 символов'),
+  code: z.string().trim().max(64, 'Не больше 64 символов'),
+  minStock: z.string().trim().regex(/^\d*$/, 'Целое неотрицательное число'),
+  trackingType: z.string(),
+  vatEnabled: z.boolean(),
+  isWeighted: z.boolean(),
+  isSerialTrackable: z.boolean(),
+  description: z.string().trim(),
 });
 
 type ProductFormValues = z.infer<typeof schema>;
@@ -54,6 +62,14 @@ function fromProduct(product?: Product | null): ProductFormValues {
     vatRate:
       product?.vatRate !== null && product?.vatRate !== undefined ? String(product.vatRate) : '',
     isActive: product?.isActive ?? true,
+    article: product?.article ?? '',
+    code: product?.code ?? '',
+    minStock: product?.minStock !== null && product?.minStock !== undefined ? String(product.minStock) : '',
+    trackingType: product?.trackingType ?? '',
+    vatEnabled: product?.vatEnabled ?? true,
+    isWeighted: product?.isWeighted ?? false,
+    isSerialTrackable: product?.isSerialTrackable ?? false,
+    description: product?.description ?? '',
   };
 }
 
@@ -91,6 +107,14 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
       salePrice: parseRublesInput(values.salePrice) ?? 0,
       vatRate: values.vatRate.trim() === '' ? null : Number(values.vatRate.replace(',', '.')),
       isActive: values.isActive,
+      article: values.article === '' ? null : values.article,
+      code: values.code === '' ? null : values.code,
+      minStock: values.minStock === '' ? null : Number(values.minStock),
+      trackingType: values.trackingType === '' ? null : values.trackingType,
+      vatEnabled: values.vatEnabled,
+      isWeighted: values.isWeighted,
+      isSerialTrackable: values.isSerialTrackable,
+      description: values.description === '' ? null : values.description,
     };
 
     try {
@@ -115,7 +139,9 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
     }
   });
 
-  const fieldProps = (field: 'sku' | 'name' | 'unit' | 'vatRate') => ({
+  const fieldProps = (
+    field: 'sku' | 'name' | 'unit' | 'vatRate' | 'article' | 'code' | 'minStock' | 'description',
+  ) => ({
     // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
     value: form.watch(field),
     onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
@@ -168,6 +194,11 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
               qa="product-name-input"
             />
             <div className={styles.grid}>
+              <TextInput label="Артикул поставщика" placeholder="ART-001" {...fieldProps('article')} qa="product-article-input" />
+              <TextInput label="Код" placeholder="00042" {...fieldProps('code')} qa="product-code-input" />
+              <TextInput label="Минимальный остаток" placeholder="5" {...fieldProps('minStock')} qa="product-min-stock-input" />
+            </div>
+            <div className={styles.grid}>
               {moneyField('costPrice')}
               {moneyField('salePrice')}
               <TextInput
@@ -177,13 +208,56 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
                 qa="product-vat-rate-input"
               />
             </div>
-            <Checkbox
-              checked={form.watch('isActive')}
-              onUpdate={(checked) => form.setValue('isActive', checked)}
-              qa="product-is-active-checkbox"
-            >
-              Товар активен
-            </Checkbox>
+            <div className={styles.grid}>
+              <div className={styles.field}>
+                <span className={styles.label}>Тип маркировки</span>
+                <Select
+                  value={form.watch('trackingType') === '' ? [] : [form.watch('trackingType')]}
+                  options={[
+                    { value: '', content: 'Не маркируется' },
+                    { value: 'FOOD_SUPPLEMENT', content: 'Пищевые добавки' },
+                    { value: 'MEDICAL_DEVICES', content: 'Медицинские изделия' },
+                    { value: 'PET_FOOD', content: 'Корма для животных' },
+                    { value: 'AUTO_FLUIDS', content: 'Автомобильные жидкости' },
+                    { value: 'GROCERY', content: 'Бакалея' },
+                    { value: 'CHEMISTRY', content: 'Химия' },
+                  ]}
+                  onUpdate={(selected) => form.setValue('trackingType', selected[0] ?? '', { shouldValidate: true })}
+                  qa="product-tracking-type-select"
+                />
+              </div>
+              <TextInput label="Описание" placeholder="Описание товара" {...fieldProps('description')} qa="product-description-input" />
+            </div>
+            <div className={styles.grid}>
+              <Checkbox
+                checked={form.watch('isActive')}
+                onUpdate={(checked) => form.setValue('isActive', checked)}
+                qa="product-is-active-checkbox"
+              >
+                Товар активен
+              </Checkbox>
+              <Checkbox
+                checked={form.watch('vatEnabled')}
+                onUpdate={(checked) => form.setValue('vatEnabled', checked)}
+                qa="product-vat-enabled-checkbox"
+              >
+                НДС включён
+              </Checkbox>
+              <Checkbox
+                checked={form.watch('isWeighted')}
+                onUpdate={(checked) => form.setValue('isWeighted', checked)}
+                qa="product-weighted-checkbox"
+              >
+                Весовой товар
+              </Checkbox>
+              <Checkbox
+                checked={form.watch('isSerialTrackable')}
+                onUpdate={(checked) => form.setValue('isSerialTrackable', checked)}
+                qa="product-serial-checkbox"
+              >
+                Учёт по сериям
+              </Checkbox>
+            </div>
           </div>
         </form>
       </Dialog.Body>

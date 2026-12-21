@@ -128,7 +128,7 @@ interface DocumentTemplateServiceInterface
      * Принимаются только DOCX-шаблоны. Если в файле есть плейсхолдеры, для
      * которых не передано значение, бросается исключение со списком ключей.
      *
-     * @param array<string, scalar|null> $values карта `ключ плейсхолдера → значение`
+     * @param array<string, mixed> $values карта `ключ плейсхолдера → значение`; `items` — строки позиций
      *
      * @throws DocumentTemplateNotFoundException
      * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException

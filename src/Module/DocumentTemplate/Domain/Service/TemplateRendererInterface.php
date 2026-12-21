@@ -46,7 +46,7 @@ interface TemplateRendererInterface
      * `application/vnd.openxmlformats-officedocument.wordprocessingml.document`.
      * Значения подставляются в копию пакета, исходник не меняется.
      *
-     * @param array<string, string> $values карта `ключ плейсхолдера → значение`
+     * @param array<string, mixed> $values карта `ключ плейсхолдера → значение`; `items` — строки таблицы
      *
      * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException
      * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException

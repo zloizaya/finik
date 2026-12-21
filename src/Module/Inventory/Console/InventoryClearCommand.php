@@ -22,8 +22,10 @@ declare(strict_types=1);
 
 namespace App\Module\Inventory\Console;
 
+use App\Module\Inventory\Domain\Repository\ProductFolderRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -43,8 +45,10 @@ use Symfony\Component\Console\Output\OutputInterface;
 final class InventoryClearCommand extends Command
 {
     public function __construct(
+        private readonly StockRepositoryInterface $stockRepository,
         private readonly StockMovementRepositoryInterface $movementRepository,
         private readonly ProductRepositoryInterface $productRepository,
+        private readonly ProductFolderRepositoryInterface $folderRepository,
         private readonly WarehouseRepositoryInterface $warehouseRepository,
     ) {
         parent::__construct();
@@ -52,8 +56,10 @@ final class InventoryClearCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
+        $this->stockRepository->deleteAll();
         $this->movementRepository->deleteAll();
         $this->productRepository->deleteAll();
+        $this->folderRepository->deleteAll();
         $this->warehouseRepository->deleteAll();
         $output->writeln('Stock movements, products and warehouses cleared.');
 

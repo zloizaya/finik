@@ -91,8 +91,10 @@ use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Import\Api\Controller\ImportController;
 use App\Module\Job\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
+use App\Module\Inventory\Api\Controller\InventoryController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
 use App\Module\Inventory\Api\Controller\ProductController;
+use App\Module\Inventory\Api\Controller\ProductFolderController;
 use App\Module\Inventory\Api\Controller\PurchaseBatchController;
 use App\Module\Inventory\Api\Controller\PurchaseRequestController;
 use App\Module\Inventory\Api\Controller\StockController;
@@ -2001,7 +2003,24 @@ return [
         ->action([ProductController::class, 'delete'])
         ->name('product/delete'),
 
-    Route::get('/warehouses')
+    Route::get('/product-folders')
+        ->action([ProductFolderController::class, 'index'])
+        ->name('product/folder-index'),
+    Route::post('/product-folders')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductFolderController::class, 'create'])
+        ->name('product/folder-create'),
+    Route::get('/product-folders/{id}')
+        ->action([ProductFolderController::class, 'view'])
+        ->name('product/folder-view'),
+    Route::patch('/product-folders/{id}')
+        ->action([ProductFolderController::class, 'update'])
+        ->name('product/folder-update'),
+    Route::delete('/product-folders/{id}')
+        ->action([ProductFolderController::class, 'delete'])
+        ->name('product/folder-delete'),
+
+        Route::get('/warehouses')
         ->action([WarehouseController::class, 'index'])
         ->name('warehouse/index'),
     Route::post('/warehouses')
@@ -2040,6 +2059,34 @@ return [
     Route::get('/reports/inventory-valuation')
         ->action([InventoryReportController::class, 'valuation'])
         ->name('stock/inventory-valuation'),
+
+    Route::get('/inventory/stock')
+        ->action([InventoryController::class, 'stock'])
+        ->name('inventory/stock'),
+    Route::get('/inventory/stock/{productId}/{warehouseId}')
+        ->action([InventoryController::class, 'stockView'])
+        ->name('inventory/stock-view'),
+    Route::get('/inventory/movements')
+        ->action([InventoryController::class, 'movements'])
+        ->name('inventory/movements'),
+    Route::post('/inventory/movements')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InventoryController::class, 'createMovement'])
+        ->name('inventory/movement-create'),
+    Route::get('/inventory/movements/{id}')
+        ->action([InventoryController::class, 'movementView'])
+        ->name('inventory/movement-view'),
+    Route::get('/inventory/turnover')
+        ->action([InventoryController::class, 'turnover'])
+        ->name('inventory/turnover'),
+    Route::post('/inventory/reserve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InventoryController::class, 'reserve'])
+        ->name('inventory/reserve'),
+    Route::post('/inventory/unreserve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InventoryController::class, 'unreserve'])
+        ->name('inventory/unreserve'),
 
     Route::get('/purchase-requests')
         ->action([PurchaseRequestController::class, 'index'])

@@ -43,6 +43,18 @@ class StockMovement
     #[RefersTo(target: Warehouse::class, innerKey: 'warehouse_id', fkAction: 'CASCADE')]
     private Warehouse $warehouse;
 
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $toWarehouseId = null;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $documentId = null;
+
+    #[Column(type: 'string(64)', nullable: true)]
+    private ?string $documentNumber = null;
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $comment = null;
+
     /** in|out|adjustment — см. StockMovementType. */
     #[Column(type: 'string(16)')]
     private string $type;
@@ -81,6 +93,10 @@ class StockMovement
         ?int $unitCost = null,
         ?int $transactionId = null,
         ?int $projectId = null,
+        ?int $toWarehouseId = null,
+        ?int $documentId = null,
+        ?string $documentNumber = null,
+        ?string $comment = null,
     ) {
         $this->product = $product;
         $this->warehouse = $warehouse;
@@ -91,6 +107,10 @@ class StockMovement
         $this->changeUnitCost($unitCost);
         $this->transactionId = $transactionId;
         $this->projectId = $projectId;
+        $this->toWarehouseId = $toWarehouseId;
+        $this->documentId = $documentId;
+        $this->documentNumber = $documentNumber;
+        $this->comment = $comment;
     }
 
     public function getId(): ?int
@@ -214,5 +234,62 @@ class StockMovement
     public function getTotalCost(): int
     {
         return $this->getSignedQuantity() * ($this->unitCost ?? 0);
+    }
+
+    public function getToWarehouseId(): ?int
+    {
+        return $this->toWarehouseId;
+    }
+
+    public function getDocumentId(): ?int
+    {
+        return $this->documentId;
+    }
+
+    public function getDocumentNumber(): ?string
+    {
+        return $this->documentNumber;
+    }
+
+    public function getComment(): ?string
+    {
+        return $this->comment;
+    }
+
+    public function changeToWarehouseId(?int $toWarehouseId): void
+    {
+        $this->toWarehouseId = $toWarehouseId;
+    }
+
+    public function changeDocument(?int $documentId, ?string $documentNumber): void
+    {
+        $this->documentId = $documentId;
+        $this->documentNumber = $documentNumber;
+    }
+
+    public function changeComment(?string $comment): void
+    {
+        $this->comment = $comment;
+    }
+
+    public function signedQuantityForWarehouse(int $warehouseId): int
+    {
+        $type = $this->getTypeEnum();
+        if ($type === StockMovementType::MOVE) {
+            if ($this->toWarehouseId === $warehouseId) {
+                return $this->quantity;
+            }
+            if ((int) $this->getWarehouse()->getId() === $warehouseId) {
+                return -$this->quantity;
+            }
+
+            return 0;
+        }
+
+        if ((int) $this->getWarehouse()->getId() !== $warehouseId) {
+            return 0;
+        }
+
+        return $this->signedQuantityFor($this->quantity);
     }
 }

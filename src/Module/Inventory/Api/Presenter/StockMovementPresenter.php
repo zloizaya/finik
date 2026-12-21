@@ -51,6 +51,10 @@ final readonly class StockMovementPresenter implements PresenterInterface
             'totalCost' => $value->getTotalCost(),
             'date' => $value->getDate()->format('Y-m-d'),
             'transactionId' => $value->getTransactionId(),
+            'toWarehouseId' => $value->getToWarehouseId(),
+            'documentId' => $value->getDocumentId(),
+            'documentNumber' => $value->getDocumentNumber(),
+            'comment' => $value->getComment(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
         ];
     }

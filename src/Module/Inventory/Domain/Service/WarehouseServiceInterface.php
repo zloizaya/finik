@@ -51,7 +51,13 @@ interface WarehouseServiceInterface
     /**
      * @throws WarehouseNameAlreadyExistsException название уже занято (409)
      */
-    public function create(string $name, ?string $address): Warehouse;
+    public function create(
+        string $name,
+        ?string $address,
+        ?string $code = null,
+        bool $isActive = true,
+        ?int $legalEntityId = null,
+    ): Warehouse;
 
     /**
      * @param array<string, mixed> $fields

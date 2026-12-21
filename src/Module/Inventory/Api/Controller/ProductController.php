@@ -43,6 +43,7 @@ use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use function is_array;
 
 final readonly class ProductController
 {
@@ -106,6 +107,17 @@ final readonly class ProductController
                 new OA\Property(property: 'salePrice', type: 'integer', description: 'Цена продажи в копейках', example: 6990000),
                 new OA\Property(property: 'vatRate', type: 'integer', description: 'Ставка НДС, % (null — без НДС)', example: 20),
                 new OA\Property(property: 'isActive', type: 'boolean', example: true),
+                new OA\Property(property: 'article', type: 'string', description: 'Артикул поставщика'),
+                new OA\Property(property: 'code', type: 'string', description: 'Код товара'),
+                new OA\Property(property: 'barcodes', type: 'array', items: new OA\Items(type: 'string')),
+                new OA\Property(property: 'isWeighted', type: 'boolean'),
+                new OA\Property(property: 'isSerialTrackable', type: 'boolean'),
+                new OA\Property(property: 'trackingType', type: 'string', enum: ['NOT_TRACKED','FOOD_SUPPLEMENT','MEDICAL_DEVICES','PET_FOOD','AUTO_FLUIDS','GROCERY','CHEMISTRY']),
+                new OA\Property(property: 'vatEnabled', type: 'boolean'),
+                new OA\Property(property: 'folderId', type: 'integer'),
+                new OA\Property(property: 'salePrices', type: 'array', items: new OA\Items(type: 'object')),
+                new OA\Property(property: 'description', type: 'string'),
+                new OA\Property(property: 'minStock', type: 'integer'),
             ]),
         ),
         responses: [
@@ -126,20 +138,52 @@ final readonly class ProductController
             'salePrice' => [new Integer(min: 0, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
+            'article' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'code' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
+            'isWeighted' => [new BooleanValue(skipOnEmpty: true)],
+            'isSerialTrackable' => [new BooleanValue(skipOnEmpty: true)],
+            'trackingType' => [new StringValue(skipOnEmpty: true)],
+            'vatEnabled' => [new BooleanValue(skipOnEmpty: true)],
+            'folderId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'description' => [new StringValue(skipOnEmpty: true)],
+            'minStock' => [new Integer(min: 0, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
+        if (array_key_exists('barcodes', $data) && !is_array($data['barcodes'])) {
+            return $this->responseFactory->fail('Barcodes must be an array.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        if (array_key_exists('salePrices', $data) && !is_array($data['salePrices'])) {
+            return $this->responseFactory->fail('Sale prices must be an array.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
         try {
+            /** @var array<array-key, mixed> $barcodes */
+            $barcodes = $data['barcodes'] ?? [];
+            /** @var array<array-key, mixed> $salePrices */
+            $salePrices = $data['salePrices'] ?? [];
+
             $product = $this->service->create(
                 (string) $data['sku'],
                 (string) $data['name'],
-                (string) ($data['unit'] ?? 'шт'),
+                (string) ($data['unit'] ?? $data['uom'] ?? 'шт'),
                 isset($data['costPrice']) ? (int) $data['costPrice'] : 0,
                 isset($data['salePrice']) ? (int) $data['salePrice'] : 0,
                 isset($data['vatRate']) ? (int) $data['vatRate'] : null,
+                article: isset($data['article']) && $data['article'] !== '' ? (string) $data['article'] : null,
+                code: isset($data['code']) && $data['code'] !== '' ? (string) $data['code'] : null,
+                barcodes: $barcodes,
+                isWeighted: self::boolOrNull($data, 'isWeighted') ?? false,
+                isSerialTrackable: self::boolOrNull($data, 'isSerialTrackable') ?? false,
+                trackingType: isset($data['trackingType']) && $data['trackingType'] !== '' ? (string) $data['trackingType'] : null,
+                vatEnabled: self::boolOrNull($data, 'vatEnabled') ?? true,
+                folderId: isset($data['folderId']) && $data['folderId'] !== '' ? (int) $data['folderId'] : null,
+                salePrices: $salePrices,
+                description: isset($data['description']) && $data['description'] !== '' ? (string) $data['description'] : null,
+                minStock: isset($data['minStock']) && $data['minStock'] !== '' ? (int) $data['minStock'] : null,
             );
 
             // Новый товар по умолчанию активен; явный isActive=false снимает активность.
@@ -194,6 +238,17 @@ final readonly class ProductController
                 new OA\Property(property: 'salePrice', type: 'integer'),
                 new OA\Property(property: 'vatRate', type: 'integer', description: 'null — без НДС'),
                 new OA\Property(property: 'isActive', type: 'boolean'),
+                new OA\Property(property: 'article', type: 'string'),
+                new OA\Property(property: 'code', type: 'string'),
+                new OA\Property(property: 'barcodes', type: 'array', items: new OA\Items(type: 'string')),
+                new OA\Property(property: 'isWeighted', type: 'boolean'),
+                new OA\Property(property: 'isSerialTrackable', type: 'boolean'),
+                new OA\Property(property: 'trackingType', type: 'string'),
+                new OA\Property(property: 'vatEnabled', type: 'boolean'),
+                new OA\Property(property: 'folderId', type: 'integer'),
+                new OA\Property(property: 'salePrices', type: 'array', items: new OA\Items(type: 'object')),
+                new OA\Property(property: 'description', type: 'string'),
+                new OA\Property(property: 'minStock', type: 'integer'),
             ]),
         ),
         responses: [
@@ -238,6 +293,46 @@ final readonly class ProductController
             $rules['isActive'] = [new BooleanValue()];
         }
 
+        if (array_key_exists('uom', $data) && !array_key_exists('unit', $data)) {
+            $rules['uom'] = [new StringValue(), new Length(min: 1, max: 16)];
+        }
+
+        if (array_key_exists('article', $data)) {
+            $rules['article'] = [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('code', $data)) {
+            $rules['code'] = [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('isWeighted', $data)) {
+            $rules['isWeighted'] = [new BooleanValue()];
+        }
+
+        if (array_key_exists('isSerialTrackable', $data)) {
+            $rules['isSerialTrackable'] = [new BooleanValue()];
+        }
+
+        if (array_key_exists('trackingType', $data)) {
+            $rules['trackingType'] = [new StringValue(skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('vatEnabled', $data)) {
+            $rules['vatEnabled'] = [new BooleanValue()];
+        }
+
+        if (array_key_exists('folderId', $data)) {
+            $rules['folderId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('description', $data)) {
+            $rules['description'] = [new StringValue(skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('minStock', $data)) {
+            $rules['minStock'] = [new Integer(min: 0, skipOnEmpty: true)];
+        }
+
         if ($rules === []) {
             return $this->responseFactory->fail('No fields to update.', httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -246,6 +341,13 @@ final readonly class ProductController
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
+        }
+
+        if (array_key_exists('barcodes', $data) && !is_array($data['barcodes'])) {
+            return $this->responseFactory->fail('Barcodes must be an array.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        if (array_key_exists('salePrices', $data) && !is_array($data['salePrices'])) {
+            return $this->responseFactory->fail('Sale prices must be an array.', httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
         /** @var array<string, mixed> $fields */

@@ -26,6 +26,7 @@ use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
 use Cycle\ORM\Entity\Behavior\UpdatedAt;
+use App\Module\Inventory\Domain\Enum\ProductTrackingType;
 use DateTimeImmutable;
 use InvalidArgumentException;
 
@@ -60,6 +61,41 @@ class Product
     #[Column(type: 'integer', nullable: true)]
     private ?int $vatRate = null;
 
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $article = null;
+
+    #[Column(type: 'string(64)', nullable: true)]
+    private ?string $code = null;
+
+    /** @var list<string> */
+    #[Column(type: 'json', typecast: 'json')]
+    private array $barcodes = [];
+
+    #[Column(type: 'boolean', defaultValue: false)]
+    private bool $isWeighted = false;
+
+    #[Column(type: 'boolean', defaultValue: false)]
+    private bool $isSerialTrackable = false;
+
+    #[Column(type: 'string(32)', nullable: true)]
+    private ?string $trackingType = null;
+
+    #[Column(type: 'boolean', defaultValue: true)]
+    private bool $vatEnabled = true;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $folderId = null;
+
+    /** @var list<array{priceTypeId: ?int, value: int}> */
+    #[Column(type: 'json', typecast: 'json')]
+    private array $salePrices = [];
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $description = null;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $minStock = null;
+
     #[Column(type: 'boolean', defaultValue: true)]
     private bool $isActive = true;
 
@@ -76,6 +112,17 @@ class Product
         int $costPrice = 0,
         int $salePrice = 0,
         ?int $vatRate = null,
+        ?string $article = null,
+        ?string $code = null,
+        array $barcodes = [],
+        bool $isWeighted = false,
+        bool $isSerialTrackable = false,
+        ?string $trackingType = null,
+        bool $vatEnabled = true,
+        ?int $folderId = null,
+        array $salePrices = [],
+        ?string $description = null,
+        ?int $minStock = null,
     ) {
         $this->sku = self::assertSku($sku);
         $this->name = self::assertName($name);
@@ -84,6 +131,17 @@ class Product
         $this->changeCostPrice($costPrice);
         $this->changeSalePrice($salePrice);
         $this->changeVatRate($vatRate);
+        $this->changeArticle($article);
+        $this->changeCode($code);
+        $this->changeBarcodes($barcodes);
+        $this->changeWeighted($isWeighted);
+        $this->changeSerialTrackable($isSerialTrackable);
+        $this->changeTrackingType($trackingType);
+        $this->changeVatEnabled($vatEnabled);
+        $this->changeFolderId($folderId);
+        $this->changeSalePrices($salePrices);
+        $this->changeDescription($description);
+        $this->changeMinStock($minStock);
     }
 
     public static function assertSku(string $value): string
@@ -234,6 +292,179 @@ class Product
     public function changeVatRate(?int $vatRate): void
     {
         $this->vatRate = self::assertVatRate($vatRate);
+    }
+
+    public function getArticle(): ?string
+    {
+        return $this->article;
+    }
+
+    public function changeArticle(?string $article): void
+    {
+        $article = $article !== null ? trim($article) : null;
+        $this->article = $article === '' ? null : $article;
+    }
+
+    public function getCode(): ?string
+    {
+        return $this->code;
+    }
+
+    public function changeCode(?string $code): void
+    {
+        $code = $code !== null ? trim($code) : null;
+        $this->code = $code === '' ? null : $code;
+    }
+
+    /** @return list<string> */
+    public function getBarcodes(): array
+    {
+        return $this->barcodes;
+    }
+
+    /** @param array<array-key, mixed>|null $barcodes */
+    public function changeBarcodes(?array $barcodes): void
+    {
+        $result = [];
+        foreach ($barcodes ?? [] as $barcode) {
+            if (!is_string($barcode)) {
+                throw new InvalidArgumentException('Barcode must be a string.');
+            }
+            $barcode = trim($barcode);
+            if ($barcode === '') {
+                throw new InvalidArgumentException('Barcode must not be empty.');
+            }
+            if (!in_array($barcode, $result, true)) {
+                $result[] = $barcode;
+            }
+        }
+        $this->barcodes = $result;
+    }
+
+    public function isWeighted(): bool
+    {
+        return $this->isWeighted;
+    }
+
+    public function changeWeighted(bool $isWeighted): void
+    {
+        $this->isWeighted = $isWeighted;
+    }
+
+    public function isSerialTrackable(): bool
+    {
+        return $this->isSerialTrackable;
+    }
+
+    public function changeSerialTrackable(bool $isSerialTrackable): void
+    {
+        $this->isSerialTrackable = $isSerialTrackable;
+    }
+
+    public function getTrackingType(): ?string
+    {
+        return $this->trackingType;
+    }
+
+    public function changeTrackingType(?string $trackingType): void
+    {
+        $this->trackingType = ProductTrackingType::fromNullable($trackingType)?->value;
+    }
+
+    public function isVatEnabled(): bool
+    {
+        return $this->vatEnabled;
+    }
+
+    public function changeVatEnabled(bool $vatEnabled): void
+    {
+        $this->vatEnabled = $vatEnabled;
+    }
+
+    public function getFolderId(): ?int
+    {
+        return $this->folderId;
+    }
+
+    public function changeFolderId(?int $folderId): void
+    {
+        if ($folderId !== null && $folderId <= 0) {
+            throw new InvalidArgumentException('Folder ID must be positive.');
+        }
+        $this->folderId = $folderId;
+    }
+
+    /** @return list<array{priceTypeId: ?int, value: int}> */
+    public function getSalePrices(): array
+    {
+        return $this->salePrices;
+    }
+
+    /** @param array<array-key, mixed>|null $salePrices */
+    public function changeSalePrices(?array $salePrices): void
+    {
+        $result = [];
+        foreach ($salePrices ?? [] as $price) {
+            if (is_int($price) || is_float($price)) {
+                $value = (int) round($price);
+                $priceTypeId = null;
+            } elseif (is_array($price)) {
+                $rawValue = $price['value'] ?? null;
+                if (!is_int($rawValue) && !is_numeric($rawValue)) {
+                    throw new InvalidArgumentException('Sale price value must be an integer.');
+                }
+                $value = (int) round((float) $rawValue);
+                $rawType = $price['priceTypeId'] ?? null;
+                $priceTypeId = null;
+                if ($rawType !== null) {
+                    if (!is_int($rawType) || $rawType <= 0) {
+                        throw new InvalidArgumentException('Sale price type ID must be positive.');
+                    }
+                    $priceTypeId = $rawType;
+                }
+            } else {
+                throw new InvalidArgumentException('Sale price must be an array.');
+            }
+            if ($value < 0) {
+                throw new InvalidArgumentException('Sale price must not be negative.');
+            }
+            $result[] = ['priceTypeId' => $priceTypeId, 'value' => $value];
+        }
+        $this->salePrices = $result;
+    }
+
+    public function getDescription(): ?string
+    {
+        return $this->description;
+    }
+
+    public function changeDescription(?string $description): void
+    {
+        $description = $description !== null ? trim($description) : null;
+        $this->description = $description === '' ? null : $description;
+    }
+
+    public function getMinStock(): ?int
+    {
+        return $this->minStock;
+    }
+
+    public function changeMinStock(?int $minStock): void
+    {
+        if ($minStock !== null && $minStock < 0) {
+            throw new InvalidArgumentException('Minimum stock must not be negative.');
+        }
+        $this->minStock = $minStock;
+    }
+
+    public function getUom(): string
+    {
+        return $this->unit;
+    }
+
+    public function changeUom(string $uom): void
+    {
+        $this->changeUnit($uom);
     }
 
     public function activate(): void

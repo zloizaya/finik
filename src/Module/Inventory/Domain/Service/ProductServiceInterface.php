@@ -63,6 +63,17 @@ interface ProductServiceInterface
         int $costPrice,
         int $salePrice,
         ?int $vatRate,
+        ?string $article = null,
+        ?string $code = null,
+        array $barcodes = [],
+        bool $isWeighted = false,
+        bool $isSerialTrackable = false,
+        ?string $trackingType = null,
+        bool $vatEnabled = true,
+        ?int $folderId = null,
+        array $salePrices = [],
+        ?string $description = null,
+        ?int $minStock = null,
     ): Product;
 
     /**

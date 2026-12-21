@@ -31,9 +31,13 @@ use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Service\DealItemServiceInterface;
+use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use Cycle\Database\DatabaseInterface;
+use InvalidArgumentException;
 
 use function array_key_exists;
+use function trim;
 
 final readonly class DealItemService implements DealItemServiceInterface
 {
@@ -42,6 +46,7 @@ final readonly class DealItemService implements DealItemServiceInterface
         private DealItemRepositoryInterface $items,
         private DatabaseInterface $database,
         private AuditServiceInterface $audit,
+        private ?ProductRepositoryInterface $products = null,
     ) {
     }
 
@@ -91,7 +96,9 @@ final readonly class DealItemService implements DealItemServiceInterface
             $item->changeVatRate($data['vatRate'] === null ? null : (int) $data['vatRate']);
         }
         if (array_key_exists('productId', $data)) {
-            $item->changeProductId($data['productId'] === null ? null : (int) $data['productId']);
+            $productId = $data['productId'] === null ? null : (int) $data['productId'];
+            $this->requireProductOrNull($productId);
+            $item->changeProductId($productId);
         }
         if (array_key_exists('sortOrder', $data)) {
             $item->changeSortOrder((int) $data['sortOrder']);
@@ -153,7 +160,18 @@ final readonly class DealItemService implements DealItemServiceInterface
     private function makeItem(int $dealId, array $data, int $sortOrder): DealItem
     {
         $productId = $data['productId'] ?? null;
+        $productId = $productId === null ? null : (int) $productId;
+        $product = $this->requireProductOrNull($productId);
+
+        $unit = $data['unit'] ?? null;
+        if ($unit === null || trim((string) $unit) === '') {
+            $unit = $product?->getUom() ?? 'шт';
+        }
+
         $vatRate = $data['vatRate'] ?? null;
+        if (!array_key_exists('vatRate', $data) && $product !== null) {
+            $vatRate = $product->isVatEnabled() ? $product->getVatRate() : null;
+        }
         $externalId = $data['externalId'] ?? null;
         $source = $data['source'] ?? null;
 
@@ -162,13 +180,29 @@ final readonly class DealItemService implements DealItemServiceInterface
             name: (string) $data['name'],
             quantity: (string) $data['quantity'],
             price: (int) $data['price'],
-            productId: $productId === null ? null : (int) $productId,
-            unit: isset($data['unit']) ? (string) $data['unit'] : 'шт',
+            productId: $productId,
+            unit: (string) $unit,
             vatRate: $vatRate === null ? null : (int) $vatRate,
             sortOrder: $sortOrder,
             source: $source instanceof DealItemSource ? $source : DealItemSource::Manual,
             externalId: $externalId === null ? null : (string) $externalId,
         );
+    }
+
+    private function requireProductOrNull(?int $productId): ?Product
+    {
+        if ($productId === null) {
+            return null;
+        }
+        if ($this->products === null) {
+            return null;
+        }
+        $product = $this->products->findById($productId);
+        if ($product === null) {
+            throw new InvalidArgumentException('Product not found.');
+        }
+
+        return $product;
     }
 
     public function import(int $dealId, array $items, bool $syncAmounts = false, ?int $actorId = null): int

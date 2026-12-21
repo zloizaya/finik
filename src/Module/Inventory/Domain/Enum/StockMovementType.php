@@ -22,48 +22,87 @@ declare(strict_types=1);
 
 namespace App\Module\Inventory\Domain\Enum;
 
-/**
- * Тип складского движения.
- *
- * Товар приходит (in), уходит (out) или пересчитывается инвентаризацией
- * (adjustment — знакопеременная разница «факт − учёт»).
- */
+use InvalidArgumentException;
+
+use function array_map;
+use function in_array;
+use function trim;
+
 enum StockMovementType: string
 {
-    /** Приход: количество положительное, unitCost обязателен (входная цена). */
+    // Legacy-значения, используемые существующим API /stock-movements.
     case IN = 'in';
-
-    /** Расход: количество положительное, unitCost — списанная себестоимость. */
     case OUT = 'out';
-
-    /** Инвентаризация: количество знакопеременное (разница с текущим остатком). */
     case ADJUSTMENT = 'adjustment';
 
-    /** Влияние движения на остаток: in +, out −, adjustment — как задано. */
+    // Типы движений товарного учёта МойСклад.
+    case SUPPLY = 'supply';
+    case DEMAND = 'demand';
+    case MOVE = 'move';
+    case LOSS = 'loss';
+    case ENTER = 'enter';
+    case INVENTORY = 'inventory';
+    case PURCHASE_RETURN = 'purchase_return';
+    case SALES_RETURN = 'sales_return';
+
+    /**
+     * @return list<string>
+     */
+    public static function values(): array
+    {
+        return array_map(static fn (self $case): string => $case->value, self::cases());
+    }
+
+    public static function fromApi(string $value): self
+    {
+        $normalized = trim($value);
+        $type = self::tryFrom($normalized);
+        if ($type === null) {
+            throw new InvalidArgumentException('Неизвестный тип движения товара: ' . $value);
+        }
+
+        return $type;
+    }
+
     public function sign(): int
     {
         return match ($this) {
-            self::IN => 1,
-            self::OUT => -1,
-            self::ADJUSTMENT => 1,
+            self::OUT,
+            self::DEMAND,
+            self::LOSS,
+            self::PURCHASE_RETURN,
+            self::MOVE => -1,
+            default => 1,
         };
     }
 
-    /** Требуется ли положительное количество (для расхода — модуль количества). */
     public function requiresPositiveQuantity(): bool
     {
-        return $this !== self::ADJUSTMENT;
+        return !$this->allowsNegativeQuantity();
     }
 
-    /** Принимает ли движение знакопеременное количество. */
     public function allowsNegativeQuantity(): bool
     {
-        return $this === self::ADJUSTMENT;
+        return $this === self::ADJUSTMENT || $this === self::INVENTORY;
     }
 
-    /** Складывается ли количество в остаток «как есть» (без смены знака). */
     public function isSigned(): bool
     {
-        return $this === self::ADJUSTMENT;
+        return $this->allowsNegativeQuantity();
+    }
+
+    public function isDecreasing(): bool
+    {
+        return in_array($this, [self::OUT, self::DEMAND, self::LOSS, self::PURCHASE_RETURN, self::MOVE], true);
+    }
+
+    public function isIncoming(): bool
+    {
+        return in_array($this, [self::IN, self::SUPPLY, self::ENTER, self::SALES_RETURN], true);
+    }
+
+    public function affectsDestination(): bool
+    {
+        return $this === self::MOVE;
     }
 }

@@ -265,9 +265,6 @@ final readonly class DealItemController
         if (array_key_exists('quantity', $data)) {
             $data['quantity'] = (string) $data['quantity'];
         }
-        if (!array_key_exists('unit', $data) || $data['unit'] === null || $data['unit'] === '') {
-            $data['unit'] = 'шт';
-        }
         if (array_key_exists('price', $data)) {
             $data['price'] = (int) $data['price'];
         }

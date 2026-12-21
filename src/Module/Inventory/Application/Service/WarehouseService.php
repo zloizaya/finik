@@ -68,8 +68,13 @@ final class WarehouseService implements WarehouseServiceInterface
         return $warehouse;
     }
 
-    public function create(string $name, ?string $address): Warehouse
-    {
+    public function create(
+        string $name,
+        ?string $address,
+        ?string $code = null,
+        bool $isActive = true,
+        ?int $legalEntityId = null,
+    ): Warehouse {
         // Проверка по нормализованному названию (trim), как его сохранит сущность.
         $name = trim($name);
 
@@ -77,7 +82,7 @@ final class WarehouseService implements WarehouseServiceInterface
             throw WarehouseNameAlreadyExistsException::forName($name);
         }
 
-        $warehouse = new Warehouse($name, $address);
+        $warehouse = new Warehouse($name, $address, $code, $isActive, $legalEntityId);
         $this->warehouseRepository->save($warehouse);
 
         return $warehouse;
@@ -105,6 +110,26 @@ final class WarehouseService implements WarehouseServiceInterface
             $address = $fields['address'];
             $warehouse->changeAddress(
                 $address === null || (string) $address === '' ? null : (string) $address,
+            );
+        }
+
+        if (array_key_exists('code', $fields)) {
+            $code = $fields['code'];
+            $warehouse->changeCode($code === null || (string) $code === '' ? null : (string) $code);
+        }
+
+        if (array_key_exists('isActive', $fields)) {
+            if ((bool) $fields['isActive']) {
+                $warehouse->activate();
+            } else {
+                $warehouse->deactivate();
+            }
+        }
+
+        if (array_key_exists('legalEntityId', $fields)) {
+            $legalEntityId = $fields['legalEntityId'];
+            $warehouse->changeLegalEntityId(
+                $legalEntityId === null || $legalEntityId === '' ? null : (int) $legalEntityId,
             );
         }
 

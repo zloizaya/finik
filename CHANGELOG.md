@@ -9,6 +9,23 @@
 - Больничные: утверждение и отмена больничного автоматически пересчитывают пересекающиеся рассчитанные начисления (включая ФОТ-отчёт), без дублей и без изменения выплаченных периодов; в деталях начисления показывается расшифровка больничного и справочная доля СФР.
 
 ### Added
+- **Товарный учёт (Inventory): расширенные товары/склады, постоянные остатки, резервы, движения и обороты.**
+  Добавлены папки товаров (`/product-folders`), поля товара (`article`, `code`, `barcodes`, `isWeighted`,
+  `isSerialTrackable`, `trackingType`, `vatEnabled`, `folderId`, `salePrices`,
+  `description`, `minStock`, алиас `uom`), склада (`code`, `isActive`,
+  `legalEntityId`), таблица `stocks` с уникальностью `(productId, warehouseId)`
+  и резервом (`available`), расширенные типы движений МойСклад (`supply`,
+  `demand`, `move`, `loss`, `enter`, `inventory`, `purchase_return`,
+  `sales_return`), поля `toWarehouseId`, `documentId`, `documentNumber`,
+  `comment`, а также новые endpoints `GET /inventory/stock`,
+  `GET /inventory/stock/{productId}/{warehouseId}`, `GET/POST
+  /inventory/movements`, `GET /inventory/turnover`, `POST /inventory/reserve`,
+  `POST /inventory/unreserve`. Старые контракты `/products`, `/warehouses`,
+  `/stock-movements`, `/stock/balances`, `/reports/inventory-valuation`
+  сохранены. DOCX-документы сделки рендерят позиции (`items.*`, `items_list`,
+  повторяющиеся строки таблицы `${item.name}`/`${item.quantity}`/`${item.price}`/
+  `${item.amount}`). Бухгалтер получил read-only доступ к новым `/inventory/*`
+  GET-методам, manager/admin — полный.
 - **Импорт из МойСклад: денежные единицы и служебные команды.** Денежные поля
   JSON API МойСклад (`sum`, `salePrices[].value`, `buyPrice.value` и др.)
   трактуются как копейки (без повторного умножения на 100); `rate.value`

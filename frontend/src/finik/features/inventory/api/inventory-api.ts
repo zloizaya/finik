@@ -35,6 +35,7 @@ import {
   type StockBalance,
   type StockMovement,
   type StockMovementFilters,
+  type StockTurnoverItem,
   type Warehouse,
   type WarehouseFilters,
 } from '../../../entities/inventory';
@@ -166,6 +167,75 @@ export function useDeleteWarehouseMutation() {
   });
 }
 
+
+/** GET /inventory/stock?warehouseId=&productId= */
+export function useInventoryStockQuery(
+  filters: { warehouseId?: number | null; productId?: number | null } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['inventory-stock', filters],
+    queryFn: () =>
+      apiRequest<StockBalance[]>('/inventory/stock', {
+        params: cleanFilters({
+          warehouseId: filters.warehouseId ?? undefined,
+          productId: filters.productId ?? undefined,
+        }),
+      }),
+    enabled,
+  });
+}
+
+/** GET /inventory/turnover?warehouseId=&productId=&from=&to= */
+export function useInventoryTurnoverQuery(
+  filters: { warehouseId?: number | null; productId?: number | null; from?: string; to?: string } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['inventory-turnover', filters],
+    queryFn: () =>
+      apiRequest<StockTurnoverItem[]>('/inventory/turnover', {
+        params: cleanFilters({
+          warehouseId: filters.warehouseId ?? undefined,
+          productId: filters.productId ?? undefined,
+          from: filters.from,
+          to: filters.to,
+        }),
+      }),
+    enabled,
+  });
+}
+
+/** POST /inventory/movements */
+export function useCreateInventoryMovementMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateStockMovementPayload) =>
+      apiRequest<StockMovement>('/inventory/movements', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** POST /inventory/reserve */
+export function useReserveStockMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { productId: number; warehouseId: number; quantity: number }) =>
+      apiRequest<StockBalance>('/inventory/reserve', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** POST /inventory/unreserve */
+export function useUnreserveStockMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { productId: number; warehouseId: number; quantity: number }) =>
+      apiRequest<StockBalance>('/inventory/unreserve', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
 /** GET /stock-movements?productId=&warehouseId=&type=&from=&to= */
 export function useStockMovementsQuery(
   filters: StockMovementFilters = {},
@@ -263,4 +333,6 @@ function invalidateInventory(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.stockMovements });
   void queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory-valuation'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-stock'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-turnover'] });
 }
