@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\MoyskladImport\Console;
 
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
+use App\Module\Counterparty\Domain\Exception\CounterpartyConflictException;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Inventory\Domain\Service\ProductServiceInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
@@ -106,6 +107,9 @@ final class MoyskladClearCommand extends Command
 
                 try {
                     $this->deleteEntity($entityType, $finikId);
+                    $this->mapRepository->delete($map);
+                    $deleted++;
+                } catch (CounterpartyConflictException) {
                     $this->mapRepository->delete($map);
                     $deleted++;
                 } catch (Throwable $e) {
