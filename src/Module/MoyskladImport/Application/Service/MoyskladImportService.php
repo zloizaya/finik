@@ -35,6 +35,7 @@ use App\Shared\Domain\Money\Rounding;
 use function implode;
 use function is_string;
 use function mb_strtolower;
+use function mb_substr;
 
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
@@ -1052,6 +1053,16 @@ final class MoyskladImportService implements MoyskladImportServiceInterface
             return;
         }
 
+        if ($amount <= 0) {
+            $summary->addSkipped();
+            $summary->addWarning(sprintf('Платёж %s пропущен: сумма равна нулю.', $dto->externalId));
+            $this->logger->warning(sprintf('Платёж %s МойСклад пропущен: сумма равна нулю', $dto->externalId), ['id' => $dto->externalId]);
+
+            return;
+        }
+
+        $description = $dto->description !== null ? mb_substr($dto->description, 0, 255) : null;
+
         $walletId = $this->resolveWalletId($dto, $summary);
         if ($walletId === null) {
             $summary->addSkipped();
@@ -1095,7 +1106,7 @@ final class MoyskladImportService implements MoyskladImportServiceInterface
                     $finikId,
                     amount: $amount,
                     date: $dto->date,
-                    description: $dto->description,
+                    description: $description,
                     vatRate: $dto->vatRate,
                     vatIncluded: $dto->vatIncluded,
                     projectId: $projectId,
@@ -1122,7 +1133,7 @@ final class MoyskladImportService implements MoyskladImportServiceInterface
                 $amount,
                 $dto->date,
                 null,
-                $dto->description,
+                $description,
                 $dto->vatRate,
                 $counterpartyId,
                 $dto->vatIncluded,
@@ -1133,7 +1144,7 @@ final class MoyskladImportService implements MoyskladImportServiceInterface
                 $amount,
                 $dto->date,
                 null,
-                $dto->description,
+                $description,
                 $dto->vatRate,
                 $counterpartyId,
                 $dto->vatIncluded,
