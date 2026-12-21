@@ -117,7 +117,9 @@ final class MoyskladClient implements MoyskladClientInterface
     {
         $baseQuery = $query;
         $hasExpandOrFields = array_key_exists('expand', $baseQuery) || array_key_exists('fields', $baseQuery);
-        $maxLimit = $hasExpandOrFields ? min(100, $this->maxPageLimit) : $this->maxPageLimit;
+        $entityKey = strtolower(ltrim($entity, '/'));
+        $isDocumentEntity = in_array($entityKey, ['invoiceout', 'invoicein', 'paymentin', 'paymentout', 'demand'], true);
+        $maxLimit = ($hasExpandOrFields || $isDocumentEntity) ? min(100, $this->maxPageLimit) : $this->maxPageLimit;
 
         $pageLimit = $maxLimit;
         if (array_key_exists('limit', $baseQuery)) {
@@ -167,6 +169,7 @@ final class MoyskladClient implements MoyskladClientInterface
                 break;
             }
 
+            unset($row, $rows, $page, $metaRaw, $meta, $pageQuery);
             $offset = $nextOffset;
         }
     }
@@ -207,12 +210,14 @@ final class MoyskladClient implements MoyskladClientInterface
             }
 
             $encoding = strtolower($response->getHeaderLine('Content-Encoding'));
+            unset($response);
             if ($encoding !== '' && str_contains($encoding, 'gzip')) {
                 $decoded = @gzdecode($body);
                 if ($decoded === false) {
                     throw MoyskladClientException::invalidResponse('Не удалось распаковать gzip-ответ МойСклад.');
                 }
                 $body = $decoded;
+            unset($decoded);
             }
 
             if (trim($body) === '') {
@@ -232,7 +237,8 @@ final class MoyskladClient implements MoyskladClientInterface
             }
 
             /** @var array<string, mixed> $decodedJson */
-            return $decodedJson;
+            unset($body);
+        return $decodedJson;
         }
     }
 
