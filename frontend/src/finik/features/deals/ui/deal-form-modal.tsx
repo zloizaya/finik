@@ -33,6 +33,7 @@ import { ProjectSelect } from '../../projects/ui/project-select';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
+import { useAllWarehousesQuery } from '../../inventory/api/inventory-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { useLegalEntityScopeStore } from '../../legal-entity/model/legal-entity-scope-store';
 import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
@@ -69,6 +70,7 @@ const schema = z.object({
   contractId: z.string(),
   dueDate: z.string(),
   description: z.string().max(4000, 'Не больше 4000 символов'),
+  warehouseId: z.string(),
   tagIds: z.array(z.number()),
   customFields: z.record(z.string(), z.unknown()),
 });
@@ -95,6 +97,7 @@ function emptyValues(
     contractId: '',
     dueDate: today(),
     description: '',
+    warehouseId: '',
     tagIds: [],
     customFields: {},
   };
@@ -115,6 +118,7 @@ function fromDeal(deal: Deal, currencyCodes: CurrencyCode[] | undefined): FormVa
     contractId: deal.contractId === null ? '' : String(deal.contractId),
     dueDate: deal.dueDate ?? '',
     description: deal.description ?? '',
+    warehouseId: deal.warehouseId == null ? '' : String(deal.warehouseId),
     tagIds: deal.tags.map((tag) => tag.id),
     customFields: {},
   };
@@ -157,6 +161,11 @@ export function DealFormModal({
   const contactEnabled = useModuleEnabled('contact');
   const [legalEntityId, setLegalEntityId] = useState<number | null>(deal?.legalEntityId ?? globalLegalEntityId);
   const customFieldsQuery = useDealCustomFieldsQuery({ enabled: open && dealEnabled });
+  const warehousesQuery = useAllWarehousesQuery(open && dealEnabled);
+  const activeWarehouses = useMemo(
+    () => (warehousesQuery.data ?? []).filter((warehouse) => warehouse.isActive !== false),
+    [warehousesQuery.data],
+  );
   const customFieldDefinitions = useMemo(
     () =>
       (customFieldsQuery.data ?? []).filter((field) => isDealCustomFieldVisible(field, 'form')),
@@ -212,6 +221,13 @@ export function DealFormModal({
     );
     customFieldsInitializedRef.current = key;
   }, [open, dealEnabled, customFieldsQuery.data, customFieldDefinitions, deal, form]);
+
+  useEffect(() => {
+    if (!open || isEdit || activeWarehouses.length !== 1) return;
+    if (form.getValues('warehouseId') === '') {
+      form.setValue('warehouseId', String(activeWarehouses[0].id));
+    }
+  }, [open, isEdit, activeWarehouses, form]);
 
   const pipelineId = Number(form.watch('pipelineId')) || null;
   const pipeline = pipelines.find((item) => item.id === pipelineId) ?? defaultPipeline;
@@ -283,6 +299,7 @@ export function DealFormModal({
       projectId: values.projectId === '' ? null : Number(values.projectId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
       legalEntityId,
+      warehouseId: values.warehouseId === '' ? null : Number(values.warehouseId),
       dueDate: values.dueDate === '' ? null : values.dueDate,
       description: values.description === '' ? null : values.description,
       tags: values.tagIds,
@@ -417,6 +434,22 @@ export function DealFormModal({
               {stages.map((stage) => (
                 <Select.Option key={stage.id} value={String(stage.id)}>
                   {stage.name}
+                </Select.Option>
+              ))}
+            </Select>
+
+            <Select
+              label="Склад для списания"
+              width="max"
+              value={form.watch('warehouseId') ? [form.watch('warehouseId')] : []}
+              onUpdate={(values) => form.setValue('warehouseId', values[0] ?? '')}
+              placeholder="Не выбран"
+              loading={warehousesQuery.isLoading}
+              qa="deal-warehouse-select"
+            >
+              {activeWarehouses.map((warehouse) => (
+                <Select.Option key={warehouse.id} value={String(warehouse.id)}>
+                  {warehouse.name}
                 </Select.Option>
               ))}
             </Select>

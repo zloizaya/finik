@@ -102,6 +102,8 @@ export interface Deal {
   contractId: number | null;
   contactId: number | null;
   legalEntityId: number | null;
+  warehouseId?: number | null;
+  stockWrittenOffAt?: string | null;
   status: DealStatus;
   closedAt: string | null;
   automationPaused: boolean;
@@ -188,6 +190,7 @@ export interface DealCreatePayload {
   projectId?: number | null;
   contractId?: number | null;
   legalEntityId?: number | null;
+  warehouseId?: number | null;
   dueDate?: string | null;
   externalId?: string | null;
   tags?: number[];
@@ -463,6 +466,8 @@ export function dealFromApi(raw: Record<string, unknown>): Deal {
     projectId: asNullableNumber(raw.projectId),
     contractId: asNullableNumber(raw.contractId),
     legalEntityId: asNullableNumber(raw.legalEntityId),
+    warehouseId: asNullableNumber(raw.warehouseId),
+    stockWrittenOffAt: asNullableString(raw.stockWrittenOffAt),
     status: (raw.status as DealStatus) ?? 'open',
     closedAt: asNullableString(raw.closedAt),
     automationPaused: Boolean(raw.automationPaused),

@@ -64,3 +64,8 @@
   align-items: center;
   gap: var(--g-spacing-2);
 }
+@media (max-width: 640px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -122,6 +122,7 @@ use App\Module\Deal\Application\Service\DealItemService;
 use App\Module\Deal\Application\Service\DealPaymentService;
 use App\Module\Deal\Application\Service\DealPipelineService;
 use App\Module\Deal\Application\Service\DealService;
+use App\Module\Deal\Application\Service\DealStockService;
 use App\Module\Deal\Application\Service\DealStageService;
 use App\Module\Deal\Application\Service\DealTagService;
 use App\Module\Deal\Application\Service\DealTypeService;
@@ -147,6 +148,7 @@ use App\Module\Deal\Domain\Service\DealPaymentServiceInterface;
 use App\Module\Deal\Domain\Service\DealItemServiceInterface;
 use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
+use App\Module\Deal\Domain\Service\DealStockServiceInterface;
 use App\Module\Deal\Domain\Service\DealStageServiceInterface;
 use App\Module\Deal\Domain\Service\DealTagServiceInterface;
 use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
@@ -995,6 +997,7 @@ return [
     DealTypeServiceInterface::class => DealTypeService::class,
     DealTagServiceInterface::class => DealTagService::class,
     DealItemServiceInterface::class => DealItemService::class,
+    DealStockServiceInterface::class => DealStockService::class,
     DealItemRepositoryInterface::class => CycleDealItemRepository::class,
     DealBulkServiceInterface::class => DealBulkService::class,
     DealActivityServiceInterface::class => DealActivityService::class,

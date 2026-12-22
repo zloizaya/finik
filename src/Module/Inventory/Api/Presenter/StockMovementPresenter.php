@@ -55,6 +55,7 @@ final readonly class StockMovementPresenter implements PresenterInterface
             'documentId' => $value->getDocumentId(),
             'documentNumber' => $value->getDocumentNumber(),
             'comment' => $value->getComment(),
+            'dealId' => $value->getDealId(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
         ];
     }

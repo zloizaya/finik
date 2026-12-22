@@ -137,6 +137,20 @@ describe('EmployeeFormModal user mapping', () => {
     );
   });
 
+  it('renders employee form as right-side offcanvas', () => {
+    renderWithProviders(
+      <EmployeeFormModal open employee={employee()} onClose={vi.fn()} />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Иванов Иван Иванович' });
+    expect(dialog).toHaveAttribute('data-variant', 'offcanvas');
+    expect(dialog).toHaveAttribute('data-placement', 'right');
+    expect(dialog).toHaveAttribute('data-qa', 'employee-form-dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByRole('button', { name: 'Сохранить' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument();
+  });
+
   it('assigns a user from the admin-only select', async () => {
     mocks.updateUser.mockResolvedValue(employee({ userId: 1, userName: 'Свободный Иван' }));
 

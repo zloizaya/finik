@@ -23,15 +23,20 @@ declare(strict_types=1);
 namespace App\Module\Inventory\Application\Service;
 
 use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Enum\StockMovementType;
 use App\Module\Inventory\Domain\Exception\ProductHasMovementsException;
 use App\Module\Inventory\Domain\Exception\ProductNotFoundException;
 use App\Module\Inventory\Domain\Exception\ProductSkuAlreadyExistsException;
 use App\Module\Inventory\Domain\Repository\ProductFolderRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
+use App\Module\Inventory\Domain\Service\InventoryServiceInterface;
 use App\Module\Inventory\Domain\Service\ProductServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use Cycle\Database\DatabaseInterface;
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 
 use function array_key_exists;
@@ -44,6 +49,8 @@ final class ProductService implements ProductServiceInterface
         private readonly ProductRepositoryInterface $productRepository,
         private readonly StockMovementRepositoryInterface $movementRepository,
         private readonly ?ProductFolderRepositoryInterface $folderRepository = null,
+        private readonly ?InventoryServiceInterface $inventoryService = null,
+        private readonly ?DatabaseInterface $database = null,
     ) {
     }
 
@@ -94,6 +101,8 @@ final class ProductService implements ProductServiceInterface
         array $salePrices = [],
         ?string $description = null,
         ?int $minStock = null,
+        ?int $warehouseId = null,
+        ?int $quantity = null,
     ): Product {
         // Проверка по нормализованному SKU (trim), как его сохранит сущность:
         // иначе " SKU " прошёл бы проверку и упал бы на уникальном индексе.
@@ -105,6 +114,17 @@ final class ProductService implements ProductServiceInterface
 
         if ($folderId !== null) {
             $this->assertFolderExists($folderId);
+        }
+        if ($quantity !== null && $quantity < 0) {
+            throw new InvalidArgumentException('Quantity must not be negative.');
+        }
+        if ($quantity !== null && $quantity > 0) {
+            if ($warehouseId === null || $warehouseId < 1) {
+                throw new InvalidArgumentException('Warehouse ID is required when quantity is positive.');
+            }
+            if ($this->inventoryService === null) {
+                throw new InvalidArgumentException('Inventory service is unavailable.');
+            }
         }
 
         $product = new Product(
@@ -126,6 +146,34 @@ final class ProductService implements ProductServiceInterface
             description: $description,
             minStock: $minStock,
         );
+
+        if ($quantity !== null && $quantity > 0 && $warehouseId !== null) {
+            $operation = function () use ($product, $warehouseId, $quantity): Product {
+                $this->productRepository->save($product);
+                $productId = $product->getId();
+                if ($productId === null) {
+                    throw new InvalidArgumentException('Product must be persisted before stock initialization.');
+                }
+                $this->inventoryService?->createMovement(
+                    $productId,
+                    $warehouseId,
+                    StockMovementType::ENTER,
+                    $quantity,
+                    null,
+                    new DateTimeImmutable('today', new DateTimeZone('UTC')),
+                    null,
+                    null,
+                    null,
+                    null,
+                    'Начальный остаток товара',
+                );
+
+                return $product;
+            };
+
+            return $this->database !== null ? $this->database->transaction($operation) : $operation();
+        }
+
         $this->productRepository->save($product);
 
         return $product;
@@ -238,9 +286,60 @@ final class ProductService implements ProductServiceInterface
             }
         }
 
-        $this->productRepository->save($product);
+        $quantity = null;
+        $warehouseId = null;
+        if (array_key_exists('quantity', $fields) && $fields['quantity'] !== null && $fields['quantity'] !== '') {
+            $quantity = (int) $fields['quantity'];
+            if ($quantity < 0) {
+                throw new InvalidArgumentException('Quantity must not be negative.');
+            }
+            $warehouseRaw = $fields['warehouseId'] ?? null;
+            if ($warehouseRaw === null || $warehouseRaw === '') {
+                throw new InvalidArgumentException('Warehouse ID is required to update quantity.');
+            }
+            $warehouseId = (int) $warehouseRaw;
+            if ($warehouseId < 1) {
+                throw new InvalidArgumentException('Warehouse ID must be positive.');
+            }
+            if ($this->inventoryService === null) {
+                throw new InvalidArgumentException('Inventory service is unavailable.');
+            }
+        }
 
-        return $product;
+        $operation = function () use ($product, $quantity, $warehouseId): Product {
+            $this->productRepository->save($product);
+            if ($quantity !== null && $warehouseId !== null) {
+                $productId = $product->getId();
+                if ($productId === null) {
+                    throw new InvalidArgumentException('Product must be persisted before stock update.');
+                }
+                $current = $this->inventoryService?->getStock($productId, $warehouseId)->quantity ?? 0;
+                $delta = $quantity - $current;
+                if ($delta !== 0) {
+                    $this->inventoryService?->createMovement(
+                        $productId,
+                        $warehouseId,
+                        StockMovementType::INVENTORY,
+                        $delta,
+                        null,
+                        new DateTimeImmutable('today', new DateTimeZone('UTC')),
+                        null,
+                        null,
+                        null,
+                        null,
+                        'Корректировка из карточки товара',
+                    );
+                }
+            }
+
+            return $product;
+        };
+
+        if ($quantity !== null && $this->database !== null) {
+            return $this->database->transaction($operation);
+        }
+
+        return $operation();
     }
 
     private function assertFolderExists(int $folderId): void

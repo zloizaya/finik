@@ -24,6 +24,7 @@ use App\Module\Deal\Domain\Repository\DealTypeRepositoryInterface;
 use App\Module\Deal\Domain\Service\DealCurrencyConverterInterface;
 use App\Module\Deal\Domain\Service\DealCustomFieldServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
+use App\Module\Deal\Domain\Service\DealStockServiceInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\CustomField\Domain\Exception\CustomFieldValidationException;
@@ -75,6 +76,7 @@ final class DealService implements DealServiceInterface
         private readonly DealCurrencyConverterInterface $currencyConverter,
         private readonly DealCustomFieldServiceInterface $customFields,
         private readonly DatabaseInterface $database,
+        private readonly ?DealStockServiceInterface $dealStockService = null,
     ) {
     }
 
@@ -114,6 +116,8 @@ final class DealService implements DealServiceInterface
         $contractId = $this->nullableId($data['contractId'] ?? null);
         $legalEntityId = $this->nullableId($data['legalEntityId'] ?? null);
         $contactId = $this->nullableId($data['contactId'] ?? null);
+        $warehouseId = $this->nullableId($data['warehouseId'] ?? null);
+        $this->dealStockService?->assertWarehouseExists($warehouseId);
         $this->assertLinks($responsibleId, $counterpartyId, $projectId, $contractId);
 
         $externalId = $this->normalizeExternalId($data['externalId'] ?? null);
@@ -145,6 +149,7 @@ final class DealService implements DealServiceInterface
             dueDate: $dueDate,
             externalId: $externalId,
             status: $status,
+            warehouseId: $warehouseId,
         );
 
         if ($status->isClosed()) {
@@ -160,6 +165,10 @@ final class DealService implements DealServiceInterface
             }
             if ($dealId !== null && $customFieldValues !== []) {
                 $this->customFields->saveValuesForDeal($dealId, $customFieldValues);
+            }
+            if ($deal->getStatus() === DealStatus::Won) {
+                $this->dealStockService?->writeOff($deal);
+                $this->deals->save($deal);
             }
         });
 
@@ -254,6 +263,14 @@ final class DealService implements DealServiceInterface
         if (array_key_exists('contactId', $data)) {
             $deal->linkContact($this->nullableId($data['contactId']));
         }
+        if (array_key_exists('warehouseId', $data)) {
+            $warehouseId = $this->nullableId($data['warehouseId']);
+            if ($deal->getStockWrittenOffAt() !== null && $warehouseId !== $deal->getWarehouseId()) {
+                throw DealValidationException::invalid('Cannot change deal warehouse after stock write-off.');
+            }
+            $this->dealStockService?->assertWarehouseExists($warehouseId);
+            $deal->changeWarehouse($warehouseId);
+        }
         if (array_key_exists('dueDate', $data)) {
             $deal->changeDueDate($this->parseDate($data['dueDate']));
         }
@@ -303,7 +320,10 @@ final class DealService implements DealServiceInterface
             $stageChanged = $targetStage->getId() !== $previousStageId;
         }
 
-        $this->database->transaction(function () use ($deal, $tagIds, $customFieldValues): void {
+        $this->database->transaction(function () use ($deal, $tagIds, $customFieldValues, $stageChanged, $previousStatus): void {
+            if ($stageChanged) {
+                $this->applyStockTransition($deal, $previousStatus);
+            }
             $this->deals->save($deal);
 
             $dealId = $deal->getId();
@@ -372,6 +392,7 @@ final class DealService implements DealServiceInterface
 
             $deal->changeStage($stage);
             $this->applyStageStatus($deal, $stage);
+            $this->applyStockTransition($deal, $previousStatus);
             $this->deals->save($deal);
 
             return [$deal, $previousStageId, $previousStatus];
@@ -419,6 +440,7 @@ final class DealService implements DealServiceInterface
             $deal->changePipeline($pipelineId);
             $deal->changeStage($stage);
             $this->applyStageStatus($deal, $stage);
+            $this->applyStockTransition($deal, $previousStatus);
             $this->deals->save($deal);
 
             return [$deal, $previousStageId, $previousStatus, $previousStageId];
@@ -449,6 +471,14 @@ final class DealService implements DealServiceInterface
     public function delete(int $id, ?int $actorId = null): void
     {
         $deal = $this->requireDeal($id);
+        if ($deal->getStockWrittenOffAt() !== null && $this->dealStockService !== null) {
+            $this->database->transaction(function () use ($deal, $id, $actorId): void {
+                $this->dealStockService?->returnStock($deal);
+                $this->deals->delete($deal);
+                $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete, $actorId);
+            });
+            return;
+        }
         $this->deals->delete($deal);
         $this->auditService->log(self::ENTITY_TYPE, (string) $id, AuditAction::Delete, $actorId);
     }
@@ -528,6 +558,19 @@ final class DealService implements DealServiceInterface
             $responsibleId,
             $updatedFrom,
         );
+    }
+
+    private function applyStockTransition(Deal $deal, DealStatus $previousStatus): void
+    {
+        if ($this->dealStockService === null) {
+            return;
+        }
+        $newStatus = $deal->getStatus();
+        if ($previousStatus !== DealStatus::Won && $newStatus === DealStatus::Won) {
+            $this->dealStockService->writeOff($deal);
+        } elseif ($previousStatus === DealStatus::Won && $newStatus !== DealStatus::Won) {
+            $this->dealStockService->returnStock($deal);
+        }
     }
 
     private function requireDeal(int $id): Deal

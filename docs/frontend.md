@@ -914,3 +914,11 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - Полный реестр мигрированных окон и правила использования: `docs/dialogs-audit.md` (копия для фронта: `frontend/docs/dialogs-audit.md`).
 - Popover-панели колонок/фильтров остаются немодальными (`Popover`), на `<dialog>` не переводятся.
 - В `frontend/src/finik` и `packages` запрещены `window.confirm/alert/prompt` и Gravity `Dialog/Drawer/Sheet` для модалок; проверяется линтом/ревью и тестами.
+
+
+## Детальная страница товара
+- Маршрут `#/products/{id}` (`product-detail-page.tsx`), переход из списка товаров.
+- Данные: `GET /products/{id}`, `GET /inventory/stock?productId=`, `GET /inventory/movements?productId=`.
+- Редактирование/удаление — через `ProductFormModal variant="offcanvas"` и `ConfirmDialog`.
+- В `ProductFormModal` есть выбор склада и поле «Количество товара»; изменение количества сохраняется движениями `enter`/`inventory`.
+- В форме сделки добавлен выбор склада списания; при переходе в `won` backend списывает товарные позиции, при возврате — `sales_return`.

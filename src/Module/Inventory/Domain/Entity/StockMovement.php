@@ -55,6 +55,9 @@ class StockMovement
     #[Column(type: 'text', nullable: true)]
     private ?string $comment = null;
 
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $dealId = null;
+
     /** in|out|adjustment — см. StockMovementType. */
     #[Column(type: 'string(16)')]
     private string $type;
@@ -97,6 +100,7 @@ class StockMovement
         ?int $documentId = null,
         ?string $documentNumber = null,
         ?string $comment = null,
+        ?int $dealId = null,
     ) {
         $this->product = $product;
         $this->warehouse = $warehouse;
@@ -111,6 +115,7 @@ class StockMovement
         $this->documentId = $documentId;
         $this->documentNumber = $documentNumber;
         $this->comment = $comment;
+        $this->changeDealId($dealId);
     }
 
     public function getId(): ?int
@@ -291,5 +296,18 @@ class StockMovement
         }
 
         return $this->signedQuantityFor($this->quantity);
+    }
+
+    public function getDealId(): ?int
+    {
+        return $this->dealId;
+    }
+
+    public function changeDealId(?int $dealId): void
+    {
+        if ($dealId !== null && $dealId < 1) {
+            throw new InvalidArgumentException('Deal ID must be positive.');
+        }
+        $this->dealId = $dealId;
     }
 }

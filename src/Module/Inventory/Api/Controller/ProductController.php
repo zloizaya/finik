@@ -24,9 +24,12 @@ namespace App\Module\Inventory\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Inventory\Api\Presenter\ProductPresenter;
+use App\Module\Inventory\Domain\Exception\InsufficientStockException;
 use App\Module\Inventory\Domain\Exception\ProductHasMovementsException;
 use App\Module\Inventory\Domain\Exception\ProductNotFoundException;
 use App\Module\Inventory\Domain\Exception\ProductSkuAlreadyExistsException;
+use App\Module\Inventory\Domain\Exception\WarehouseNotFoundException;
+use App\Module\Inventory\Domain\Service\InventoryServiceInterface;
 use App\Module\Inventory\Domain\Service\ProductServiceInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use InvalidArgumentException;
@@ -51,6 +54,7 @@ final readonly class ProductController
         private ProductServiceInterface $service,
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
+        private ?InventoryServiceInterface $inventoryService = null,
     ) {
     }
 
@@ -90,7 +94,7 @@ final readonly class ProductController
             self::stringOrNull($query, 'search'),
         );
 
-        return $this->responseFactory->paginated($page, new ProductPresenter());
+        return $this->responseFactory->paginated($page, new ProductPresenter($this->stockMap()));
     }
 
     #[OA\Post(
@@ -118,6 +122,8 @@ final readonly class ProductController
                 new OA\Property(property: 'salePrices', type: 'array', items: new OA\Items(type: 'object')),
                 new OA\Property(property: 'description', type: 'string'),
                 new OA\Property(property: 'minStock', type: 'integer'),
+                new OA\Property(property: 'warehouseId', type: 'integer', description: 'Склад для начального остатка'),
+                new OA\Property(property: 'quantity', type: 'integer', description: 'Начальное количество товара'),
             ]),
         ),
         responses: [
@@ -147,6 +153,8 @@ final readonly class ProductController
             'folderId' => [new Integer(min: 1, skipOnEmpty: true)],
             'description' => [new StringValue(skipOnEmpty: true)],
             'minStock' => [new Integer(min: 0, skipOnEmpty: true)],
+            'warehouseId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'quantity' => [new Integer(min: 0, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -184,6 +192,8 @@ final readonly class ProductController
                 salePrices: $salePrices,
                 description: isset($data['description']) && $data['description'] !== '' ? (string) $data['description'] : null,
                 minStock: isset($data['minStock']) && $data['minStock'] !== '' ? (int) $data['minStock'] : null,
+                warehouseId: isset($data['warehouseId']) && $data['warehouseId'] !== '' ? (int) $data['warehouseId'] : null,
+                quantity: isset($data['quantity']) && $data['quantity'] !== '' ? (int) $data['quantity'] : null,
             );
 
             // Новый товар по умолчанию активен; явный isActive=false снимает активность.
@@ -192,12 +202,14 @@ final readonly class ProductController
             }
         } catch (ProductSkuAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-        } catch (InvalidArgumentException $e) {
+        } catch (WarehouseNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (InsufficientStockException|InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
         return $this->responseFactory
-            ->success($product, new ProductPresenter())
+            ->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0)))
             ->withStatus(Status::CREATED);
     }
 
@@ -219,7 +231,7 @@ final readonly class ProductController
             return $this->responseFactory->notFound(ProductNotFoundException::forId($id)->getMessage());
         }
 
-        return $this->responseFactory->success($product, new ProductPresenter());
+        return $this->responseFactory->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0)));
     }
 
     #[OA\Patch(
@@ -249,6 +261,8 @@ final readonly class ProductController
                 new OA\Property(property: 'salePrices', type: 'array', items: new OA\Items(type: 'object')),
                 new OA\Property(property: 'description', type: 'string'),
                 new OA\Property(property: 'minStock', type: 'integer'),
+                new OA\Property(property: 'warehouseId', type: 'integer', description: 'Склад для корректировки количества'),
+                new OA\Property(property: 'quantity', type: 'integer', description: 'Количество товара на складе'),
             ]),
         ),
         responses: [
@@ -333,6 +347,14 @@ final readonly class ProductController
             $rules['minStock'] = [new Integer(min: 0, skipOnEmpty: true)];
         }
 
+        if (array_key_exists('warehouseId', $data)) {
+            $rules['warehouseId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('quantity', $data)) {
+            $rules['quantity'] = [new Integer(min: 0, skipOnEmpty: true)];
+        }
+
         if ($rules === []) {
             return $this->responseFactory->fail('No fields to update.', httpCode: Status::UNPROCESSABLE_ENTITY);
         }
@@ -355,15 +377,15 @@ final readonly class ProductController
 
         try {
             $product = $this->service->update($id, $fields);
-        } catch (ProductNotFoundException $e) {
+        } catch (ProductNotFoundException|WarehouseNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (ProductSkuAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-        } catch (InvalidArgumentException $e) {
+        } catch (InsufficientStockException|InvalidArgumentException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($product, new ProductPresenter());
+        return $this->responseFactory->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0)));
     }
 
     #[OA\Delete(
@@ -389,6 +411,32 @@ final readonly class ProductController
         }
 
         return $this->responseFactory->success();
+    }
+
+    /**
+     * @return array<int, array{quantity: int, reserve: int, available: int}>
+     */
+    private function stockMap(?int $productId = null): array
+    {
+        if ($this->inventoryService === null) {
+            return [];
+        }
+        $map = [];
+        foreach ($this->inventoryService->listStock(null, $productId) as $balance) {
+            $row = $balance->toArray();
+            $pid = (int) ($row['productId'] ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
+            if (!isset($map[$pid])) {
+                $map[$pid] = ['quantity' => 0, 'reserve' => 0, 'available' => 0];
+            }
+            $map[$pid]['quantity'] += (int) ($row['quantity'] ?? 0);
+            $map[$pid]['reserve'] += (int) ($row['reserve'] ?? 0);
+            $map[$pid]['available'] += (int) ($row['available'] ?? 0);
+        }
+
+        return $map;
     }
 
     /**

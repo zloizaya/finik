@@ -63,6 +63,18 @@ export function useProductsQuery(
   });
 }
 
+/** GET /products/{id} */
+export function useProductQuery(id: number | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.product(id ?? 0),
+    queryFn: async () =>
+      productFromApi(
+        await apiRequest<Parameters<typeof productFromApi>[0]>(`/products/${id}`),
+      ),
+    enabled: enabled && id !== null && id > 0,
+  });
+}
+
 /** Справочник товаров для выпадающих списков (без пагинации на стороне UI). */
 export function useAllProductsQuery(params: { isActive?: boolean } = {}, enabled = true) {
   return useQuery({
@@ -206,6 +218,29 @@ export function useInventoryTurnoverQuery(
   });
 }
 
+/** GET /inventory/movements?productId=&warehouseId=&type=&from=&to= */
+export function useInventoryMovementsQuery(
+  filters: StockMovementFilters = {},
+  page?: number,
+  perPage?: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['inventory-movements', { ...filters, page, perPage }],
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof stockMovementFromApi>[0]>>(
+        '/inventory/movements',
+        { params: withPagination(cleanFilters(filters), page, perPage) },
+      );
+      return {
+        ...raw,
+        items: raw.items.map(stockMovementFromApi),
+      };
+    },
+    enabled,
+  });
+}
+
 /** POST /inventory/movements */
 export function useCreateInventoryMovementMutation() {
   const queryClient = useQueryClient();
@@ -329,6 +364,8 @@ function cleanFilters(filters: object): Record<string, string | number | boolean
 
 function invalidateInventory(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.products });
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
   void queryClient.invalidateQueries({ queryKey: qk.warehouses });
   void queryClient.invalidateQueries({ queryKey: qk.stockMovements });
   void queryClient.invalidateQueries({ queryKey: ['stock-balances'] });

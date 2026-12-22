@@ -65,6 +65,9 @@ export interface Product {
   salePrices?: ProductSalePrice[];
   description?: string | null;
   minStock?: number | null;
+  quantity?: number;
+  reserveQuantity?: number;
+  availableQuantity?: number;
   costPrice: Kopecks;
   salePrice: Kopecks;
   isActive: boolean;
@@ -92,6 +95,9 @@ interface RawProduct {
   salePrices?: ProductSalePrice[];
   description?: string | null;
   minStock?: number | null;
+  quantity?: number;
+  reserveQuantity?: number;
+  availableQuantity?: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string | null;
@@ -130,6 +136,8 @@ export interface CreateProductPayload {
   salePrices?: ProductSalePrice[];
   description?: string | null;
   minStock?: number | null;
+  warehouseId?: number | null;
+  quantity?: number;
 }
 
 /** Warehouse entity (GET /warehouses). */
@@ -179,6 +187,7 @@ export interface StockMovement {
   documentId?: number | null;
   documentNumber?: string | null;
   comment?: string | null;
+  dealId?: number | null;
   createdAt: string;
 }
 
@@ -201,6 +210,7 @@ interface RawStockMovement {
   documentId?: number | null;
   documentNumber?: string | null;
   comment?: string | null;
+  dealId?: number | null;
   createdAt: string;
 }
 

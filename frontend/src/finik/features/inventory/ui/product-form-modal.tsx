@@ -18,18 +18,23 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Checkbox, Select, TextInput } from '@gravity-ui/uikit';
-import { Dialog } from '@/finik/shared/ui/app-dialog';
+import { Button, Checkbox, Select, TextInput } from '@gravity-ui/uikit';
+import { AppDialog, type AppDialogVariant } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
-import { useCreateProductMutation, useUpdateProductMutation } from '../api/inventory-api';
+import {
+  useAllWarehousesQuery,
+  useCreateProductMutation,
+  useInventoryStockQuery,
+  useUpdateProductMutation,
+} from '../api/inventory-api';
 import type { CreateProductPayload, Product } from '../../../entities/inventory';
 import styles from './product-form-modal.module.css';
 
@@ -49,6 +54,8 @@ const schema = z.object({
   isWeighted: z.boolean(),
   isSerialTrackable: z.boolean(),
   description: z.string().trim(),
+  warehouseId: z.string(),
+  quantity: z.string().trim().regex(/^\d*$/, 'Целое неотрицательное число'),
 });
 
 type ProductFormValues = z.infer<typeof schema>;
@@ -71,6 +78,8 @@ function fromProduct(product?: Product | null): ProductFormValues {
     isWeighted: product?.isWeighted ?? false,
     isSerialTrackable: product?.isSerialTrackable ?? false,
     description: product?.description ?? '',
+    warehouseId: '',
+    quantity: '0',
   };
 }
 
@@ -80,13 +89,21 @@ export interface ProductFormModalProps {
   onClose: () => void;
   /** Вызывается после успешного создания — например, чтобы выбрать товар в строке заявки. */
   onCreated?: (product: Product) => void;
+  /** modal — обычное центрированное окно (по умолчанию), offcanvas — боковая панель. */
+  variant?: AppDialogVariant;
 }
 
 /** Create/edit product dialog: POST /products, PATCH /products/{id}. */
-export function ProductFormModal({ open, product, onClose, onCreated }: ProductFormModalProps) {
+export function ProductFormModal({ open, product, onClose, onCreated, variant = 'modal' }: ProductFormModalProps) {
   const isEdit = product !== undefined && product !== null;
   const createMutation = useCreateProductMutation();
   const updateMutation = useUpdateProductMutation();
+  const warehousesQuery = useAllWarehousesQuery(open);
+  const stockQuery = useInventoryStockQuery(
+    { productId: product?.id ?? null },
+    open && product?.id != null,
+  );
+  const initializedKeyRef = useRef<string | null>(null);
 
   const form = useForm<ProductFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -95,11 +112,41 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
 
   useEffect(() => {
     if (open) {
+      initializedKeyRef.current = null;
       form.reset(fromProduct(product));
     }
   }, [open, product, form]);
 
+  const activeWarehouses = (warehousesQuery.data ?? []).filter((warehouse) => warehouse.isActive !== false);
+  const selectedWarehouseId = form.watch('warehouseId');
+
+  useEffect(() => {
+    if (!open || activeWarehouses.length === 0 || selectedWarehouseId !== '') return;
+    const stockRows = stockQuery.data ?? [];
+    const preferred = stockRows.find(
+      (row) => row.quantity > 0 && activeWarehouses.some((wh) => wh.id === row.warehouseId),
+    )?.warehouseId;
+    const nextWarehouseId = String(preferred ?? activeWarehouses[0].id);
+    if (initializedKeyRef.current !== nextWarehouseId) {
+      initializedKeyRef.current = nextWarehouseId;
+      form.setValue('warehouseId', nextWarehouseId);
+    }
+  }, [open, activeWarehouses, selectedWarehouseId, stockQuery.data, form]);
+
+  useEffect(() => {
+    if (!open || product == null || selectedWarehouseId === '' || !stockQuery.data) return;
+    const row = stockQuery.data.find((item) => String(item.warehouseId) === selectedWarehouseId);
+    form.setValue('quantity', String(row?.quantity ?? 0));
+  }, [open, product, selectedWarehouseId, stockQuery.data, form]);
+
   const submit = form.handleSubmit(async (values) => {
+    if (isEdit && stockQuery.isLoading) return;
+    const quantity = values.quantity === '' ? 0 : Number(values.quantity);
+    const hasWarehouse = values.warehouseId !== '';
+    if (quantity > 0 && !hasWarehouse) {
+      form.setError('warehouseId', { message: 'Выберите склад для количества товара' });
+      return;
+    }
     const payload = {
       sku: values.sku,
       name: values.name,
@@ -116,6 +163,7 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
       isWeighted: values.isWeighted,
       isSerialTrackable: values.isSerialTrackable,
       description: values.description === '' ? null : values.description,
+      ...(hasWarehouse ? { warehouseId: Number(values.warehouseId), quantity } : {}),
     };
 
     try {
@@ -141,7 +189,7 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
   });
 
   const fieldProps = (
-    field: 'sku' | 'name' | 'unit' | 'vatRate' | 'article' | 'code' | 'minStock' | 'description',
+    field: 'sku' | 'name' | 'unit' | 'vatRate' | 'article' | 'code' | 'minStock' | 'description' | 'quantity',
   ) => ({
     // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
     value: form.watch(field),
@@ -163,15 +211,41 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
   );
 
   return (
-    <Dialog open={open} onClose={onClose} qa="product-form-dialog" size="l">
-      <Dialog.Header
-        caption={
-          isEdit && product
-            ? `Товар ${product.sku} · ${product.name}`
-            : 'Новый товар'
-        }
-      />
-      <Dialog.Body>
+    <AppDialog
+      open={open}
+      onClose={onClose}
+      qa="product-form-dialog"
+      title={isEdit && product ? `Товар ${product.sku} · ${product.name}` : 'Новый товар'}
+      variant={variant}
+      placement="right"
+      size={variant === 'offcanvas' ? 640 : 'l'}
+      footer={
+        <>
+          <Button
+            type="button"
+            view="flat"
+            size="l"
+            width="max"
+            onClick={onClose}
+            disabled={form.formState.isSubmitting}
+          >
+            Отмена
+          </Button>
+          <Button
+            type="button"
+            view="action"
+            size="l"
+            width="max"
+            onClick={() => void submit()}
+            loading={form.formState.isSubmitting}
+            disabled={form.formState.isSubmitting || (isEdit && stockQuery.isLoading)}
+            qa="product-submit"
+          >
+            {isEdit ? 'Сохранить' : 'Создать'}
+          </Button>
+        </>
+      }
+    >
         <form onSubmit={submit} noValidate aria-label="Форма товара">
           <div className={styles.stack}>
             <div className={styles.grid}>
@@ -198,6 +272,38 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
               <TextInput label="Артикул поставщика" placeholder="ART-001" {...fieldProps('article')} qa="product-article-input" />
               <TextInput label="Код" placeholder="00042" {...fieldProps('code')} qa="product-code-input" />
               <TextInput label="Минимальный остаток" placeholder="5" {...fieldProps('minStock')} qa="product-min-stock-input" />
+            </div>
+            <div className={styles.grid}>
+              <div className={styles.field}>
+                <span className={styles.label}>Склад</span>
+                <Select
+                  placeholder="Выберите склад"
+                  value={selectedWarehouseId === '' ? [] : [selectedWarehouseId]}
+                  options={activeWarehouses.map((warehouse) => ({
+                    value: String(warehouse.id),
+                    content: warehouse.name,
+                  }))}
+                  onUpdate={(values) => {
+                    form.setValue('warehouseId', values[0] ?? '', { shouldValidate: true });
+                    if (product == null) {
+                      form.setValue('quantity', '0');
+                    }
+                  }}
+                  loading={warehousesQuery.isLoading}
+                  qa="product-warehouse-select"
+                />
+                {form.formState.errors.warehouseId?.message ? (
+                  <span className={styles.error}>{form.formState.errors.warehouseId.message}</span>
+                ) : null}
+              </div>
+              <div className={styles.field}>
+                <span className={styles.label}>Количество товара</span>
+                <TextInput
+                  placeholder="0"
+                  {...fieldProps('quantity')}
+                  qa="product-quantity-input"
+                />
+              </div>
             </div>
             <div className={styles.grid}>
               {moneyField('costPrice')}
@@ -261,15 +367,6 @@ export function ProductFormModal({ open, product, onClose, onCreated }: ProductF
             </div>
           </div>
         </form>
-      </Dialog.Body>
-      <Dialog.Footer
-        onClickButtonCancel={onClose}
-        onClickButtonApply={() => void submit()}
-        textButtonCancel="Отмена"
-        textButtonApply={isEdit ? 'Сохранить' : 'Создать'}
-        loading={form.formState.isSubmitting}
-        propsButtonApply={{ view: 'action', qa: 'product-submit' }}
-      />
-    </Dialog>
+    </AppDialog>
   );
 }

@@ -24,6 +24,7 @@ namespace App\Module\Deal\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Entity\DealItem;
 use App\Module\Deal\Domain\Enum\DealItemSource;
 use App\Module\Deal\Domain\Exception\DealItemNotFoundException;
@@ -33,6 +34,7 @@ use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Service\DealItemServiceInterface;
 use App\Module\Inventory\Domain\Entity\Product;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Shared\Domain\Quantity\Quantity;
 use Cycle\Database\DatabaseInterface;
 use InvalidArgumentException;
 
@@ -59,7 +61,7 @@ final readonly class DealItemService implements DealItemServiceInterface
 
     public function add(int $dealId, array $data, ?int $actorId = null): DealItem
     {
-        $this->requireDeal($dealId);
+        $this->assertItemsEditable($this->requireDeal($dealId));
 
         $sortOrder = isset($data['sortOrder']) ? (int) $data['sortOrder'] : ($this->items->maxSortOrder($dealId) + 10);
         $item = $this->makeItem($dealId, $data, $sortOrder);
@@ -77,7 +79,7 @@ final readonly class DealItemService implements DealItemServiceInterface
 
     public function update(int $dealId, int $itemId, array $data, ?int $actorId = null): DealItem
     {
-        $this->requireDeal($dealId);
+        $this->assertItemsEditable($this->requireDeal($dealId));
         $item = $this->requireItem($dealId, $itemId);
 
         if (array_key_exists('name', $data)) {
@@ -104,6 +106,8 @@ final readonly class DealItemService implements DealItemServiceInterface
             $item->changeSortOrder((int) $data['sortOrder']);
         }
 
+        $this->assertStockQuantity($item->getProductId(), $item->getQuantity());
+
         $this->database->transaction(function () use ($dealId, $item, $actorId): void {
             $this->items->save($item);
             $this->recalculateDeal($dealId);
@@ -117,7 +121,7 @@ final readonly class DealItemService implements DealItemServiceInterface
 
     public function delete(int $dealId, int $itemId, ?int $actorId = null): void
     {
-        $this->requireDeal($dealId);
+        $this->assertItemsEditable($this->requireDeal($dealId));
         $item = $this->requireItem($dealId, $itemId);
         $name = $item->getName();
 
@@ -132,7 +136,7 @@ final readonly class DealItemService implements DealItemServiceInterface
 
     public function replace(int $dealId, array $items, ?int $actorId = null): array
     {
-        $this->requireDeal($dealId);
+        $this->assertItemsEditable($this->requireDeal($dealId));
 
         $entities = [];
         foreach ($items as $index => $data) {
@@ -174,11 +178,13 @@ final readonly class DealItemService implements DealItemServiceInterface
         }
         $externalId = $data['externalId'] ?? null;
         $source = $data['source'] ?? null;
+        $quantity = (string) $data['quantity'];
+        $this->assertStockQuantity($productId, $quantity);
 
         return new DealItem(
             dealId: $dealId,
             name: (string) $data['name'],
-            quantity: (string) $data['quantity'],
+            quantity: $quantity,
             price: (int) $data['price'],
             productId: $productId,
             unit: (string) $unit,
@@ -207,7 +213,7 @@ final readonly class DealItemService implements DealItemServiceInterface
 
     public function import(int $dealId, array $items, bool $syncAmounts = false, ?int $actorId = null): int
     {
-        $this->requireDeal($dealId);
+        $this->assertItemsEditable($this->requireDeal($dealId));
         $count = 0;
 
         $this->database->transaction(function () use ($dealId, $items, $syncAmounts, $actorId, &$count): void {
@@ -226,6 +232,7 @@ final readonly class DealItemService implements DealItemServiceInterface
 
                 $existing->changeName((string) $data['name']);
                 $existing->changeQuantity((string) $data['quantity']);
+                $this->assertStockQuantity($existing->getProductId(), $existing->getQuantity());
                 $existing->changePrice((int) $data['price']);
                 if (isset($data['unit'])) {
                     $existing->changeUnit((string) $data['unit']);
@@ -266,10 +273,31 @@ final readonly class DealItemService implements DealItemServiceInterface
         $this->deals->save($deal);
     }
 
-    private function requireDeal(int $dealId): void
+    private function requireDeal(int $dealId): Deal
     {
-        if ($this->deals->findById($dealId) === null) {
+        $deal = $this->deals->findById($dealId);
+        if ($deal === null) {
             throw DealNotFoundException::forId($dealId);
+        }
+
+        return $deal;
+    }
+
+    private function assertItemsEditable(Deal $deal): void
+    {
+        if ($deal->getStockWrittenOffAt() !== null) {
+            throw new InvalidArgumentException('Cannot change items of a realized deal.');
+        }
+    }
+
+    private function assertStockQuantity(?int $productId, string $quantity): void
+    {
+        if ($productId === null) {
+            return;
+        }
+        $parsed = Quantity::fromString($quantity);
+        if ($parsed->toScaled() % 10000 !== 0) {
+            throw new InvalidArgumentException('Stock-tracked product quantity must be a positive integer.');
         }
     }
 

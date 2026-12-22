@@ -701,7 +701,6 @@ export function AppDialog({
       returnFocus={returnFocus}
       onEscapeKeyDown={onEscapeKeyDown}
       className={className}
-      contentClassName={variant === 'offcanvas' ? styles.offcanvasContent : undefined}
       hasCloseButton={hasCloseButton}
       closeLabel={closeLabel}
       id={id}
@@ -792,7 +791,7 @@ export function AppDrawer({
       returnFocus={returnFocus}
       onEscapeKeyDown={onEscapeKeyDown}
       className={className}
-      contentClassName={clsx(styles.offcanvasContent, contentClassName)}
+      contentClassName={clsx(styles.offcanvasScroll, contentClassName)}
       hasCloseButton={hasCloseButton}
       closeLabel="Закрыть"
       id={id}

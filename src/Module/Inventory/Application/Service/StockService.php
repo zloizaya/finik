@@ -210,10 +210,11 @@ final class StockService implements StockServiceInterface
         ?int $documentId = null,
         ?string $documentNumber = null,
         ?string $comment = null,
+        ?int $dealId = null,
     ): StockMovement {
         // FOR UPDATE по последнему движению пары сериализует параллельные
         // создания: проверка «остаток не уходит в минус» видит чужую запись.
-        return $this->database->transaction(function () use ($productId, $warehouseId, $type, $quantity, $unitCost, $date, $transactionId, $toWarehouseId, $documentId, $documentNumber, $comment): StockMovement {
+        return $this->database->transaction(function () use ($productId, $warehouseId, $type, $quantity, $unitCost, $date, $transactionId, $toWarehouseId, $documentId, $documentNumber, $comment, $dealId): StockMovement {
             $this->movementRepository->lockPair($productId, $warehouseId);
 
             if ($type === StockMovementType::MOVE) {
@@ -251,6 +252,7 @@ final class StockService implements StockServiceInterface
                 documentId: $documentId,
                 documentNumber: $documentNumber,
                 comment: $comment,
+                dealId: $dealId,
             );
 
             // Нехватка остатка проверяется по остатку на дату движения: списание

@@ -80,6 +80,7 @@ import { ProjectDetailPage } from '../pages/projects/project-detail-page';
 import { FixedAssetDetailPage } from '../pages/fixed-assets/fixed-asset-detail-page';
 import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
 import { ProductsPage } from '../pages/inventory/products-page';
+import { ProductDetailPage } from '../pages/inventory/product-detail-page';
 import { WarehousesPage } from '../pages/inventory/warehouses-page';
 import { StockPage } from '../pages/inventory/stock-page';
 import { PurchaseRequestsPage } from '../pages/purchase-requests/purchase-requests-page';
@@ -195,6 +196,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   'sick-leave-edit': 'payroll',
   absences: 'absence',
   products: 'inventory',
+  product: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
   'purchase-requests': 'inventory',
@@ -271,6 +273,7 @@ const ROUTE_SECTION: Record<
   'sick-leave-edit': 'payroll',
   absences: 'absences',
   products: 'products',
+  product: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
   'purchase-requests': 'purchase-requests',
@@ -360,6 +363,7 @@ const ROUTE_PAGE: Record<
   'sick-leave-edit': () => <SickLeaveEditPage />,
   absences: () => <AbsencesPage />,
   products: () => <ProductsPage />,
+  product: () => <ProductDetailPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,
   'purchase-requests': () => <PurchaseRequestsPage />,

@@ -54,6 +54,7 @@ final readonly class DealController
         'contractId',
         'legalEntityId',
         'contactId',
+        'warehouseId',
         'dueDate',
         'externalId',
         'tags',
@@ -74,6 +75,7 @@ final readonly class DealController
         'contractId',
         'legalEntityId',
         'contactId',
+        'warehouseId',
         'dueDate',
         'externalId',
         'tags',
@@ -90,6 +92,7 @@ final readonly class DealController
         'projectId',
         'contractId',
         'contactId',
+        'warehouseId',
     ];
 
     public function __construct(
@@ -133,6 +136,7 @@ final readonly class DealController
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'warehouseId' => [new Integer(min: 1, skipOnEmpty: true)],
             'status' => [new In(DealStatus::values(), skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false'], skipOnEmpty: true)],
@@ -318,7 +322,7 @@ final readonly class DealController
         if (array_key_exists('description', $data)) {
             $rules['description'] = [new StringValue(skipOnEmpty: true)];
         }
-        foreach (['typeId', 'counterpartyId', 'responsibleId', 'projectId', 'contractId'] as $field) {
+        foreach (['typeId', 'counterpartyId', 'responsibleId', 'projectId', 'contractId', 'warehouseId'] as $field) {
             if (array_key_exists($field, $data)) {
                 $rules[$field] = [new Integer(min: 1, skipOnEmpty: true)];
             }
