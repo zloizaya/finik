@@ -1,20 +1,20 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: var(--g-spacing-5);
 }
 
 .header {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--g-spacing-3);
 }
 
 .breadcrumbs {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--g-spacing-2);
   color: var(--g-color-text-secondary);
   font-size: 13px;
 }
@@ -42,14 +42,14 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--g-spacing-4);
   flex-wrap: wrap;
 }
 
 .headerText {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--g-spacing-2);
   min-width: 0;
 }
 
@@ -57,7 +57,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: var(--g-spacing-2);
 }
 
 .title {
@@ -76,7 +76,7 @@
 .skuRow {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--g-spacing-1);
   color: var(--g-color-text-secondary);
   font-size: 14px;
 }
@@ -88,7 +88,7 @@
 .actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--g-spacing-2);
   flex-shrink: 0;
 }
 
@@ -99,18 +99,19 @@
 .kpiGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--g-spacing-4);
 }
 
 .kpiCard {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--g-spacing-3);
   min-width: 0;
-  padding: 16px;
+  padding: var(--g-spacing-5);
   border: 1px solid var(--g-color-line-generic);
-  border-radius: 12px;
+  border-radius: var(--g-border-radius-xl, 12px);
   background: var(--g-color-base-background);
+  box-sizing: border-box;
 }
 
 .kpiLabel {
@@ -146,21 +147,26 @@
 }
 
 .tabsWrap {
+  position: sticky;
+  top: 48px;
+  z-index: 5;
   overflow-x: auto;
   border-bottom: 1px solid var(--g-color-line-generic);
+  background: var(--g-color-base-background);
 }
 
 .sectionTabs {
   display: flex;
-  gap: 4px;
+  gap: var(--g-spacing-1);
   min-width: max-content;
+  padding-inline: var(--g-spacing-1);
 }
 
 .sectionTab {
   position: relative;
   border: 0;
   border-radius: 8px 8px 0 0;
-  padding: 9px 14px;
+  padding: var(--g-spacing-2) var(--g-spacing-3);
   background: transparent;
   color: var(--g-color-text-secondary);
   font: inherit;
@@ -191,8 +197,15 @@
 .infoSectionsGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--g-spacing-4);
   align-items: stretch;
+}
+
+.card {
+  width: 100%;
+  min-width: 0;
+  padding: var(--g-spacing-5);
+  box-sizing: border-box;
 }
 
 .infoSection {
@@ -214,15 +227,16 @@
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: var(--g-spacing-3);
+  margin-bottom: var(--g-spacing-3);
 }
 
 .sectionTitleRow {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--g-spacing-3);
+  margin-bottom: var(--g-spacing-3);
 }
 
 .sectionTitleWrap {
@@ -247,7 +261,7 @@
 }
 
 .sectionSubtitle {
-  margin: 4px 0 0;
+  margin: var(--g-spacing-1) 0 0;
   color: var(--g-color-text-secondary);
   font-size: 13px;
   line-height: 18px;
@@ -257,15 +271,15 @@
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: 10px 0 0;
+  margin: 0;
 }
 
 .infoField {
   display: grid;
   grid-template-columns: minmax(120px, 0.85fr) minmax(0, 1.15fr);
   align-items: center;
-  gap: 12px;
-  padding: 10px 0;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-2) var(--g-spacing-3);
   border-bottom: 1px solid var(--g-color-line-generic);
 }
 
@@ -332,16 +346,16 @@
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) minmax(240px, 1.4fr) auto;
   align-items: start;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 14px;
+  gap: var(--g-spacing-4);
+  margin-bottom: var(--g-spacing-4);
+  padding: var(--g-spacing-4);
   border: 1px solid var(--g-color-line-generic);
-  border-radius: 12px;
+  border-radius: var(--g-border-radius-xl, 12px);
   background: var(--g-color-base-background);
 }
 
 .mobileFiltersPopover {
-  padding: 4px;
+  padding: var(--g-spacing-1);
   width: min(520px, calc(100vw - 24px));
 }
 
@@ -349,14 +363,14 @@
   grid-template-columns: 1fr;
   margin-bottom: 0;
   border: 0;
-  padding: 8px;
+  padding: var(--g-spacing-2);
 }
 
 .filterField,
 .periodField {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--g-spacing-2);
   min-width: 0;
 }
 
@@ -369,8 +383,8 @@
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 2px;
-  padding: 3px;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-1);
   border-radius: 8px;
   background: var(--g-color-base-generic-ultralight);
   width: fit-content;
@@ -380,7 +394,7 @@
 .segmentButton {
   border: 0;
   border-radius: 6px;
-  padding: 5px 9px;
+  padding: var(--g-spacing-1) var(--g-spacing-2);
   background: transparent;
   color: var(--g-color-text-secondary);
   font: inherit;
@@ -412,7 +426,7 @@
   flex-direction: column;
   align-items: flex-end;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--g-spacing-2);
   align-self: end;
 }
 
@@ -432,9 +446,9 @@
   display: grid;
   grid-template-columns: minmax(180px, 1.5fr) repeat(4, minmax(90px, 1fr)) minmax(80px, auto);
   align-items: center;
-  gap: 12px;
-  margin-top: 8px;
-  padding: 12px 14px;
+  gap: var(--g-spacing-3);
+  margin-top: var(--g-spacing-2);
+  padding: var(--g-spacing-3) var(--g-spacing-4);
   border-top: 1px solid var(--g-color-line-generic);
   background: var(--g-color-base-generic-ultralight);
   font-size: 14px;
@@ -451,8 +465,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 18px 16px;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-5) var(--g-spacing-4);
   text-align: center;
 }
 
@@ -487,8 +501,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-  margin-top: 6px;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-2);
 }
 
 .movementNote {
@@ -540,13 +554,22 @@
     grid-template-columns: 1fr;
   }
 
+  .kpiCard {
+    padding: var(--g-spacing-4);
+  }
+
+  .card {
+    padding: var(--g-spacing-4);
+  }
+
   .infoSectionsGrid {
     grid-template-columns: 1fr;
   }
 
   .infoField {
     grid-template-columns: 1fr;
-    gap: 4px;
+    gap: var(--g-spacing-1);
+    padding: var(--g-spacing-2) var(--g-spacing-3);
   }
 
   .infoValue {
@@ -560,7 +583,8 @@
 
   .filtersPanel {
     grid-template-columns: 1fr;
-    padding: 12px;
+    padding: var(--g-spacing-3);
+    gap: var(--g-spacing-3);
   }
 
   .periodField,
@@ -576,9 +600,13 @@
 
   .stockTotalRow {
     grid-template-columns: minmax(120px, 1.2fr) repeat(4, minmax(70px, 1fr));
-    gap: 8px;
-    padding: 10px 8px;
+    gap: var(--g-spacing-2);
+    padding: var(--g-spacing-2) var(--g-spacing-3);
     font-size: 13px;
+  }
+
+  .emptyPanel {
+    padding: var(--g-spacing-4) var(--g-spacing-3);
   }
 
   .stockTotalRow span:last-child {

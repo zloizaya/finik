@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/render';
 import type { Product, StockBalance, StockMovement } from '../../entities/inventory';
 import { ProductDetailPage } from './product-detail-page';
@@ -164,9 +164,12 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Сбросить фильтры' })).toBeDisabled();
     expect(screen.queryByText(/Активных фильтров/)).not.toBeInTheDocument();
 
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
     fireEvent.click(screen.getByRole('tab', { name: 'Описание' }));
     expect(screen.getByRole('tab', { name: 'Описание' })).toHaveAttribute('aria-selected', 'true');
     expect(window.location.hash).toContain('section=description');
+    expect(scrollSpy).toHaveBeenCalled();
+    scrollSpy.mockRestore();
     expect(screen.getByRole('button', { name: 'Редактировать раздел «Идентификация»' })).toBeInTheDocument();
   });
 
@@ -212,6 +215,16 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Оприходовать товар' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Создать движение' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Редактировать раздел/ })).not.toBeInTheDocument();
+  });
+
+  it('opens section from URL query and scrolls to it', async () => {
+    window.history.replaceState(null, '', '#/products/7?section=description');
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    renderWithProviders(<ProductDetailPage />);
+
+    expect(screen.getByRole('tab', { name: 'Описание' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+    scrollSpy.mockRestore();
   });
 
   it('shows archive badge for inactive product', () => {

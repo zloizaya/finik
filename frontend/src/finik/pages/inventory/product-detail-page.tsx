@@ -383,6 +383,10 @@ export function ProductDetailPage() {
 
   const [initialQuery] = useState<ProductDetailQueryState>(() => parseProductDetailQuery());
   const [editOpen, setEditOpen] = useState(false);
+  const tabsWrapRef = useRef<HTMLDivElement>(null);
+  const tabsContainerRef = useRef<HTMLDivElement>(null);
+  const programmaticScrollRef = useRef(false);
+  const programmaticTimerRef = useRef<number | null>(null);
   const [editFocusField, setEditFocusField] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [movementOpen, setMovementOpen] = useState(false);
@@ -508,6 +512,43 @@ export function ProductDetailPage() {
     return start && end ? { start, end } : null;
   }, [fromDate, toDate]);
 
+  function scrollToSection(section: SectionId) {
+    const tab = SECTION_TABS.find((item) => item.id === section);
+    if (!tab || typeof window === 'undefined') return;
+    const element = document.getElementById(tab.elementId);
+    if (!element) return;
+    const reduced =
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    programmaticScrollRef.current = true;
+    if (programmaticTimerRef.current !== null) {
+      window.clearTimeout(programmaticTimerRef.current);
+    }
+    const offset = 48 + (tabsWrapRef.current?.offsetHeight ?? 0) + 16;
+    const top = Math.max(0, element.getBoundingClientRect().top + window.scrollY - offset);
+    try {
+      window.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
+    } catch {
+      element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    }
+    programmaticTimerRef.current = window.setTimeout(() => {
+      programmaticScrollRef.current = false;
+      programmaticTimerRef.current = null;
+    }, reduced ? 50 : 700);
+
+    const tabElement = document.getElementById(`product-tab-${section}`);
+    const container = tabsContainerRef.current;
+    if (tabElement && container) {
+      const left = tabElement.offsetLeft;
+      const right = left + tabElement.offsetWidth;
+      if (left < container.scrollLeft || right > container.scrollLeft + container.clientWidth) {
+        container.scrollTo({
+          left: Math.max(0, left - 16),
+          behavior: reduced ? 'auto' : 'smooth',
+        });
+      }
+    }
+  }
+
   useEffect(() => {
     if (typeof window === 'undefined' || productId === null) return;
     const base = window.location.hash.split('?')[0] || `#/products/${productId}`;
@@ -541,55 +582,76 @@ export function ProductDetailPage() {
     if (!product) return undefined;
     if (!scrollRestoredRef.current) {
       scrollRestoredRef.current = true;
-      const initial = SECTION_TABS.find((tab) => tab.id === initialQuery.section);
-      if (initial && initial.id !== 'identification') {
+      if (initialQuery.section !== 'identification') {
         const timer = window.setTimeout(() => {
-          document
-            .getElementById(initial.elementId)
-            ?.scrollIntoView({ block: 'start' });
+          setActiveSection(initialQuery.section);
+          scrollToSection(initialQuery.section);
         }, 50);
         return () => window.clearTimeout(timer);
       }
     }
+    return undefined;
+  }, [product, initialQuery.section]);
 
+  useEffect(() => {
+    if (!product) return undefined;
     let rafId: number | null = null;
+
     const update = () => {
       rafId = null;
-      let current: SectionId | null = null;
-      let hasLayout = false;
-      for (const tab of SECTION_TABS) {
-        const el = document.getElementById(tab.elementId);
-        if (!el) continue;
+      if (programmaticScrollRef.current) return;
+      const sections = SECTION_TABS.map((tab) => ({
+        tab,
+        el: document.getElementById(tab.elementId),
+      })).filter((entry): entry is { tab: (typeof SECTION_TABS)[number]; el: HTMLElement } =>
+        entry.el !== null,
+      );
+      if (sections.length === 0) return;
+      const hasLayout = sections.some(({ el }) => {
         const rect = el.getBoundingClientRect();
-        if (rect.top !== 0 || rect.bottom !== 0 || rect.height !== 0) hasLayout = true;
-        if (rect.top <= 160) current = tab.id;
+        return rect.top !== 0 || rect.bottom !== 0 || rect.height !== 0;
+      });
+      if (!hasLayout) return;
+
+      const offset = 48 + (tabsWrapRef.current?.offsetHeight ?? 0) + 16;
+      let current: SectionId = SECTION_TABS[0].id;
+      const atBottom =
+        window.innerHeight + window.scrollY >=
+        document.documentElement.scrollHeight - 2;
+      if (atBottom) {
+        current = SECTION_TABS[SECTION_TABS.length - 1].id;
+      } else {
+        for (const { tab, el } of sections) {
+          if (el.getBoundingClientRect().top - offset <= 1) {
+            current = tab.id;
+          }
+        }
       }
-      if (hasLayout && current) {
-        setActiveSection((previous) => (previous === current ? previous : current));
-      }
+      setActiveSection((previous) => (previous === current ? previous : current));
     };
+
     const onScroll = () => {
-      if (rafId !== null) return;
+      if (programmaticScrollRef.current || rafId !== null) return;
       rafId = window.requestAnimationFrame(update);
     };
-    update();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       window.removeEventListener('scroll', onScroll);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
-  }, [product, initialQuery.section]);
+  }, [product]);
+
+  useEffect(() => {
+    return () => {
+      if (programmaticTimerRef.current !== null) {
+        window.clearTimeout(programmaticTimerRef.current);
+      }
+    };
+  }, []);
 
   const activateSection = (section: SectionId) => {
     setActiveSection(section);
-    const tab = SECTION_TABS.find((item) => item.id === section);
-    if (!tab) return;
-    const reduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-    document
-      .getElementById(tab.elementId)
-      ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+    scrollToSection(section);
   };
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -1168,8 +1230,9 @@ export function ProductDetailPage() {
         <KpiCard label="Цена продажи" value={formatKopecks(product.salePrice)} />
       </section>
 
-      <div className={styles.tabsWrap}>
+      <div className={styles.tabsWrap} ref={tabsWrapRef}>
         <div
+          ref={tabsContainerRef}
           className={styles.sectionTabs}
           role="tablist"
           aria-label="Разделы карточки товара"
@@ -1206,7 +1269,7 @@ export function ProductDetailPage() {
           role="tabpanel"
           aria-labelledby="product-tab-identification"
         >
-          <ContentCard>
+          <ContentCard className={styles.card}>
             <SectionHeader
               id="product-identification-title"
               title="Идентификация"
@@ -1238,7 +1301,7 @@ export function ProductDetailPage() {
           role="tabpanel"
           aria-labelledby="product-tab-units"
         >
-          <ContentCard>
+          <ContentCard className={styles.card}>
             <SectionHeader
               id="product-units-title"
               title="Единицы и остатки"
@@ -1272,7 +1335,7 @@ export function ProductDetailPage() {
           role="tabpanel"
           aria-labelledby="product-tab-pricing"
         >
-          <ContentCard>
+          <ContentCard className={styles.card}>
             <SectionHeader
               id="product-pricing-title"
               title="Цены и налоги"
@@ -1301,7 +1364,7 @@ export function ProductDetailPage() {
           role="tabpanel"
           aria-labelledby="product-tab-description"
         >
-          <ContentCard>
+          <ContentCard className={styles.card}>
             <SectionHeader
               id="product-description-title"
               title="Описание"
@@ -1348,7 +1411,7 @@ export function ProductDetailPage() {
       </div>
 
       <section id="product-stock" className={styles.sectionCard} aria-labelledby="product-stock-title">
-        <ContentCard>
+        <ContentCard className={styles.card}>
           <div className={styles.sectionHeader}>
             <div>
               <h2 id="product-stock-title" className={styles.sectionTitle}>
@@ -1413,7 +1476,7 @@ export function ProductDetailPage() {
         className={styles.sectionCard}
         aria-labelledby="product-movements-title"
       >
-        <ContentCard>
+        <ContentCard className={styles.card}>
           <div className={styles.sectionHeader}>
             <div>
               <h2 id="product-movements-title" className={styles.sectionTitle}>
