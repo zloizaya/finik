@@ -7,7 +7,7 @@
  */
 
 import { Xmark } from '@gravity-ui/icons';
-import { Button, PortalProvider } from '@gravity-ui/uikit';
+import { Button, Icon, PortalProvider } from '@gravity-ui/uikit';
 import clsx from 'clsx';
 import {
   Children,
@@ -176,10 +176,10 @@ function DialogRoot({
   qa,
   size = 'm',
   maxWidth,
+  width,
   fullWidth = false,
   variant = 'modal',
   placement = 'right',
-  width,
   contentOverflow = 'visible',
   disableEscapeKeyDown = false,
   disableOutsideClick = false,
@@ -377,7 +377,7 @@ function DialogRoot({
                 aria-label={closeLabel}
                 onClick={() => onRequestClose('closeButtonClick')}
               >
-                <Xmark width={20} height={20} />
+                <Icon data={Xmark} size={20} aria-hidden />
               </Button>
             ) : null}
             <div className={clsx(styles.content, contentClassName)}>{children}</div>
@@ -390,6 +390,7 @@ function DialogRoot({
 
 function DialogHeader({
   caption = '',
+  subtitle,
   id,
   as = 'div',
   insertBefore,
@@ -399,6 +400,7 @@ function DialogHeader({
   className,
 }: {
   caption?: ReactNode;
+  subtitle?: ReactNode;
   id?: string;
   as?: ElementType;
   insertBefore?: ReactNode;
@@ -419,9 +421,18 @@ function DialogHeader({
       style={headerStyle}
     >
       {insertBefore}
-      <Caption id={resolvedId} className={clsx(styles.title, 'g-dialog__caption')}>
-        {caption}
-      </Caption>
+      {subtitle ? (
+        <div className={styles.headerText}>
+          <Caption id={resolvedId} className={clsx(styles.title, 'g-dialog__caption')}>
+            {caption}
+          </Caption>
+          <div className={styles.headerSubtitle}>{subtitle}</div>
+        </div>
+      ) : (
+        <Caption id={resolvedId} className={clsx(styles.title, 'g-dialog__caption')}>
+          {caption}
+        </Caption>
+      )}
       {insertAfter}
     </div>
   );
@@ -624,12 +635,15 @@ export interface AppDialogProps {
   open: boolean;
   onClose: () => void;
   title?: ReactNode;
+  /** Контекст под заголовком: период, выбранный объект и т. п. */
+  subtitle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   size?: AppDialogSize;
   variant?: AppDialogVariant;
   placement?: AppDrawerPlacement;
   maxWidth?: AppDialogMaxWidth;
+  width?: number | string;
   fullWidth?: boolean;
   contentOverflow?: 'visible' | 'auto';
   disableEscapeKeyDown?: boolean;
@@ -664,12 +678,14 @@ export function AppDialog({
   open,
   onClose,
   title,
+  subtitle,
   children,
   footer,
   size = 'm',
   variant = 'modal',
   placement = 'right',
   maxWidth,
+  width,
   fullWidth = false,
   contentOverflow = 'visible',
   disableEscapeKeyDown = false,
@@ -709,6 +725,7 @@ export function AppDialog({
       qa={qa}
       size={size}
       maxWidth={maxWidth}
+      width={width}
       fullWidth={fullWidth}
       variant={variant}
       placement={placement}
@@ -723,7 +740,7 @@ export function AppDialog({
       closeLabel={closeLabel}
       id={id}
     >
-      {title ? <DialogHeader caption={title} /> : null}
+      {title ? <DialogHeader caption={title} subtitle={subtitle} /> : null}
       <DialogBody>{children}</DialogBody>
       {footer ? (
         <div className={clsx(styles.footer, 'g-dialog-footer', footerClassName)}>

@@ -1,16 +1,44 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--g-spacing-4);
 }
 
-.summary {
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.summaryItem {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-3);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
 }
 
 .amount {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+.amountDanger {
+  color: var(--g-color-text-danger);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.emptyCell {
+  color: var(--g-color-text-secondary);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  max-width: 100%;
 }

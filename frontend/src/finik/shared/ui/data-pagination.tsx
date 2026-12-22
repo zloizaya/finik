@@ -28,30 +28,45 @@ interface DataPaginationProps {
   onPageChange: (page: number, perPage: number) => void;
   /** Подпись над контролами, по умолчанию — общее число записей. */
   showTotal?: boolean;
+  /** Если страница одна, оставить только компактный счётчик без Pagination. */
+  hideControlsOnSinglePage?: boolean;
 }
 
 /**
  * Контрол постраничной навигации для таблиц: показывает «Найдено N» и
  * кнопки Gravity `Pagination`. Скрыт, пока данных нет или идёт загрузка.
  */
-export function DataPagination({ page, onPageChange, showTotal = true }: DataPaginationProps) {
+export function DataPagination({
+  page,
+  onPageChange,
+  showTotal = true,
+  hideControlsOnSinglePage = false,
+}: DataPaginationProps) {
   if (!page || page.total === 0) return null;
 
+  const showControls = !hideControlsOnSinglePage || (page.pages ?? 1) > 1;
+
   return (
-    <div className={styles.pagination} role="navigation" aria-label="Постраничная навигация">
+    <div
+      className={styles.pagination}
+      role="navigation"
+      aria-label="Постраничная навигация"
+    >
       {showTotal && (
         <span className={styles.paginationTotal} role="status" aria-live="polite">
           Найдено: {page.total}
         </span>
       )}
-      <Pagination
-        page={page.page || 1}
-        pageSize={page.perPage || DEFAULT_PER_PAGE}
-        total={page.total}
-        pageSizeOptions={PAGE_SIZE_OPTIONS}
-        onUpdate={onPageChange}
-        size="m"
-      />
+      {showControls ? (
+        <Pagination
+          page={page.page || 1}
+          pageSize={page.perPage || DEFAULT_PER_PAGE}
+          total={page.total}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          onUpdate={onPageChange}
+          size="m"
+        />
+      ) : null}
     </div>
   );
 }

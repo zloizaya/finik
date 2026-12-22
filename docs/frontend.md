@@ -938,10 +938,36 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - `@typescript-eslint/no-require-imports` отключён — `next.config.ts`
   подключает `next-pwa` через `require()` (CJS без типов).
 
+## Отчёты (`#/reports`)
+- Канонический URL вкладки — `#/reports?tab=pnl|cash|balance|trial-balance|receivables|payables|customers`;
+  `useReportsViewState` (`src/finik/features/reports/model/reports-view-state.ts`) читает
+  `tab/from/to/asOf/projectId/departmentId/method`, отдаёт приоритет URL и сохраняет
+  вкладку в `localStorage` (`finik.reports.tab`). Недоступные по модулям/ролям вкладки
+  скрыты; legacy-маршруты `/reports/receivables|payables` открываются через `initialTab`.
+  URL-фильтры метода/подразделения синхронизируются с zustand-сторами, которые читают
+  API-хуки отчётов; `resetFilters` сбрасывает их на базовые значения.
+- Карточка фильтров объединяет проект, подразделение, метод и период (или дату на дату
+  отчёта), показывает счётчик активных фильтров и кнопку «Сбросить фильтры» с причиной
+  недоступности в `Tooltip`; пустые состояния отчётов принимают действие сброса.
+- AR/AP: KPI «Нам должны»/«Мы должны» с семантической подписью и датой, сортируемые
+  таблицы с итоговой строкой, просрочкой и пустыми ячейками `—` с подсказкой, CSV с
+  датой/фильтрами, переход к контрагенту и пагинация только при >1 странице.
+- ОСВ: запрос `useTrialBalanceQuery(to, from, to, true, projectId)`; сортировка и
+  закреплённая шапка, итоговая строка, отрицательное сальдо с пояснением и сноской,
+  сворачиваемая методология, CSV с контекстом, пагинация с компактным счётчиком при
+  одной странице; клик по строке открывает `AccountCardModal` в offcanvas `AppDialog`.
+- `VatRetroModal` — offcanvas-панель: анализ, карточки предложений с чекбоксами,
+  итоги НДС «до/после» (`computeVatRetroTotals`, округление как в бэкенде), липкий
+  футер с причиной недоступности «Применить (N)», подтверждение закрытия при
+  несохранённых изменениях; после применения — тост, инвалидация `['report']` и закрытие.
+- Все модальные окна раздела — только `AppDialog variant="offcanvas"` (desktop 520–560px,
+  на мобильном — на весь экран); offcanvas-диалоги имеют заголовок с подзаголовком-
+  контекстом, прокручиваемое тело и закреплённый футер.
+
 ## Диалоговые окна (AppDialog)
 - Единый компонент: `frontend/src/finik/shared/ui/app-dialog/` (`AppDialog`, `ConfirmDialog`, `AppDrawer`, `useDialog`, совместимый `Dialog`).
 - Внутри — нативный `<dialog>`: открытие только `showModal()`, закрытие `close()`; фокус-трап, top-layer, `Esc`, `aria-modal`, возврат фокуса на триггер и блокировка scroll lock — нативные/в компоненте.
-- `AppDialog`: `open`, `onClose`, `title`, `children`, `footer`, `size` (`s/m/l/sm/md/lg/fullscreen`), `variant` (`modal | offcanvas`), `placement`, `preventClose`, `disableEscapeKeyDown`, `disableOutsideClick`, `initialFocus`, `returnFocus`, `qa` (→ `data-qa`).
+- `AppDialog`: `open`, `onClose`, `title`, `subtitle`, `children`, `footer`, `size` (`s/m/l/sm/md/lg/fullscreen`), `width`, `variant` (`modal | offcanvas`), `placement`, `preventClose`, `disableEscapeKeyDown`, `disableOutsideClick`, `initialFocus`, `returnFocus`, `qa` (→ `data-qa`).
 - `AppDrawer` / `variant="offcanvas"` — боковые панели (бывшие Gravity `Drawer` и мобильное меню `app-shell`).
 - `ConfirmDialog` — замена `window.confirm` и Gravity-подтверждений; `qa` по умолчанию `confirm-dialog`.
 - `useDialog()` — локальное состояние `open/openDialog/closeDialog/toggleDialog`.

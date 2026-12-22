@@ -15,6 +15,7 @@ export function DepartmentSelect({
   placeholder = 'Без подразделения',
   qa = 'department-select',
   disabled = false,
+  hideLabel = false,
 }: {
   value: string;
   onUpdate: (value: string) => void;
@@ -22,6 +23,8 @@ export function DepartmentSelect({
   placeholder?: string;
   qa?: string;
   disabled?: boolean;
+  /** Скрыть встроенную подпись, когда поле подписано снаружи (карточка фильтров). */
+  hideLabel?: boolean;
 }) {
   const query = useDepartmentsQuery({ isActive: true });
   const options = useMemo(
@@ -37,7 +40,7 @@ export function DepartmentSelect({
 
   return (
     <Select
-      label={label}
+      label={hideLabel ? undefined : label}
       placeholder={placeholder}
       value={value === '' ? [] : [value]}
       options={options}
