@@ -55,6 +55,21 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
         return $movement instanceof StockMovement ? $movement : null;
     }
 
+    public function findByDeal(int $dealId): array
+    {
+        /** @var list<StockMovement> $movements */
+        $movements = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('deal_id', $dealId)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $movements;
+    }
+
     public function lockPair(int $productId, int $warehouseId): void
     {
         // Блокируем последнее движение пары: сериализует параллельные операции

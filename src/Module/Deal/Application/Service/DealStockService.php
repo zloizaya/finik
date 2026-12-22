@@ -29,6 +29,8 @@ use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Service\DealStockServiceInterface;
 use App\Module\Inventory\Domain\Enum\StockMovementType;
 use App\Module\Inventory\Domain\Exception\InsufficientStockException;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
 use App\Module\Inventory\Domain\Service\StockServiceInterface;
 use App\Shared\Domain\Quantity\Quantity;
@@ -36,8 +38,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
 
-use function array_filter;
-use function array_values;
 use function intdiv;
 
 final readonly class DealStockService implements DealStockServiceInterface
@@ -46,6 +46,8 @@ final readonly class DealStockService implements DealStockServiceInterface
         private DealItemRepositoryInterface $items,
         private StockServiceInterface $stockService,
         private WarehouseRepositoryInterface $warehouses,
+        private ProductRepositoryInterface $products,
+        private StockMovementRepositoryInterface $movements,
     ) {
     }
 
@@ -81,13 +83,55 @@ final readonly class DealStockService implements DealStockServiceInterface
         if ($deal->getStockWrittenOffAt() === null) {
             return;
         }
-        $items = $this->stockItems($deal);
-        if ($items !== []) {
-            $warehouseId = $this->requireWarehouse($deal);
-            $dealId = $deal->getId() ?? 0;
-            foreach ($items as $item) {
-                $quantity = $this->itemQuantity($item);
-                $this->createMovement($item, $warehouseId, $quantity, $dealId, true);
+        $dealId = $deal->getId() ?? 0;
+        /** @var array<string, array{productId: int, warehouseId: int, quantity: int, name: string}> $net */
+        $net = [];
+        foreach ($this->movements->findByDeal($dealId) as $movement) {
+            $type = $movement->getTypeEnum();
+            if ($type !== StockMovementType::DEMAND && $type !== StockMovementType::SALES_RETURN) {
+                continue;
+            }
+            $productId = $movement->getProduct()->getId();
+            $warehouseId = $movement->getWarehouse()->getId();
+            if ($productId === null || $warehouseId === null) {
+                continue;
+            }
+            $key = $productId . ':' . $warehouseId;
+            if (!isset($net[$key])) {
+                $net[$key] = [
+                    'productId' => $productId,
+                    'warehouseId' => $warehouseId,
+                    'quantity' => 0,
+                    'name' => $movement->getProduct()->getName(),
+                ];
+            }
+            if ($type === StockMovementType::DEMAND) {
+                $net[$key]['quantity'] += $movement->getQuantity();
+            } else {
+                $net[$key]['quantity'] -= $movement->getQuantity();
+            }
+        }
+        foreach ($net as $row) {
+            if ($row['quantity'] <= 0) {
+                continue;
+            }
+            try {
+                $this->stockService->create(
+                    $row['productId'],
+                    $row['warehouseId'],
+                    StockMovementType::SALES_RETURN,
+                    $row['quantity'],
+                    null,
+                    new DateTimeImmutable('today', new DateTimeZone('UTC')),
+                    null,
+                    null,
+                    null,
+                    'DEAL-' . $dealId,
+                    'Возврат по сделке #' . $dealId . ': ' . $row['name'],
+                    $dealId,
+                );
+            } catch (InsufficientStockException|InvalidArgumentException $e) {
+                throw DealValidationException::invalid($e->getMessage());
             }
         }
         $deal->clearStockWrittenOff();
@@ -103,10 +147,20 @@ final readonly class DealStockService implements DealStockServiceInterface
             return [];
         }
 
-        return array_values(array_filter(
-            $this->items->findByDeal($dealId),
-            static fn (DealItem $item): bool => $item->getProductId() !== null,
-        ));
+        $result = [];
+        foreach ($this->items->findByDeal($dealId) as $item) {
+            $productId = $item->getProductId();
+            if ($productId === null) {
+                continue;
+            }
+            $product = $this->products->findById($productId);
+            if ($product === null || !$product->isWriteOffStock()) {
+                continue;
+            }
+            $result[] = $item;
+        }
+
+        return $result;
     }
 
     private function requireWarehouse(Deal $deal): int

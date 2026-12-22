@@ -34,6 +34,8 @@ describe('ProductFormModal', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByRole('button', { name: 'Создать' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument();
+    const writeOff = document.querySelector('[data-qa="product-write-off-stock-checkbox"] input');
+    expect(writeOff).toBeChecked();
   });
 
   it('keeps centered modal variant by default', () => {

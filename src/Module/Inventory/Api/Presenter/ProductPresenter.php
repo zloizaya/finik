@@ -69,6 +69,7 @@ final readonly class ProductPresenter implements PresenterInterface
             'quantity' => $stock['quantity'],
             'reserveQuantity' => $stock['reserve'],
             'availableQuantity' => $stock['available'],
+            'writeOffStock' => $value->isWriteOffStock(),
             'uom' => $value->getUom(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),

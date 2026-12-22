@@ -54,6 +54,7 @@ const schema = z.object({
   isWeighted: z.boolean(),
   isSerialTrackable: z.boolean(),
   description: z.string().trim(),
+  writeOffStock: z.boolean(),
   warehouseId: z.string(),
   quantity: z.string().trim().regex(/^\d*$/, 'Целое неотрицательное число'),
 });
@@ -78,6 +79,7 @@ function fromProduct(product?: Product | null): ProductFormValues {
     isWeighted: product?.isWeighted ?? false,
     isSerialTrackable: product?.isSerialTrackable ?? false,
     description: product?.description ?? '',
+    writeOffStock: product?.writeOffStock ?? true,
     warehouseId: '',
     quantity: '0',
   };
@@ -91,10 +93,12 @@ export interface ProductFormModalProps {
   onCreated?: (product: Product) => void;
   /** modal — обычное центрированное окно (по умолчанию), offcanvas — боковая панель. */
   variant?: AppDialogVariant;
+  /** Поле, на котором сфокусироваться после открытия формы. */
+  focusField?: string | null;
 }
 
 /** Create/edit product dialog: POST /products, PATCH /products/{id}. */
-export function ProductFormModal({ open, product, onClose, onCreated, variant = 'modal' }: ProductFormModalProps) {
+export function ProductFormModal({ open, product, onClose, onCreated, variant = 'modal', focusField = null }: ProductFormModalProps) {
   const isEdit = product !== undefined && product !== null;
   const createMutation = useCreateProductMutation();
   const updateMutation = useUpdateProductMutation();
@@ -116,6 +120,38 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
       form.reset(fromProduct(product));
     }
   }, [open, product, form]);
+
+  useEffect(() => {
+    if (!open || !focusField) return;
+    const qaMap: Record<string, string> = {
+      sku: 'product-sku-input',
+      name: 'product-name-input',
+      unit: 'product-unit-input',
+      costPrice: 'product-cost-price-input',
+      salePrice: 'product-sale-price-input',
+      vatRate: 'product-vat-rate-input',
+      article: 'product-article-input',
+      code: 'product-code-input',
+      minStock: 'product-min-stock-input',
+      description: 'product-description-input',
+      trackingType: 'product-tracking-type-select',
+      writeOffStock: 'product-write-off-stock-checkbox',
+      quantity: 'product-quantity-input',
+      warehouseId: 'product-warehouse-select',
+    };
+    const qa = qaMap[focusField];
+    if (!qa) return;
+    const timer = window.setTimeout(() => {
+      const root = document.querySelector<HTMLElement>(`[data-qa="${qa}"]`);
+      const target =
+        root?.matches('input, textarea, select, button')
+          ? root
+          : root?.querySelector<HTMLElement>('input, textarea, select, button');
+      target?.focus();
+      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [open, focusField]);
 
   const activeWarehouses = (warehousesQuery.data ?? []).filter((warehouse) => warehouse.isActive !== false);
   const selectedWarehouseId = form.watch('warehouseId');
@@ -163,6 +199,7 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
       isWeighted: values.isWeighted,
       isSerialTrackable: values.isSerialTrackable,
       description: values.description === '' ? null : values.description,
+      writeOffStock: values.writeOffStock,
       ...(hasWarehouse ? { warehouseId: Number(values.warehouseId), quantity } : {}),
     };
 
@@ -342,6 +379,13 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
                 qa="product-is-active-checkbox"
               >
                 Товар активен
+              </Checkbox>
+              <Checkbox
+                checked={form.watch('writeOffStock')}
+                onUpdate={(checked) => form.setValue('writeOffStock', checked)}
+                qa="product-write-off-stock-checkbox"
+              >
+                Списывать со склада
               </Checkbox>
               <Checkbox
                 checked={form.watch('vatEnabled')}

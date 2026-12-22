@@ -130,6 +130,7 @@ function makeMovement(overrides: Partial<StockMovement> = {}): StockMovement {
 
 describe('ProductDetailPage', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '#/products/7');
     mocks.roles = ['admin'];
     mocks.permissions = [];
     mocks.product = makeProduct();
@@ -147,17 +148,26 @@ describe('ProductDetailPage', () => {
     expect(document.querySelector('[data-qa="product-copy-sku"]')).not.toBeNull();
 
     const kpi = document.querySelector('[data-qa="product-kpi-grid"]') as HTMLElement;
+    expect(kpi.querySelectorAll('article')).toHaveLength(4);
     expect(within(kpi).getByText('Всего на складах')).toBeInTheDocument();
-    expect(within(kpi).getByText('Себестоимость')).toBeInTheDocument();
-    expect(within(kpi).getAllByText('Не указано').length).toBeGreaterThan(0);
+    expect(within(kpi).getByText('Цена продажи')).toBeInTheDocument();
+    expect(within(kpi).queryByText('Себестоимость')).not.toBeInTheDocument();
+    expect(within(kpi).queryByText('НДС')).not.toBeInTheDocument();
 
     expect(screen.getAllByText('Не заполнено').length).toBeGreaterThan(0);
     expect(screen.getByText('Остатков пока нет')).toBeInTheDocument();
     expect(screen.getByText('Движений пока нет')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Оприходовать товар' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Создать движение' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Создать движение' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getByRole('tab', { name: 'Идентификация' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'Сбросить фильтры' })).toBeDisabled();
-    expect(screen.getByText('Фильтры не заданы')).toBeInTheDocument();
+    expect(screen.queryByText(/Активных фильтров/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Описание' }));
+    expect(screen.getByRole('tab', { name: 'Описание' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.hash).toContain('section=description');
+    expect(screen.getByRole('button', { name: 'Редактировать раздел «Идентификация»' })).toBeInTheDocument();
   });
 
   it('shows stock totals, movements, presets and resets active filters', () => {
@@ -188,7 +198,7 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Сбросить фильтры' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры' }));
-    expect(screen.getByText('Фильтры не заданы')).toBeInTheDocument();
+    expect(screen.queryByText(/Активных фильтров/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сбросить фильтры' })).toBeDisabled();
   });
 
@@ -200,7 +210,8 @@ describe('ProductDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Редактировать' })).toBeDisabled();
     expect(document.querySelector('[data-qa="product-detail-actions"]')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Оприходовать товар' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Создать движение' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Создать движение' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Редактировать раздел/ })).not.toBeInTheDocument();
   });
 
   it('shows archive badge for inactive product', () => {

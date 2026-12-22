@@ -103,6 +103,7 @@ final class ProductService implements ProductServiceInterface
         ?int $minStock = null,
         ?int $warehouseId = null,
         ?int $quantity = null,
+        bool $writeOffStock = true,
     ): Product {
         // Проверка по нормализованному SKU (trim), как его сохранит сущность:
         // иначе " SKU " прошёл бы проверку и упал бы на уникальном индексе.
@@ -145,6 +146,7 @@ final class ProductService implements ProductServiceInterface
             salePrices: $salePrices,
             description: $description,
             minStock: $minStock,
+            writeOffStock: $writeOffStock,
         );
 
         if ($quantity !== null && $quantity > 0 && $warehouseId !== null) {
@@ -284,6 +286,10 @@ final class ProductService implements ProductServiceInterface
             } else {
                 $product->deactivate();
             }
+        }
+
+        if (array_key_exists('writeOffStock', $fields)) {
+            $product->changeWriteOffStock((bool) $fields['writeOffStock']);
         }
 
         $quantity = null;

@@ -99,6 +99,9 @@ class Product
     #[Column(type: 'boolean', defaultValue: true)]
     private bool $isActive = true;
 
+    #[Column(type: 'boolean', defaultValue: true)]
+    private bool $writeOffStock = true;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -123,6 +126,7 @@ class Product
         array $salePrices = [],
         ?string $description = null,
         ?int $minStock = null,
+        bool $writeOffStock = true,
     ) {
         $this->sku = self::assertSku($sku);
         $this->name = self::assertName($name);
@@ -142,6 +146,7 @@ class Product
         $this->changeSalePrices($salePrices);
         $this->changeDescription($description);
         $this->changeMinStock($minStock);
+        $this->changeWriteOffStock($writeOffStock);
     }
 
     public static function assertSku(string $value): string
@@ -455,6 +460,16 @@ class Product
             throw new InvalidArgumentException('Minimum stock must not be negative.');
         }
         $this->minStock = $minStock;
+    }
+
+    public function isWriteOffStock(): bool
+    {
+        return $this->writeOffStock;
+    }
+
+    public function changeWriteOffStock(bool $writeOffStock): void
+    {
+        $this->writeOffStock = $writeOffStock;
     }
 
     public function getUom(): string

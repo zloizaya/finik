@@ -68,6 +68,7 @@ export interface Product {
   quantity?: number;
   reserveQuantity?: number;
   availableQuantity?: number;
+  writeOffStock?: boolean;
   costPrice: Kopecks;
   salePrice: Kopecks;
   isActive: boolean;
@@ -98,6 +99,7 @@ interface RawProduct {
   quantity?: number;
   reserveQuantity?: number;
   availableQuantity?: number;
+  writeOffStock?: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string | null;
@@ -138,6 +140,7 @@ export interface CreateProductPayload {
   minStock?: number | null;
   warehouseId?: number | null;
   quantity?: number;
+  writeOffStock?: boolean;
 }
 
 /** Warehouse entity (GET /warehouses). */

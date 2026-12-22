@@ -32,6 +32,11 @@ interface StockMovementRepositoryInterface
     public function findById(int $id): ?StockMovement;
 
     /**
+     * @return list<StockMovement>
+     */
+    public function findByDeal(int $dealId): array;
+
+    /**
      * Захватывает блокировку на пару «товар + склад» через `SELECT ... FOR UPDATE`
      * по последнему движению пары. Два параллельных создания/правки/удаления
      * одного остатка сериализуются. Если движений нет — блокировать нечего,

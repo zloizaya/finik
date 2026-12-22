@@ -80,6 +80,7 @@ interface ProductServiceInterface
         ?int $minStock = null,
         ?int $warehouseId = null,
         ?int $quantity = null,
+        bool $writeOffStock = true,
     ): Product;
 
     /**

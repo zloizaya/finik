@@ -167,4 +167,74 @@ final class ProductDealStockCest
         $I->sendGET('/inventory/stock/' . $productId . '/' . $warehouseId);
         $I->seeResponseContainsJson(['data' => ['quantity' => 6]]);
     }
+
+    public function digitalProductWriteOffDisabledAndFractionalQuantity(ApiTester $I): void
+    {
+        $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPOST('/warehouses', [
+            'name' => 'Цифровой склад ' . bin2hex(random_bytes(3)),
+            'isActive' => true,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $warehouseId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+
+        $sku = 'DIGITAL-' . bin2hex(random_bytes(4));
+        $I->sendPOST('/products', [
+            'sku' => $sku,
+            'name' => 'Цифровой товар',
+            'unit' => 'шт',
+            'costPrice' => 100,
+            'salePrice' => 200,
+            'warehouseId' => $warehouseId,
+            'quantity' => 5,
+            'writeOffStock' => false,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['writeOffStock' => false, 'quantity' => 5]]);
+        $productId = (int) ($I->grabDataFromResponseByJsonPath('$.data.id')[0] ?? 0);
+
+        $I->sendPATCH('/products/' . $productId, ['writeOffStock' => false]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['writeOffStock' => false]]);
+
+        $pipeline = $this->defaultDealPipeline($I);
+        $wonStageName = array_search('won', $pipeline['stageGroups'], true);
+        if ($wonStageName === false) {
+            $I->fail('Default pipeline has no won stage');
+        }
+        $wonStageId = $pipeline['stages'][$wonStageName];
+        $openStageName = array_search('open', $pipeline['stageGroups'], true);
+        if ($openStageName === false) {
+            $I->fail('Default pipeline has no open stage');
+        }
+        $openStageId = $pipeline['stages'][$openStageName];
+
+        $dealId = $this->createDeal($I, ['warehouseId' => $warehouseId]);
+        $this->dealIds[] = $dealId;
+
+        // Для цифрового товара дробное количество допустимо.
+        $I->sendPOST('/deals/' . $dealId . '/items', [
+            'productId' => $productId,
+            'name' => 'Цифровой товар',
+            'quantity' => '1.5',
+            'price' => 200,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+
+        $I->sendPATCH('/deals/' . $dealId, ['stageId' => $wonStageId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/inventory/stock/' . $productId . '/' . $warehouseId);
+        $I->seeResponseContainsJson(['data' => ['quantity' => 5]]);
+        $I->sendGET('/inventory/movements?productId=' . $productId . '&type=demand');
+        $I->seeResponseContainsJson(['data' => ['total' => 0]]);
+
+        $I->sendPATCH('/deals/' . $dealId, ['stageId' => $openStageId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/inventory/stock/' . $productId . '/' . $warehouseId);
+        $I->seeResponseContainsJson(['data' => ['quantity' => 5]]);
+        $I->sendGET('/inventory/movements?productId=' . $productId . '&type=sales_return');
+        $I->seeResponseContainsJson(['data' => ['total' => 0]]);
+    }
 }

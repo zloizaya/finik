@@ -6,22 +6,13 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
-import {
-  Button,
-  ClipboardButton,
-  DropdownMenu,
-  Label,
-  Select,
-  Table,
-  Text,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Button, DropdownMenu, Label, Popover, Select, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, SelectOption, TableColumnConfig } from '@gravity-ui/uikit';
 import { RangeDatePicker } from '@gravity-ui/date-components';
 import type { RangeValue } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
-import { Box, Clock, EllipsisVertical, Pencil, TrashBin } from '@gravity-ui/icons';
+import { Box, Clock, Copy, EllipsisVertical, Pencil, TrashBin } from '@gravity-ui/icons';
 import { currentProductId, navigate } from '../../app/router';
 import {
   useDeleteProductMutation,
@@ -37,6 +28,7 @@ import { formatDateRu, fromApiDate, toApiDate } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { MEDIA_MOBILE, useMediaQuery } from '../../shared/lib/use-media-query';
 import type { SortOrder } from '../../shared/lib/use-hash-filters';
 import {
   ConfirmDialog,
@@ -84,19 +76,91 @@ const MOVEMENT_TYPE_THEMES: Record<string, 'success' | 'warning' | 'info'> = {
   inventory: 'info',
 };
 
-const MOVEMENT_TYPE_OPTIONS: SelectOption[] = [
-  { value: 'all', content: 'Все типы' },
-  ...Object.entries(MOVEMENT_TYPE_LABELS).map(([value, content]) => ({ value, content })),
+const MOVEMENT_TYPE_OPTIONS: SelectOption[] = Object.entries(MOVEMENT_TYPE_LABELS).map(
+  ([value, content]) => ({ value, content }),
+);
+
+type SectionId = 'identification' | 'units' | 'pricing' | 'description' | 'stock' | 'movements';
+
+const SECTION_TABS: Array<{ id: SectionId; label: string; elementId: string }> = [
+  { id: 'identification', label: 'Идентификация', elementId: 'product-identification' },
+  { id: 'units', label: 'Единицы и остатки', elementId: 'product-units' },
+  { id: 'pricing', label: 'Цены и налоги', elementId: 'product-pricing' },
+  { id: 'description', label: 'Описание', elementId: 'product-description' },
+  { id: 'stock', label: 'Остатки по складам', elementId: 'product-stock' },
+  { id: 'movements', label: 'История движений', elementId: 'product-movements' },
 ];
 
 type PeriodPreset = 'all' | 'today' | 'week' | 'month' | 'quarter' | 'custom';
 
-const PERIOD_PRESETS: Array<{ value: PeriodPreset; label: string }> = [
+const PERIOD_PRESETS: Array<{ value: Exclude<PeriodPreset, 'all' | 'custom'>; label: string }> = [
   { value: 'today', label: 'Сегодня' },
   { value: 'week', label: 'Неделя' },
   { value: 'month', label: 'Месяц' },
   { value: 'quarter', label: 'Квартал' },
 ];
+
+const SECTION_IDS = new Set<SectionId>(SECTION_TABS.map((tab) => tab.id));
+const PERIOD_VALUES = new Set<PeriodPreset>(['all', 'today', 'week', 'month', 'quarter', 'custom']);
+const PER_PAGE_OPTIONS = [20, 50, 100, 200];
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+interface ProductDetailQueryState {
+  section: SectionId;
+  warehouse: string;
+  type: string;
+  period: PeriodPreset;
+  from: string;
+  to: string;
+  page: number;
+  perPage: number;
+}
+
+function parseProductDetailQuery(): ProductDetailQueryState {
+  const fallback: ProductDetailQueryState = {
+    section: 'identification',
+    warehouse: 'all',
+    type: 'all',
+    period: 'all',
+    from: '',
+    to: '',
+    page: 1,
+    perPage: 20,
+  };
+  if (typeof window === 'undefined') return fallback;
+  const queryPart = window.location.hash.split('?')[1] ?? '';
+  const params = new URLSearchParams(queryPart);
+
+  const sectionRaw = params.get('section') ?? '';
+  const section = SECTION_IDS.has(sectionRaw as SectionId)
+    ? (sectionRaw as SectionId)
+    : fallback.section;
+  const warehouseRaw = params.get('warehouse') ?? '';
+  const warehouse = /^\d+$/.test(warehouseRaw) && Number(warehouseRaw) > 0 ? warehouseRaw : 'all';
+  const typeRaw = params.get('type') ?? '';
+  const type = typeRaw in MOVEMENT_TYPE_LABELS ? typeRaw : 'all';
+  const periodRaw = (params.get('period') ?? 'all') as PeriodPreset;
+  const period = PERIOD_VALUES.has(periodRaw) ? periodRaw : 'all';
+  const fromRaw = params.get('from') ?? '';
+  const toRaw = params.get('to') ?? '';
+  const validRange =
+    ISO_DATE_RE.test(fromRaw) && ISO_DATE_RE.test(toRaw) && fromRaw <= toRaw;
+  const from = validRange ? fromRaw : '';
+  const to = validRange ? toRaw : '';
+  const pageRaw = Number(params.get('page'));
+  const perPageRaw = Number(params.get('perPage'));
+
+  return {
+    section,
+    warehouse,
+    type,
+    period: validRange ? period : 'all',
+    from,
+    to,
+    page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1,
+    perPage: PER_PAGE_OPTIONS.includes(perPageRaw) ? perPageRaw : 20,
+  };
+}
 
 function formatLocalDate(value: Date): string {
   const year = value.getFullYear();
@@ -129,17 +193,33 @@ function buildPeriodRange(preset: Exclude<PeriodPreset, 'all' | 'custom'>): { fr
 }
 
 function CopyButton({ text, label, qa }: { text: string; label: string; qa?: string }) {
+  const handleCopy = async () => {
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard) {
+        throw new Error('Clipboard unavailable');
+      }
+      await navigator.clipboard.writeText(text);
+      notifySuccess('Скопировано', text);
+    } catch {
+      notifyError('Не удалось скопировать', text);
+    }
+  };
+
   return (
-    <ClipboardButton
-      text={text}
-      size="s"
-      view="flat"
-      hasTooltip
-      tooltipInitialText={label}
-      tooltipSuccessText="Скопировано"
-      aria-label={label}
-      qa={qa}
-    />
+    <Tooltip content={label} disablePortal>
+      <Button
+        type="button"
+        view="flat"
+        size="s"
+        aria-label={label}
+        onClick={() => void handleCopy()}
+        qa={qa}
+      >
+        <Button.Icon>
+          <Copy width={14} height={14} aria-hidden />
+        </Button.Icon>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -147,44 +227,36 @@ function InfoField({
   label,
   value,
   copyText,
-  onFill,
   qa,
 }: {
   label: string;
   value: ReactNode;
   copyText?: string;
-  onFill?: () => void;
   qa?: string;
 }) {
   const blank =
     value === null ||
     value === undefined ||
     (typeof value === 'string' && value.trim() === '');
+  const tooltipText = typeof value === 'string' && !blank ? value : undefined;
 
   return (
     <div className={styles.infoField}>
       <dt className={styles.infoLabel}>{label}</dt>
       <dd className={styles.infoValue} data-qa={qa}>
         {blank ? (
-          <>
+          <Tooltip content="Поле не заполнено — нажмите «Редактировать» в заголовке раздела" disablePortal>
             <span className={styles.emptyValue}>Не заполнено</span>
-            {onFill ? (
-              <Button
-                type="button"
-                view="flat"
-                size="s"
-                onClick={onFill}
-                qa={qa ? `${qa}-fill` : undefined}
-              >
-                Заполнить
-              </Button>
-            ) : null}
-          </>
+          </Tooltip>
         ) : (
           <>
-            <span className={styles.valueText} title={typeof value === 'string' ? value : undefined}>
-              {value}
-            </span>
+            {tooltipText ? (
+              <Tooltip content={tooltipText} disablePortal>
+                <span className={styles.valueText}>{value}</span>
+              </Tooltip>
+            ) : (
+              <span className={styles.valueText}>{value}</span>
+            )}
             {copyText ? (
               <CopyButton
                 text={copyText}
@@ -199,24 +271,80 @@ function InfoField({
   );
 }
 
+function SectionHeader({
+  id,
+  title,
+  emptyCount,
+  onEdit,
+  qa,
+}: {
+  id: string;
+  title: string;
+  emptyCount: number;
+  onEdit?: () => void;
+  qa?: string;
+}) {
+  return (
+    <div className={styles.sectionTitleRow}>
+      <div className={styles.sectionTitleWrap}>
+        <h2 id={id} className={styles.sectionTitle}>
+          {title}
+        </h2>
+        {emptyCount > 0 ? (
+          <span className={styles.sectionHint}>
+            {emptyCount > 1 ? `Не заполнено полей: ${emptyCount}` : 'Есть незаполненное поле'}
+          </span>
+        ) : null}
+      </div>
+      {onEdit ? (
+        <Tooltip content="Редактировать раздел" disablePortal>
+          <Button
+            type="button"
+            view="flat"
+            size="s"
+            aria-label={`Редактировать раздел «${title}»`}
+            onClick={onEdit}
+            qa={qa}
+          >
+            <Button.Icon>
+              <Pencil width={16} height={16} aria-hidden />
+            </Button.Icon>
+          </Button>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
+}
+
 function KpiCard({
   label,
   value,
   unit,
   empty = false,
+  emptyHint,
 }: {
   label: string;
   value: string;
   unit?: string;
   empty?: boolean;
+  emptyHint?: string;
 }) {
+  const content = (
+    <span className={empty ? styles.kpiValueEmpty : styles.kpiValue}>
+      {value}
+      {unit && !empty ? <span className={styles.kpiUnit}>{unit}</span> : null}
+    </span>
+  );
   return (
     <article className={styles.kpiCard} aria-label={label}>
       <span className={styles.kpiLabel}>{label}</span>
-      <span className={empty ? styles.kpiValueEmpty : styles.kpiValue}>
-        {value}
-        {unit && !empty ? <span className={styles.kpiUnit}>{unit}</span> : null}
-      </span>
+      {empty ? (
+        <Tooltip content={emptyHint ?? 'Значение не указано'} disablePortal>
+          {content}
+        </Tooltip>
+      ) : (
+        content
+      )}
     </article>
   );
 }
@@ -248,13 +376,19 @@ function EmptyPanel({
 
 export function ProductDetailPage() {
   const productId = currentProductId();
+  const isMobile = useMediaQuery(MEDIA_MOBILE);
   const canUpdate = usePermission(PERMISSIONS.productUpdate);
   const canDelete = usePermission(PERMISSIONS.productDelete);
   const canCreateMovement = usePermission(PERMISSIONS.inventoryMovementCreate);
 
+  const [initialQuery] = useState<ProductDetailQueryState>(() => parseProductDetailQuery());
   const [editOpen, setEditOpen] = useState(false);
+  const [editFocusField, setEditFocusField] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [movementOpen, setMovementOpen] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [activeSection, setActiveSection] = useState<SectionId>(initialQuery.section);
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const [stockSort, setStockSort] = useState<{ field: string; order: SortOrder }>({
     field: 'warehouse',
     order: 'asc',
@@ -263,13 +397,14 @@ export function ProductDetailPage() {
     field: 'date',
     order: 'desc',
   });
-  const [movementPage, setMovementPage] = useState(1);
-  const [movementPerPage, setMovementPerPage] = useState(20);
-  const [warehouseFilter, setWarehouseFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
-  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('all');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [movementPage, setMovementPage] = useState(initialQuery.page);
+  const [movementPerPage, setMovementPerPage] = useState(initialQuery.perPage);
+  const [warehouseFilter, setWarehouseFilter] = useState(initialQuery.warehouse);
+  const [typeFilter, setTypeFilter] = useState(initialQuery.type);
+  const [periodPreset, setPeriodPreset] = useState<PeriodPreset>(initialQuery.period);
+  const [fromDate, setFromDate] = useState(initialQuery.from);
+  const [toDate, setToDate] = useState(initialQuery.to);
+  const scrollRestoredRef = useRef(false);
 
   const productQuery = useProductQuery(productId, productId !== null);
   const stockQuery = useInventoryStockQuery({ productId }, productId !== null);
@@ -320,8 +455,9 @@ export function ProductDetailPage() {
           result = (left.reserve ?? 0) - (right.reserve ?? 0);
           break;
         case 'available':
-          result = (left.available ?? left.quantity - (left.reserve ?? 0))
-            - (right.available ?? right.quantity - (right.reserve ?? 0));
+          result =
+            (left.available ?? left.quantity - (left.reserve ?? 0)) -
+            (right.available ?? right.quantity - (right.reserve ?? 0));
           break;
         case 'warehouse':
         default:
@@ -347,7 +483,8 @@ export function ProductDetailPage() {
           result = left.warehouseName.localeCompare(right.warehouseName, 'ru');
           break;
         case 'quantity':
-          result = (left.signedQuantity ?? left.quantity) - (right.signedQuantity ?? right.quantity);
+          result =
+            (left.signedQuantity ?? left.quantity) - (right.signedQuantity ?? right.quantity);
           break;
         case 'amount':
           result = (left.totalCost ?? 0) - (right.totalCost ?? 0);
@@ -371,8 +508,107 @@ export function ProductDetailPage() {
     return start && end ? { start, end } : null;
   }, [fromDate, toDate]);
 
-  const scrollToSection = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  useEffect(() => {
+    if (typeof window === 'undefined' || productId === null) return;
+    const base = window.location.hash.split('?')[0] || `#/products/${productId}`;
+    const params = new URLSearchParams();
+    if (activeSection !== 'identification') params.set('section', activeSection);
+    if (warehouseFilter !== 'all') params.set('warehouse', warehouseFilter);
+    if (typeFilter !== 'all') params.set('type', typeFilter);
+    if (periodPreset !== 'all') params.set('period', periodPreset);
+    if (fromDate) params.set('from', fromDate);
+    if (toDate) params.set('to', toDate);
+    if (movementPage > 1) params.set('page', String(movementPage));
+    if (movementPerPage !== 20) params.set('perPage', String(movementPerPage));
+    const query = params.toString();
+    const next = query ? `${base}?${query}` : base;
+    if (window.location.hash !== next) {
+      window.history.replaceState(null, '', next);
+    }
+  }, [
+    productId,
+    activeSection,
+    warehouseFilter,
+    typeFilter,
+    periodPreset,
+    fromDate,
+    toDate,
+    movementPage,
+    movementPerPage,
+  ]);
+
+  useEffect(() => {
+    if (!product) return undefined;
+    if (!scrollRestoredRef.current) {
+      scrollRestoredRef.current = true;
+      const initial = SECTION_TABS.find((tab) => tab.id === initialQuery.section);
+      if (initial && initial.id !== 'identification') {
+        const timer = window.setTimeout(() => {
+          document
+            .getElementById(initial.elementId)
+            ?.scrollIntoView({ block: 'start' });
+        }, 50);
+        return () => window.clearTimeout(timer);
+      }
+    }
+
+    let rafId: number | null = null;
+    const update = () => {
+      rafId = null;
+      let current: SectionId | null = null;
+      let hasLayout = false;
+      for (const tab of SECTION_TABS) {
+        const el = document.getElementById(tab.elementId);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top !== 0 || rect.bottom !== 0 || rect.height !== 0) hasLayout = true;
+        if (rect.top <= 160) current = tab.id;
+      }
+      if (hasLayout && current) {
+        setActiveSection((previous) => (previous === current ? previous : current));
+      }
+    };
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [product, initialQuery.section]);
+
+  const activateSection = (section: SectionId) => {
+    setActiveSection(section);
+    const tab = SECTION_TABS.find((item) => item.id === section);
+    if (!tab) return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    document
+      .getElementById(tab.elementId)
+      ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  };
+
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex = index;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % SECTION_TABS.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + SECTION_TABS.length) % SECTION_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = SECTION_TABS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const next = SECTION_TABS[nextIndex];
+    activateSection(next.id);
+    document.getElementById(`product-tab-${next.id}`)?.focus();
   };
 
   const toggleStockSort = (field: string) => {
@@ -397,6 +633,7 @@ export function ProductDetailPage() {
     setPeriodPreset('all');
     setFromDate('');
     setToDate('');
+    setRangeError(null);
     setMovementPage(1);
   };
 
@@ -405,6 +642,7 @@ export function ProductDetailPage() {
     setPeriodPreset(preset);
     setFromDate(range.from);
     setToDate(range.to);
+    setRangeError(null);
     setMovementPage(1);
   };
 
@@ -413,19 +651,33 @@ export function ProductDetailPage() {
       setPeriodPreset('all');
       setFromDate('');
       setToDate('');
+      setRangeError(null);
       setMovementPage(1);
       return;
     }
+    const start = toApiDate(next.start);
+    const end = toApiDate(next.end);
+    if (start > end) {
+      setRangeError('Дата начала не может быть позже даты окончания');
+      return;
+    }
+    setRangeError(null);
     setPeriodPreset('custom');
-    setFromDate(toApiDate(next.start));
-    setToDate(toApiDate(next.end));
+    setFromDate(start);
+    setToDate(end);
     setMovementPage(1);
+  };
+
+  const openEdit = (field: string | null = null) => {
+    setEditFocusField(field);
+    setEditOpen(true);
   };
 
   const stockColumns: TableColumnConfig<StockBalance>[] = [
     {
       id: 'warehouse',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Склад"
           field="warehouse"
           sort={stockSort.field}
@@ -437,7 +689,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'quantity',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Всего"
           field="quantity"
           sort={stockSort.field}
@@ -451,7 +704,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'available',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Доступно"
           field="available"
           sort={stockSort.field}
@@ -467,7 +721,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'reserve',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="В резерве"
           field="reserve"
           sort={stockSort.field}
@@ -496,7 +751,7 @@ export function ProductDetailPage() {
           onClick={() => {
             setWarehouseFilter(String(stock.warehouseId));
             setMovementPage(1);
-            scrollToSection('product-movements');
+            activateSection('movements');
           }}
           qa={`product-stock-history-${stock.warehouseId}`}
         >
@@ -509,7 +764,8 @@ export function ProductDetailPage() {
   const movementColumns: TableColumnConfig<StockMovement>[] = [
     {
       id: 'date',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Дата"
           field="date"
           sort={movementSort.field}
@@ -521,7 +777,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'type',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Тип"
           field="type"
           sort={movementSort.field}
@@ -537,7 +794,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'warehouse',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Склад"
           field="warehouse"
           sort={movementSort.field}
@@ -547,7 +805,8 @@ export function ProductDetailPage() {
       ),
       template: (movement) => {
         if (movement.type === 'move' && movement.toWarehouseId) {
-          const destination = warehousesById.get(movement.toWarehouseId) ?? `#${movement.toWarehouseId}`;
+          const destination =
+            warehousesById.get(movement.toWarehouseId) ?? `#${movement.toWarehouseId}`;
           return `${movement.warehouseName} → ${destination}`;
         }
         return movement.warehouseName;
@@ -555,7 +814,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'quantity',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Количество"
           field="quantity"
           sort={movementSort.field}
@@ -572,7 +832,8 @@ export function ProductDetailPage() {
     },
     {
       id: 'amount',
-      name: () => (<SortableHeader
+      name: () => (
+        <SortableHeader
           label="Сумма"
           field="amount"
           sort={movementSort.field}
@@ -599,9 +860,7 @@ export function ProductDetailPage() {
     },
   ];
 
-  if (productId === null) {
-    return null;
-  }
+  if (productId === null) return null;
 
   if (productQuery.isLoading) {
     return (
@@ -654,7 +913,9 @@ export function ProductDetailPage() {
   };
 
   const hasMovements = (movementsQuery.data?.total ?? 0) > 0;
-  const activeWarehouses = (warehousesQuery.data ?? []).filter((warehouse) => warehouse.isActive !== false);
+  const activeWarehouses = (warehousesQuery.data ?? []).filter(
+    (warehouse) => warehouse.isActive !== false,
+  );
   const defaultMovementWarehouseId =
     stocks.length === 1
       ? stocks[0]?.warehouseId ?? null
@@ -662,13 +923,10 @@ export function ProductDetailPage() {
         ? activeWarehouses[0].id
         : null;
 
-  const warehouseOptions: SelectOption[] = [
-    { value: 'all', content: 'Все склады' },
-    ...activeWarehouses.map((warehouse) => ({
-      value: String(warehouse.id),
-      content: warehouse.name,
-    })),
-  ];
+  const warehouseOptions: SelectOption[] = activeWarehouses.map((warehouse) => ({
+    value: String(warehouse.id),
+    content: warehouse.name,
+  }));
   for (const stock of stocks) {
     if (!warehouseOptions.some((option) => option.value === String(stock.warehouseId))) {
       warehouseOptions.push({
@@ -681,8 +939,8 @@ export function ProductDetailPage() {
   const editButton = (
     <Button
       type="button"
-      view="action"
-      onClick={() => setEditOpen(true)}
+      view="outlined"
+      onClick={() => openEdit(null)}
       disabled={!canUpdate}
       qa="product-detail-edit"
     >
@@ -723,10 +981,14 @@ export function ProductDetailPage() {
     />
   );
 
-  const renderCreateMovementButton = (label = 'Создать движение', qa = 'product-create-movement') => (
+  const renderCreateMovementButton = (
+    label: string,
+    qa: string,
+    view: 'action' | 'outlined' = 'outlined',
+  ) => (
     <Button
       type="button"
-      view="outlined"
+      view={view}
       disabled={!canCreateMovement}
       onClick={() => setMovementOpen(true)}
       qa={qa}
@@ -734,6 +996,117 @@ export function ProductDetailPage() {
       {label}
     </Button>
   );
+
+  const withMovementPermission = (button: ReactNode) =>
+    canCreateMovement ? (
+      button
+    ) : (
+      <Tooltip content="Недостаточно прав для создания движения" disablePortal>
+        <span className={styles.disabledWrap}>{button}</span>
+      </Tooltip>
+    );
+
+  const filtersContent = (
+    <div className={styles.filtersPanel} data-qa="product-movements-filters">
+      <div className={styles.filterField}>
+        <Select
+          label="Склад"
+          placeholder="Все склады"
+          value={warehouseFilter === 'all' ? [] : [warehouseFilter]}
+          options={warehouseOptions}
+          onUpdate={(values) => {
+            setWarehouseFilter(values[0] ?? 'all');
+            setMovementPage(1);
+          }}
+          hasClear
+          width="max"
+          qa="product-movements-warehouse"
+        />
+      </div>
+      <div className={styles.filterField}>
+        <Select
+          label="Тип движения"
+          placeholder="Все типы"
+          value={typeFilter === 'all' ? [] : [typeFilter]}
+          options={MOVEMENT_TYPE_OPTIONS}
+          onUpdate={(values) => {
+            setTypeFilter(values[0] ?? 'all');
+            setMovementPage(1);
+          }}
+          hasClear
+          width="max"
+          qa="product-movements-type"
+        />
+      </div>
+      <div className={styles.periodField}>
+        <span className={styles.filterLabel}>Период</span>
+        <div className={styles.segmented} role="group" aria-label="Пресеты периода">
+          {PERIOD_PRESETS.map((preset) => {
+            const active = periodPreset === preset.value;
+            return (
+              <button
+                key={preset.value}
+                type="button"
+                className={
+                  active ? `${styles.segmentButton} ${styles.segmentButtonActive}` : styles.segmentButton
+                }
+                aria-pressed={active}
+                onClick={() => applyPreset(preset.value)}
+                data-qa={`product-movements-preset-${preset.value}`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+        <div data-qa="product-movements-range">
+          <RangeDatePicker
+            label="Период"
+            format="DD.MM.YYYY"
+            value={rangeValue}
+            onUpdate={updateRange}
+            size="m"
+            aria-label="Период истории движений"
+          />
+        </div>
+        {rangeError ? (
+          <span className={styles.rangeError} role="alert">
+            {rangeError}
+          </span>
+        ) : null}
+      </div>
+      <div className={styles.filterActions}>
+        {activeFilterCount > 0 ? (
+          <span className={styles.filterCount} role="status" aria-live="polite">
+            Активных фильтров: {activeFilterCount}
+          </span>
+        ) : null}
+        <Button
+          type="button"
+          view="outlined"
+          disabled={activeFilterCount === 0}
+          onClick={resetMovementFilters}
+          qa="product-movements-reset"
+        >
+          Сбросить фильтры
+        </Button>
+      </div>
+    </div>
+  );
+
+  const descriptionText = product.description ?? '';
+  const descriptionEmpty = descriptionText.trim() === '';
+  const descriptionLong =
+    descriptionText.length > 240 || descriptionText.split('\n').length > 4;
+
+  const identificationEmptyCount = [
+    product.code,
+    product.article,
+    product.trackingType,
+  ].filter((value) => value === null || value === undefined || value === '').length;
+  const unitsEmptyCount = product.minStock === null || product.minStock === undefined ? 1 : 0;
+  const pricingEmptyCount = product.vatRate === null ? 1 : 0;
+  const descriptionEmptyCount = descriptionEmpty ? 1 : 0;
 
   return (
     <div className={styles.page} data-qa="product-detail-page">
@@ -792,101 +1165,121 @@ export function ProductDetailPage() {
         <KpiCard label="Всего на складах" value={String(totalQuantity)} unit={product.unit} />
         <KpiCard label="Доступно" value={String(totalAvailable)} unit={product.unit} />
         <KpiCard label="В резерве" value={String(totalReserve)} unit={product.unit} />
-        <KpiCard label="Себестоимость" value={formatKopecks(product.costPrice)} />
         <KpiCard label="Цена продажи" value={formatKopecks(product.salePrice)} />
-        <KpiCard
-          label="НДС"
-          value={product.vatRate === null ? 'Не указано' : `${product.vatRate}%`}
-          empty={product.vatRate === null}
-        />
-        <KpiCard label="Единица измерения" value={product.unit} />
       </section>
 
-      <div className={styles.sectionNavWrap}>
-        <nav className={styles.sectionNav} aria-label="Разделы карточки товара">
-          <button type="button" onClick={() => scrollToSection('product-identification')}>
-            Идентификация
-          </button>
-          <button type="button" onClick={() => scrollToSection('product-units')}>
-            Единицы и остатки
-          </button>
-          <button type="button" onClick={() => scrollToSection('product-pricing')}>
-            Цены и налоги
-          </button>
-          <button type="button" onClick={() => scrollToSection('product-description')}>
-            Описание
-          </button>
-          <button type="button" onClick={() => scrollToSection('product-stock')}>
-            Остатки по складам
-          </button>
-          <button type="button" onClick={() => scrollToSection('product-movements')}>
-            История движений
-          </button>
-        </nav>
+      <div className={styles.tabsWrap}>
+        <div
+          className={styles.sectionTabs}
+          role="tablist"
+          aria-label="Разделы карточки товара"
+          data-qa="product-section-tabs"
+        >
+          {SECTION_TABS.map((tab, index) => {
+            const active = activeSection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`product-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls={tab.elementId}
+                tabIndex={active ? 0 : -1}
+                className={
+                  active ? `${styles.sectionTab} ${styles.sectionTabActive}` : styles.sectionTab
+                }
+                onClick={() => activateSection(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className={styles.infoSectionsGrid} data-qa="product-info-sections">
         <section
           id="product-identification"
           className={styles.infoSection}
-          aria-labelledby="product-identification-title"
+          role="tabpanel"
+          aria-labelledby="product-tab-identification"
         >
           <ContentCard>
-            <h2 id="product-identification-title" className={styles.sectionTitle}>
-              Идентификация
-            </h2>
+            <SectionHeader
+              id="product-identification-title"
+              title="Идентификация"
+              emptyCount={identificationEmptyCount}
+              onEdit={canUpdate ? () => openEdit('sku') : undefined}
+              qa="product-edit-identification"
+            />
             <dl className={styles.infoList}>
-              <InfoField
-                label="Артикул"
-                value={product.sku}
-                copyText={product.sku}
-                qa="product-field-sku"
-              />
+              <InfoField label="Артикул" value={product.sku} copyText={product.sku} qa="product-field-sku" />
               <InfoField
                 label="Код"
                 value={product.code ?? ''}
                 copyText={product.code ?? undefined}
-                onFill={canUpdate ? () => setEditOpen(true) : undefined}
                 qa="product-field-code"
               />
-              <InfoField
-                label="Артикул поставщика"
-                value={product.article ?? ''}
-                onFill={canUpdate ? () => setEditOpen(true) : undefined}
-                qa="product-field-article"
-              />
+              <InfoField label="Артикул поставщика" value={product.article ?? ''} qa="product-field-article" />
               <InfoField
                 label="Тип маркировки"
                 value={product.trackingType ?? ''}
-                onFill={canUpdate ? () => setEditOpen(true) : undefined}
                 qa="product-field-tracking"
               />
             </dl>
           </ContentCard>
         </section>
 
-        <section id="product-units" className={styles.infoSection} aria-labelledby="product-units-title">
+        <section
+          id="product-units"
+          className={styles.infoSection}
+          role="tabpanel"
+          aria-labelledby="product-tab-units"
+        >
           <ContentCard>
-            <h2 id="product-units-title" className={styles.sectionTitle}>
-              Единицы и остатки
-            </h2>
+            <SectionHeader
+              id="product-units-title"
+              title="Единицы и остатки"
+              emptyCount={unitsEmptyCount}
+              onEdit={canUpdate ? () => openEdit('unit') : undefined}
+              qa="product-edit-units"
+            />
             <dl className={styles.infoList}>
               <InfoField label="Единица измерения" value={product.unit} qa="product-field-unit" />
               <InfoField
                 label="Минимальный остаток"
-                value={product.minStock === null || product.minStock === undefined ? '' : String(product.minStock)}
-                onFill={canUpdate ? () => setEditOpen(true) : undefined}
+                value={
+                  product.minStock === null || product.minStock === undefined
+                    ? ''
+                    : String(product.minStock)
+                }
                 qa="product-field-min-stock"
+              />
+              <InfoField
+                label="Списание со склада"
+                value={product.writeOffStock === false ? 'Нет' : 'Да'}
+                qa="product-field-write-off"
               />
             </dl>
           </ContentCard>
         </section>
 
-        <section id="product-pricing" className={styles.infoSection} aria-labelledby="product-pricing-title">
+        <section
+          id="product-pricing"
+          className={styles.infoSection}
+          role="tabpanel"
+          aria-labelledby="product-tab-pricing"
+        >
           <ContentCard>
-            <h2 id="product-pricing-title" className={styles.sectionTitle}>
-              Цены и налоги
-            </h2>
+            <SectionHeader
+              id="product-pricing-title"
+              title="Цены и налоги"
+              emptyCount={pricingEmptyCount}
+              onEdit={canUpdate ? () => openEdit('costPrice') : undefined}
+              qa="product-edit-pricing"
+            />
             <dl className={styles.infoList}>
               <InfoField
                 label="Себестоимость"
@@ -894,14 +1287,8 @@ export function ProductDetailPage() {
                 qa="product-field-cost"
               />
               <InfoField
-                label="Цена продажи"
-                value={formatKopecks(product.salePrice)}
-                qa="product-field-sale"
-              />
-              <InfoField
                 label="НДС"
                 value={product.vatRate === null ? '' : `${product.vatRate}%`}
-                onFill={canUpdate ? () => setEditOpen(true) : undefined}
                 qa="product-field-vat"
               />
             </dl>
@@ -911,19 +1298,50 @@ export function ProductDetailPage() {
         <section
           id="product-description"
           className={styles.infoSection}
-          aria-labelledby="product-description-title"
+          role="tabpanel"
+          aria-labelledby="product-tab-description"
         >
           <ContentCard>
-            <h2 id="product-description-title" className={styles.sectionTitle}>
-              Описание
-            </h2>
+            <SectionHeader
+              id="product-description-title"
+              title="Описание"
+              emptyCount={descriptionEmptyCount}
+              onEdit={canUpdate ? () => openEdit('description') : undefined}
+              qa="product-edit-description"
+            />
             <dl className={styles.infoList}>
-              <InfoField
-                label="Описание товара"
-                value={product.description ?? ''}
-                onFill={canUpdate ? () => setEditOpen(true) : undefined}
-                qa="product-field-description"
-              />
+              {descriptionEmpty ? (
+                <InfoField label="Описание товара" value="" qa="product-field-description" />
+              ) : (
+                <div className={styles.infoField}>
+                  <dt className={styles.infoLabel}>Описание товара</dt>
+                  <dd
+                    className={`${styles.infoValue} ${styles.infoValueMultiline}`}
+                    data-qa="product-field-description"
+                  >
+                    <span
+                      className={
+                        descriptionLong && !descriptionExpanded
+                          ? `${styles.descriptionText} ${styles.descriptionClamped}`
+                          : styles.descriptionText
+                      }
+                    >
+                      {descriptionText}
+                    </span>
+                    {descriptionLong ? (
+                      <Button
+                        type="button"
+                        view="flat"
+                        size="s"
+                        onClick={() => setDescriptionExpanded((value) => !value)}
+                        qa="product-description-toggle"
+                      >
+                        {descriptionExpanded ? 'Свернуть' : 'Показать полностью'}
+                      </Button>
+                    ) : null}
+                  </dd>
+                </div>
+              )}
             </dl>
           </ContentCard>
         </section>
@@ -936,14 +1354,12 @@ export function ProductDetailPage() {
               <h2 id="product-stock-title" className={styles.sectionTitle}>
                 Остатки по складам
               </h2>
-              <p className={styles.sectionSubtitle}>
-                Распределение количества товара по складам
-              </p>
+              <p className={styles.sectionSubtitle}>Распределение количества товара по складам</p>
             </div>
             <Button
               type="button"
               view="flat"
-              onClick={() => scrollToSection('product-movements')}
+              onClick={() => activateSection('movements')}
               qa="product-goto-movements"
             >
               История движений
@@ -961,28 +1377,11 @@ export function ProductDetailPage() {
             <EmptyPanel
               icon={<Box width={36} height={36} aria-hidden />}
               title="Остатков пока нет"
-              description="Оприходуйте товар или создайте движение, чтобы увидеть остатки на складах."
+              description="Оприходуйте товар, чтобы увидеть остатки на складах."
               qa="product-stock-empty"
-              actions={
-                <>
-                  {canCreateMovement ? (
-                    renderCreateMovementButton('Оприходовать товар', 'product-receive-stock')
-                  ) : (
-                    <Tooltip content="Недостаточно прав для создания движения" disablePortal>
-                      <span className={styles.disabledWrap}>
-                        {renderCreateMovementButton('Оприходовать товар', 'product-receive-stock')}
-                      </span>
-                    </Tooltip>
-                  )}
-                  <Button
-                    type="button"
-                    view="flat"
-                    onClick={() => scrollToSection('product-movements')}
-                  >
-                    История движений
-                  </Button>
-                </>
-              }
+              actions={withMovementPermission(
+                renderCreateMovementButton('Оприходовать товар', 'product-receive-stock', 'action'),
+              )}
             />
           ) : (
             <>
@@ -1009,91 +1408,46 @@ export function ProductDetailPage() {
         </ContentCard>
       </section>
 
-      <section id="product-movements" className={styles.sectionCard} aria-labelledby="product-movements-title">
+      <section
+        id="product-movements"
+        className={styles.sectionCard}
+        aria-labelledby="product-movements-title"
+      >
         <ContentCard>
           <div className={styles.sectionHeader}>
             <div>
               <h2 id="product-movements-title" className={styles.sectionTitle}>
                 История движений
               </h2>
-              <p className={styles.sectionSubtitle}>
-                Все складские операции по товару
-              </p>
+              <p className={styles.sectionSubtitle}>Все складские операции по товару</p>
             </div>
           </div>
 
-          <div className={styles.filtersPanel} data-qa="product-movements-filters">
-            <div className={styles.filterField}>
-              <Select
-                label="Склад"
-                value={[warehouseFilter]}
-                options={warehouseOptions}
-                onUpdate={(values) => {
-                  setWarehouseFilter(values[0] ?? 'all');
-                  setMovementPage(1);
-                }}
-                width="max"
-                qa="product-movements-warehouse"
-              />
-            </div>
-            <div className={styles.filterField}>
-              <Select
-                label="Тип движения"
-                value={[typeFilter]}
-                options={MOVEMENT_TYPE_OPTIONS}
-                onUpdate={(values) => {
-                  setTypeFilter(values[0] ?? 'all');
-                  setMovementPage(1);
-                }}
-                width="max"
-                qa="product-movements-type"
-              />
-            </div>
-            <div className={styles.periodField}>
-              <span className={styles.filterLabel}>Период</span>
-              <div className={styles.presetRow} role="group" aria-label="Пресеты периода">
-                {PERIOD_PRESETS.map((preset) => (
-                  <Button
-                    key={preset.value}
-                    type="button"
-                    size="s"
-                    view={periodPreset === preset.value ? 'normal' : 'flat'}
-                    aria-pressed={periodPreset === preset.value}
-                    onClick={() => applyPreset(preset.value as Exclude<PeriodPreset, 'all' | 'custom'>)}
-                    qa={`product-movements-preset-${preset.value}`}
-                  >
-                    {preset.label}
-                  </Button>
-                ))}
-              </div>
-              <div data-qa="product-movements-range">
-                <RangeDatePicker
-                  label="Период"
-                  format="DD.MM.YYYY"
-                  value={rangeValue}
-                  onUpdate={updateRange}
-                  size="m"
-                  aria-label="Период истории движений"
-                />
-              </div>
-            </div>
-            <div className={styles.filterFooter}>
-              <span className={styles.filterCount} role="status" aria-live="polite">
-                {activeFilterCount > 0
-                  ? `Активных фильтров: ${activeFilterCount}`
-                  : 'Фильтры не заданы'}
-              </span>
+          {isMobile ? (
+            <Popover
+              trigger="click"
+              placement="bottom-start"
+              content={
+                <div
+                  className={styles.mobileFiltersPopover}
+                  role="dialog"
+                  aria-label="Фильтры истории движений"
+                >
+                  {filtersContent}
+                </div>
+              }
+            >
               <Button
                 type="button"
                 view="outlined"
-                disabled={activeFilterCount === 0}
-                onClick={resetMovementFilters}
-                qa="product-movements-reset"
+                qa="product-movements-filters-toggle"
               >
-                Сбросить фильтры
+                Фильтры{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
               </Button>
-            </div>
-          </div>
+            </Popover>
+          ) : (
+            filtersContent
+          )}
 
           {movementsQuery.isLoading ? (
             <TableSkeleton rows={5} columns={6} label="Загрузка истории движений" />
@@ -1110,13 +1464,16 @@ export function ProductDetailPage() {
               qa="product-movements-empty"
               actions={
                 <>
-                  {canCreateMovement ? (
-                    renderCreateMovementButton()
-                  ) : (
+                  {stocks.length > 0 && canCreateMovement
+                    ? renderCreateMovementButton('Создать движение', 'product-movements-create')
+                    : null}
+                  {stocks.length > 0 && !canCreateMovement ? (
                     <Tooltip content="Недостаточно прав для создания движения" disablePortal>
-                      <span className={styles.disabledWrap}>{renderCreateMovementButton()}</span>
+                      <span className={styles.disabledWrap}>
+                        {renderCreateMovementButton('Создать движение', 'product-movements-create')}
+                      </span>
                     </Tooltip>
-                  )}
+                  ) : null}
                   {activeFilterCount > 0 ? (
                     <Button type="button" view="flat" onClick={resetMovementFilters}>
                       Сбросить фильтры
@@ -1161,6 +1518,7 @@ export function ProductDetailPage() {
         product={product}
         onClose={() => setEditOpen(false)}
         variant="offcanvas"
+        focusField={editFocusField}
       />
 
       <StockMovementFormModal

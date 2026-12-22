@@ -124,6 +124,7 @@ final readonly class ProductController
                 new OA\Property(property: 'minStock', type: 'integer'),
                 new OA\Property(property: 'warehouseId', type: 'integer', description: 'Склад для начального остатка'),
                 new OA\Property(property: 'quantity', type: 'integer', description: 'Начальное количество товара'),
+                new OA\Property(property: 'writeOffStock', type: 'boolean', description: 'Списывать ли товар со склада при реализации сделки'),
             ]),
         ),
         responses: [
@@ -155,6 +156,7 @@ final readonly class ProductController
             'minStock' => [new Integer(min: 0, skipOnEmpty: true)],
             'warehouseId' => [new Integer(min: 1, skipOnEmpty: true)],
             'quantity' => [new Integer(min: 0, skipOnEmpty: true)],
+            'writeOffStock' => [new BooleanValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -194,6 +196,7 @@ final readonly class ProductController
                 minStock: isset($data['minStock']) && $data['minStock'] !== '' ? (int) $data['minStock'] : null,
                 warehouseId: isset($data['warehouseId']) && $data['warehouseId'] !== '' ? (int) $data['warehouseId'] : null,
                 quantity: isset($data['quantity']) && $data['quantity'] !== '' ? (int) $data['quantity'] : null,
+                writeOffStock: self::boolOrNull($data, 'writeOffStock') ?? true,
             );
 
             // Новый товар по умолчанию активен; явный isActive=false снимает активность.
@@ -263,6 +266,7 @@ final readonly class ProductController
                 new OA\Property(property: 'minStock', type: 'integer'),
                 new OA\Property(property: 'warehouseId', type: 'integer', description: 'Склад для корректировки количества'),
                 new OA\Property(property: 'quantity', type: 'integer', description: 'Количество товара на складе'),
+                new OA\Property(property: 'writeOffStock', type: 'boolean', description: 'Списывать ли товар со склада при реализации сделки'),
             ]),
         ),
         responses: [
@@ -353,6 +357,10 @@ final readonly class ProductController
 
         if (array_key_exists('quantity', $data)) {
             $rules['quantity'] = [new Integer(min: 0, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('writeOffStock', $data)) {
+            $rules['writeOffStock'] = [new BooleanValue()];
         }
 
         if ($rules === []) {

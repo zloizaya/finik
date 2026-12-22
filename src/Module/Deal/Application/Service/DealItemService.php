@@ -295,6 +295,10 @@ final readonly class DealItemService implements DealItemServiceInterface
         if ($productId === null) {
             return;
         }
+        $product = $this->products?->findById($productId);
+        if ($product !== null && !$product->isWriteOffStock()) {
+            return;
+        }
         $parsed = Quantity::fromString($quantity);
         if ($parsed->toScaled() % 10000 !== 0) {
             throw new InvalidArgumentException('Stock-tracked product quantity must be a positive integer.');
