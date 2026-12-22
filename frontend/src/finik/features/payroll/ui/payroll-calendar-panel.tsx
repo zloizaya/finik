@@ -9,7 +9,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, Dialog, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Button, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import {
   ArrowRotateRight,
   Calendar,
@@ -315,25 +316,6 @@ function parseHoursValue(type: ProductionCalendarDayType, raw: string): number |
   return Number.isFinite(parsed) ? Math.round(parsed * 100) / 100 : null;
 }
 
-function markDialogAriaModal(qa: string): void {
-  if (typeof document === 'undefined') return;
-  const overlay = document.querySelector(`[data-qa="${qa}"]`);
-  const dialog = overlay?.querySelector('[role="dialog"]');
-  if (dialog && !dialog.hasAttribute('aria-modal')) {
-    dialog.setAttribute('aria-modal', 'true');
-  }
-}
-
-function observeDialogAriaModal(qa: string): () => void {
-  markDialogAriaModal(qa);
-  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
-    return () => undefined;
-  }
-  const observer = new MutationObserver(() => markDialogAriaModal(qa));
-  observer.observe(document.body, { childList: true, subtree: true });
-  return () => observer.disconnect();
-}
-
 function CalendarDayEditor({
   day,
   saving,
@@ -351,8 +333,6 @@ function CalendarDayEditor({
   const [hoursTouched, setHoursTouched] = useState(false);
   const [discardConfirm, setDiscardConfirm] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => observeDialogAriaModal('payroll-calendar-day-dialog'), [discardConfirm]);
 
   const isNonWorking = dayType === 'weekend' || dayType === 'holiday';
   const hoursError = hoursTouched ? validateHours(dayType, hours) : validateHours(dayType, hours);
@@ -649,11 +629,6 @@ export function PayrollCalendarPanel() {
     setOpenDay(null);
     setLastSync(null);
   }, [year, month]);
-
-  useEffect(() => {
-    if (syncModal?.kind !== 'conflicts') return undefined;
-    return observeDialogAriaModal('payroll-calendar-conflict-dialog');
-  }, [syncModal]);
 
   useEffect(() => {
     if (openDay === null && lastTriggerRef.current) {

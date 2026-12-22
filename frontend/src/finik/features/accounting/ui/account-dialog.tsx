@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ACCOUNT_TYPE_LABELS, type Account, type AccountType } from '../../../entities/accounting';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

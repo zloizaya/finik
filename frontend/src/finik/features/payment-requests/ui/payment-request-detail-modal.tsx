@@ -18,7 +18,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Button, Dialog, Label, Select, Text } from '@gravity-ui/uikit';
+import { Button, Label, Select, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { useState, type ReactNode } from 'react';
 import { formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu } from '../../../shared/lib/date';

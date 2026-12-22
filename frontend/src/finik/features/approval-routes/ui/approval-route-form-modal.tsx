@@ -19,7 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks } from '../../../shared/lib/money';

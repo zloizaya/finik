@@ -19,7 +19,8 @@
  */
 
 import { useState } from 'react';
-import { Button, Dialog, Select } from '@gravity-ui/uikit';
+import { Button, Select } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Check, CircleInfo, Pencil, Plus, TrashBin, Xmark } from '@gravity-ui/icons';
 import { navigateToEditSickLeave, navigateToNewSickLeave } from '../../../app/router';
 import { ApiError } from '../../../shared/api/http-client';

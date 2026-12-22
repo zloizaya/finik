@@ -20,23 +20,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  Avatar,
-  Button,
-  Checkbox,
-  Drawer,
-  DropdownMenu,
-  Icon,
-  Label,
-  Link,
-  SegmentedRadioGroup,
-  Select,
-  Skeleton,
-  Text,
-  TextArea,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Avatar, Button, Checkbox, DropdownMenu, Icon, Label, Link, SegmentedRadioGroup, Select, Skeleton, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import {
   ArrowDown,
   ArrowLeft,

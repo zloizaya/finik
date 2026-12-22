@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { EllipsisVertical, Plus, Power, TrashBin } from '@gravity-ui/icons';
 import {

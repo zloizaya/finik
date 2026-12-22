@@ -7,16 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import {
-  Button,
-  Disclosure,
-  Drawer,
-  Label,
-  Select,
-  Table,
-  Text,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Disclosure, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
 import {
   type AutomationActionResult,

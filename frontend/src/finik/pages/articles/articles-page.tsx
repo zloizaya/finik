@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Card, Dialog, Flex, Icon, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Card, Flex, Icon, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { FolderOpen, Magnifier, Plus, TrashBin } from '@gravity-ui/icons';
 import { ErrorState, PageHeader, SectionLoader } from '../../shared/ui';

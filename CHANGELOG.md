@@ -26,6 +26,12 @@
   повторяющиеся строки таблицы `${item.name}`/`${item.quantity}`/`${item.price}`/
   `${item.amount}`). Бухгалтер получил read-only доступ к новым `/inventory/*`
   GET-методам, manager/admin — полный.
+- **Фронтенд: все диалоги переведены на нативный `<dialog>` (`AppDialog`).**
+  Добавлен единый offcanvas/modal компонент `frontend/src/finik/shared/ui/app-dialog/` на `showModal()/close()`
+  с `aria-modal`, focus trap, закрытием по Esc/backdrop, возвратом фокуса, вложенными диалогами и анимациями;
+  мигрированы 114 Gravity `Dialog`, 11 `Drawer`, `Sheet`, мобильное меню `app-shell`, `window.confirm` и
+  `window.prompt` (налоги). `ConfirmDialog` переведён на нативный диалог, Popover-панели оставлены немодальными.
+  Реестр и документация: `docs/dialogs-audit.md`, `docs/frontend.md`, `frontend/docs/dialogs-audit.md`.
 - **Импорт из МойСклад: денежные единицы и служебные команды.** Денежные поля
   JSON API МойСклад (`sum`, `salePrices[].value`, `buyPrice.value` и др.)
   трактуются как копейки (без повторного умножения на 100); `rate.value`

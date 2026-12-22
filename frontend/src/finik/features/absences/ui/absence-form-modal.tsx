@@ -9,7 +9,8 @@
 /* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии модалки */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Dialog, Select, Text, TextArea } from '@gravity-ui/uikit';
+import { Button, Select, Text, TextArea } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { errorToMessage } from '../../../shared/lib/form';

@@ -9,7 +9,8 @@
 /* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии модалки/загрузке данных */
 
 import { useEffect, useState } from 'react';
-import { Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DEAL_STAGE_GROUP_LABELS, DEAL_STAGE_GROUPS, type DealStage, type DealStageGroup } from '@/finik/entities/deal';
 import { errorToMessage } from '@/finik/shared/lib/form';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';

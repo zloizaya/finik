@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Button, Dialog, Drawer, Icon, Label, Text } from '@gravity-ui/uikit';
+import { Button, Icon, Label, Text } from '@gravity-ui/uikit';
+import { Dialog, AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Xmark } from '@gravity-ui/icons';
 import {
   AUDIT_ACTION_LABELS,

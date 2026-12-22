@@ -34,15 +34,6 @@ body {
     font-size: 14px;
   }
 
-  /*
-   * Uikit dialogs come in fixed sizes (s/m/l = 480/720/900px) that overflow
-   * small phones; clamp them to the viewport width using uikit's own math
-   * (the fallback that normally applies only when the modal has internal
-   * scroll). Scoped to the dialog wrapper so it never affects other modals.
-   */
-  .g-dialog__modal .g-modal__content {
-    max-width: calc(100vw - var(--g-modal-margin, 20px) * 2) !important;
-  }
 }
 
 /*

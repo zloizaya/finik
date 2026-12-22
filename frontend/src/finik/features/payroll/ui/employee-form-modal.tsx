@@ -21,7 +21,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { Button, Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';

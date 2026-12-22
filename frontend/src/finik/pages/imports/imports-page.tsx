@@ -23,7 +23,7 @@ import { Button, DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import type { TableColumnConfig as TableColumn } from '@gravity-ui/uikit';
 import { ArrowDownFromLine, ListUl } from '@gravity-ui/icons';
-import { Dialog } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { formatDateTimeRu } from '../../shared/lib/date';
 import { usePageState } from '../../shared/lib/use-pagination';
 import {

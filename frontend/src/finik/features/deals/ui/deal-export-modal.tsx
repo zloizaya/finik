@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DEAL_STATUS_LABELS, type DealPipeline, type DealStatus } from '../../../entities/deal';
 import { errorToMessage } from '../../../shared/lib/form';
 import { triggerBlobDownload } from '../../../shared/lib/download';

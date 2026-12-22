@@ -7,7 +7,8 @@
  */
 
 import { useEffect, useState } from 'react';
-import { Alert, Dialog, Text, TextInput } from '@gravity-ui/uikit';
+import { Alert, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { AutomationRule } from '@/finik/entities/crm-automation';
 import { errorToMessage } from '@/finik/shared/lib/form';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';

@@ -19,7 +19,8 @@
  */
 
 import { useState } from 'react';
-import { Button, Dialog, Text, TextArea } from '@gravity-ui/uikit';
+import { Button, Text, TextArea } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { formatKopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

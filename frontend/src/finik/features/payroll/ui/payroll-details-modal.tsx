@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Dialog, Text } from '@gravity-ui/uikit';
+import { Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { PayrollBreakdown, PayrollPayment } from '../../../entities/employee';
 import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu } from '../../../shared/lib/date';

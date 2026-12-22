@@ -9,7 +9,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { Button, Drawer, Icon, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Icon, Select, TextInput } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Xmark } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../../shared/api/http-client';

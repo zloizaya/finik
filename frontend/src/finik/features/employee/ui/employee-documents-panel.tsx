@@ -12,6 +12,7 @@ import { useUploadAttachmentMutation } from '../../attachments/api/attachments-a
 import { formatDateRu } from '../../../shared/lib/date';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { ConfirmDialog } from '../../../shared/ui/app-dialog';
 import styles from './employee-documents-panel.module.css';
 
 const EXPIRING_DAYS = 30;
@@ -44,6 +45,7 @@ export function EmployeeDocumentsPanel({ employeeId }: { employeeId: number }) {
   const [comment, setComment] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteDocId, setDeleteDocId] = useState<number | null>(null);
 
   const kinds = (kindsQuery.data ?? []).filter((kind) => kind.isActive);
   const selectedKind = kinds.find((kind) => String(kind.id) === kindId);
@@ -132,7 +134,7 @@ export function EmployeeDocumentsPanel({ employeeId }: { employeeId: number }) {
                       </Button>
                     ) : null}
                     {canDelete ? (
-                      <Button size="s" view="outlined-danger" onClick={() => { if (window.confirm('Удалить документ?')) deleteMutation.mutate(doc.id); }}>Удалить</Button>
+                      <Button size="s" view="outlined-danger" onClick={() => setDeleteDocId(doc.id)}>Удалить</Button>
                     ) : null}
                   </td>
                 </tr>
@@ -141,6 +143,20 @@ export function EmployeeDocumentsPanel({ employeeId }: { employeeId: number }) {
           </table>
         </div>
       )}
+      <ConfirmDialog
+        open={deleteDocId !== null}
+        title="Удалить документ?"
+        message="Документ будет удалён без возможности восстановления."
+        confirmLabel="Удалить"
+        danger
+        loading={deleteMutation.isPending}
+        onConfirm={() => {
+          if (deleteDocId !== null) deleteMutation.mutate(deleteDocId);
+          setDeleteDocId(null);
+        }}
+        onClose={() => setDeleteDocId(null)}
+        qa="employee-document-delete-dialog"
+      />
     </div>
   );
 }

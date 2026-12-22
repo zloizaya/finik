@@ -5,7 +5,8 @@
  */
 
 import { useState } from 'react';
-import { Button, Dialog, Label, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Label, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import {
   useBulkEnrichCounterpartiesMutation,
   useDeduplicateCounterpartiesMutation,

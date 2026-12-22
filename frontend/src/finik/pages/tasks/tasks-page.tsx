@@ -19,20 +19,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Divider,
-  Flex,
-  Icon,
-  Label,
-  SegmentedRadioGroup,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Divider, Flex, Icon, Label, SegmentedRadioGroup, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ArrowDownToLine, Magnifier, Plus } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';

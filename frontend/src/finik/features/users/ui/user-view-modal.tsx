@@ -18,7 +18,8 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Dialog, Text } from '@gravity-ui/uikit';
+import { Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { User } from '../../../entities/user';
 import styles from './user-view-modal.module.css';
 

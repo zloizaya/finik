@@ -23,17 +23,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  NumberInput,
-  SegmentedRadioGroup,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, NumberInput, SegmentedRadioGroup, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ChevronDown, ChevronUp } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';

@@ -19,7 +19,8 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { Dialog, Select, TextArea } from '@gravity-ui/uikit';
+import { Select, TextArea } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';

@@ -7,13 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Select,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';

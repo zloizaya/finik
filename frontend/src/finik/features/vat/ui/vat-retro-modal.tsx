@@ -19,7 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Dialog, Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Checkbox, Label, Table, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { RangeDatePicker } from '@gravity-ui/date-components';
 import type { RangeValue } from '@gravity-ui/date-components';

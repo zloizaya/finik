@@ -7,7 +7,7 @@
  */
 
 import { useId, type ReactNode } from 'react';
-import { Dialog } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import styles from './staffing.module.css';
 
 export interface StaffingConfirmDialogProps {

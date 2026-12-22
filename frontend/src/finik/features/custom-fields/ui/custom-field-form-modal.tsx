@@ -9,16 +9,8 @@
 /* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии модалки/смене типа */
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  NumberInput,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, NumberInput, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Plus, TrashBin } from '@gravity-ui/icons';
 import {
   CUSTOM_FIELD_ENTITY_LABELS,

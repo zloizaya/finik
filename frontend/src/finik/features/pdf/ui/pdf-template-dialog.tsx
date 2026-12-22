@@ -19,7 +19,8 @@
  */
 
 import { useState } from 'react';
-import { Dialog, Select, Text } from '@gravity-ui/uikit';
+import { Select, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { usePdfTemplateDialogStore } from '../model/pdf-template-dialog-store';
 import styles from './pdf-template-dialog.module.css';
 

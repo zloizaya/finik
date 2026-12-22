@@ -7,15 +7,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Button,
-  Dialog,
-  DropdownMenu,
-  Icon,
-  Select,
-  TextInput,
-  type DropdownMenuItem,
-} from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Icon, Select, TextInput, type DropdownMenuItem } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import {
   ArrowDown,
   ArrowRight,

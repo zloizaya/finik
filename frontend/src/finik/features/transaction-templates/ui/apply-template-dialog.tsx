@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Drawer, Icon, Label, Select, Text, TextArea } from '@gravity-ui/uikit';
+import { Button, Checkbox, Icon, Label, Select, Text, TextArea } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Lock, Xmark } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';

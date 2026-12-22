@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { Dialog, Select, Text } from '@gravity-ui/uikit';
+import { Select, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useDocumentTemplatesQuery } from '../../document-template/api/document-template-api';

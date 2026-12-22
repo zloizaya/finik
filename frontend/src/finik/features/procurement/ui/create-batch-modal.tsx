@@ -19,15 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
 import type { PurchaseBatchKind } from '../../../entities/purchase-batch';

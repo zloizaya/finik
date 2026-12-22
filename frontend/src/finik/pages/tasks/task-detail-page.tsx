@@ -20,18 +20,8 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Avatar,
-  Button,
-  Dialog,
-  DropdownMenu,
-  Flex,
-  Icon,
-  Label,
-  Select,
-  Text,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Avatar, Button, DropdownMenu, Flex, Icon, Label, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import {
   ArrowLeft,

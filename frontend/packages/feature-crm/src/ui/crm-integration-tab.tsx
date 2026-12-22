@@ -20,21 +20,8 @@
 
 import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Disclosure,
-  DropdownMenu,
-  Label,
-  Link,
-  Select,
-  Skeleton,
-  Table,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Disclosure, DropdownMenu, Label, Link, Select, Skeleton, Table, Text, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import {
   ArrowDownToLine,

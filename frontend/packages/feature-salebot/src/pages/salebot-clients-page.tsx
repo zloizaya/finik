@@ -19,7 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Drawer, Label, Table, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Label, Table, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowRotateRight } from '@gravity-ui/icons';
 import type { SalebotClient, SalebotMessage } from '@/finik/entities/salebot';

@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Button, Drawer, Icon } from '@gravity-ui/uikit';
+import { Button, Icon } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Xmark } from '@gravity-ui/icons';
 import type { AutomationMeta, AutomationRule } from '@/finik/entities/crm-automation';
 import { MEDIA_MOBILE, useMediaQuery } from '@/finik/shared/lib/use-media-query';

@@ -48,8 +48,8 @@ test('Зарплата: календарь, профили, удержания, 
   await page.locator('[data-qa^="payroll-calendar-day-"]').first().locator('button').first().click();
   await expect(page.getByText('Выбрано дней: 1')).toBeVisible();
   await page.getByRole('button', { name: 'Сделать сокращённым' }).click();
-  await expect(page.locator('.g-dialog')).toContainText('Будет изменено дней: 1');
-  await page.locator('.g-dialog').getByRole('button', { name: 'Применить' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Будет изменено дней: 1');
+  await page.getByRole('dialog').getByRole('button', { name: 'Применить' }).click();
   await page.locator('[data-qa="payroll-calendar-save"]').click();
   await expect(page.locator('[data-qa="payroll-calendar-edit"]')).toBeVisible();
 

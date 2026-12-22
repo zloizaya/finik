@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, DropdownMenu, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import {

@@ -19,7 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Dialog, Label, Select } from '@gravity-ui/uikit';
+import { Label, Select } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type {

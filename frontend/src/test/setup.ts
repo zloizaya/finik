@@ -66,3 +66,33 @@ if (!Element.prototype.setPointerCapture) {
 if (!Element.prototype.releasePointerCapture) {
   Element.prototype.releasePointerCapture = () => undefined;
 }
+
+// --- Нативный <dialog>: jsdom ещё не реализует showModal()/close() ---
+if (typeof HTMLDialogElement !== 'undefined') {
+  if (!('open' in HTMLDialogElement.prototype)) {
+    Object.defineProperty(HTMLDialogElement.prototype, 'open', {
+      configurable: true,
+      get(this: HTMLDialogElement): boolean {
+        return this.hasAttribute('open');
+      },
+      set(this: HTMLDialogElement, value: boolean): void {
+        if (value) this.setAttribute('open', '');
+        else this.removeAttribute('open');
+      },
+    });
+  }
+  if (typeof HTMLDialogElement.prototype.showModal !== 'function') {
+    HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement): void {
+      this.setAttribute('open', '');
+    };
+  }
+  if (typeof HTMLDialogElement.prototype.close !== 'function') {
+    HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement, returnValue?: string): void {
+      this.removeAttribute('open');
+      if (returnValue !== undefined) {
+        this.returnValue = returnValue;
+      }
+      this.dispatchEvent(new Event('close'));
+    };
+  }
+}

@@ -21,7 +21,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Dialog, Select } from '@gravity-ui/uikit';
+import { Button, Select } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Calendar, CircleExclamation } from '@gravity-ui/icons';
 import { useCalculatePayrollMutation } from '../../features/payroll/api/payroll-api';
 import { PayrollAccrualsPanel } from '../../features/payroll/ui/payroll-accruals-panel';

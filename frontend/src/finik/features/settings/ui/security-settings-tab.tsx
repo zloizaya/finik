@@ -19,7 +19,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Dialog, Link, Text, TextInput } from '@gravity-ui/uikit';
+import { Alert, Button, Checkbox, Link, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { TriangleExclamation } from '@gravity-ui/icons';
 import { ConfirmDialog } from '../../../shared/ui';
 import { notifySuccess } from '../../../shared/lib/toasts';

@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { Dialog, Text, TextInput } from '@gravity-ui/uikit';
+import { Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { PurchaseBatch } from '../../../entities/purchase-batch';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

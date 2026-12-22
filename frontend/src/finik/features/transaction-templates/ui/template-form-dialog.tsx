@@ -7,17 +7,8 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Drawer,
-  Icon,
-  SegmentedRadioGroup,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Icon, SegmentedRadioGroup, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Lock, Xmark } from '@gravity-ui/icons';
 import { ConfirmDialog, MoneyInput } from '../../../shared/ui';
 import { minorUnitsToInput, parseRublesInput } from '../../../shared/lib/money';

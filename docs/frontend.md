@@ -836,7 +836,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 | `useForm defaultValues` в постоянно смонтированных модалках | `useEffect(() => form.reset(fromEntity(entity)), [open])` |
 | `DatePicker` без `qa` | Оборачивать в `<div data-qa="…">` |
 | Plain `<div>` не принимает `qa` | `data-qa="…"` |
-| `Drawer` без `onClose` в Gravity 7.49 | `Sheet` (`visible`, `onClose`, `title`) |
+| Диалоги и offcanvas | Только `AppDialog`/`ConfirmDialog`/`AppDrawer` из `shared/ui/app-dialog` на нативном `<dialog>`; Gravity `Dialog`/`Drawer`/`Sheet` не использовать |
 | `TableColumnConfig` | Проп `template`, не `render` |
 | `Label theme` | `'normal'`, `'default'` нет |
 | `useQuery` не сужает `data` | `!query.data \|\| query.data.items.length === 0` |
@@ -863,7 +863,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - `vitest.config.mts`: `css: { postcss: {} }` (проектный Tailwind v4 ломается),
   `test.server.deps.inline: [/@gravity-ui/]` (иначе «Unknown file extension ".css"»).
   Тесты ищутся и в `src/`, и в `packages/**`.
-- Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer) — `src/test/setup.ts`.
+- Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer, `HTMLDialogElement.showModal()/close()`) — `src/test/setup.ts`.
 - Обёртка ThemeProvider + QueryClientProvider (ретраи off) — `src/test/render.tsx`.
 - jsdom под Bun в контейнере падает — гонять под Node (`frontend-test` на `node:22-slim`).
 - Флейк transfer-теста автозаполнения курса — оборачивать авто-ассерты в `waitFor`.
@@ -902,3 +902,15 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   иначе прерванная сборка оставляет `.next.stale-rootfiles/` от root и lint даёт 640 errors.
 - `@typescript-eslint/no-require-imports` отключён — `next.config.ts`
   подключает `next-pwa` через `require()` (CJS без типов).
+
+## Диалоговые окна (AppDialog)
+- Единый компонент: `frontend/src/finik/shared/ui/app-dialog/` (`AppDialog`, `ConfirmDialog`, `AppDrawer`, `useDialog`, совместимый `Dialog`).
+- Внутри — нативный `<dialog>`: открытие только `showModal()`, закрытие `close()`; фокус-трап, top-layer, `Esc`, `aria-modal`, возврат фокуса на триггер и блокировка scroll lock — нативные/в компоненте.
+- `AppDialog`: `open`, `onClose`, `title`, `children`, `footer`, `size` (`s/m/l/sm/md/lg/fullscreen`), `variant` (`modal | offcanvas`), `placement`, `preventClose`, `disableEscapeKeyDown`, `disableOutsideClick`, `initialFocus`, `returnFocus`, `qa` (→ `data-qa`).
+- `AppDrawer` / `variant="offcanvas"` — боковые панели (бывшие Gravity `Drawer` и мобильное меню `app-shell`).
+- `ConfirmDialog` — замена `window.confirm` и Gravity-подтверждений; `qa` по умолчанию `confirm-dialog`.
+- `useDialog()` — локальное состояние `open/openDialog/closeDialog/toggleDialog`.
+- `Dialog.Header/Body/Footer` сохранены как совместимая обёртка для существующих форм; внутри всё равно нативный `<dialog>`.
+- Полный реестр мигрированных окон и правила использования: `docs/dialogs-audit.md` (копия для фронта: `frontend/docs/dialogs-audit.md`).
+- Popover-панели колонок/фильтров остаются немодальными (`Popover`), на `<dialog>` не переводятся.
+- В `frontend/src/finik` и `packages` запрещены `window.confirm/alert/prompt` и Gravity `Dialog/Drawer/Sheet` для модалок; проверяется линтом/ревью и тестами.

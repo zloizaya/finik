@@ -1,0 +1,323 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+:root {
+  --dialog-backdrop: rgba(15, 23, 42, 0.45);
+  --dialog-radius: var(--g-border-radius-xl, 12px);
+  --dialog-shadow: 0 16px 48px rgba(15, 23, 42, 0.24);
+  --dialog-padding: 32px;
+  --dialog-animation-duration: 180ms;
+}
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  margin: auto;
+  padding: 0;
+  width: min(var(--app-dialog-width, 720px), calc(100vw - 40px));
+  max-width: var(--app-dialog-max-width, calc(100vw - 40px));
+  max-height: calc(100dvh - 40px);
+  border: 0;
+  border-radius: var(--dialog-radius);
+  background: transparent;
+  color: var(--g-color-text-primary, #1f2328);
+  box-shadow: none;
+  overflow: visible;
+}
+
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog::backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(2px);
+  animation: app-dialog-backdrop-in var(--dialog-animation-duration) ease-out;
+}
+
+.dialog[data-size='fullscreen'] {
+  width: 100vw;
+  max-width: 100vw;
+  max-height: 100dvh;
+  height: 100dvh;
+  margin: 0;
+  inset: 0;
+}
+
+.dialog[data-full-width='true'] {
+  width: min(var(--app-dialog-max-width, calc(100vw - 40px)), calc(100vw - 40px));
+}
+
+.surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100dvh - 40px);
+  border-radius: var(--dialog-radius);
+  background: var(--g-color-base-background, #fff);
+  box-shadow: var(--dialog-shadow);
+  overflow: hidden;
+  animation: app-dialog-surface-in var(--dialog-animation-duration) ease-out;
+}
+
+.dialog[data-size='fullscreen'] .surface {
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.closeButton {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 16px;
+  z-index: 2;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 20px calc(var(--_--side-padding, var(--dialog-padding)) + 24px) 10px var(--_--side-padding, var(--dialog-padding));
+}
+
+.title {
+  margin: 0;
+  color: var(--g-color-text-primary, inherit);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.body {
+  min-height: 0;
+  padding: 10px var(--_--side-padding, var(--dialog-padding));
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.bodyBorders {
+  border-top: 1px solid var(--g-color-line-generic, rgba(0, 0, 0, 0.1));
+  border-bottom: 1px solid var(--g-color-line-generic, rgba(0, 0, 0, 0.1));
+}
+
+.divider {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--g-color-line-generic, rgba(0, 0, 0, 0.1));
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 28px var(--_--side-padding, var(--dialog-padding));
+}
+
+.footerChildren {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+.footerButtons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footerButton {
+  position: relative;
+  min-width: 128px;
+}
+
+.footerError {
+  margin-top: 6px;
+  padding: 10px;
+  color: var(--g-color-text-danger, #d93025);
+}
+
+/* Offcanvas / Drawer variant */
+.dialog[data-variant='offcanvas'] {
+  width: min(var(--app-dialog-width, 420px), 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='right'] {
+  inset: 0 0 0 auto;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='left'] {
+  inset: 0 auto 0 0;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='top'] {
+  inset: 0 0 auto 0;
+  height: auto;
+  max-height: 100dvh;
+  width: 100vw;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='bottom'] {
+  inset: auto 0 0 0;
+  height: auto;
+  max-height: 100dvh;
+  width: 100vw;
+}
+
+.dialog[data-variant='offcanvas'] .surface {
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.2);
+}
+
+.dialog[data-variant='offcanvas'][data-placement='top'] .surface,
+.dialog[data-variant='offcanvas'][data-placement='bottom'] .surface {
+  height: auto;
+  min-height: 0;
+}
+
+.offcanvasContent {
+  overflow-y: auto;
+}
+
+.dialog[data-overflow='auto'] .body {
+  overflow-y: auto;
+}
+
+@keyframes app-dialog-surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes app-dialog-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.dialog[data-variant='offcanvas'] .surface {
+  animation: app-drawer-in var(--dialog-animation-duration) ease-out;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='right'] .surface {
+  animation-name: app-drawer-in-right;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='left'] .surface {
+  animation-name: app-drawer-in-left;
+}
+
+@keyframes app-drawer-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-drawer-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-drawer-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+  }
+
+  .dialog[open] .surface {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .dialog {
+    width: min(var(--app-dialog-width, 720px), calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+
+  .dialog[data-full-width='true'] {
+    width: calc(100vw - 24px);
+  }
+
+  .surface {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .header {
+    padding: 16px 48px 8px 20px;
+  }
+
+  .body {
+    padding: 8px 20px;
+  }
+
+  .footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px 20px;
+  }
+
+  .footerButtons {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .footerButton {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog::backdrop,
+  .surface {
+    animation: none !important;
+    transition: none !important;
+  }
+}

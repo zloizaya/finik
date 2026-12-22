@@ -7,7 +7,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Checkbox, Dialog, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Checkbox, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { Counterparty } from '../../../entities/counterparty';
 import { isCustomFieldVisible } from '../../../entities/custom-field';
 import type { User } from '../../../entities/user';

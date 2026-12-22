@@ -7,13 +7,8 @@
  */
 
 import { useState } from 'react';
-import {
-  Dialog,
-  Flex,
-  SegmentedRadioGroup,
-  Text,
-  TextArea,
-} from '@gravity-ui/uikit';
+import { Flex, SegmentedRadioGroup, Text, TextArea } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../shared/lib/date';

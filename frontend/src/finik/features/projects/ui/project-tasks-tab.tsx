@@ -7,22 +7,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Dialog,
-  DropdownMenu,
-  Flex,
-  Icon,
-  Label,
-  SegmentedRadioGroup,
-  Select,
-  Skeleton,
-  Table,
-  Text,
-  TextArea,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Flex, Icon, Label, SegmentedRadioGroup, Select, Skeleton, Table, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
