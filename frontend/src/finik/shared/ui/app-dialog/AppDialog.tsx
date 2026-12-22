@@ -7,7 +7,7 @@
  */
 
 import { Xmark } from '@gravity-ui/icons';
-import { Button } from '@gravity-ui/uikit';
+import { Button, PortalProvider } from '@gravity-ui/uikit';
 import clsx from 'clsx';
 import {
   Children,
@@ -158,6 +158,14 @@ function resolveReturnTarget(
   return previous;
 }
 
+function hasOpenInnerPopup(dialog: HTMLDialogElement): boolean {
+  return (
+    dialog.querySelector(
+      '[aria-haspopup="listbox"][aria-expanded="true"], [aria-haspopup="menu"][aria-expanded="true"], [aria-haspopup="tree"][aria-expanded="true"]',
+    ) !== null
+  );
+}
+
 function DialogRoot({
   open,
   onRequestClose,
@@ -230,6 +238,12 @@ function DialogRoot({
       if (dialogStack[dialogStack.length - 1] !== stackToken) return;
       const current = latestPropsRef.current;
       if (current.disableEscapeKeyDown) return;
+      if (hasOpenInnerPopup(dialog)) {
+        // Первый Escape закрывает список/меню внутри диалога (Select, Menu и т.п.),
+        // а не сам диалог. preventDefault не даёт нативному <dialog> получить cancel.
+        event.preventDefault();
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       current.onEscapeKeyDown?.(event);
@@ -271,6 +285,8 @@ function DialogRoot({
 
   const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
+    const dialog = event.currentTarget;
+    if (hasOpenInnerPopup(dialog)) return;
     const current = latestPropsRef.current;
     if (current.disableEscapeKeyDown) return;
     current.onEscapeKeyDown?.(event.nativeEvent);
@@ -350,21 +366,23 @@ function DialogRoot({
         onClick={handleClick}
         onClose={handleNativeClose}
       >
-        <div className={clsx(styles.surface, surfaceClassName)}>
-          {hasCloseButton ? (
-            <Button
-              type="button"
-              view="flat"
-              size="l"
-              className={styles.closeButton}
-              aria-label={closeLabel}
-              onClick={() => onRequestClose('closeButtonClick')}
-            >
-              <Xmark width={20} height={20} />
-            </Button>
-          ) : null}
-          <div className={clsx(styles.content, contentClassName)}>{children}</div>
-        </div>
+        <PortalProvider container={dialogRef as unknown as RefObject<HTMLElement | null>}>
+          <div className={clsx(styles.surface, surfaceClassName)}>
+            {hasCloseButton ? (
+              <Button
+                type="button"
+                view="flat"
+                size="l"
+                className={styles.closeButton}
+                aria-label={closeLabel}
+                onClick={() => onRequestClose('closeButtonClick')}
+              >
+                <Xmark width={20} height={20} />
+              </Button>
+            ) : null}
+            <div className={clsx(styles.content, contentClassName)}>{children}</div>
+          </div>
+        </PortalProvider>
       </dialog>
     </DialogContext.Provider>
   );

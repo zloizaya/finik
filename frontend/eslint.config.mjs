@@ -51,13 +51,6 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "error",
   },
 }, {
-  // Легаси Tailwind-конфиг не используется приложением (Gravity UI); не тратим
-  // отдельный PR на форматирование мёртвого файла.
-  files: ["tailwind.config.ts"],
-  rules: {
-    "no-mixed-spaces-and-tabs": "off",
-  },
-}, {
   // `.next*` (а не `.next/**`): прерванная сборка в Docker оставляет
   // `.next.stale-rootfiles/**` с файлами, созданными от root, — их не удалить
   // без sudo, и линтер не должен по ним ругаться.

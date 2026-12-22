@@ -9,7 +9,7 @@
 - Для минимизации изменений в 100+ формах сохранён совместимый compound-API `Dialog` (`Dialog.Header`, `Dialog.Body`, `Dialog.Footer`), внутри использующий нативный `<dialog>`.
 - `Drawer` переведён на `AppDrawer` — обёртку над `AppDialog variant="offcanvas"`.
 - Gravity UI `Popover` в columns-settings/filters и `ResponsiveFilters` **оставлены немодальными** (согласованное решение) и не переводятся на `<dialog>`; `ResponsiveFilters` — выпадающая панель фильтров, не отдельное модальное окно.
-- Неиспользуемые shadcn/Radix-заготовки в `frontend/src/components/ui/*` (dialog, drawer, sheet, alert-dialog, popover, command, sidebar) не подключены к `src/finik`/`packages` и оставлены как dead scaffold; в рабочий UI они не входят.
+- Неиспользуемые shadcn/Radix-заготовки, Tailwind/PostCSS-конфиг и их зависимости удалены из `frontend/`; UI строится только на установленных `@gravity-ui/*` и обёртках `src/finik/shared/ui`.
 
 ## Итоги аудита (до миграции)
 

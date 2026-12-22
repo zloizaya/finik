@@ -5,6 +5,56 @@
 
 ## [Unreleased]
 
+### Changed
+- **Фронтенд: переключение темы, ленивые роуты и чистка обходов Gravity UI.**
+  `ThemeProvider` слушает сохранённую тему (`finik-theme`: light/dark/system),
+  в `AppNavbar` добавлен переключатель `navbar-theme-toggle`; в `brand.css`
+  добавлены полные brand-токены для `dark`, `light-hc`, `dark-hc`. Страницы
+  `app-root.tsx` (61 экспорт) переведены на `next/dynamic` с `SectionLoader`.
+  `PageHeader` — на `Text`, иконки — на `Icon data=...`, `TableSkeleton` — на
+  `Skeleton`, колокольчики/шестерёнки и иконки настроек столбцов обёрнуты в
+  `Icon`. Внутренние `.g-table__*`/`.g-button*`-селекторы в 16+ CSS-модулях
+  заменены семантическими (`table th/td/tr`, `button`), оставшиеся обходы
+  зафиксированы allowlist-ом. Добавлен guardrail
+  `frontend/scripts/check-gravity-usage.mjs` (+ baseline и
+  `update-gravity-baseline.mjs`), подключённый к `bun run lint` и CI.
+- **Качество фронтенда: Gravity UI-токены и очистка зависимостей.**
+  Удалены мёртвый Tailwind/shadcn/Radix-scaffold (`src/components/ui`, `postcss.config.mjs`,
+  `tailwind.config.ts`, `components.json`) и неиспользуемые зависимости; пакет переименован
+  в `finik-frontend`. `brand.css` задаёт полный набор брендовых токенов темы light,
+  `AppDialog` переведён на семантические токены и `--g-spacing-*`/`--g-border-radius-*`,
+  жёстко заданные цвета в CSS-модулях заменены на `--g-color-*` (включая
+  `transaction-templates.module.css`), удалены глобальные overrides внутренних классов
+  Gravity в `globals.css`. Legacy `Tabs` (16 файлов) мигрированы на `AppTabs` поверх
+  современных `TabProvider/TabList/Tab`.
+- **Бэкенд и CI: метаданные пакета и quality gates.** `composer.json` приведён к
+  `finik/app` (AGPL-3.0-or-later, PHP `>=8.4 <8.6`, репозиторий GitVerse), добавлены
+  прямые зависимости; `db:seed-perf --clear` использует query builder Cycle DBAL вместо
+  сырого SQL; агрегатный SQL-запрос оборотно-сальдовой ведомости вынесен в
+  `CycleTrialBalanceRepository`. Workflow `modules-ci` запускается на pull_request и
+  дополнительно выполняет Composer Dependency Analyser, PHPStan и Vitest.
+
+### Fixed
+- **Селектор «Тип отсутствия» в форме отсутствия.** Причина неработающего
+  выбора — попап Gravity `Select` порталился в `document.body` под нативным
+  `<dialog>` (top layer), а capture-обработчик `Escape` в `AppDialog` закрывал
+  диалог раньше попапа. `AppDialog` теперь оборачивает содержимое в
+  `PortalProvider` с контейнером `<dialog>` и пропускает `Escape`/`cancel`,
+  пока открыт внутренний попап. Сотрудник и тип переведены на общий
+  `FormSelect` (поиск, цветовая метка, `aria-expanded`/`aria-controls`,
+  клавиатура/мышь). В форме отсутствия: обязательный тип с inline-ошибкой и
+  `aria-invalid` без автоподстановки первого типа, состояния загрузки/ошибки с
+  «Повторить», пустого списка с «Настроить типы» (только admin), блокировка с
+  `Tooltip`-причиной без прав, сохранение введённых значений при ошибке API,
+  редактирование с текущим неактивным типом. Ошибка загрузки типов больше не
+  скрывает календарь. Добавлены Vitest-тесты `AppDialog`/`AbsenceFormModal` и
+  Playwright-сценарии `frontend/e2e/absences.spec.ts` (мышь, клавиатура,
+  поиск, создание/редактирование, пустота/ошибка/права).
+- **Скрытые ошибки, найденные PHPStan.** `CounterpartyMergeService` переносит договоры и
+  счета НДС через существующий `changeRecipient()` (ранее вызывался отсутствующий
+  `changeCounterparty()`), `EmploymentContractService` корректно валидирует
+  `probationMonths` через `normalizeInt()`, удалён лишний `array_values()` в DI.
+
 ### Added
 - **Детальная страница товара и списание со склада при реализации сделки.**
   Добавлена страница `#/products/{id}` с карточкой товара, суммарными остатками,

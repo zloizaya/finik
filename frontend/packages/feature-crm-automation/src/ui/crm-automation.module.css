@@ -131,8 +131,6 @@
 }
 
 .priorityNumber.priorityNumber {
-  --_--bg-color: #eef2ff;
-  --_--text-color: #1e3a8a;
   flex: 0 0 auto;
   font-variant-numeric: tabular-nums;
 }
@@ -142,7 +140,7 @@
   border: 1px solid var(--g-color-line-brand);
   border-radius: var(--g-border-radius-m);
   background: var(--g-color-base-float);
-  box-shadow: var(--g-shadow-base);
+  box-shadow: 0 2px 8px var(--g-color-sfx-shadow);
   font-weight: 500;
 }
 
@@ -455,7 +453,7 @@
   border: 0;
   border-radius: var(--g-border-radius-xs);
   background: transparent;
-  color: #1d4ed8;
+  color: var(--g-color-text-link);
   font: inherit;
   font-weight: 500;
   text-align: start;
@@ -465,7 +463,7 @@
 
 .titleButton:hover,
 .titleLink:hover {
-  color: #1e3a8a;
+  color: var(--g-color-text-link-hover);
   text-decoration: underline;
 }
 
@@ -484,8 +482,6 @@
 }
 
 .demoBadge.demoBadge {
-  --_--bg-color: #dbeafe;
-  --_--text-color: #1e3a8a;
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -510,8 +506,6 @@
 }
 
 .entityBadge.entityBadge {
-  --_--bg-color: #eef2ff;
-  --_--text-color: #1e3a8a;
   max-width: 100%;
   white-space: normal;
 }
@@ -593,7 +587,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--g-color-base-background);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 2px var(--g-color-sfx-shadow);
   transition: transform 0.15s ease;
 }
 
@@ -663,7 +657,7 @@
 }
 
 .authorLink {
-  color: #1d4ed8;
+  color: var(--g-color-text-link);
   font-size: 13px;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -671,7 +665,7 @@
 }
 
 .authorLink:hover {
-  color: #1e3a8a;
+  color: var(--g-color-text-link-hover);
   text-decoration: underline;
 }
 

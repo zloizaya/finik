@@ -338,8 +338,8 @@ bunx playwright test    # то же через локальный бинарь P
 ```
 
 - **Юнит-тесты** (`src/**/*.test.ts(x)`): jsdom-окружение через `vitest.config.mts`
-  (обязательные флаги: `css: { postcss: {} }` — проектный Tailwind-l4 PostCSS
-  ломается в Vite; `test.server.deps.inline: [/@gravity-ui/]` — иначе «Unknown file
+  (`css: { postcss: {} }` — CSS-модули в тестах не обрабатываются;
+  `test.server.deps.inline: [/@gravity-ui/]` — иначе «Unknown file
   extension ".css"»). Рендер: обёртка `src/test/render.tsx`
   (ThemeProvider + QueryClientProvider с выключенными ретраями), полифиллы
   `src/test/setup.ts` (matchMedia, ResizeObserver, scrollIntoView, pointer-методы).

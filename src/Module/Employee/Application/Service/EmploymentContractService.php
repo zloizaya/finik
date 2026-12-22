@@ -82,7 +82,7 @@ final readonly class EmploymentContractService implements EmploymentContractServ
         $signedAt = $this->optionalDate($data, 'signedAt');
         $position = $this->requiredString($data, 'position', 255);
         $salary = $this->requiredInt($data, 'salaryKopecks', 0);
-        $probation = array_key_exists('probationMonths', $data) ? $this->parseInt($data['probationMonths'], 'probationMonths', 0) : 0;
+        $probation = array_key_exists('probationMonths', $data) ? $this->normalizeInt($data['probationMonths'], 'probationMonths', 0) : 0;
         $orderId = $this->optionalOrderId($data);
 
         $this->validateContractDates($startDate, $endDate);

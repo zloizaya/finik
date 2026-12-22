@@ -1,3 +1,7 @@
+<?php
+
+declare(strict_types=1);
+
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
@@ -16,21 +20,22 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import * as React from "react"
+namespace App\Module\Accounting\Domain\Repository;
 
-import { cn } from "@/lib/utils"
+use App\Module\Accounting\Domain\ValueObject\TrialBalanceRow;
+use DateTimeImmutable;
 
-function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
-  return (
-    <textarea
-      data-slot="textarea"
-      className={cn(
-        "border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:bg-input/30 flex field-sizing-content min-h-16 w-full rounded-md border bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-        className
-      )}
-      {...props}
-    />
-  )
+interface TrialBalanceRepositoryInterface
+{
+    /**
+     * Обороты и остатки по счетам за период.
+     *
+     * @param string|null $currency нормализованный трёхбуквенный код валюты
+     * @return list<TrialBalanceRow>
+     */
+    public function findByPeriod(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?string $currency = null,
+    ): array;
 }
-
-export { Textarea }

@@ -23,6 +23,7 @@ import { ThemeProvider, ToasterComponent, ToasterProvider, configure } from '@gr
 import { toaster } from '@gravity-ui/uikit/toaster-singleton';
 import { settings as dateSettings } from '@gravity-ui/date-utils';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useThemePreference } from '../shared/lib/theme';
 
 // Gravity UI i18n: russian locale for built-in phrases
 configure({ lang: 'ru' });
@@ -32,8 +33,9 @@ void dateSettings
   .then(() => dateSettings.setLocale('ru'))
   .catch(() => undefined);
 
-/** App-wide providers: Gravity UI light theme + TanStack Query + toasts. */
+/** App-wide providers: Gravity UI theme + TanStack Query + toasts. */
 export function FinikProviders({ children }: { children: ReactNode }) {
+  const theme = useThemePreference();
   // Создаём кэш на инстанс провайдера, а не на модуль: иначе SSR-запросы
   // делят один QueryClient и могут увидеть данные другого пользователя.
   const [queryClient] = useState(
@@ -54,7 +56,7 @@ export function FinikProviders({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme="light">
+      <ThemeProvider theme={theme} systemLightTheme="light" systemDarkTheme="dark">
         <ToasterProvider toaster={toaster}>
           {children}
           <ToasterComponent />

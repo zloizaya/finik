@@ -4,27 +4,22 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-:root {
-  --dialog-backdrop: rgba(15, 23, 42, 0.45);
-  --dialog-radius: var(--g-border-radius-xl, 12px);
-  --dialog-shadow: 0 16px 48px rgba(15, 23, 42, 0.24);
-  --dialog-padding: 32px;
-  --dialog-animation-duration: 180ms;
-}
-
 .dialog {
+  --app-dialog-side-padding: var(--g-spacing-8);
+  --app-dialog-animation-duration: 180ms;
+
   position: fixed;
   inset: 0;
   z-index: 1000;
   margin: auto;
   padding: 0;
-  width: min(var(--app-dialog-width, 720px), calc(100vw - 40px));
-  max-width: var(--app-dialog-max-width, calc(100vw - 40px));
-  max-height: calc(100dvh - 40px);
+  width: min(var(--app-dialog-width, 720px), calc(100vw - var(--g-spacing-10)));
+  max-width: var(--app-dialog-max-width, calc(100vw - var(--g-spacing-10)));
+  max-height: calc(100dvh - var(--g-spacing-10));
   border: 0;
-  border-radius: var(--dialog-radius);
+  border-radius: var(--g-border-radius-xl);
   background: transparent;
-  color: var(--g-color-text-primary, #1f2328);
+  color: var(--g-color-text-primary);
   box-shadow: none;
   overflow: visible;
 }
@@ -34,9 +29,9 @@
 }
 
 .dialog::backdrop {
-  background: var(--dialog-backdrop);
+  background: var(--g-color-sfx-veil);
   backdrop-filter: blur(2px);
-  animation: app-dialog-backdrop-in var(--dialog-animation-duration) ease-out;
+  animation: app-dialog-backdrop-in var(--app-dialog-animation-duration) ease-out;
 }
 
 .dialog[data-size='fullscreen'] {
@@ -49,7 +44,7 @@
 }
 
 .dialog[data-full-width='true'] {
-  width: min(var(--app-dialog-max-width, calc(100vw - 40px)), calc(100vw - 40px));
+  width: min(var(--app-dialog-max-width, calc(100vw - var(--g-spacing-10))), calc(100vw - var(--g-spacing-10)));
 }
 
 .surface {
@@ -57,12 +52,12 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-height: calc(100dvh - 40px);
-  border-radius: var(--dialog-radius);
-  background: var(--g-color-base-background, #fff);
-  box-shadow: var(--dialog-shadow);
+  max-height: calc(100dvh - var(--g-spacing-10));
+  border-radius: var(--g-border-radius-xl);
+  background: var(--g-color-base-background);
+  box-shadow: 0 16px 48px var(--g-color-sfx-shadow);
   overflow: hidden;
-  animation: app-dialog-surface-in var(--dialog-animation-duration) ease-out;
+  animation: app-dialog-surface-in var(--app-dialog-animation-duration) ease-out;
 }
 
 .dialog[data-size='fullscreen'] .surface {
@@ -81,8 +76,8 @@
 
 .closeButton {
   position: absolute;
-  top: 14px;
-  inset-inline-end: 16px;
+  top: var(--g-spacing-4);
+  inset-inline-end: var(--g-spacing-4);
   z-index: 2;
 }
 
@@ -90,44 +85,41 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  padding: 20px calc(var(--_--side-padding, var(--dialog-padding)) + 24px) 10px var(--_--side-padding, var(--dialog-padding));
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-5) calc(var(--app-dialog-side-padding) + var(--g-spacing-6)) var(--g-spacing-3) var(--app-dialog-side-padding);
 }
 
 .title {
   margin: 0;
-  color: var(--g-color-text-primary, inherit);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 24px;
+  color: var(--g-color-text-primary);
+  font: var(--g-text-subheader-3-font);
 }
 
 .body {
   min-height: 0;
-  padding: 10px var(--_--side-padding, var(--dialog-padding));
+  padding: var(--g-spacing-3) var(--app-dialog-side-padding);
   overflow-y: auto;
   flex: 1 1 auto;
 }
 
 .bodyBorders {
-  border-top: 1px solid var(--g-color-line-generic, rgba(0, 0, 0, 0.1));
-  border-bottom: 1px solid var(--g-color-line-generic, rgba(0, 0, 0, 0.1));
+  border-top: 1px solid var(--g-color-line-generic);
+  border-bottom: 1px solid var(--g-color-line-generic);
 }
 
 .divider {
   margin: 0;
   border: 0;
-  border-top: 1px solid var(--g-color-line-generic, rgba(0, 0, 0, 0.1));
+  border-top: 1px solid var(--g-color-line-generic);
 }
 
 .footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: var(--g-spacing-3);
   flex-shrink: 0;
-  padding: 28px var(--_--side-padding, var(--dialog-padding));
+  padding: var(--g-spacing-7) var(--app-dialog-side-padding);
 }
 
 .footerChildren {
@@ -139,7 +131,7 @@
 .footerButtons {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--g-spacing-3);
 }
 
 .footerButton {
@@ -148,9 +140,9 @@
 }
 
 .footerError {
-  margin-top: 6px;
-  padding: 10px;
-  color: var(--g-color-text-danger, #d93025);
+  margin-top: var(--g-spacing-2);
+  padding: var(--g-spacing-2);
+  color: var(--g-color-text-danger);
 }
 
 /* Offcanvas / Drawer variant */
@@ -189,7 +181,7 @@
   height: 100%;
   max-height: 100%;
   border-radius: 0;
-  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.2);
+  box-shadow: 0 12px 36px var(--g-color-sfx-shadow);
 }
 
 .dialog[data-variant='offcanvas'][data-placement='top'] .surface,
@@ -227,7 +219,7 @@
 }
 
 .dialog[data-variant='offcanvas'] .surface {
-  animation: app-drawer-in var(--dialog-animation-duration) ease-out;
+  animation: app-drawer-in var(--app-dialog-animation-duration) ease-out;
 }
 
 .dialog[data-variant='offcanvas'][data-placement='right'] .surface {
@@ -277,31 +269,31 @@
 
 @media (max-width: 767px) {
   .dialog {
-    width: min(var(--app-dialog-width, 720px), calc(100vw - 24px));
-    max-width: calc(100vw - 24px);
-    max-height: calc(100dvh - 24px);
+    width: min(var(--app-dialog-width, 720px), calc(100vw - var(--g-spacing-6)));
+    max-width: calc(100vw - var(--g-spacing-6));
+    max-height: calc(100dvh - var(--g-spacing-6));
   }
 
   .dialog[data-full-width='true'] {
-    width: calc(100vw - 24px);
+    width: calc(100vw - var(--g-spacing-6));
   }
 
   .surface {
-    max-height: calc(100dvh - 24px);
+    max-height: calc(100dvh - var(--g-spacing-6));
   }
 
   .header {
-    padding: 16px 48px 8px 20px;
+    padding: var(--g-spacing-4) calc(var(--g-spacing-8) + var(--g-spacing-4)) var(--g-spacing-2) var(--g-spacing-5);
   }
 
   .body {
-    padding: 8px 20px;
+    padding: var(--g-spacing-2) var(--g-spacing-5);
   }
 
   .footer {
     flex-direction: column;
     align-items: stretch;
-    padding: 16px 20px;
+    padding: var(--g-spacing-4) var(--g-spacing-5);
   }
 
   .footerButtons {

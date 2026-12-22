@@ -8,7 +8,7 @@
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { useEffect, useRef } from 'react';
-import { Button, Icon, Label, Popover } from '@gravity-ui/uikit';
+import { Button, Icon, Label, Popover, Skeleton } from '@gravity-ui/uikit';
 import { ArrowChevronDown, ArrowDown, ArrowUp, ArrowUpArrowDown } from '@gravity-ui/icons';
 import { FilterBar } from './shared-ui';
 import styles from './data-table.module.css';
@@ -139,14 +139,16 @@ export function TableSkeleton({
     >
       <div className={styles.skeletonHeader} aria-hidden>
         {Array.from({ length: columns }, (_, index) => (
-          <span key={index} className={styles.skeletonBar} />
+          <Skeleton key={index} animation="pulse" height={8} className={styles.skeletonBar} />
         ))}
       </div>
       {Array.from({ length: rows }, (_, rowIndex) => (
         <div key={rowIndex} className={styles.skeletonRow} aria-hidden>
           {Array.from({ length: columns }, (_, columnIndex) => (
-            <span
+            <Skeleton
               key={columnIndex}
+              animation="pulse"
+              height={10}
               className={styles.skeletonBar}
               style={{ width: columnIndex === 0 ? '72%' : `${44 + ((rowIndex + columnIndex) % 4) * 9}%` }}
             />

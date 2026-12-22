@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react';
+import { Select } from '@gravity-ui/uikit';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../../test/render';
@@ -186,6 +187,67 @@ describe('AppDialog', () => {
     expect(last).toHaveFocus();
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('places Gravity Select popups inside the native dialog and handles Escape precedence', async () => {
+    const onClose = vi.fn();
+    function SelectHarness() {
+      const [open, setOpen] = useState(true);
+      const [value, setValue] = useState<string[]>([]);
+      return (
+        <AppDialog
+          open={open}
+          onClose={() => {
+            setOpen(false);
+            onClose();
+          }}
+          title="Выбор в диалоге"
+          qa="select-dialog"
+        >
+          <Select
+            value={value}
+            onUpdate={setValue}
+            placeholder="Выберите вариант"
+            qa="inner-select"
+          >
+            <Select.Option value="a">Вариант А</Select.Option>
+            <Select.Option value="b">Вариант Б</Select.Option>
+          </Select>
+          <div data-qa="selected-value">{value[0] ?? 'none'}</div>
+        </AppDialog>
+      );
+    }
+
+    renderWithProviders(<SelectHarness />);
+    const dialog = screen.getByRole('dialog', { name: 'Выбор в диалоге' });
+    const control = dialog.querySelector('[data-qa="inner-select"]') as HTMLElement;
+    expect(control).toBeTruthy();
+    expect(control).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(control);
+    const listbox = await screen.findByRole('listbox');
+    expect(dialog.contains(listbox)).toBe(true);
+    expect(control).toHaveAttribute('aria-expanded', 'true');
+    expect(control.getAttribute('aria-controls')).toBe(listbox.id);
+
+    fireEvent.click(screen.getByRole('option', { name: 'Вариант Б' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Вариант Б')).toBeInTheDocument();
+
+    // Клавиатура: открыть список, закрыть первый Escape только список, второй — диалог.
+    fireEvent.keyDown(control, { key: 'ArrowDown' });
+    await screen.findByRole('listbox');
+    fireEvent.keyDown(control, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument(),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog).toHaveAttribute('open');
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it('provides useDialog open/close helpers', () => {

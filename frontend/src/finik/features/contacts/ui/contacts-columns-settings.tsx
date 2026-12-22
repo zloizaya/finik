@@ -7,7 +7,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Checkbox, Flex, Popover, Text, Tooltip } from '@gravity-ui/uikit';
+import { Button, Checkbox, Flex, Icon, Popover, Text, Tooltip } from '@gravity-ui/uikit';
 import { Sliders } from '@gravity-ui/icons';
 import {
   CONTACT_COLUMN_OPTIONS,
@@ -81,7 +81,7 @@ export function ContactsColumnsSettings({
             qa="contacts-columns-settings"
           >
             <Button.Icon>
-              <Sliders width={16} height={16} aria-hidden />
+              <Icon data={Sliders} size={16} aria-hidden />
             </Button.Icon>
           </Button>
         </Tooltip>

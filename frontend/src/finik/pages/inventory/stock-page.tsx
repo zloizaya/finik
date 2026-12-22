@@ -9,8 +9,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, DropdownMenu, Select, Table } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { DatePicker } from '@gravity-ui/date-components';
 import { EllipsisVertical, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import type {

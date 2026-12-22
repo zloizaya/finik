@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { isModuleEnabled, type ModuleKey, type ModuleMap } from '../../../entities/module';
 
 export type ReportTab =

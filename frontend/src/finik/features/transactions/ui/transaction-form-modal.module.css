@@ -17,7 +17,7 @@
   max-width: 640px;
 }
 
-.amountField :global(.g-text-input__control) {
+.amountField input {
   font-size: var(--g-text-header-3-font-size);
   font-weight: 600;
   text-align: right;

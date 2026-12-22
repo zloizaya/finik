@@ -254,7 +254,7 @@
 
 .card:hover {
   border-color: var(--g-color-line-generic-hover);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 8%);
+  box-shadow: 0 1px 4px var(--g-color-sfx-shadow);
 }
 
 .cardSelected {
@@ -425,7 +425,7 @@
   background: var(--g-color-base-background);
   border: 1px solid var(--g-color-base-brand);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  box-shadow: 0 8px 24px var(--g-color-sfx-shadow-heavy);
   cursor: grabbing;
 }
 

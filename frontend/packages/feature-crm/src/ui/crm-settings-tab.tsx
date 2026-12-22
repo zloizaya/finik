@@ -19,8 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { useMeQuery } from '@/finik/features/auth/api/auth-api';
 import { useModuleEnabled } from '@/finik/features/modules/ui/module-gate';
 import { EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';

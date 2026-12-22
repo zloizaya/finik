@@ -17,7 +17,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { Card, Loader, PlaceholderContainer } from '@gravity-ui/uikit';
+import { Card, Icon, Loader, PlaceholderContainer, Text } from '@gravity-ui/uikit';
 import { TriangleExclamation } from '@gravity-ui/icons';
 import styles from './shared-ui.module.css';
 
@@ -34,8 +34,14 @@ export function PageHeader({
   return (
     <header className={styles.pageHeader}>
       <div className={styles.headerText}>
-        <h1 className={styles.pageTitle}>{title}</h1>
-        {subtitle ? <p className={styles.pageSubtitle}>{subtitle}</p> : null}
+        <Text as="h1" variant="header-2" className={styles.pageTitle}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text variant="body-2" color="complementary" className={styles.pageSubtitle}>
+            {subtitle}
+          </Text>
+        ) : null}
       </div>
       {actions ? <div className={styles.headerActions}>{actions}</div> : null}
     </header>
@@ -75,7 +81,7 @@ export function EmptyState({
 }) {
   return (
     <PlaceholderContainer
-      image={icon ?? <TriangleExclamation width={40} height={40} aria-hidden />}
+      image={icon ?? <Icon data={TriangleExclamation} size={40} aria-hidden />}
       title={title}
       description={description}
       actions={action}
@@ -91,7 +97,7 @@ export function EmptyState({
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <PlaceholderContainer
-      image={<TriangleExclamation width={40} height={40} aria-hidden />}
+      image={<Icon data={TriangleExclamation} size={40} aria-hidden />}
       title="Не удалось загрузить данные"
       description={message}
       actions={

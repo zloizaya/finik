@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Button, DropdownMenu } from '@gravity-ui/uikit';
+import { ActionTooltip, Button, DropdownMenu, Icon, useThemeValue, type IconData } from '@gravity-ui/uikit';
 import {
   Bars,
   Bell,
@@ -29,9 +29,11 @@ import {
   ChevronsExpandHorizontal,
   Eye,
   Gear,
+  Moon,
   Person,
   Persons,
   ShieldKeyhole,
+  Sun,
   Xmark,
 } from '@gravity-ui/icons';
 import { useLogoutMutation, useMeQuery } from '../features/auth/api/auth-api';
@@ -40,6 +42,7 @@ import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store
 import { LegalEntityScopeSelect } from '../features/legal-entity/ui/legal-entity-scope-select';
 import { navigate, type RouteName } from './router';
 import { SWAGGER_URL } from '../shared/config/env';
+import { setThemePreference } from '../shared/lib/theme';
 import styles from './app.module.css';
 
 /** Menu of the gear button in the top navbar: sections that are NOT in the sidebar. */
@@ -47,7 +50,7 @@ const NAVBAR_SECTIONS: {
   section: Extract<SectionKey, 'settings' | 'audit' | 'users' | 'rbac' | 'notification-rules'>;
   target: RouteName;
   text: string;
-  icon: React.FunctionComponent<React.SVGProps<SVGSVGElement>>;
+  icon: IconData;
 }[] = [
   { section: 'settings', target: 'settings', text: 'Настройки', icon: Gear },
   { section: 'audit', target: 'audit', text: 'Аудит', icon: Eye },
@@ -87,6 +90,8 @@ export function AppNavbar({
   const sessionActive = useAuthStore((s) => s.sessionActive);
   const meQuery = useMeQuery(true);
   const logout = useLogoutMutation();
+  const themeValue = useThemeValue();
+  const isDarkTheme = themeValue.startsWith('dark');
   // the bell is shown to every authenticated user, so the badge is polled while a session is alive
   const unreadQuery = useUnreadNotificationsCountQuery(sessionActive);
   const unread = unreadQuery.data ?? 0;
@@ -96,10 +101,10 @@ export function AppNavbar({
   const displayName = [firstName, lastName].filter(Boolean).join(' ') || email || '';
 
   const gearItems = NAVBAR_SECTIONS.filter(({ section }) => grants[section] === true).map(
-    ({ target, text, icon: Icon }) => ({
+    ({ target, text, icon }) => ({
       action: () => navigate(target),
       text,
-      iconStart: <Icon width={16} height={16} aria-hidden />,
+      iconStart: <Icon data={icon} size={16} aria-hidden />,
       qa: `navbar-${target}`,
     }),
   );
@@ -115,13 +120,13 @@ export function AppNavbar({
     {
       text: 'Профиль',
       action: () => navigate('profile'),
-      iconStart: <Person width={16} height={16} aria-hidden />,
+      iconStart: <Icon data={Person} size={16} aria-hidden />,
       qa: 'navbar-profile-link',
     },
     {
       text: 'Выйти',
       action: handleLogout,
-      iconStart: <Xmark width={16} height={16} aria-hidden />,
+      iconStart: <Icon data={Xmark} size={16} aria-hidden />,
       disabled: logout.isPending,
       qa: 'navbar-logout',
     },
@@ -142,7 +147,7 @@ export function AppNavbar({
             aria-controls="finik-mobile-nav"
             qa="navbar-menu"
           >
-            <Bars width={16} height={16} aria-hidden />
+            <Icon data={Bars} size={16} aria-hidden />
           </Button>
         ) : null}
         {!onMenuClick && onToggleSidebar && sidebarCompact !== undefined ? (
@@ -154,11 +159,11 @@ export function AppNavbar({
             aria-label={sidebarCompact ? 'Развернуть сайдбар' : 'Свернуть сайдбар'}
             qa="navbar-sidebar-toggle"
           >
-            {sidebarCompact ? (
-              <ChevronsExpandHorizontal width={16} height={16} aria-hidden />
-            ) : (
-              <ChevronsCollapseHorizontal width={16} height={16} aria-hidden />
-            )}
+            <Icon
+              data={sidebarCompact ? ChevronsExpandHorizontal : ChevronsCollapseHorizontal}
+              size={16}
+              aria-hidden
+            />
           </Button>
         ) : null}
       </div>
@@ -175,11 +180,7 @@ export function AppNavbar({
           qa="navbar-notifications"
         >
           <span className={styles.bellWrap}>
-            {unread > 0 ? (
-              <BellFill width={16} height={16} aria-hidden />
-            ) : (
-              <BellSlash width={16} height={16} aria-hidden />
-            )}
+            <Icon data={unread > 0 ? BellFill : BellSlash} size={16} aria-hidden />
             {unread > 0 ? (
               <span className={styles.badge} data-qa="navbar-notifications-badge">
                 {unread > 99 ? '99+' : unread}
@@ -197,8 +198,21 @@ export function AppNavbar({
           aria-label="API-документация (Swagger), откроется в новой вкладке"
           qa="navbar-docs"
         >
-          <Book width={16} height={16} aria-hidden />
+          <Icon data={Book} size={16} aria-hidden />
         </Button>
+        <ActionTooltip
+          title={isDarkTheme ? 'Включить светлую тему' : 'Включить тёмную тему'}
+        >
+          <Button
+            view="flat"
+            size="m"
+            onClick={() => setThemePreference(isDarkTheme ? 'light' : 'dark')}
+            aria-label={isDarkTheme ? 'Включить светлую тему' : 'Включить тёмную тему'}
+            qa="navbar-theme-toggle"
+          >
+            <Icon data={isDarkTheme ? Sun : Moon} size={16} aria-hidden />
+          </Button>
+        </ActionTooltip>
         {showGear && (
           <DropdownMenu
             aria-label="Разделы"
@@ -212,7 +226,7 @@ export function AppNavbar({
                 onKeyDown={onKeyDown}
                 aria-label="Разделы"
               >
-                <Gear width={16} height={16} aria-hidden />
+                <Icon data={Gear} size={16} aria-hidden />
               </Button>
             )}
           />
@@ -230,7 +244,7 @@ export function AppNavbar({
               aria-label="Профиль"
               qa="navbar-profile"
             >
-              <Person width={16} height={16} aria-hidden />
+              <Icon data={Person} size={16} aria-hidden />
               {displayName ? <span className={styles.profileName}>{displayName}</span> : null}
             </Button>
           )}

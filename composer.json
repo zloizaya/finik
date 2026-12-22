@@ -1,36 +1,24 @@
 {
-    "name": "finance/app",
+    "name": "finik/app",
     "type": "project",
-    "description": "API-шлюз системы управленческого финансового учёта малого бизнеса (Yii3 + Cycle ORM + PostgreSQL + FrankenPHP)",
+    "description": "REST API системы управленческого финансового учёта Finik (Yii3 + Cycle ORM + PostgreSQL + FrankenPHP)",
     "keywords": [
+        "finik",
+        "accounting",
+        "finance",
         "yii3",
-        "app",
-        "api",
-        "rest",
-        "finance"
+        "cycle-orm",
+        "postgresql",
+        "frankenphp"
     ],
-    "homepage": "https://github.com/yiisoft/app-api/",
-    "license": "BSD-3-Clause",
+    "homepage": "https://gitverse.ru/zloizaya/finik",
+    "license": "AGPL-3.0-or-later",
     "support": {
-        "issues": "https://github.com/yiisoft/app-api/issues?state=open",
-        "source": "https://github.com/yiisoft/app-api",
-        "forum": "https://www.yiiframework.com/forum/",
-        "wiki": "https://www.yiiframework.com/wiki/",
-        "irc": "ircs://irc.libera.chat:6697/yii",
-        "chat": "https://t.me/yii3en"
+        "issues": "https://gitverse.ru/zloizaya/finik/issues",
+        "source": "https://gitverse.ru/zloizaya/finik"
     },
-    "funding": [
-        {
-            "type": "opencollective",
-            "url": "https://opencollective.com/yiisoft"
-        },
-        {
-            "type": "github",
-            "url": "https://github.com/sponsors/yiisoft"
-        }
-    ],
     "require": {
-        "php": "8.2 - 8.5",
+        "php": ">=8.4 <8.6",
         "ext-ctype": "*",
         "ext-curl": "*",
         "ext-dom": "*",
@@ -41,10 +29,12 @@
         "ext-simplexml": "*",
         "ext-sodium": "*",
         "ext-zip": "*",
+        "ext-zlib": "*",
         "amocrm/amocrm-api-library": "^1.17",
         "cycle/annotated": "^4.2",
         "cycle/database": "^2.23",
         "cycle/entity-behavior": "^1.0",
+        "cycle/migrations": "^4.3",
         "cycle/orm": "^2.18",
         "cycle/schema-builder": "^2.11",
         "finik/module-bizon365": "^0.1",
@@ -70,12 +60,14 @@
         "symfony/console": "^7.4.6 || ^8.0.6",
         "symfony/mailer": "^7.2",
         "symfony/mime": "^7.2 || ^8.0",
+        "symfony/process": "^7.4.6 || ^8.0.6",
         "yiisoft/aliases": "^3.1.1",
         "yiisoft/config": "^1.6.2",
         "yiisoft/data-response": "^2.2",
         "yiisoft/definitions": "^3.4.1",
         "yiisoft/di": "^1.4.1",
         "yiisoft/error-handler": "^4.3.2",
+        "yiisoft/event-dispatcher": "^1.1",
         "yiisoft/http": "^1.3",
         "yiisoft/hydrator": "^1.6.3",
         "yiisoft/injector": "^1.2.1",
@@ -92,6 +84,7 @@
         "yiisoft/view": "^12.2",
         "yiisoft/yii-console": "^2.4.2",
         "yiisoft/yii-cycle": "dev-master",
+        "yiisoft/yii-event": "^2.2",
         "yiisoft/yii-http": "^1.1.1",
         "yiisoft/yii-runner-console": "^2.2.1",
         "yiisoft/yii-runner-frankenphp": "^1.0",
@@ -100,6 +93,7 @@
         "zircote/swagger-php": "^4.11"
     },
     "require-dev": {
+        "ext-pdo": "*",
         "codeception/c3": "^2.9",
         "codeception/codeception": "^5.3.5",
         "codeception/lib-innerbrowser": "^4.1.0",
@@ -108,7 +102,7 @@
         "codeception/module-db": "^3.2.2",
         "codeception/module-phpbrowser": "^3.0.2",
         "codeception/module-rest": "^3.4.3",
-        "ext-zlib": "*",
+        "codeception/stub": "^4.3",
         "friendsofphp/php-cs-fixer": "^3.94.2",
         "phpstan/phpstan": "^2.2",
         "phpstan/phpstan-deprecation-rules": "^2.0",

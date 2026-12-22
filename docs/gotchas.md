@@ -164,7 +164,7 @@
 | `Form` + `Dialog.Footer` | Кнопка вне `<form>` — `formRef.current?.requestSubmit()` |
 | `Amount` поля через `parseRublesInput` | Тип результата объявлять `Kopecks \| null` |
 | `rows.reduce` по копейкам | Начинать с `0`, приводить на выходе `asKopecks(total)` |
-| `TabsItemProps.title` legacy | `ReactNode`, для ariaLabel — `typeof === 'string'` |
+| `AppTabItem.title` | `ReactNode`, для ariaLabel — `typeof === 'string'` |
 | DatePicker в CDP-пробе | Не открывается по клику на input — кнопка `button[aria-label="Календарь"]`, настоящие события мыши через CDP |
 
 ## Docker / инфраструктура

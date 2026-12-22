@@ -21,8 +21,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { ArrowLeft, FileArrowDown, Pencil, TrashBin } from '@gravity-ui/icons';
 import {
   CONTRACT_STATUS_LABELS,

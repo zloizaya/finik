@@ -18,10 +18,7 @@ return (new Configuration())
     ->addPathToScan($root . '/worker.php', isDev: false)
     ->addPathToScan($root . '/yii', isDev: false)
     ->addPathToScan($root . '/tests', isDev: true)
-    ->ignoreErrorsOnPackages(
-        ['yiisoft/di'],
-        [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV],
-    )
+    ->addPathToExclude($root . '/tests/_data')
     ->ignoreErrorsOnPackages(
         ['yiisoft/config', 'yiisoft/aliases', 'yiisoft/request-provider', 'yiisoft/router-fastroute'],
         [ErrorType::UNUSED_DEPENDENCY],

@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { CirclePause, CirclePlay, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';

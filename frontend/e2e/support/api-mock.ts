@@ -179,6 +179,31 @@ export interface MockTaskType {
   usageCount: number;
 }
 
+export interface MockAbsenceType {
+  id: number;
+  name: string;
+  code: string;
+  color: string;
+  isActive: boolean;
+  sortOrder: number;
+  usageCount?: number;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockAbsence {
+  id: number;
+  employeeId: number;
+  typeId: number;
+  startDate: string;
+  endDate: string;
+  comment?: string | null;
+  createdByUserId?: number | null;
+  createdByName?: string | null;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
 export interface MockDealCustomField {
   id: number;
   entityType?: 'deal' | 'contact' | 'counterparty';
@@ -416,6 +441,12 @@ export interface ApiMockOptions {
   automationDryRunError?: boolean;
   /** Переопределить ответ dry-run теста (например, matched:false). */
   automationDryRunResult?: Record<string, unknown>;
+  /** Отсутствия для in-memory мока `/absences` (CRUD + календарь). */
+  absences?: MockAbsence[];
+  /** Типы отсутствий для in-memory мока `/absence-types`. */
+  absenceTypes?: MockAbsenceType[];
+  /** Имитировать недоступность списка типов отсутствий (503). */
+  absenceTypesError?: boolean;
 }
 
 /** Префиксы путей, на которые роль отвечает 403 (зеркало RbacService::DEFAULT_ROLES). */
@@ -1110,6 +1141,18 @@ const DEFAULT_TASK_TYPES: MockTaskType[] = [
   { id: 4, name: 'Другое', color: '#6B7280', sortOrder: 40, isActive: true, usageCount: 0 },
 ];
 
+const DEFAULT_ABSENCE_EMPLOYEES = [
+  { employeeId: 1, fullName: 'Смирнова Анна Сергеевна', position: 'Главный бухгалтер', status: 'active' },
+  { employeeId: 2, fullName: 'Кузнецов Дмитрий Игоревич', position: 'Менеджер по продажам', status: 'active' },
+  { employeeId: 3, fullName: 'Волкова Мария Павловна', position: 'Финансовый аналитик', status: 'active' },
+];
+
+const DEFAULT_ABSENCE_TYPES: MockAbsenceType[] = [
+  { id: 1, name: 'Отпуск', code: 'vacation', color: '#4CAF50', isActive: true, sortOrder: 10, usageCount: 0 },
+  { id: 2, name: 'Больничный', code: 'sick_leave', color: '#F44336', isActive: true, sortOrder: 20, usageCount: 0 },
+  { id: 3, name: 'Иное', code: 'other', color: '#9E9E9E', isActive: true, sortOrder: 30, usageCount: 0 },
+];
+
 /**
  * Мокает `/finik-api/*` для роли: auth, права секций, справочники и дефолтные
  * list-ответы. Никаких реальных сетевых вызовов к бэкенду не происходит.
@@ -1180,6 +1223,35 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     ...type,
   }));
   let taskTypeNextId = Math.max(0, ...mockTaskTypes.map((type) => type.id)) + 1;
+
+  const mockAbsenceTypes: MockAbsenceType[] = (options.absenceTypes ?? DEFAULT_ABSENCE_TYPES).map(
+    (type) => ({ ...type }),
+  );
+  const mockAbsences: MockAbsence[] = (options.absences ?? []).map((absence) => ({
+    ...absence,
+  }));
+  let absenceNextId = Math.max(0, ...mockAbsences.map((absence) => absence.id)) + 1;
+
+  const presentMockAbsence = (absence: MockAbsence): Record<string, unknown> => {
+    const employee = DEFAULT_ABSENCE_EMPLOYEES.find((item) => item.employeeId === absence.employeeId);
+    const type = mockAbsenceTypes.find((item) => item.id === absence.typeId);
+    return {
+      id: absence.id,
+      employeeId: absence.employeeId,
+      employeeName: employee?.fullName ?? null,
+      typeId: absence.typeId,
+      typeName: type?.name ?? null,
+      color: type?.color ?? '#9E9E9E',
+      startDate: absence.startDate,
+      endDate: absence.endDate,
+      comment: absence.comment ?? null,
+      createdByUserId: absence.createdByUserId ?? ROLE_USER_ID[role],
+      createdByName: absence.createdByName ?? null,
+      createdAt: absence.createdAt ?? '2026-12-01T10:00:00+00:00',
+      updatedAt: absence.updatedAt ?? null,
+      deletedAt: null,
+    };
+  };
 
   const mockTaskWorkspaces: MockTaskWorkspace[] = (
     options.taskWorkspaces ?? [
@@ -3582,28 +3654,143 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, []);
     }
 
-    // Отсутствия (read-only mock для навигации/календаря)
+    // Отсутствия (in-memory CRUD + календарь)
     if (method === 'GET' && pathname === '/absence-types') {
-      return ok(route, [
-        { id: 1, name: 'Отпуск', code: 'vacation', color: '#4CAF50', isActive: true, sortOrder: 10, usageCount: 0 },
-        { id: 2, name: 'Больничный', code: 'sick_leave', color: '#F44336', isActive: true, sortOrder: 20, usageCount: 0 },
-        { id: 3, name: 'Иное', code: 'other', color: '#9E9E9E', isActive: true, sortOrder: 30, usageCount: 0 },
-      ]);
+      if (options.absenceTypesError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Сервис типов отсутствий временно недоступен.',
+        });
+      }
+      const onlyActive = url.searchParams.get('active') === 'true';
+      const items = mockAbsenceTypes
+        .filter((type) => !onlyActive || type.isActive)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+        .map((type) => ({
+          ...type,
+          usageCount:
+            type.usageCount ?? mockAbsences.filter((absence) => absence.typeId === type.id).length,
+        }));
+      return ok(route, items);
     }
     if (method === 'GET' && pathname === '/absences/employees') {
-      return ok(route, [
-        { employeeId: 1, fullName: 'Смирнова Анна Сергеевна', position: 'Главный бухгалтер', status: 'active' },
-        { employeeId: 2, fullName: 'Кузнецов Дмитрий Игоревич', position: 'Менеджер по продажам', status: 'active' },
-        { employeeId: 3, fullName: 'Волкова Мария Павловна', position: 'Финансовый аналитик', status: 'active' },
-      ]);
+      return ok(route, DEFAULT_ABSENCE_EMPLOYEES);
     }
     if (method === 'GET' && pathname === '/absences/calendar') {
       const from = url.searchParams.get('from') ?? '2026-12-01';
       const to = url.searchParams.get('to') ?? '2026-12-31';
-      return ok(route, { from, to, employees: [], days: [] });
+      const days: Array<Record<string, unknown>> = [];
+      for (const absence of mockAbsences) {
+        const type = mockAbsenceTypes.find((item) => item.id === absence.typeId);
+        const start = new Date(`${absence.startDate}T00:00:00Z`);
+        const end = new Date(`${absence.endDate}T00:00:00Z`);
+        const rangeStart = new Date(`${from}T00:00:00Z`);
+        const rangeEnd = new Date(`${to}T00:00:00Z`);
+        const first = Math.max(start.getTime(), rangeStart.getTime());
+        const last = Math.min(end.getTime(), rangeEnd.getTime());
+        for (let cursor = first; cursor <= last; cursor += 86_400_000) {
+          const date = new Date(cursor).toISOString().slice(0, 10);
+          days.push({
+            date,
+            employeeId: absence.employeeId,
+            absenceId: absence.id,
+            typeId: absence.typeId,
+            color: type?.color ?? '#9E9E9E',
+            isStart: date === absence.startDate,
+            isEnd: date === absence.endDate,
+          });
+        }
+      }
+      return ok(route, { from, to, employees: DEFAULT_ABSENCE_EMPLOYEES, days });
     }
     if (method === 'GET' && pathname === '/absences') {
-      return ok(route, []);
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const typeId = Number(url.searchParams.get('typeId') ?? 0);
+      const items = mockAbsences
+        .filter((absence) => {
+          if (from && absence.endDate < from) return false;
+          if (to && absence.startDate > to) return false;
+          if (employeeId > 0 && absence.employeeId !== employeeId) return false;
+          if (typeId > 0 && absence.typeId !== typeId) return false;
+          return true;
+        })
+        .sort((left, right) => left.startDate.localeCompare(right.startDate) || left.id - right.id)
+        .map(presentMockAbsence);
+      return ok(route, items);
+    }
+    if (method === 'POST' && pathname === '/absences') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body.employeeId ?? 0);
+      const typeId = Number(body.typeId ?? 0);
+      const startDate = String(body.startDate ?? '');
+      const endDate = String(body.endDate ?? '');
+      if (employeeId <= 0 || typeId <= 0 || startDate === '' || endDate === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Заполните сотрудника, тип отсутствия и даты.',
+        });
+      }
+      if (startDate > endDate) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Дата начала не может быть позже даты окончания.',
+        });
+      }
+      const comment = body.comment === undefined || body.comment === null ? null : String(body.comment).trim() || null;
+      const created: MockAbsence = {
+        id: absenceNextId++,
+        employeeId,
+        typeId,
+        startDate,
+        endDate,
+        comment,
+        createdByUserId: ROLE_USER_ID[role],
+        createdByName: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockAbsences.push(created);
+      return json(route, 201, { status: 'success', data: presentMockAbsence(created) });
+    }
+    const absenceById = pathname.match(/^\/absences\/(\d+)$/);
+    if (absenceById) {
+      const id = Number(absenceById[1]);
+      const index = mockAbsences.findIndex((absence) => absence.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Отсутствие не найдено.' });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const current = mockAbsences[index];
+        const next: MockAbsence = {
+          ...current,
+          employeeId: body.employeeId === undefined ? current.employeeId : Number(body.employeeId),
+          typeId: body.typeId === undefined ? current.typeId : Number(body.typeId),
+          startDate: body.startDate === undefined ? current.startDate : String(body.startDate),
+          endDate: body.endDate === undefined ? current.endDate : String(body.endDate),
+          comment:
+            body.comment === undefined
+              ? current.comment ?? null
+              : body.comment === null
+                ? null
+                : String(body.comment).trim() || null,
+          updatedAt: new Date().toISOString(),
+        };
+        if (next.startDate > next.endDate) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Дата начала не может быть позже даты окончания.',
+          });
+        }
+        mockAbsences[index] = next;
+        return ok(route, presentMockAbsence(next));
+      }
+      if (method === 'DELETE') {
+        mockAbsences.splice(index, 1);
+        return ok(route, null);
+      }
     }
 
     // Рабочие пространства задач (in-memory CRUD)

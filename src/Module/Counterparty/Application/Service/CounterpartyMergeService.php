@@ -111,7 +111,7 @@ final readonly class CounterpartyMergeService implements CounterpartyMergeServic
             }
 
             foreach ($this->contractRepository->findByCounterparty($mergedId) as $contract) {
-                $contract->changeCounterparty($canonicalId);
+                $contract->changeRecipient($canonicalId, $contract->getContactId());
                 $this->contractRepository->save($contract);
                 $moved['contracts']++;
             }
@@ -123,7 +123,7 @@ final readonly class CounterpartyMergeService implements CounterpartyMergeServic
             }
 
             foreach ($this->vatInvoiceRepository->findByCounterparty($mergedId) as $vatInvoice) {
-                $vatInvoice->changeCounterparty($canonicalId);
+                $vatInvoice->changeRecipient($canonicalId, $vatInvoice->getContactId());
                 $this->vatInvoiceRepository->save($vatInvoice);
                 $moved['vatInvoices']++;
             }

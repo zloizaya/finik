@@ -11,7 +11,7 @@
   --payroll-gap-md: var(--g-spacing-3);
   --payroll-radius: var(--g-border-radius-l);
   --payroll-radius-sm: var(--g-border-radius-m);
-  --payroll-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --payroll-shadow: 0 1px 2px var(--g-color-sfx-shadow-light), 0 8px 24px var(--g-color-sfx-shadow-light);
   display: flex;
   flex-direction: column;
   gap: var(--payroll-gap);
@@ -309,7 +309,7 @@
   border: 1px solid var(--g-color-line-generic);
   border-radius: var(--g-border-radius-l);
   background: var(--g-color-base-float);
-  box-shadow: var(--payroll-shadow, 0 1px 2px rgba(0, 0, 0, 0.04));
+  box-shadow: var(--payroll-shadow, 0 1px 2px var(--g-color-sfx-shadow-light));
   min-width: 0;
 }
 
@@ -450,7 +450,7 @@
   border: 1px solid var(--g-color-line-generic);
   border-radius: var(--g-border-radius-l);
   background: var(--g-color-base-float);
-  box-shadow: var(--payroll-shadow, 0 1px 2px rgba(0, 0, 0, 0.04));
+  box-shadow: var(--payroll-shadow, 0 1px 2px var(--g-color-sfx-shadow-light));
   min-width: 0;
 }
 
@@ -575,13 +575,13 @@
   border-radius: var(--g-border-radius-l);
 }
 
-.gravityTableWrap :global(.g-table__head .g-table__cell) {
+.gravityTableWrap table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
 }
 
-.gravityTableWrap :global(.g-table) {
+.gravityTableWrap table {
   min-width: 760px;
 }
 
@@ -674,7 +674,7 @@
   background: var(--g-color-base-float);
   color: var(--g-color-text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 1px 2px var(--g-color-sfx-shadow);
 }
 
 .segment:disabled {

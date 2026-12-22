@@ -7,7 +7,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Checkbox, Flex, Popover, Text, Tooltip } from '@gravity-ui/uikit';
+import { Button, Checkbox, Flex, Icon, Popover, Text, Tooltip } from '@gravity-ui/uikit';
 import { Sliders } from '@gravity-ui/icons';
 import type { ColumnOption } from './use-visible-columns';
 import styles from './columns-settings.module.css';
@@ -80,7 +80,7 @@ export function ColumnsSettingsPopover({
             qa={qa}
           >
             <Button.Icon>
-              <Sliders width={16} height={16} aria-hidden />
+              <Icon data={Sliders} size={16} aria-hidden />
             </Button.Icon>
           </Button>
         </Tooltip>

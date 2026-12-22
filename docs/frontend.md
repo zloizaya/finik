@@ -573,7 +573,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   предзаполняется активным пространством, в «Моих задачах» — дефолтным;
   payload содержит `workspaceId`. В карточке задачи поле
   `task-workspace-select` меняет пространство через PATCH.
-- Настройки → Задачи (`TaskSettingsTab`, legacy `Tabs`): подвкладки «Типы
+- Настройки → Задачи (`TaskSettingsTab`, `AppTabs` поверх TabProvider/TabList/Tab): подвкладки «Типы
   задач», «Пространства» и «Стадии». `TaskWorkspaceSettingsTab` — CRUD через
   `TaskWorkspaceFormModal` (включая селекты «Стадия завершения» и «Стадия
   отмены» для существующего пространства), колонки «название (с меткой по
@@ -687,6 +687,17 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   стрелками reorder (`POST /absence-types/reorder`). Используемый тип нельзя
   удалить (`409`): `ConfirmDialog` переключается в режим «Архивировать»
   (`PATCH isActive=false`).
+- `AbsenceFormModal`: сотрудник и тип отсутствия используют общий `FormSelect`
+  (поиск, цветовая метка типа, inline-ошибки). В создании тип по умолчанию не
+  выбирается: без типа/сотрудника показываются `validationState="invalid"` и
+  ошибка, запрос не отправляется. В редактировании подставляется текущий тип,
+  включая неактивный/отсутствующий в активном справочнике. Загрузка/ошибка/
+  пустота типов отображаются в форме: «Нет доступных типов отсутствия» и
+  «Настроить типы» только при `canViewAbsenceSettings` (admin, переход в
+  `#/settings?tab=absences`), при ошибке — «Повторить» (`refetch`). Без прав
+  редактирования контролы заблокированы с `Tooltip`-причиной. Ошибка API не
+  сбрасывает введённые значения. Error типов не блокирует календарь (страница
+  показывает ошибку в модалке, а не вместо всей страницы).
 - Инвалидация: `['absences']` (список + календарь) и `['absence-types']`
   после любой мутации, чтобы `usageCount` и цвета не устаревали.
 
@@ -856,17 +867,41 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 | `useRestoreProjectMutation` | Неиспользуемый экспорт |
 | `Amount` поля через `parseRublesInput` | Тип результата `Kopecks \| null` |
 | `rows.reduce` по копейкам | Начинать с `0`, приводить `asKopecks(total)` |
-| `TabsItemProps.title` legacy | `ReactNode`, для ariaLabel — `typeof === 'string'` |
+| `AppTabItem.title` | `ReactNode`, для ariaLabel — `typeof === 'string'` |
 | `errors.reduce` / `warnings` | При наличии поля с другим значением — `['data' => [...]]` |
 
 ## Vitest
-- `vitest.config.mts`: `css: { postcss: {} }` (проектный Tailwind v4 ломается),
+- `vitest.config.mts`: `css: { postcss: {} }` (CSS-модули в тестах не обрабатываются),
   `test.server.deps.inline: [/@gravity-ui/]` (иначе «Unknown file extension ".css"»).
-  Тесты ищутся и в `src/`, и в `packages/**`.
+  Тесты ищутся и в `src/`, и в `packages/**`. Мёртвый Tailwind/Radix scaffold
+  удалён, таблицы вкладок используют `AppTabs` в `shared/ui/app-tabs.tsx`.
 - Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer, `HTMLDialogElement.showModal()/close()`) — `src/test/setup.ts`.
 - Обёртка ThemeProvider + QueryClientProvider (ретраи off) — `src/test/render.tsx`.
 - jsdom под Bun в контейнере падает — гонять под Node (`frontend-test` на `node:22-slim`).
 - Флейк transfer-теста автозаполнения курса — оборачивать авто-ассерты в `waitFor`.
+
+## Стили и токены Gravity UI
+- Брендинг задан полным набором `--g-color-base-brand*`, `selection`, `line-brand`,
+  `text-brand*`, `text-link*` в `src/styles/brand.css` для тем `light`, `dark`,
+  `light-hc` и `dark-hc`; не переопределяйте отдельные внутренние классы Gravity
+  глобально в `globals.css`.
+- Переключатель темы в `AppNavbar` (`navbar-theme-toggle`) меняет
+  `ThemeProvider` между `light`/`dark`; выбор хранится в `localStorage`
+  (`finik-theme`, `shared/lib/theme.ts`), поддерживается и `system`.
+- Guardrail `node scripts/check-gravity-usage.mjs` (входит в `bun run lint` и CI)
+  не даёт добавлять новые `:global(.g-*)`-переопределения и `!important` в CSS
+  сверх allowlist `scripts/gravity-usage-baseline.json`; после очистки baseline
+  обновляется через `node scripts/update-gravity-baseline.mjs`.
+- Роуты приложения (`app/app-root.tsx`) лениво подгружаются через `next/dynamic`
+  с `SectionLoader` fallback; статически остаются только login/error-страницы.
+- `PageHeader` использует Gravity `Text`, заглушки ошибок — `Icon data=...`,
+  `TableSkeleton` — `Skeleton`; таблицы стилизуются семантическими селекторами
+  (`table th/td/tr`) вместо внутренних `.g-table__*`.
+- `AppDialog.module.css` использует только семантические токены (`--g-color-sfx-*`,
+  `--g-color-base-*`, `--g-color-line-*`, `--g-spacing-*`, `--g-border-radius-*`),
+  а `AppTabs` построен на публичных `TabProvider/TabList/Tab`.
+- Неиспользуемые shadcn/Radix-компоненты и Tailwind-конфиг удалены; стек UI —
+  только установленные `@gravity-ui/*` и собственная обёртка в `src/finik/shared/ui`.
 
 ## Playwright
 - `playwright.config.ts`: `testDir: './e2e'`, `fullyParallel`, `workers: CI?1:2`,
@@ -910,6 +945,16 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - `AppDrawer` / `variant="offcanvas"` — боковые панели (бывшие Gravity `Drawer` и мобильное меню `app-shell`).
 - `ConfirmDialog` — замена `window.confirm` и Gravity-подтверждений; `qa` по умолчанию `confirm-dialog`.
 - `useDialog()` — локальное состояние `open/openDialog/closeDialog/toggleDialog`.
+- `AppDialog` оборачивает содержимое в Gravity `PortalProvider` с контейнером
+  `dialogRef`: попапы `Select`/`Tooltip` монтируются прямыми потомками
+  нативного `<dialog>` (top layer) вне `.surface` с `overflow: hidden`.
+  Глобальный перехват `Escape` в `AppDialog` не закрывает диалог, пока внутри
+  открыт попап (`aria-haspopup` + `aria-expanded="true"`): первый `Escape`
+  закрывает список, второй — диалог.
+- `FormSelect` (`shared/ui/form-select.tsx`) — единая обёртка Gravity `Select`
+  для форм: controlled-значение `string | null`, опции с цветовой меткой и
+  `text` для фильтрации, `validationState="invalid"`/`errorMessage`,
+  `feedback`, а для `disabled` с `disabledReason` — `Tooltip` с пояснением.
 - `Dialog.Header/Body/Footer` сохранены как совместимая обёртка для существующих форм; внутри всё равно нативный `<dialog>`.
 - Полный реестр мигрированных окон и правила использования: `docs/dialogs-audit.md` (копия для фронта: `frontend/docs/dialogs-audit.md`).
 - Popover-панели колонок/фильтров остаются немодальными (`Popover`), на `<dialog>` не переводятся.

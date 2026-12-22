@@ -411,21 +411,24 @@
   min-width: 0;
 }
 
-.table :global(.g-table__cell) {
+.table table th {
+.table table td {
   padding: 12px 16px;
   border-block-end: 1px solid var(--g-color-line-generic);
   vertical-align: middle;
 }
 
-.table :global(.g-table__cell:first-child) {
+.table table th:first-child {
+.table table td:first-child {
   padding-inline-start: 20px;
 }
 
-.table :global(.g-table__cell:last-child) {
+.table table th:last-child {
+.table table td:last-child {
   padding-inline-end: 20px;
 }
 
-.table :global(.g-table__head .g-table__cell) {
+.table table thead th {
   background: var(--g-color-base-generic-ultralight);
   color: var(--g-color-text-secondary);
   font-size: var(--g-text-caption-1-font-size);
@@ -433,15 +436,15 @@
   line-height: var(--g-text-caption-1-line-height);
 }
 
-.table :global(.g-table__body .g-table__row) {
+.table table tbody tr {
   transition: background-color 120ms ease;
 }
 
-.table :global(.g-table__body .g-table__row:hover) {
+.table table tbody tr:hover {
   background: var(--g-color-base-generic-hover);
 }
 
-.table :global(.g-table__body .g-table__row:focus-within) {
+.table table tbody tr:focus-within {
   outline: 2px solid var(--g-color-line-focus);
   outline-offset: -2px;
 }
@@ -643,8 +646,8 @@
     width: 100%;
   }
 
-  .actionsRow :global(.g-button),
-  .migrationActions :global(.g-button) {
+  .actionsRow button,
+  .migrationActions button {
     width: 100%;
   }
 
@@ -652,7 +655,7 @@
     width: 100%;
   }
 
-  .tooltipWrap :global(.g-button) {
+  .tooltipWrap button {
     width: 100%;
   }
 
@@ -668,7 +671,7 @@
     margin-inline-end: 0;
   }
 
-  .sectionFooter :global(.g-button) {
+  .sectionFooter button {
     width: 100%;
   }
 
@@ -678,7 +681,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .table :global(.g-table__body .g-table__row) {
+  .table table tbody tr {
     transition: none;
   }
 }

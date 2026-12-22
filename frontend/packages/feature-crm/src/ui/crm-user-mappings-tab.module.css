@@ -67,7 +67,8 @@
   min-width: 0;
 }
 
-.tableFrame :global(.g-table__cell) {
+.tableFrame table th {
+.tableFrame table td {
   padding: 12px 16px;
   border-block-end: 1px solid var(--g-color-line-generic);
   vertical-align: middle;

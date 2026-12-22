@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, Label, Select, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import { Chart } from '@gravity-ui/charts';
 import type { ChartData } from '@gravity-ui/charts';
 import { DatePicker, RangeDatePicker } from '@gravity-ui/date-components';

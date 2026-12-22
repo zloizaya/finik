@@ -36,6 +36,7 @@ use App\Module\Accounting\Application\Service\AccountingRuleService;
 use App\Module\Accounting\Application\Service\AccountService;
 use App\Module\Accounting\Application\Service\PostingService;
 use App\Module\Accounting\Application\Service\TrialBalanceService;
+use App\Module\Accounting\Infrastructure\Repository\CycleTrialBalanceRepository;
 use App\Module\Accounting\Domain\Repository\AccountingEntryRepositoryInterface;
 use App\Module\Accounting\Domain\Repository\AccountingPeriodRepositoryInterface;
 use App\Module\Accounting\Domain\Repository\AccountingRuleRepositoryInterface;
@@ -44,6 +45,7 @@ use App\Module\Accounting\Domain\Service\AccountingPeriodServiceInterface;
 use App\Module\Accounting\Domain\Service\AccountingRuleServiceInterface;
 use App\Module\Accounting\Domain\Service\AccountServiceInterface;
 use App\Module\Accounting\Domain\Service\PostingServiceInterface;
+use App\Module\Accounting\Domain\Repository\TrialBalanceRepositoryInterface;
 use App\Module\Accounting\Domain\Service\TrialBalanceServiceInterface;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingEntryRepository;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingPeriodRepository;
@@ -730,7 +732,7 @@ return [
             ];
 
         return new ProductionCalendarImportService(
-            array_values($sources),
+            $sources,
             $container->get(ProductionCalendarForecastGenerator::class),
             $container->get(ProductionCalendarRepositoryInterface::class),
             $container->get(ProductionCalendarExternalCacheRepositoryInterface::class),
@@ -1030,6 +1032,7 @@ return [
     PostingServiceInterface::class => PostingService::class,
     AccountingPeriodServiceInterface::class => AccountingPeriodService::class,
     AccountingRuleServiceInterface::class => AccountingRuleService::class,
+    TrialBalanceRepositoryInterface::class => CycleTrialBalanceRepository::class,
     TrialBalanceServiceInterface::class => TrialBalanceService::class,
     InvoiceAccountingListener::class => InvoiceAccountingListener::class,
     DealAccountingListener::class => DealAccountingListener::class,

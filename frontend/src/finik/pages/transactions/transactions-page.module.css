@@ -124,24 +124,24 @@
   color: var(--g-color-text-secondary);
 }
 
-.tableCard :global(.g-table__head) {
+.tableCard table thead {
   position: sticky;
   top: 0;
   z-index: 2;
   background: var(--g-color-base-background);
 }
 
-.tableCard :global(.g-table__head .g-table__cell) {
+.tableCard table thead th {
   color: var(--g-color-text-secondary);
   font-size: var(--g-text-caption-1-font-size);
   font-weight: 500;
 }
 
-.tableCard :global(.g-table__row:nth-child(even)) {
+.tableCard table tbody tr:nth-child(even) {
   background: var(--g-color-base-generic-ultralight);
 }
 
-.tableCard :global(.g-table__row:hover) {
+.tableCard table tbody tr:hover {
   background: var(--g-color-base-generic-hover);
 }
 

@@ -1351,7 +1351,7 @@
   right: var(--g-spacing-4);
   bottom: var(--g-spacing-3);
   z-index: 3;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  box-shadow: 0 2px 8px var(--g-color-sfx-shadow);
 }
 
 .replyPanelReadonly {
