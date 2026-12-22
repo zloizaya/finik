@@ -1,94 +1,453 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
 }
 
-.backButton {
-  align-self: flex-start;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.summaryGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.summaryCard,
-.sectionCard {
+.header {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.breadcrumbLink {
+  color: var(--g-color-text-brand);
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  text-decoration: underline;
+}
+
+.breadcrumbSeparator {
+  color: var(--g-color-text-secondary);
+}
+
+.breadcrumbCurrent {
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.headerMain {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.headerText {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.statusBadge {
+  flex-shrink: 0;
+}
+
+.skuRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+}
+
+.sku {
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.disabledWrap {
+  display: inline-flex;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 12px;
+  background: var(--g-color-base-background);
+}
+
+.kpiLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.kpiValue {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--g-color-text-primary);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kpiValueEmpty {
+  color: var(--g-color-text-secondary);
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: 500;
+}
+
+.kpiUnit {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.sectionNavWrap {
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.sectionNav {
+  display: flex;
+  gap: 8px;
+  min-width: max-content;
+}
+
+.sectionNav button {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--g-color-text-brand);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.sectionNav button:hover {
+  background: var(--g-color-base-simple-hover);
+}
+
+.sectionNav button:focus-visible,
+.breadcrumbLink:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.infoSectionsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.infoSection {
+  scroll-margin-top: 16px;
+}
+
+.sectionCard {
+  scroll-margin-top: 16px;
+}
+
 .sectionHeader {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
+  margin-bottom: 12px;
 }
 
 .sectionTitle {
   margin: 0;
   font-size: 18px;
-  font-weight: 500;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--g-color-text-primary);
 }
 
-.infoGrid {
+.sectionSubtitle {
+  margin: 4px 0 0;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.infoList {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 24px;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin: 12px 0 0;
 }
 
 .infoField {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .infoLabel {
   color: var(--g-color-text-secondary);
   font-size: 13px;
+  line-height: 18px;
 }
 
 .infoValue {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  color: var(--g-color-text-primary);
   font-size: 14px;
-  word-break: break-word;
+  line-height: 20px;
 }
 
-.filters {
+.valueText {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.emptyValue {
+  color: var(--g-color-text-secondary);
+  font-style: italic;
+}
+
+.filtersPanel {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) minmax(260px, 1.4fr);
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 12px;
+  background: var(--g-color-base-background);
+}
+
+.filterField,
+.periodField {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.filterLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.presetRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
-.dateInput {
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: 8px;
-  background: var(--g-color-base-background);
+.filterFooter {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.filterCount {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.tableWrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.stockTotalRow {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) repeat(4, minmax(90px, 1fr)) minmax(80px, auto);
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--g-color-line-generic);
+  background: var(--g-color-base-generic-ultralight);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stockTotalRow span:not(:first-child) {
+  text-align: right;
+}
+
+.emptyPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--g-color-base-generic-ultralight);
+  color: var(--g-color-text-secondary);
+}
+
+.emptyTitle {
+  margin: 4px 0 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
   color: var(--g-color-text-primary);
-  font: inherit;
+}
+
+.emptyDescription {
+  margin: 0;
+  max-width: 460px;
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 7px;
 }
 
 .movementNote {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1199px) {
+  .kpiGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .filtersPanel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .periodField {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 767px) {
-  .summaryGrid,
-  .infoGrid {
+  .title {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .headerMain {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .actions {
+    justify-content: flex-start;
+  }
+
+  .kpiGrid {
     grid-template-columns: 1fr;
+  }
+
+  .infoSectionsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .filtersPanel {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+
+  .stockTotalRow {
+    grid-template-columns: minmax(120px, 1.2fr) repeat(4, minmax(70px, 1fr));
+    gap: 8px;
+    padding: 10px 8px;
+    font-size: 13px;
+  }
+
+  .stockTotalRow span:last-child {
+    display: none;
+  }
+
+  .tableWrap th:first-child,
+  .tableWrap td:first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--g-color-base-background);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sectionNav button,
+  .breadcrumbLink {
+    transition: none;
   }
 }

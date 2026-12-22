@@ -7,7 +7,7 @@
   min-width: 0;
 }
 
-.columns {
+.topRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--g-spacing-4);
@@ -15,15 +15,21 @@
   min-width: 0;
 }
 
+.column {
+  min-width: 0;
+  width: 100%;
+}
+
 .unitsSlot {
+  width: 100%;
   min-width: 0;
   scroll-margin-top: var(--g-spacing-4);
 }
 
-/* Две колонки только на широких экранах; на <=1279 — одна колонка. */
+/* Покрытие и Должности — по 50% на широких экранах; на <=1279 — одна колонка. */
 @media (min-width: 1280px) {
-  .columns {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  .topRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

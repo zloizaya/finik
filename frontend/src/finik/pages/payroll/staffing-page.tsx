@@ -404,69 +404,73 @@ export function StaffingPage() {
         onReset={resetSharedFilters}
       />
 
-      <CoverageCard
-        rows={filteredCoverageRows}
-        totals={coverageTotals}
-        asOf={coverageQuery.data?.asOf}
-        isLoading={coverageQuery.isLoading}
-        isError={coverageQuery.isError}
-        onRetry={() => void coverageQuery.refetch()}
-        sort={state.coverageSort}
-        order={state.coverageOrder}
-        onSort={changeCoverageSort}
-        selectedPositionId={selectedPositionId}
-        onSelectPosition={handleCoverageSelect}
-        activeFiltersCount={activeSharedCount}
-        onResetFilters={resetSharedFilters}
-        hasAnyPositions={hasPositions}
-        canCreatePosition={canCreatePosition}
-        onCreatePosition={openCreatePosition}
-      />
-
-      <div className={styles.columns}>
-        <PositionsCard
-          positions={filteredPositions}
-          totalCount={positionsData.length}
-          isLoading={positionsQuery.isLoading}
-          isError={positionsQuery.isError}
-          onRetry={() => void positionsQuery.refetch()}
-          activeFiltersCount={activeSharedCount}
-          onResetFilters={resetSharedFilters}
-          canCreate={canCreatePosition}
-          canUpdate={canUpdatePosition}
-          canDelete={canDeletePosition}
-          onAdd={openCreatePosition}
-          onEdit={openEditPosition}
-        />
-
-        <div ref={unitsSlotRef} className={styles.unitsSlot} data-qa="staffing-units-slot">
-          <UnitsCard
-            units={unitsPage}
-            totalUnitsCount={unitsData.length}
-            positions={positionsData}
-            employeesById={employeesById}
-            isLoading={unitsQuery.isLoading}
-            isError={unitsQuery.isError}
-            onRetry={() => void unitsQuery.refetch()}
-            localFilters={localFilters}
-            activeLocalCount={activeLocalCount}
-            activeSharedCount={activeSharedCount}
-            highlighted={highlightUnits}
-            onLocalChange={changeLocalFilters}
-            onResetLocal={resetLocalFilters}
-            onResetAllFilters={resetAllFilters}
-            onPageChange={handlePageChange}
-            canCreate={canCreateUnit}
-            canUpdate={canUpdateUnit}
-            canDelete={canDeleteUnit}
-            canRelease={canReleaseUnit}
+      <div className={styles.topRow} data-qa="staffing-top-row">
+        <div className={styles.column} data-qa="staffing-coverage-slot">
+          <CoverageCard
+            rows={filteredCoverageRows}
+            totals={coverageTotals}
+            asOf={coverageQuery.data?.asOf}
+            isLoading={coverageQuery.isLoading}
+            isError={coverageQuery.isError}
+            onRetry={() => void coverageQuery.refetch()}
+            sort={state.coverageSort}
+            order={state.coverageOrder}
+            onSort={changeCoverageSort}
+            selectedPositionId={selectedPositionId}
+            onSelectPosition={handleCoverageSelect}
+            activeFiltersCount={activeSharedCount}
+            onResetFilters={resetSharedFilters}
+            hasAnyPositions={hasPositions}
             canCreatePosition={canCreatePosition}
-            hasActivePositions={hasActivePositions}
-            onAdd={openCreateUnit}
-            onEdit={openEditUnit}
             onCreatePosition={openCreatePosition}
           />
         </div>
+
+        <div className={styles.column} data-qa="staffing-positions-slot">
+          <PositionsCard
+            positions={filteredPositions}
+            totalCount={positionsData.length}
+            isLoading={positionsQuery.isLoading}
+            isError={positionsQuery.isError}
+            onRetry={() => void positionsQuery.refetch()}
+            activeFiltersCount={activeSharedCount}
+            onResetFilters={resetSharedFilters}
+            canCreate={canCreatePosition}
+            canUpdate={canUpdatePosition}
+            canDelete={canDeletePosition}
+            onAdd={openCreatePosition}
+            onEdit={openEditPosition}
+          />
+        </div>
+      </div>
+
+      <div ref={unitsSlotRef} className={styles.unitsSlot} data-qa="staffing-units-slot">
+        <UnitsCard
+          units={unitsPage}
+          totalUnitsCount={unitsData.length}
+          positions={positionsData}
+          employeesById={employeesById}
+          isLoading={unitsQuery.isLoading}
+          isError={unitsQuery.isError}
+          onRetry={() => void unitsQuery.refetch()}
+          localFilters={localFilters}
+          activeLocalCount={activeLocalCount}
+          activeSharedCount={activeSharedCount}
+          highlighted={highlightUnits}
+          onLocalChange={changeLocalFilters}
+          onResetLocal={resetLocalFilters}
+          onResetAllFilters={resetAllFilters}
+          onPageChange={handlePageChange}
+          canCreate={canCreateUnit}
+          canUpdate={canUpdateUnit}
+          canDelete={canDeleteUnit}
+          canRelease={canReleaseUnit}
+          canCreatePosition={canCreatePosition}
+          hasActivePositions={hasActivePositions}
+          onAdd={openCreateUnit}
+          onEdit={openEditUnit}
+          onCreatePosition={openCreatePosition}
+        />
       </div>
 
       <PositionFormDrawer
