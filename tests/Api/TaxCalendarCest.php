@@ -20,6 +20,28 @@ final readonly class TaxCalendarCest
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $I->seeResponseContainsJson(['data' => ['created' => 0]]);
 
+        // Год без ранее созданных обязательств: генерация должна создавать записи,
+        // а повторный запуск — пропускать их (защита от пустого справочника правил).
+        $I->sendPOST('/tax/calendar/generate', ['year' => 2031]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['year' => 2031, 'skipped' => 0]]);
+        $created = (int) $I->grabDataFromResponseByJsonPath('$.data.created')[0];
+        $I->assertGreaterThan(0, $created);
+
+        $I->sendPOST('/tax/calendar/generate', ['year' => 2031]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['year' => 2031, 'created' => 0]]);
+        $skipped = (int) $I->grabDataFromResponseByJsonPath('$.data.skipped')[0];
+        $I->assertSame($created, $skipped);
+
+        $I->sendGET('/tax/calendar?year=2031');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['year' => 2031]]);
+        // Календарь года содержит обязательства с due_date внутри года:
+        // декабрьские/годовые сроки уходят на следующий год, поэтому total < created.
+        $total = (int) $I->grabDataFromResponseByJsonPath('$.data.total')[0];
+        $I->assertGreaterThan(0, $total);
+
         $I->sendGET('/tax/calendar?year=2026');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['year' => 2026]]);

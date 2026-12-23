@@ -104,6 +104,10 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 ## Миграции
 - **Схема БД управляется только миграциями.** SyncTables убран из
   schema-providers.
+- Базовые production-справочники (например, 19 правил `tax_calendar_rules`
+  из `TaxCalendarRuleDefaults`) заполняются идемпотентной миграцией, а не
+  только dev/test-сидом `db:seed`; иначе свежий production-инстанс получает
+  пустой справочник.
 - Рабочие миграции лежат по модулям:
   - модули основного репозитория — `src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php`;
   - build-time пакеты — `modules/backend/<Module>/migrations/<Ymd.His>_<chunk>_<name>.php`.

@@ -16,6 +16,7 @@ import { Calendar, Pencil } from '@gravity-ui/icons';
 import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
 import { AppDialog } from '../../shared/ui/app-dialog';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { taxCalendarGenerateNotification } from '../../features/tax/model/tax-calendar-generate-message';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { TAX_STATUS_LABELS, type TaxCalendarRule, type TaxObligation, type TaxObligationStatus } from '../../entities/tax-obligation';
 import {
@@ -193,7 +194,14 @@ export function TaxPage() {
               view="action"
               loading={generate.isPending}
               onClick={() => generate.mutate(year, {
-                onSuccess: (result) => notifySuccess('Календарь сгенерирован', `Создано: ${result.created}`),
+                onSuccess: (result) => {
+                  const notification = taxCalendarGenerateNotification(result);
+                  if (notification.tone === 'error') {
+                    notifyError(notification.title, notification.content);
+                  } else {
+                    notifySuccess(notification.title, notification.content);
+                  }
+                },
                 onError: (error) => notifyError('Не удалось сгенерировать календарь', error.message),
               })}
               qa="tax-generate"

@@ -78,10 +78,9 @@ use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 use App\Module\Task\Domain\ValueObject\TaskTypeDefaults;
 use App\Module\Task\Domain\ValueObject\TaskWorkspaceDefaults;
 use App\Module\Tax\Domain\Entity\TaxCalendarRule;
-use App\Module\Tax\Domain\Enum\TaxObligationKind;
-use App\Module\Tax\Domain\Enum\TaxPeriodicity;
-use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface;
+use App\Module\Tax\Domain\ValueObject\TaxCalendarRuleDefaults;
+use App\Shared\Domain\Tax\TaxRegime;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
 use App\Module\Wallet\Domain\Entity\Wallet;
@@ -382,19 +381,11 @@ final class SeedCommand extends Command
 
     private function seedTaxCalendarRules(): int
     {
-        $rules = [];
-        foreach (TaxRegime::cases() as $regime) {
-            $rules[] = [$regime, TaxObligationKind::UsnAdvance, TaxPeriodicity::Quarterly, 1, 28, 'УСН: авансовые платежи (упрощённо)'];
-            $rules[] = [$regime, TaxObligationKind::UsnYear, TaxPeriodicity::Yearly, 3, 28, 'УСН: годовой налог (упрощённо)'];
-            $rules[] = [$regime, TaxObligationKind::Ndfl, TaxPeriodicity::Monthly, 1, 28, 'НДФЛ (упрощённо)'];
-            $rules[] = [$regime, TaxObligationKind::Insurance, TaxPeriodicity::Monthly, 1, 28, 'Страховые взносы (упрощённо)'];
-        }
-        $rules[] = [TaxRegime::PATENT, TaxObligationKind::Patent, TaxPeriodicity::Quarterly, 1, 28, 'Патент (упрощённо)'];
-        $rules[] = [TaxRegime::OSNO, TaxObligationKind::OsnoVat, TaxPeriodicity::Quarterly, 1, 25, 'НДС (упрощённо)'];
-        $rules[] = [TaxRegime::OSNO, TaxObligationKind::OsnoProfit, TaxPeriodicity::Quarterly, 1, 28, 'Налог на прибыль (упрощённо)'];
-
         $created = 0;
-        foreach ($rules as [$regime, $kind, $periodicity, $offset, $day, $note]) {
+        foreach (TaxCalendarRuleDefaults::definitions() as $definition) {
+            $regime = $definition['regime'];
+            $kind = $definition['kind'];
+            $periodicity = $definition['periodicity'];
             $exists = false;
             foreach ($this->taxCalendarRules->findByRegime($regime) as $existing) {
                 if ($existing->getKind() === $kind && $existing->getPeriodicity() === $periodicity) {
@@ -405,7 +396,15 @@ final class SeedCommand extends Command
             if ($exists) {
                 continue;
             }
-            $this->taxCalendarRules->save(new TaxCalendarRule($regime, $kind, $periodicity, $offset, $day, true, $note));
+            $this->taxCalendarRules->save(new TaxCalendarRule(
+                $regime,
+                $kind,
+                $periodicity,
+                $definition['dueMonthOffset'],
+                $definition['dueDay'],
+                true,
+                $definition['note'],
+            ));
             $created++;
         }
 

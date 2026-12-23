@@ -5499,9 +5499,10 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 ### Налоговый календарь
 
 Поддерживаются 4 режима: `usn_income`, `usn_income_expense`, `patent`, `osno`.
-Правила (`tax_calendar_rules`) заполняются сидами; при пустых правилах
-`dueDates` и `obligations` пусты, ошибки нет. Без активного профиля
-используется дефолт `usn_income`/6%.
+Правила (`tax_calendar_rules`) заполняются идемпотентной миграцией базовыми
+правилами (19, `TaxCalendarRuleDefaults`; `db:seed` использует тот же
+справочник). При пустых правилах `dueDates` и `obligations` пусты, ошибки нет.
+Без активного профиля используется дефолт `usn_income`/6%.
 
 `GET /tax/calendar?year=&status=&upcoming=` — постраничный список; сохранены
 старые ключи `year`/`dueDates`, добавлены `obligations`, `total`, `upcoming`.
@@ -5509,8 +5510,9 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 использует виджет дашборда «Ближайшие налоги (30 дней)».
 
 `POST /tax/calendar/generate` (`Idempotency-Key`) — идемпотентная генерация по
-активным профилям; тело `{year, profile_id?}`. Сумма берётся из
-`TaxService::calculate` за период; `0` → `null`, копейки.
+активным профилям; тело `{year, profile_id?}`; ответ
+`{year, created, skipped}` (повторный запуск возвращает `created: 0`).
+Сумма берётся из `TaxService::calculate` за период; `0` → `null`, копейки.
 
 `POST /tax/obligations` (`Idempotency-Key`), `GET/PATCH/DELETE
 /tax/obligations/{id}`, `POST /tax/obligations/{id}/pay` (транзакция должна быть
