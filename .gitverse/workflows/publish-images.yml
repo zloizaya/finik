@@ -39,48 +39,92 @@ jobs:
         env:
           GITVERSE_TOKEN: ${{ secrets.GV_REGISTRY_TOKEN }}
           OWNER: ${{ github.repository_owner }}
-          CURRENT_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
-          import json, os, urllib.error, urllib.request
+          import base64, hashlib, json, os, urllib.parse, urllib.request
 
           owner = os.environ["OWNER"]
-          sha = os.environ["CURRENT_SHA"]
-          headers = {
-              "Authorization": "Bearer " + os.environ["GITVERSE_TOKEN"],
-              "Accept": "application/vnd.gitverse.object+json;version=1",
-          }
+          head_sha = os.environ["HEAD_SHA"]
+          token = os.environ["GITVERSE_TOKEN"]
+          registry = "https://gitverse.ru"
+          auth = "Basic " + base64.b64encode(f"{owner}:{token}".encode()).decode()
+          keep = {"latest", head_sha}
+
+          def request(method, path, data=None, headers=None):
+              request_headers = {"Authorization": auth}
+              if headers:
+                  request_headers.update(headers)
+              request = urllib.request.Request(
+                  registry + path, data=data, headers=request_headers, method=method
+              )
+              return urllib.request.urlopen(request, timeout=60)
 
           for package in ("finikerp-app", "finikerp-frontend"):
-              url = (
-                  f"https://api.gitverse.ru/users/{owner}/packages/container/"
-                  f"{package}/versions?per_page=100"
-              )
               try:
-                  with urllib.request.urlopen(
-                      urllib.request.Request(url, headers=headers)
-                  ) as response:
-                      versions = json.load(response)
+                  tags = []
+                  path = f"/v2/{owner}/{package}/tags/list"
+                  while path:
+                      with request("GET", path) as response:
+                          tags.extend(json.load(response).get("tags") or [])
+                          link = response.headers.get("Link", "")
+                      next_path = None
+                      for part in link.split(","):
+                          if 'rel="next"' in part:
+                              next_url = urllib.parse.urljoin(
+                                  registry + "/", part.split("<", 1)[1].split(">", 1)[0]
+                              )
+                              next_path = next_url.replace(registry, "")
+                              break
+                      path = next_path
+
+                  for tag in tags:
+                      if tag in keep:
+                          continue
+                      try:
+                          manifest_path = (
+                              f"/v2/{owner}/{package}/manifests/"
+                              f"{urllib.parse.quote(tag, safe='')}"
+                          )
+                          with request(
+                              "GET",
+                              manifest_path,
+                              headers={"Accept": "application/vnd.docker.distribution.manifest.v2+json"},
+                          ) as response:
+                              manifest = json.load(response)
+                          media_type = (
+                              manifest.get("mediaType")
+                              or "application/vnd.docker.distribution.manifest.v2+json"
+                          )
+                          # Минимальный manifest из одного существующего config
+                          # позволяет снять устаревший тег через DELETE digest.
+                          minimal = {
+                              "schemaVersion": 2,
+                              "mediaType": media_type,
+                              "config": manifest["config"],
+                              "layers": [],
+                          }
+                          payload = json.dumps(minimal, separators=(",", ":")).encode()
+                          with request(
+                              "PUT",
+                              manifest_path,
+                              data=payload,
+                              headers={"Content-Type": media_type, "Accept": media_type},
+                          ) as response:
+                              digest = response.headers.get("Docker-Content-Digest") or (
+                                  "sha256:" + hashlib.sha256(payload).hexdigest()
+                              )
+                          delete_path = (
+                              f"/v2/{owner}/{package}/manifests/"
+                              f"{urllib.parse.quote(digest, safe='')}"
+                          )
+                          with request("DELETE", delete_path):
+                              pass
+                          print(f"deleted {package}:{tag} ({digest})")
+                      except Exception as error:
+                          print(f"skip {package}:{tag}: {error}")
               except Exception as error:
                   print(f"skip {package}: {error}")
-                  continue
-
-              for version in versions:
-                  name = version.get("name", "")
-                  if name in ("latest", sha):
-                      continue
-                  delete_url = (
-                      f"https://api.gitverse.ru/users/{owner}/packages/container/"
-                      f"{package}/versions/{version['id']}"
-                  )
-                  request = urllib.request.Request(
-                      delete_url, headers=headers, method="DELETE"
-                  )
-                  try:
-                      urllib.request.urlopen(request).read()
-                      print(f"deleted {package}:{name}")
-                  except Exception as error:
-                      print(f"skip {package}:{name}: {error}")
           PY
 
       - name: Build backend image
