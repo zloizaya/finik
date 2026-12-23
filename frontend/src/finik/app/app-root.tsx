@@ -27,10 +27,11 @@ import dynamic from 'next/dynamic';
 import { Loader } from '@gravity-ui/uikit';
 import { UNAUTHORIZED_EVENT, FORBIDDEN_EVENT, ApiError } from '../shared/api/http-client';
 import { probeAllSections } from '../shared/lib/rbac';
-import { SectionLoader } from '../shared/ui';
+import { ErrorState, SectionLoader } from '../shared/ui';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
 import { isModuleEnabled, type ModuleKey } from '../entities/module';
 import { authApi } from '../features/auth/api/auth-api';
+import { restoreSessionWithRetry } from '../features/auth/model/session-restore';
 import { visibleNavItems } from './nav-config';
 import { navigate, replaceRoute, useHashRoute, type RouteName } from './router';
 import { AppShell } from './app-shell';
@@ -38,6 +39,7 @@ import { LoginPage } from '../pages/login/login-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 import { PdfTemplateDialog } from '../features/pdf/ui/pdf-template-dialog';
+import styles from './app-root.module.css';
 
 const TransactionTemplatesPage = dynamic(
   () =>
@@ -598,6 +600,8 @@ export function FinikApp() {
 
   const sessionActive = useAuthStore((s) => s.sessionActive);
   const checking = useAuthStore((s) => s.checking);
+  const sessionError = useAuthStore((s) => s.sessionError);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const route = useHashRoute();
 
   // global 401/403 handling
@@ -624,17 +628,26 @@ export function FinikApp() {
     let cancelled = false;
     void (async () => {
       try {
-        const me = await authApi.me();
+        // Backend после обновления поднимается ~30 c; без повторов /auth/me
+        // падал 500, а роли/права оставались пустыми до перезагрузки страницы.
+        const me = await restoreSessionWithRetry(() => authApi.me());
         if (cancelled) return;
         useAuthStore.getState().setSession(me.userId, me.roles, me.permissions ?? []);
         useAuthStore.getState().setModules(me.modules ?? {});
         await probeAllSections();
       } catch (error) {
-        // 401 already triggers global logout; other errors (backend down, 5xx)
-        // still finish boot so pages can show their own error states
-        if (!(error instanceof ApiError && error.status === 401)) {
-          await probeAllSections();
+        if (cancelled) return;
+        // 401 — глобальный logout; 403 — переход на страницу запрета.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          return;
         }
+        useAuthStore
+          .getState()
+          .setSessionError(
+            error instanceof ApiError
+              ? error.message
+              : 'Не удалось восстановить сессию. Проверьте подключение и попробуйте снова.',
+          );
       } finally {
         if (!cancelled) useAuthStore.getState().setChecking(false);
       }
@@ -642,7 +655,7 @@ export function FinikApp() {
     return () => {
       cancelled = true;
     };
-  }, [sessionActive]);
+  }, [sessionActive, restoreAttempt]);
 
   // route guards: anonymous -> login; logged-in on login -> dashboard
   useEffect(() => {
@@ -662,6 +675,21 @@ export function FinikApp() {
     return (
       <div aria-busy="true" aria-live="polite">
         <SectionLoader label="Восстановление сессии…" />
+      </div>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <div className={styles.sessionError}>
+        <ErrorState
+          message={sessionError}
+          onRetry={() => {
+            useAuthStore.getState().setSessionError(null);
+            useAuthStore.getState().setChecking(true);
+            setRestoreAttempt((attempt) => attempt + 1);
+          }}
+        />
       </div>
     );
   }

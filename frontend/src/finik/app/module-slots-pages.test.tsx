@@ -31,6 +31,7 @@ import { SettingsPage } from '../pages/settings/settings-page';
 
 const mocks = vi.hoisted(() => ({
   authApiMe: vi.fn(),
+  probeAllSections: vi.fn(),
   useCounterpartyQuery: vi.fn(),
   useCounterpartyTransactionsQuery: vi.fn(),
   useEnrichCounterpartyMutation: vi.fn(),
@@ -119,7 +120,7 @@ vi.mock('./app-shell', () => ({
 }));
 
 vi.mock('../shared/lib/rbac', () => ({
-  probeAllSections: vi.fn().mockResolvedValue(undefined),
+  probeAllSections: mocks.probeAllSections,
 }));
 
 vi.mock('../features/pdf/ui/pdf-template-dialog', () => ({
@@ -325,8 +326,11 @@ describe('module slots on core pages', () => {
     window.localStorage.clear();
     useAuthStore.setState({
       sessionActive: true,
+      userId: null,
       roles: ['admin'],
       permissions: [],
+      checking: false,
+      sessionError: null,
       modules: {
         bizon365: true,
         crm: true,
@@ -345,7 +349,30 @@ describe('module slots on core pages', () => {
       },
     });
 
-    mocks.authApiMe.mockRejectedValue(new Error('offline'));
+    mocks.authApiMe.mockResolvedValue({
+      userId: '1',
+      email: 'admin@finik.local',
+      firstName: null,
+      lastName: null,
+      middleName: null,
+      phone: null,
+      roles: ['admin'],
+      permissions: [],
+      modules: {
+        bizon365: true,
+        crm: true,
+        'crm-automation': true,
+        imbox: true,
+        salebot: true,
+        uis: true,
+      },
+    });
+    mocks.probeAllSections.mockImplementation(async () => {
+      const store = useAuthStore.getState();
+      for (const section of ['settings', 'salebot', 'bizon365', 'imbox', 'crm-automation'] as const) {
+        store.setGrant(section, true);
+      }
+    });
     mocks.useCounterpartyQuery.mockReturnValue(queryResult(COUNTERPARTY));
     mocks.useCounterpartyTransactionsQuery.mockReturnValue(queryResult([]));
     mocks.useEnrichCounterpartyMutation.mockReturnValue(mutation());
@@ -538,5 +565,40 @@ describe('module slots on core pages', () => {
         document.querySelector('[data-qa="slot-crm-automation-rule-editor"]'),
       ).not.toBeNull();
     });
+  });
+
+  it('restores roles after a transient /auth/me failure during deploy', async () => {
+    window.history.replaceState(null, '', '#/forbidden');
+    useAuthStore.setState({
+      sessionActive: true,
+      userId: null,
+      roles: [],
+      permissions: [],
+      checking: true,
+      sessionError: null,
+      grants: { ...useAuthStore.getState().grants },
+    });
+    mocks.authApiMe
+      .mockReset()
+      .mockRejectedValueOnce(new Error('proxy restarting'))
+      .mockResolvedValue({
+        userId: '1',
+        email: 'admin@finik.local',
+        firstName: null,
+        lastName: null,
+        middleName: null,
+        phone: null,
+        roles: ['admin'],
+        permissions: ['setting/index'],
+        modules: {},
+      });
+
+    renderWithProviders(<FinikApp />);
+
+    await waitFor(() => {
+      expect(useAuthStore.getState().roles).toEqual(['admin']);
+    }, { timeout: 3000 });
+    expect(useAuthStore.getState().sessionError).toBeNull();
+    expect(useAuthStore.getState().permissions).toContain('setting/index');
   });
 });

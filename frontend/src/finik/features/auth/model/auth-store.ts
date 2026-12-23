@@ -101,7 +101,10 @@ interface AuthState {
   modules: ModuleMap;
   /** true right after session restore starts, until /auth/me confirms it. */
   checking: boolean;
+  /** Ошибка восстановления сессии (backend/proxy недоступен после повторов). */
+  sessionError: string | null;
   setChecking: (checking: boolean) => void;
+  setSessionError: (error: string | null) => void;
   setSession: (userId: string | null, roles?: string[], permissions?: string[]) => void;
   setGrant: (section: SectionKey, allowed: boolean) => void;
   setModules: (modules: ModuleMap) => void;
@@ -194,7 +197,9 @@ export const useAuthStore = create<AuthState>((set) => ({
   grants: { ...emptyGrants },
   modules: {},
   checking: readSessionFlag(),
+  sessionError: null,
   setChecking: (checking) => set({ checking }),
+  setSessionError: (sessionError) => set({ sessionError }),
   setSession: (userId, roles = [], permissions = []) => {
     persistSessionFlag(true);
     set({
@@ -204,6 +209,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       permissions,
       grants: { ...emptyGrants },
       modules: {},
+      sessionError: null,
     });
   },
   setGrant: (section, allowed) =>
@@ -219,6 +225,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       grants: { ...emptyGrants },
       modules: {},
       checking: false,
+      sessionError: null,
     });
   },
 }));

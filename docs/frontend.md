@@ -142,6 +142,12 @@ export const MODULE_EXPORTS = {
   → `setSession`. Legacy-ключ `finik.auth.token` удаляется при загрузке.
 - Cross-origin режим (`NEXT_PUBLIC_API_URL`) с cookie-auth требует
   `credentials: 'include'` + CORS `Allow-Credentials` — задокументировано в README.
+- Восстановление сессии (`restoreSessionWithRetry` в
+  `features/auth/model/session-restore.ts`): временные ошибки `/auth/me`
+  (сеть, 5xx прокси во время перезапуска backend после деплоя) повторяются с
+  паузами 0.5–15 с (~30 с суммарно); до успешного `/auth/me` роуты и RBAC-пробы
+  не запускаются, роли/права не остаются пустыми. Если попытки исчерпаны —
+  экран ошибки с кнопкой «Повторить»; 401/403 не повторяются (logout/forbidden).
 
 ## CSP
 Статический CSP в `next.config.ts` **ломает** Next.js 16 App Router
