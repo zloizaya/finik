@@ -20,8 +20,9 @@ import {
   TrashBin,
   Wallet,
 } from '@gravity-ui/icons';
+import { navigateToPayrollEmployeeHistory } from '../../../app/router';
 import { formatDateRu } from '../../../shared/lib/date';
-import { asKopecks, formatKopecks } from '../../../shared/lib/money';
+import { asKopecks, formatKopecks, type Kopecks } from '../../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../../shared/lib/use-hash-filters';
@@ -309,6 +310,10 @@ export function PayrollAccrualsPanel({
   const rowActions = (payment: PayrollPayment): DropdownMenuItem[] => {
     const items: DropdownMenuItem[] = [
       {
+        action: () => navigateToPayrollEmployeeHistory(payment.employeeId),
+        text: 'История начислений и выплат',
+      },
+      {
         action: () => setDetailPayment(payment),
         text: 'Детали расчёта',
         iconStart: <CircleInfo width={16} height={16} aria-hidden />,
@@ -396,6 +401,13 @@ export function PayrollAccrualsPanel({
     );
   };
 
+  const remainingAmount = (payment: PayrollPayment): Kopecks =>
+    payment.remainingAmount ??
+    asKopecks(Math.max(0, (payment.payableAmount ?? payment.netAmount) - (payment.paidAmount ?? 0)));
+
+  const payableAmount = (payment: PayrollPayment): Kopecks =>
+    payment.payableAmount ?? payment.netAmount;
+
   const paymentColumns: TableColumnConfig<PayrollPayment>[] = [
     {
       id: 'period',
@@ -408,7 +420,7 @@ export function PayrollAccrualsPanel({
           onSort={changeSort}
         />
       ),
-      width: '18%',
+      width: '16%',
       template: (payment) => (
         <TwoLineCell
           primary={
@@ -433,10 +445,17 @@ export function PayrollAccrualsPanel({
       ),
       width: '22%',
       template: (payment) => (
-        <TwoLineCell
-          primary={payment.employeeName}
-          secondary={employeePositions.get(payment.employeeId)}
-        />
+        <div className={styles.stackCell}>
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={() => navigateToPayrollEmployeeHistory(payment.employeeId)}
+            title="Открыть историю начислений и выплат"
+          >
+            {payment.employeeName}
+          </button>
+          <span className={styles.subLine}>{employeePositions.get(payment.employeeId) ?? '—'}</span>
+        </div>
       ),
     },
     {
@@ -452,25 +471,19 @@ export function PayrollAccrualsPanel({
         />
       ),
       align: 'end',
-      width: '13%',
+      width: '17%',
       template: (payment) => (
-        <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
-      ),
-    },
-    {
-      id: 'ndfl',
-      name: 'НДФЛ',
-      align: 'end',
-      width: '11%',
-      template: (payment) => <NumberCell value={formatKopecks(payment.ndfl, payment.currency)} />,
-    },
-    {
-      id: 'contributions',
-      name: 'Взносы',
-      align: 'end',
-      width: '11%',
-      template: (payment) => (
-        <NumberCell value={formatKopecks(payment.contributions, payment.currency)} />
+        <div className={styles.moneyStack}>
+          <span className={styles.strong}>
+            <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
+          </span>
+          <span className={styles.subLine}>
+            НДФЛ: {formatKopecks(payment.ndfl, payment.currency)}
+          </span>
+          <span className={styles.subLine}>
+            Взносы: {formatKopecks(payment.contributions, payment.currency)}
+          </span>
+        </div>
       ),
     },
     {
@@ -486,35 +499,19 @@ export function PayrollAccrualsPanel({
         />
       ),
       align: 'end',
-      width: '12%',
+      width: '20%',
       template: (payment) => (
-        <span className={styles.strong}>
-          <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
-        </span>
-      ),
-    },
-    {
-      id: 'paid',
-      name: 'Выплачено',
-      width: '11%',
-      template: (payment) => (
-        <NumberCell value={formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)} />
-      ),
-    },
-    {
-      id: 'remaining',
-      name: 'Остаток',
-      width: '11%',
-      template: (payment) => (
-        <NumberCell
-          value={formatKopecks(
-            asKopecks(
-              payment.remainingAmount ??
-                Math.max(0, (payment.payableAmount ?? payment.netAmount) - (payment.paidAmount ?? 0)),
-            ),
-            payment.currency,
-          )}
-        />
+        <div className={styles.moneyStack}>
+          <span className={styles.strong}>
+            <NumberCell value={formatKopecks(payableAmount(payment), payment.currency)} />
+          </span>
+          <span className={styles.subLine}>
+            Выплачено: {formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)}
+          </span>
+          <span className={styles.subLine}>
+            Остаток: {formatKopecks(remainingAmount(payment), payment.currency)}
+          </span>
+        </div>
       ),
     },
     {
@@ -528,7 +525,7 @@ export function PayrollAccrualsPanel({
           onSort={changeSort}
         />
       ),
-      width: '10%',
+      width: '13%',
       template: (payment) => (
         <PayrollBadge tone={statusTone(payment.status)}>
           {PAYROLL_STATUS_LABEL[payment.status]}
@@ -539,12 +536,10 @@ export function PayrollAccrualsPanel({
       id: 'actions',
       name: '',
       template: actionsSwitcher,
-      width: 60,
+      width: '12%',
       align: 'end',
-      sticky: 'end',
     },
   ];
-
   return (
     <div className={styles.panel} data-qa="payroll-accruals-panel">
       <div className={styles.sectionHeader}>
@@ -713,7 +708,9 @@ export function PayrollAccrualsPanel({
                 </DataCardRow>
                 <DataCardRow label="К выплате">
                   <span className={styles.strong}>
-                    <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
+                    <NumberCell
+                      value={formatKopecks(payableAmount(payment), payment.currency)}
+                    />
                   </span>
                 </DataCardRow>
                 <DataCardRow label="Выплачено">
@@ -723,17 +720,7 @@ export function PayrollAccrualsPanel({
                 </DataCardRow>
                 <DataCardRow label="Остаток">
                   <NumberCell
-                    value={formatKopecks(
-                      asKopecks(
-                        payment.remainingAmount ??
-                          Math.max(
-                            0,
-                            (payment.payableAmount ?? payment.netAmount) -
-                              (payment.paidAmount ?? 0),
-                          ),
-                      ),
-                      payment.currency,
-                    )}
+                    value={formatKopecks(remainingAmount(payment), payment.currency)}
                   />
                 </DataCardRow>
               </DataCard>

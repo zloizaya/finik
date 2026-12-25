@@ -282,6 +282,10 @@ const PayrollPage = dynamic(
   () => import('../pages/payroll/payroll-page').then((module) => module.PayrollPage),
   { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
 );
+const PayrollEmployeeHistoryPage = dynamic(
+  () => import('../pages/payroll/payroll-employee-history-page').then((module) => module.PayrollEmployeeHistoryPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
 const SickLeaveCreatePage = dynamic(
   () => import('../pages/payroll/sick-leave-form-page').then((module) => module.SickLeaveCreatePage),
   { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
@@ -367,6 +371,7 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   payroll: 'payroll',
   'sick-leave-new': 'payroll',
   'sick-leave-edit': 'payroll',
+  'payroll-employee-history': 'payroll',
   absences: 'absence',
   products: 'inventory',
   product: 'inventory',
@@ -443,6 +448,7 @@ const ROUTE_SECTION: Record<
   payroll: 'payroll',
   'sick-leave-new': 'payroll',
   'sick-leave-edit': 'payroll',
+  'payroll-employee-history': 'payroll',
   absences: 'absences',
   products: 'products',
   product: 'products',
@@ -532,6 +538,7 @@ const ROUTE_PAGE: Record<
   payroll: () => <PayrollPage />,
   'sick-leave-new': () => <SickLeaveCreatePage />,
   'sick-leave-edit': () => <SickLeaveEditPage />,
+  'payroll-employee-history': () => <PayrollEmployeeHistoryPage />,
   absences: () => <AbsencesPage />,
   products: () => <ProductsPage />,
   product: () => <ProductDetailPage />,

@@ -7,6 +7,7 @@
 import { Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+import { navigateToPayrollEmployeeHistory } from '../../../app/router';
 import { formatDateRu } from '../../../shared/lib/date';
 import { formatKopecks } from '../../../shared/lib/money';
 import { usePayrollDebtsQuery } from '../api/payroll-api';
@@ -52,10 +53,17 @@ export function PayrollDebtsPanel() {
     {
       id: 'employee',
       name: 'Сотрудник',
-      width: 220,
+      width: '18%',
       template: (item) => (
         <div className={styles.cellStack}>
-          <Text variant="body-1">{item.employeeName}</Text>
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={() => navigateToPayrollEmployeeHistory(item.employeeId)}
+            title="Открыть историю начислений и выплат"
+          >
+            {item.employeeName}
+          </button>
           {item.position ? (
             <Text variant="caption-2" color="secondary">
               {item.position}
@@ -67,7 +75,7 @@ export function PayrollDebtsPanel() {
     {
       id: 'document',
       name: 'Документ',
-      width: 220,
+      width: '20%',
       template: (item) => (
         <div className={styles.cellStack}>
           <Text variant="body-1">
@@ -82,40 +90,49 @@ export function PayrollDebtsPanel() {
     {
       id: 'documentDate',
       name: 'Дата долга',
-      width: 130,
-      template: (item) => formatDebtDate(item.documentDate),
+      width: '11%',
+      template: (item) => <span className={styles.nowrapCell}>{formatDebtDate(item.documentDate)}</span>,
     },
     {
       id: 'accrued',
       name: 'Начислено',
-      width: 140,
-      template: (item) => formatKopecks(item.accruedAmount, item.currency),
+      align: 'end',
+      width: '13%',
+      template: (item) => (
+        <span className={styles.moneyCell}>{formatKopecks(item.accruedAmount, item.currency)}</span>
+      ),
     },
     {
       id: 'paid',
       name: 'Выплачено',
-      width: 140,
-      template: (item) => formatKopecks(item.paidAmount, item.currency),
+      align: 'end',
+      width: '13%',
+      template: (item) => (
+        <span className={styles.moneyCell}>{formatKopecks(item.paidAmount, item.currency)}</span>
+      ),
     },
     {
       id: 'remaining',
       name: 'Остаток',
-      width: 140,
+      align: 'end',
+      width: '13%',
       template: (item) => (
-        <span className={styles.remaining}>{formatKopecks(item.remainingAmount, item.currency)}</span>
+        <span className={`${styles.moneyCell} ${styles.remaining}`}>
+          {formatKopecks(item.remainingAmount, item.currency)}
+        </span>
       ),
     },
     {
       id: 'payouts',
       name: 'Выплаты',
-      width: 260,
+      width: '12%',
       template: (item) =>
         item.payouts.length === 0 ? (
           <Text color="secondary">—</Text>
         ) : (
           <div className={styles.cellStack}>
             {item.payouts.map((payout) => (
-              <Text key={payout.id} variant="caption-2">
+              <Text key={payout.id} variant="caption-2" className={styles.nowrapCell}>
                 {formatDebtDate(payout.paidAt)} · {formatKopecks(payout.amount, item.currency)}
               </Text>
             ))}
@@ -123,7 +140,6 @@ export function PayrollDebtsPanel() {
         ),
     },
   ];
-
   return (
     <div className={styles.root} data-qa="payroll-debts-panel">
       <div className={styles.header}>
@@ -156,6 +172,7 @@ export function PayrollDebtsPanel() {
       <div className={styles.tableCard}>
         <Table
           width="max"
+          wordWrap
           data={report.items}
           columns={columns}
           getRowId={(item) => `${item.sourceType}-${item.sourceId}`}

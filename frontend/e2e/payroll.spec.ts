@@ -96,6 +96,49 @@ test('Зарплата: календарь, профили, удержания, 
   await expect(qa(page, 'payroll-report-totals-row')).toContainText('Итого');
 });
 
+test('Зарплата: таблица начислений без горизонтального скролла, история сотрудника', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, 'admin');
+  await page.goto('/#/payroll');
+
+  const panel = page.locator('[data-qa="payroll-accruals-panel"]');
+  await expect(panel).toBeVisible();
+  const table = page.locator('table[aria-label="Начисления ФОТ"]');
+  await expect(table).toBeVisible();
+  await expect(table).toContainText('Смирнова Анна Сергеевна');
+  await expect(table).toContainText('НДФЛ:');
+  await expect(table).toContainText('Остаток:');
+
+  const overflow = await table.evaluate((el) => {
+    const wrapper = el.parentElement;
+    return {
+      table: el.scrollWidth - el.clientWidth,
+      wrapper: wrapper ? wrapper.scrollWidth - wrapper.clientWidth : 0,
+      page: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+  expect(overflow.table).toBeLessThanOrEqual(1);
+  expect(overflow.wrapper).toBeLessThanOrEqual(1);
+  expect(overflow.page).toBeLessThanOrEqual(1);
+
+  await panel.getByRole('button', { name: 'Смирнова Анна Сергеевна' }).click();
+  await expect(page).toHaveURL(/#\/payroll\/employees\/1$/);
+  await expect(page.locator('[data-qa="payroll-employee-history-page"]')).toBeVisible();
+  await expect(page.locator('[data-qa="payroll-history-total-RUB"]')).toContainText('Остаток к выплате');
+  await expect(page.locator('table[aria-label="История начислений и выплат"]')).toContainText(
+    'Начисление ФОТ за 2026-01',
+  );
+  await expect(page.locator('table[aria-label="История начислений и выплат"]')).toContainText(
+    'Выплата по документу',
+  );
+  await expect(page.locator('table[aria-label="История начислений и выплат"]')).toContainText(
+    '01.2026',
+  );
+
+  await page.locator('[data-qa="payroll-history-back"]').click();
+  await page.waitForURL(/#\/payroll$/);
+});
+
 test('Зарплата: бухгалтер видит политики только для чтения и календарь без редактирования', async ({ page }) => {
   await login(page, 'accountant');
   await page.goto('/#/payroll?tab=policies');

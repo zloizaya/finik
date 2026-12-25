@@ -23,7 +23,6 @@ declare(strict_types=1);
 namespace App\Tests\Api;
 
 use PHPUnit\Framework\Assert;
-
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 use DateTimeImmutable;
@@ -1232,6 +1231,66 @@ final class PayrollCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['total' => 0, 'items' => []]]);
 
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function employeePayrollHistoryShowsAccrualsPaymentsAndTotals(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'История Выплат', 'salary' => 1000000]);
+        $payrollId = $this->createPayroll($I, $employeeId, '2026-01-01', '2026-01-31');
+        $walletId = $this->createWallet($I, 'История ' . $this->token());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/' . $payrollId . '/pay', [
+            'walletId' => $walletId,
+            'date' => '2026-01-31',
+            'amount' => 400000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/payroll/employees/' . $employeeId . '/history?perPage=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'employee' => ['id' => $employeeId, 'fullName' => 'История Выплат'],
+                'totalsByCurrency' => [['currency' => 'RUB', 'accrued' => 1000000, 'paid' => 400000, 'remaining' => 600000]],
+                'total' => 2,
+                'page' => 1,
+                'perPage' => 1,
+                'pages' => 2,
+            ],
+        ]);
+        $firstItems = $I->grabDataFromResponseByJsonPath('$.data.items')[0] ?? [];
+        Assert::assertCount(1, $firstItems);
+        Assert::assertSame('accrual', $firstItems[0]['type'] ?? null);
+        Assert::assertSame('payroll', $firstItems[0]['sourceType'] ?? null);
+        Assert::assertSame('Начисление', $firstItems[0]['sourceLabel'] ?? null);
+
+        $I->sendGET('/payroll/employees/' . $employeeId . '/history?page=2&perPage=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $secondItems = $I->grabDataFromResponseByJsonPath('$.data.items')[0] ?? [];
+        Assert::assertCount(1, $secondItems);
+        Assert::assertSame('payment', $secondItems[0]['type'] ?? null);
+        Assert::assertSame(400000, $secondItems[0]['amount'] ?? null);
+
+        $I->sendGET('/payroll/employees/' . $employeeId . '/history?perPage=0');
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendGET('/payroll/employees/999999999/history');
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $accountantToken = $this->loginAs($I, 'accountant@finik.local', 'acc123');
+        $I->amBearerAuthenticated($accountantToken);
+        $I->sendGET('/payroll/employees/' . $employeeId . '/history');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $managerToken = $this->loginAs($I, 'manager@finik.local', 'mng123');
+        $I->amBearerAuthenticated($managerToken);
+        $I->sendGET('/payroll/employees/' . $employeeId . '/history');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($adminToken);
         $this->purgeEmployee($I, $employeeId);
     }
 

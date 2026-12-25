@@ -597,6 +597,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'payroll/delete',
     'payroll/recalculate',
     'payroll/debt/index',
+    'payroll/employee-history/index',
     'payroll/adjustment/index',
     'payroll/adjustment/create',
     'payroll/adjustment/update',
@@ -5810,8 +5811,130 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         body: '<?xml version="1.0" encoding="UTF-8"?><Документ/>',
       });
     }
+    if (method === 'GET' && pathname === '/payroll') {
+      const sample = {
+        id: 101,
+        employeeId: 1,
+        employeeName: 'Смирнова Анна Сергеевна',
+        periodStart: '2026-01-01',
+        periodEnd: '2026-01-31',
+        grossAmount: 12000000,
+        ndfl: 1560000,
+        contributions: 3600000,
+        netAmount: 10440000,
+        deductionAmount: 0,
+        payableAmount: 10440000,
+        paidAmount: 4000000,
+        remainingAmount: 6440000,
+        payouts: [
+          {
+            id: 1,
+            amount: 4000000,
+            paidAt: '2026-01-20',
+            walletId: 1,
+            transactionId: 5001,
+            createdAt: '2026-01-20T10:00:00+00:00',
+          },
+        ],
+        currency: 'RUB',
+        status: 'partially_paid',
+        paidAt: null,
+        walletId: null,
+        walletName: null,
+        transactionId: null,
+        policyId: null,
+        breakdown: null,
+        recalculatedAt: null,
+        createdAt: '2026-01-31T09:00:00+00:00',
+        updatedAt: null,
+      };
+      return ok(route, LIST([sample]));
+    }
     if (method === 'GET' && pathname === '/payroll/debts') {
-      return ok(route, { items: [], totalsByCurrency: [], total: 0 });
+      return ok(route, {
+        items: [
+          {
+            employeeId: 1,
+            employeeName: 'Смирнова Анна Сергеевна',
+            position: 'Главный бухгалтер',
+            departmentId: 1,
+            currency: 'RUB',
+            sourceType: 'payroll',
+            sourceLabel: 'Начисление',
+            sourceId: 101,
+            documentDate: '2026-01-31',
+            periodStart: '2026-01-01',
+            periodEnd: '2026-01-31',
+            accruedAmount: 10440000,
+            paidAmount: 4000000,
+            remainingAmount: 6440000,
+            lastPaidAt: '2026-01-20',
+            payouts: [
+              { id: 1, amount: 4000000, paidAt: '2026-01-20', walletId: 1, transactionId: 5001 },
+            ],
+          },
+        ],
+        totalsByCurrency: [{ currency: 'RUB', accrued: 10440000, paid: 4000000, remaining: 6440000 }],
+        total: 1,
+      });
+    }
+    const payrollHistoryMatch = pathname.match(/^\/payroll\/employees\/(\d+)\/history$/);
+    if (method === 'GET' && payrollHistoryMatch) {
+      const employeeId = Number(payrollHistoryMatch[1]);
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'));
+      const perPage = Math.max(1, Number(url.searchParams.get('perPage') ?? '20'));
+      const allItems = [
+        {
+          id: 'accrual-payroll-101',
+          date: '2026-01-31',
+          type: 'accrual',
+          amount: 10440000,
+          currency: 'RUB',
+          status: 'partially_paid',
+          sourceType: 'payroll',
+          sourceLabel: 'Начисление',
+          sourceId: 101,
+          document: 'Начисление ФОТ за 2026-01',
+          periodStart: '2026-01-01',
+          periodEnd: '2026-01-31',
+          walletId: null,
+          transactionId: null,
+        },
+        {
+          id: 'payment-payroll-1',
+          date: '2026-01-20',
+          type: 'payment',
+          amount: 4000000,
+          currency: 'RUB',
+          status: 'paid',
+          sourceType: 'payroll',
+          sourceLabel: 'Начисление',
+          sourceId: 101,
+          document: 'Выплата по документу: Начисление ФОТ за 2026-01',
+          periodStart: '2026-01-01',
+          periodEnd: '2026-01-31',
+          walletId: 1,
+          transactionId: 5001,
+        },
+      ];
+      const start = (page - 1) * perPage;
+      const items = allItems.slice(start, start + perPage);
+      return ok(route, {
+        employee: {
+          id: employeeId,
+          fullName: 'Смирнова Анна Сергеевна',
+          position: 'Главный бухгалтер',
+          departmentId: 1,
+          currency: 'RUB',
+          status: 'active',
+        },
+        totalsByCurrency: [{ currency: 'RUB', accrued: 10440000, paid: 4000000, remaining: 6440000 }],
+        items,
+        total: allItems.length,
+        page,
+        perPage,
+        pages: Math.max(1, Math.ceil(allItems.length / perPage)),
+      });
     }
 
     if (method === 'GET' && pathname === '/reports/payroll') {
