@@ -52,9 +52,9 @@ import {
   type Task,
   type TaskPriority,
 } from '../../entities/task';
-import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
+import { useMeQuery } from '../../features/auth/api/auth-api';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
-import { useProjectNameMap } from '../../features/projects/api/projects-api';
+import { useProjectMembersQuery, useProjectNameMap } from '../../features/projects/api/projects-api';
 import { ProjectSelect } from '../../features/projects/ui/project-select';
 import {
   useCompleteTaskMutation,
@@ -65,11 +65,17 @@ import {
   useSubtasksQuery,
   useTaskQuery,
   useTaskStagesQuery,
+  useTaskUserOptionsQuery,
   useTaskWorkspacesQuery,
   useUpdateTaskMutation,
 } from '../../features/tasks/api/tasks-api';
-import { TaskAssignees } from '../../features/tasks/ui/task-assignees';
-import { TaskAssigneesSelect } from '../../features/tasks/ui/task-assignees-select';
+import { canManageTask } from '../../shared/lib/permissions';
+import { TaskAssignees, TaskManager, TaskObservers } from '../../features/tasks/ui/task-assignees';
+import {
+  TaskAssigneesSelect,
+  TaskManagerSelect,
+  type TaskAssigneeOption,
+} from '../../features/tasks/ui/task-assignees-select';
 import { TaskDescription } from '../../features/tasks/ui/task-description';
 import { TaskChecklist } from '../../features/tasks/ui/task-checklist';
 import { TaskComments } from '../../features/tasks/ui/task-comments';
@@ -145,8 +151,8 @@ export function TaskDetailPage() {
   const queryClient = useQueryClient();
   const query = useTaskQuery(id);
   const meQuery = useMeQuery(true);
-  const canListUsers = meQuery.data?.roles.includes('admin') === true;
-  const usersQuery = useUsersQuery(canListUsers);
+  const userOptionsQuery = useTaskUserOptionsQuery(true);
+  const projectMembersQuery = useProjectMembersQuery(query.data?.projectId ?? null);
   const projectNames = useProjectNameMap(
     query.data?.projectId ? [query.data.projectId] : [],
     projectEnabled,
@@ -177,20 +183,53 @@ export function TaskDetailPage() {
   const task = query.data;
   const link = task as TaskWithLink | undefined;
 
-  const openTitleEditor = () => {
-    setTitleDraft(query.data?.title ?? '');
-    setTitleEditing(true);
-  };
-
   const userNameById = useMemo(() => {
     const map = new Map<number, string>();
     const me = meQuery.data;
     if (me) map.set(Number(me.userId), userDisplayName(me));
-    for (const user of usersQuery.data ?? []) {
-      map.set(Number(user.userId), userDisplayName(user));
+    for (const user of userOptionsQuery.data ?? []) {
+      if (user.name.trim() !== '') map.set(user.id, user.name);
     }
     return map;
-  }, [meQuery.data, usersQuery.data]);
+  }, [meQuery.data, userOptionsQuery.data]);
+
+  const userOptions = useMemo<TaskAssigneeOption[]>(
+    () =>
+      (userOptionsQuery.data ?? [])
+        .filter((user) => user.name.trim() !== '')
+        .map((user) => ({ value: user.id, label: user.name })),
+    [userOptionsQuery.data],
+  );
+
+  const isProjectManager = useMemo(() => {
+    const me = meQuery.data;
+    const projectId = query.data?.projectId ?? null;
+    if (!me || projectId === null) return false;
+    const uid = Number(me.userId);
+    return (projectMembersQuery.data ?? []).some(
+      (member) => Number(member.userId) === uid && member.role === 'manager',
+    );
+  }, [meQuery.data, projectMembersQuery.data, query.data?.projectId]);
+
+  const canEdit =
+    task && meQuery.data
+      ? canManageTask(
+          meQuery.data,
+          {
+            authorId: task.authorId,
+            assigneeId: task.assigneeId,
+            managerId: task.managerId ?? null,
+          },
+          Number(meQuery.data.userId),
+          isProjectManager,
+        )
+      : false;
+
+  const openTitleEditor = () => {
+    if (!canEdit) return;
+    setTitleDraft(query.data?.title ?? '');
+    setTitleEditing(true);
+  };
 
   const projectName = task?.projectId ? (projectNames.get(task.projectId) ?? null) : null;
   const linkLabel = link?.entityType ? LINK_LABELS[link.entityType] ?? link.entityType : null;
@@ -217,6 +256,7 @@ export function TaskDetailPage() {
     );
 
   const saveTitle = () => {
+    if (!canEdit) return;
     const next = titleDraft.trim();
     if (next === '') return;
     update.mutate(
@@ -267,6 +307,7 @@ export function TaskDetailPage() {
   };
 
   const openSubtaskDialog = () => {
+    if (!canEdit) return;
     setSubtaskTitle('');
     setSubtaskPriority('normal');
     setSubtaskTypeId(null);
@@ -300,11 +341,15 @@ export function TaskDetailPage() {
   };
 
   const moreItems: DropdownMenuItem[] = [
-    {
-      text: 'Изменить',
-      iconStart: <Pencil width={16} height={16} />,
-      action: openTitleEditor,
-    },
+    ...(canEdit
+      ? [
+          {
+            text: 'Изменить',
+            iconStart: <Pencil width={16} height={16} />,
+            action: openTitleEditor,
+          },
+        ]
+      : []),
     {
       text: 'Копировать ссылку',
       iconStart: <Copy width={16} height={16} />,
@@ -401,23 +446,25 @@ export function TaskDetailPage() {
         </div>
 
         <div className={styles.actions}>
-          <DropdownMenu
-            items={addItems}
-            renderSwitcher={(props) => (
-              <Button {...props} view="action" size="m" qa="task-add">
-                <Plus width={16} height={16} />
-                Добавить
-              </Button>
-            )}
-          />
+          {canEdit ? (
+            <DropdownMenu
+              items={addItems}
+              renderSwitcher={(props) => (
+                <Button {...props} view="action" size="m" qa="task-add">
+                  <Plus width={16} height={16} />
+                  Добавить
+                </Button>
+              )}
+            />
+          ) : null}
 
-          {!taskDone && !taskCancelled && isFirstStage && stages.length > 1 ? (
+          {canEdit && !taskDone && !taskCancelled && isFirstStage && stages.length > 1 ? (
             <Button view="outlined" size="m" onClick={startTask} loading={move.isPending} qa="task-start">
               <CirclePlay width={16} height={16} />
               Начать выполнение
             </Button>
           ) : null}
-          {!taskDone && !taskCancelled ? (
+          {canEdit && !taskDone && !taskCancelled ? (
             <Button
               view="action"
               size="m"
@@ -430,22 +477,24 @@ export function TaskDetailPage() {
               Завершить
             </Button>
           ) : null}
-          {taskDone ? (
+          {canEdit && taskDone ? (
             <Button view="outlined" size="m" onClick={reopenTask} loading={reopen.isPending} qa="task-reopen">
               <ArrowRotateLeft width={16} height={16} />
               Переоткрыть
             </Button>
           ) : null}
 
-          <Button
-            view="outlined-danger"
-            size="m"
-            onClick={() => setDeleteOpen(true)}
-            qa="task-delete"
-          >
-            <TrashBin width={16} height={16} />
-            Удалить
-          </Button>
+          {canEdit ? (
+            <Button
+              view="outlined-danger"
+              size="m"
+              onClick={() => setDeleteOpen(true)}
+              qa="task-delete"
+            >
+              <TrashBin width={16} height={16} />
+              Удалить
+            </Button>
+          ) : null}
 
           <span data-qa="task-more-actions">
             <DropdownMenu
@@ -467,6 +516,7 @@ export function TaskDetailPage() {
           <TaskDescription
             description={task.description}
             saving={update.isPending}
+            readOnly={!canEdit}
             onSave={(value) =>
               update.mutate(
                 { id: task.id, payload: { description: value } },
@@ -478,17 +528,19 @@ export function TaskDetailPage() {
             }
           />
 
-          <TaskChecklist key={`checklist-${task.id}`} taskId={task.id} />
+          <TaskChecklist key={`checklist-${task.id}`} taskId={task.id} readOnly={!canEdit} />
 
           <ContentCard ariaLabel="Подзадачи" className={styles.sectionCard}>
             <Flex alignItems="center" justifyContent="space-between" gap="2">
               <Text as="h2" variant="subheader-2">
                 Подзадачи
               </Text>
-              <Button view="outlined" size="s" onClick={openSubtaskDialog} qa="task-subtask-add">
-                <Plus width={14} height={14} />
-                Добавить подзадачу
-              </Button>
+              {canEdit ? (
+                <Button view="outlined" size="s" onClick={openSubtaskDialog} qa="task-subtask-add">
+                  <Plus width={14} height={14} />
+                  Добавить подзадачу
+                </Button>
+              ) : null}
             </Flex>
 
             {subtasksQuery.isLoading ? (
@@ -597,7 +649,7 @@ export function TaskDetailPage() {
                   );
                 }}
                 placeholder={task.stage?.name ?? 'Стадия'}
-                disabled={stagesQuery.isLoading || stages.length === 0}
+                disabled={!canEdit || stagesQuery.isLoading || stages.length === 0}
                 qa="task-stage-select"
               >
                 {stages.map((stage) => (
@@ -623,6 +675,7 @@ export function TaskDetailPage() {
                     },
                   );
                 }}
+                disabled={!canEdit}
                 qa="task-priority-select"
               >
                 {(Object.keys(TASK_PRIORITY_LABELS) as TaskPriority[]).map((value) => (
@@ -648,6 +701,7 @@ export function TaskDetailPage() {
                     },
                   );
                 }}
+                disabled={!canEdit}
                 qa="task-type-select"
               />
             </SidebarField>
@@ -669,7 +723,7 @@ export function TaskDetailPage() {
                   );
                 }}
                 placeholder={task.workspaceName ?? 'Пространство'}
-                disabled={workspacesQuery.isLoading}
+                disabled={!canEdit || workspacesQuery.isLoading}
                 qa="task-workspace-select"
               >
                 {workspaces.map((workspace) => (
@@ -694,12 +748,13 @@ export function TaskDetailPage() {
                 }
                 format={UI_DATE_FORMAT}
                 placeholder="Без срока"
+                disabled={!canEdit}
                 hasClear
               />
             </SidebarField>
 
             <SidebarField label="Исполнитель">
-              {canListUsers ? (
+              {canEdit ? (
                 <TaskAssigneesSelect
                   value={taskAssigneesOf(task, userNameById).map((assignee) => assignee.id)}
                   onChange={(assigneeIds) =>
@@ -712,14 +767,69 @@ export function TaskDetailPage() {
                       },
                     )
                   }
-                  options={(usersQuery.data ?? []).map((user) => ({
-                    value: Number(user.userId),
-                    label: userDisplayName(user),
-                  }))}
+                  options={userOptions}
+                  disabled={!canEdit}
                   qa="task-assignee-select"
                 />
               ) : (
                 <TaskAssignees task={task} assigneeNames={userNameById} mode="names" />
+              )}
+            </SidebarField>
+
+            <SidebarField label="Руководитель">
+              {canEdit ? (
+                <TaskManagerSelect
+                  value={task.managerId ?? null}
+                  onChange={(managerId) =>
+                    update.mutate(
+                      { id: task.id, payload: { managerId } },
+                      {
+                        onSuccess: () => notifySuccess('Руководитель обновлён'),
+                        onError: (error) =>
+                          notifyError('Не удалось обновить руководителя', error.message),
+                      },
+                    )
+                  }
+                  options={userOptions}
+                  disabled={!canEdit}
+                  qa="task-manager-select"
+                />
+              ) : (
+                <TaskManager
+                  task={task}
+                  userNames={userNameById}
+                  mode="names"
+                  emptyLabel="Не назначен"
+                />
+              )}
+            </SidebarField>
+
+            <SidebarField label="Наблюдатели">
+              {canEdit ? (
+                <TaskAssigneesSelect
+                  value={(task.observers ?? []).map((observer) => observer.id)}
+                  onChange={(observerIds) =>
+                    update.mutate(
+                      { id: task.id, payload: { observerIds } },
+                      {
+                        onSuccess: () => notifySuccess('Наблюдатели обновлены'),
+                        onError: (error) =>
+                          notifyError('Не удалось обновить наблюдателей', error.message),
+                      },
+                    )
+                  }
+                  options={userOptions}
+                  placeholder="Нет наблюдателей"
+                  disabled={!canEdit}
+                  qa="task-observers-select"
+                />
+              ) : (
+                <TaskObservers
+                  task={task}
+                  userNames={userNameById}
+                  mode="names"
+                  emptyLabel="Нет наблюдателей"
+                />
               )}
             </SidebarField>
 
@@ -738,6 +848,7 @@ export function TaskDetailPage() {
                     );
                   }}
                   placeholder="Без проекта"
+                  disabled={!canEdit}
                   qa="task-project-select"
                 />
               </SidebarField>
@@ -772,10 +883,12 @@ export function TaskDetailPage() {
               </SidebarField>
             ) : null}
 
-            <Button view="outlined" width="max" onClick={openTitleEditor} qa="task-edit">
-              <Pencil width={16} height={16} />
-              Редактировать
-            </Button>
+            {canEdit ? (
+              <Button view="outlined" width="max" onClick={openTitleEditor} qa="task-edit">
+                <Pencil width={16} height={16} />
+                Редактировать
+              </Button>
+            ) : null}
 
             <div className={styles.sidebarActions}>
               <Text variant="subheader-3">Действия</Text>

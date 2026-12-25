@@ -29,6 +29,7 @@ use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskStage;
 use App\Module\Task\Domain\Entity\TaskType;
 use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskObserverRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
@@ -56,6 +57,8 @@ final class TaskPresenter implements PresenterInterface
     private ?array $taskStages = null;
     /** @var array<int, list<int>> */
     private array $taskAssigneeIds = [];
+    /** @var array<int, list<int>> */
+    private array $taskObserverIds = [];
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
@@ -63,30 +66,46 @@ final class TaskPresenter implements PresenterInterface
         private readonly TaskWorkspaceRepositoryInterface $workspaces,
         private readonly TaskStageRepositoryInterface $stages,
         private readonly TaskAssigneeRepositoryInterface $taskAssignees,
+        private readonly TaskObserverRepositoryInterface $taskObservers,
     ) {}
 
     /**
-     * Предзагрузка исполнителей для списка задач (без N+1).
+     * Предзагрузка исполнителей и наблюдателей для списка задач (без N+1).
      *
      * @param iterable<Task> $tasks
      */
     public function preload(iterable $tasks): void
     {
-        $missing = [];
+        $missingAssignees = [];
+        $missingObservers = [];
         foreach ($tasks as $task) {
             $taskId = $task->getId();
-            if ($taskId !== null && !array_key_exists($taskId, $this->taskAssigneeIds)) {
-                $missing[$taskId] = $taskId;
+            if ($taskId === null) {
+                continue;
+            }
+            if (!array_key_exists($taskId, $this->taskAssigneeIds)) {
+                $missingAssignees[$taskId] = $taskId;
+            }
+            if (!array_key_exists($taskId, $this->taskObserverIds)) {
+                $missingObservers[$taskId] = $taskId;
             }
         }
-        if ($missing === []) {
-            return;
+        if ($missingAssignees !== []) {
+            $map = $this->taskAssignees->findByTaskIds(array_values($missingAssignees));
+            foreach ($missingAssignees as $taskId) {
+                $this->taskAssigneeIds[$taskId] = [];
+                foreach ($map[$taskId] ?? [] as $assignee) {
+                    $this->taskAssigneeIds[$taskId][] = $assignee->getUserId();
+                }
+            }
         }
-        $map = $this->taskAssignees->findByTaskIds(array_values($missing));
-        foreach ($missing as $taskId) {
-            $this->taskAssigneeIds[$taskId] = [];
-            foreach ($map[$taskId] ?? [] as $assignee) {
-                $this->taskAssigneeIds[$taskId][] = $assignee->getUserId();
+        if ($missingObservers !== []) {
+            $map = $this->taskObservers->findByTaskIds(array_values($missingObservers));
+            foreach ($missingObservers as $taskId) {
+                $this->taskObserverIds[$taskId] = [];
+                foreach ($map[$taskId] ?? [] as $observer) {
+                    $this->taskObserverIds[$taskId][] = $observer->getUserId();
+                }
             }
         }
     }
@@ -103,6 +122,11 @@ final class TaskPresenter implements PresenterInterface
         }
         $primaryAssigneeId = $assigneeIds[0] ?? $value->getAssigneeId();
         $primaryAssigneeName = $assignees[0]['name'] ?? $this->userName($value->getAssigneeId());
+        $managerId = $value->getManagerId();
+        $observers = [];
+        foreach ($this->observerIds($value) as $observerId) {
+            $observers[] = ['id' => $observerId, 'name' => $this->userName($observerId)];
+        }
 
         return [
             'id' => $value->getId(),
@@ -117,6 +141,9 @@ final class TaskPresenter implements PresenterInterface
             'assigneeId' => $primaryAssigneeId,
             'assigneeName' => $primaryAssigneeName,
             'assignees' => $assignees,
+            'managerId' => $managerId,
+            'managerName' => $this->userName($managerId),
+            'observers' => $observers,
             'authorId' => $value->getAuthorId(),
             'authorName' => $this->userName($value->getAuthorId()),
             'projectId' => $value->getProjectId(),
@@ -151,6 +178,22 @@ final class TaskPresenter implements PresenterInterface
         }
 
         return $this->taskAssigneeIds[$taskId] ?? [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function observerIds(Task $task): array
+    {
+        $taskId = $task->getId();
+        if ($taskId === null) {
+            return [];
+        }
+        if (!array_key_exists($taskId, $this->taskObserverIds)) {
+            $this->preload([$task]);
+        }
+
+        return $this->taskObserverIds[$taskId] ?? [];
     }
 
     private function userName(?int $userId): ?string

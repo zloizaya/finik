@@ -8067,7 +8067,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 При миграции старые описания вида `Тип: Звонок · Время: 10:00` переносятся в
 `tasks.type_id`, текст `description` не меняется; неизвестные метки дают `null`.
 
-`assignees` (`[{id, name}]` в порядке назначения), а legacy-поля `assigneeId`/`assigneeName` — первый исполнитель; `assigneeId` остаётся основным исполнителем и синхронизируется с первым элементом списка. Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled` — legacy-поле, синхронизируется со стадией), `stageId`, `stage` (`{id, workspaceId, name, color, sortOrder}|null`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `assigneeName`, `assignees`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
+`assignees` (`[{id, name}]` в порядке назначения), а legacy-поля `assigneeId`/`assigneeName` — первый исполнитель; `assigneeId` остаётся основным исполнителем и синхронизируется с первым элементом списка. Руководитель задачи — один пользователь (`managerId`, `managerName`), наблюдатели — список `observers` (`[{id, name}]`). Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled` — legacy-поле, синхронизируется со стадией), `stageId`, `stage` (`{id, workspaceId, name, color, sortOrder}|null`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `assigneeName`, `assignees`, `managerId`, `managerName`, `observers`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
 
 ### Рабочие пространства задач
 
@@ -8082,7 +8082,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 Пространство задачи меняется через `PATCH /tasks/{id}` (`workspaceId`,
 алиас `workspace_id`); при создании без пространства задача попадает в
 дефолтное. `GET /tasks` и `GET /tasks/board` принимают фильтр `workspaceId`.
-`mine=assignee` — задачи, где текущий пользователь является исполнителем (включая `task_assignees` и legacy `assignee_id`), либо участником проекта-владельца задачи в любой проектной роли (`manager`, `member`, `viewer`), без фильтра по пространству. Прежний `mine=1` (исполнитель или автор) также включает задачи проектов, где пользователь состоит в команде. Видимость задач синхронизирована с этим правилом: участник проекта может открыть задачу и видеть её вне фильтра. Руководитель проекта (проектная роль `manager`) может редактировать его задачи наряду с автором, исполнителем, admin и manager; `member` и `viewer` — только читать. `GET /tasks` и `GET /tasks/board` возвращают для задач всех пространств одинаковый набор полей, включая `assignees` и legacy `assigneeId`/`assigneeName`.
+`mine=assignee` — задачи, где текущий пользователь является исполнителем (включая `task_assignees` и legacy `assignee_id`), руководителем задачи (`managerId`), наблюдателем (`task_observers`), либо участником проекта-владельца задачи в любой проектной роли (`manager`, `member`, `viewer`), без фильтра по пространству. Прежний `mine=1` (исполнитель, руководитель, наблюдатель или автор) также включает задачи проектов, где пользователь состоит в команде. Видимость задач синхронизирована с этим правилом: участник проекта, руководитель задачи и наблюдатель могут открыть задачу и видеть её вне фильтра. Руководитель задачи (`managerId`) и руководитель проекта (проектная роль `manager`) могут редактировать/закрывать/переназначать задачу наряду с автором, исполнителем, admin и manager; наблюдатель, `member` и `viewer` — только читать (наблюдателю также доступны комментарии). `GET /tasks` и `GET /tasks/board` возвращают для задач всех пространств одинаковый набор полей, включая `assignees`, `managerId`/`managerName`, `observers` и legacy `assigneeId`/`assigneeName`.
 
 | Метод | Путь | Право |
 |-------|------|-------|
@@ -8131,6 +8131,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`, `workspaceId`, `stageId`) | `task/create` |
 | POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
 | GET | `/tasks/board` | `task/board` |
+| GET | `/tasks/user-options` (список `{id, name}` для выбора участников задачи) | `task/index` |
 | GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
 | GET/PATCH/DELETE | `/tasks/{id}` | `task/view|update|delete` |
 | POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
@@ -8144,7 +8145,18 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 также принимает `assigneeIds` или legacy `assignee_id`. Все изменения синхронизируют
 `tasks.assignee_id` с первым исполнителем (или `null`) в одной транзакции с
 `task_assignees`; миграция `20270110.120000_0_default_add_task_assignees`
-бэкфилит прежние `assignee_id`. Доска, контроли и лента сделки отдают
+бэкфилит прежние `assignee_id`.
+Руководитель задачи задаётся `managerId` (алиас `manager_id`, `null` или пустая
+строка очищают), наблюдатели — массивом `observerIds` (алиас `observer_ids`,
+дубликаты дедуплицируются с сохранением порядка, `[]` очищает). Отсутствие этих
+полей в `PATCH` оставляет назначения без изменений; несуществующий пользователь
+даёт `422`. Изменения выполняются в транзакции с `tasks.manager_id` и
+`task_observers`; миграция
+`20270111.120000_0_default_add_task_manager_and_observers` добавляет `manager_id`
+и таблицу наблюдателей. `GET /tasks/user-options` возвращает доступный авторизованным
+пользователям краткий справочник `[{id, name}]` для выбора исполнителей,
+руководителя и наблюдателей (в том числе в задачах проектов — по участникам проекта).
+Доска, контроли и лента сделки отдают
 `taskTypeId`/`taskType` и `assignees`; в ленте ключ `type` остаётся признаком элемента (`task`).
 Композеры задач в сделке, проекте, контакте и подзадачах отправляют `typeId`;
 лента сделки показывает `taskType`, а для старых задач без `type_id` —

@@ -8,6 +8,7 @@ use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Task\Application\Service\TaskBoardService;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskObserverRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
@@ -32,10 +33,12 @@ final class TaskBoardOrderingTest extends Unit
         $stages->method('findAll')->willReturn([]);
         $taskAssignees = $this->createMock(TaskAssigneeRepositoryInterface::class);
         $taskAssignees->method('findByTaskIds')->willReturn([]);
+        $taskObservers = $this->createMock(TaskObserverRepositoryInterface::class);
+        $taskObservers->method('findByTaskIds')->willReturn([]);
         $users = $this->createMock(UserRepositoryInterface::class);
         $users->method('findAll')->willReturn([]);
 
-        $board = (new TaskBoardService($repository, $types, $workspaces, $stages, $taskAssignees, $users))->board();
+        $board = (new TaskBoardService($repository, $types, $workspaces, $stages, $taskAssignees, $taskObservers, $users))->board();
 
         $this->assertSame('A', $board['columns']['7'][0]['title']);
         $this->assertSame('B', $board['columns']['7'][1]['title']);

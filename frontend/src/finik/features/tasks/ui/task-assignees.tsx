@@ -5,7 +5,13 @@
  */
 
 import { Text } from '@gravity-ui/uikit';
-import { taskAssigneesOf, type Task } from '../../../entities/task';
+import {
+  taskAssigneesOf,
+  taskManagerOf,
+  taskObserversOf,
+  type Task,
+  type TaskAssignee,
+} from '../../../entities/task';
 import styles from './task-assignees.module.css';
 
 function initials(name: string | null): string {
@@ -19,6 +25,52 @@ function initials(name: string | null): string {
   return letters || '?';
 }
 
+export function TaskUserList({
+  users,
+  mode = 'avatars',
+  emptyLabel = '—',
+  qa,
+}: {
+  users: TaskAssignee[];
+  mode?: 'avatars' | 'names';
+  emptyLabel?: string;
+  qa?: string;
+}) {
+  if (users.length === 0) {
+    return (
+      <Text color="secondary" qa={qa}>
+        {emptyLabel}
+      </Text>
+    );
+  }
+  const title = users.map((user) => user.name ?? `Пользователь #${user.id}`).join(', ');
+
+  if (mode === 'names') {
+    return (
+      <span className={styles.names} title={title} data-qa={qa}>
+        {users.map((user) => (
+          <span key={user.id} className={styles.name}>
+            {user.name ?? `Пользователь #${user.id}`}
+          </span>
+        ))}
+      </span>
+    );
+  }
+
+  const visible = users.slice(0, 2);
+  const rest = users.length - visible.length;
+  return (
+    <span className={styles.stack} title={title} data-qa={qa}>
+      {visible.map((user) => (
+        <span key={user.id} className={styles.avatar}>
+          {initials(user.name)}
+        </span>
+      ))}
+      {rest > 0 ? <span className={styles.rest}>+{rest}</span> : null}
+    </span>
+  );
+}
+
 export function TaskAssignees({
   task,
   assigneeNames,
@@ -30,34 +82,55 @@ export function TaskAssignees({
   mode?: 'avatars' | 'names';
   emptyLabel?: string;
 }) {
-  const assignees = taskAssigneesOf(task, assigneeNames);
-  if (assignees.length === 0) {
-    return <Text color="secondary">{emptyLabel}</Text>;
-  }
-  const title = assignees.map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`).join(', ');
-
-  if (mode === 'names') {
-    return (
-      <span className={styles.names} title={title} data-qa={`task-assignees-${task.id}`}>
-        {assignees.map((assignee) => (
-          <span key={assignee.id} className={styles.name}>
-            {assignee.name ?? `Пользователь #${assignee.id}`}
-          </span>
-        ))}
-      </span>
-    );
-  }
-
-  const visible = assignees.slice(0, 2);
-  const rest = assignees.length - visible.length;
   return (
-    <span className={styles.stack} title={title} data-qa={`task-assignees-${task.id}`}>
-      {visible.map((assignee) => (
-        <span key={assignee.id} className={styles.avatar}>
-          {initials(assignee.name)}
-        </span>
-      ))}
-      {rest > 0 ? <span className={styles.rest}>+{rest}</span> : null}
-    </span>
+    <TaskUserList
+      users={taskAssigneesOf(task, assigneeNames)}
+      mode={mode}
+      emptyLabel={emptyLabel}
+      qa={`task-assignees-${task.id}`}
+    />
+  );
+}
+
+export function TaskManager({
+  task,
+  userNames,
+  mode = 'names',
+  emptyLabel = '—',
+}: {
+  task: Pick<Task, 'id' | 'managerId' | 'managerName'>;
+  userNames?: ReadonlyMap<number, string>;
+  mode?: 'avatars' | 'names';
+  emptyLabel?: string;
+}) {
+  const manager = taskManagerOf(task, userNames);
+  return (
+    <TaskUserList
+      users={manager ? [manager] : []}
+      mode={mode}
+      emptyLabel={emptyLabel}
+      qa={`task-manager-${task.id}`}
+    />
+  );
+}
+
+export function TaskObservers({
+  task,
+  userNames,
+  mode = 'avatars',
+  emptyLabel = '—',
+}: {
+  task: Pick<Task, 'id' | 'observers'>;
+  userNames?: ReadonlyMap<number, string>;
+  mode?: 'avatars' | 'names';
+  emptyLabel?: string;
+}) {
+  return (
+    <TaskUserList
+      users={taskObserversOf(task, userNames)}
+      mode={mode}
+      emptyLabel={emptyLabel}
+      qa={`task-observers-${task.id}`}
+    />
   );
 }

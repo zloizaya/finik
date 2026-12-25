@@ -34,6 +34,8 @@ class Task
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $assigneeId = null;
     #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $managerId = null;
+    #[Column(type: 'bigInteger', nullable: true)]
     private ?int $authorId = null;
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
@@ -83,6 +85,7 @@ class Task
         ?int $typeId = null,
         ?int $workspaceId = null,
         ?int $stageId = null,
+        ?int $managerId = null,
     ) {
         $this->title = $title;
         $this->authorId = $authorId;
@@ -90,6 +93,7 @@ class Task
         $this->priority = $priority->value;
         $this->dueDate = $dueDate;
         $this->assigneeId = $assigneeId;
+        $this->managerId = $managerId;
         $this->projectId = $projectId;
         $this->counterpartyId = $counterpartyId;
         $this->documentId = $documentId;
@@ -134,6 +138,10 @@ class Task
     public function getAssigneeId(): ?int
     {
         return $this->assigneeId;
+    }
+    public function getManagerId(): ?int
+    {
+        return $this->managerId;
     }
     public function getAuthorId(): ?int
     {
@@ -224,6 +232,11 @@ class Task
     public function changeAssignee(?int $assigneeId): void
     {
         $this->assigneeId = $assigneeId;
+        $this->touch();
+    }
+    public function changeManager(?int $managerId): void
+    {
+        $this->managerId = $managerId;
         $this->touch();
     }
     public function changeProject(?int $projectId): void

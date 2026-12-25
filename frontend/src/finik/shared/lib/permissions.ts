@@ -202,6 +202,7 @@ export interface PermissionSubject {
 export interface TaskOwnership {
   authorId: number | null;
   assigneeId: number | null;
+  managerId?: number | null;
 }
 
 /** Администратор имеет полный доступ ко всем ресурсам (как и на бэкенде). */
@@ -269,7 +270,11 @@ export function canManageTask(
   if (hasRole(subject, 'admin') || hasRole(subject, 'manager')) return true;
   if (isProjectManager) return true;
   if (userId === null) return false;
-  return task.authorId === userId || task.assigneeId === userId;
+  return (
+    task.authorId === userId ||
+    task.assigneeId === userId ||
+    task.managerId === userId
+  );
 }
 
 /**

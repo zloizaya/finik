@@ -431,6 +431,134 @@ final readonly class TaskCest
         }
     }
 
+    public function managerAndObserverRolesControlMineVisibilityAndEditing(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $accountantToken = $this->loginAs($I, 'accountant@finik.local', 'acc123');
+
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $adminId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        $observerEmail = 'observer-' . bin2hex(random_bytes(4)) . '@example.com';
+        $I->sendPOST('/users', [
+            'email' => $observerEmail,
+            'password' => 'pass123',
+            'firstName' => 'Наблюдатель',
+            'lastName' => 'Тестовый',
+            'role' => 'accountant',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $observerId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+        $observerToken = $this->loginAs($I, $observerEmail, 'pass123');
+
+        $I->amBearerAuthenticated($accountantToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $accountantId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        $I->sendGET('/tasks/user-options');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $userOptions = $I->grabDataFromResponseByJsonPath('$.data')[0] ?? [];
+        Assert::assertNotEmpty($userOptions);
+        Assert::assertContains($accountantId, array_map(
+            static fn(array $item): int => (int) $item['id'],
+            $userOptions,
+        ));
+
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendPOST('/tasks', [
+            'title' => 'Задача с руководителем и наблюдателями',
+            'assigneeIds' => [$adminId],
+            'managerId' => $accountantId,
+            'observerIds' => [$observerId, $observerId],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $taskId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->seeResponseContainsJson([
+            'data' => [
+                'managerId' => $accountantId,
+                'assigneeId' => $adminId,
+            ],
+        ]);
+        $observers = $I->grabDataFromResponseByJsonPath('$.data.observers')[0] ?? [];
+        Assert::assertSame([$observerId], array_map(
+            static fn(array $item): int => (int) $item['id'],
+            $observers,
+        ));
+        Assert::assertNotEmpty($I->grabDataFromResponseByJsonPath('$.data.managerName')[0] ?? null);
+
+        // Руководитель задачи видит её в «Моих задачах» и может редактировать/закрывать.
+        $I->amBearerAuthenticated($accountantToken);
+        foreach (['/tasks?mine=assignee', '/tasks?mine=1'] as $path) {
+            $I->sendGET($path);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            Assert::assertContains(
+                $taskId,
+                array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+            );
+        }
+        $I->sendGET('/tasks/board?mine=assignee');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $boardColumns = $I->grabDataFromResponseByJsonPath('$.data.columns')[0] ?? [];
+        $boardTaskIds = [];
+        foreach ($boardColumns as $columnTasks) {
+            foreach ($columnTasks as $boardTask) {
+                $boardTaskIds[] = (int) $boardTask['id'];
+            }
+        }
+        Assert::assertContains($taskId, $boardTaskIds);
+
+        $I->sendGET("/tasks/{$taskId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendPATCH("/tasks/{$taskId}", [
+            'title' => 'Изменено руководителем задачи',
+            'assigneeIds' => [$adminId],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['title' => 'Изменено руководителем задачи', 'assigneeId' => $adminId]]);
+        $I->sendPOST("/tasks/{$taskId}/complete", []);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendPOST("/tasks/{$taskId}/reopen", []);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Наблюдатель видит задачу, но не может её менять.
+        $I->amBearerAuthenticated($observerToken);
+        foreach (['/tasks?mine=assignee', '/tasks?mine=1'] as $path) {
+            $I->sendGET($path);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            Assert::assertContains(
+                $taskId,
+                array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+            );
+        }
+        $I->sendGET("/tasks/{$taskId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendPATCH("/tasks/{$taskId}", ['title' => 'Нельзя']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendPOST("/tasks/{$taskId}/complete", []);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendDELETE("/tasks/{$taskId}");
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        // Валидация и очистка ролей.
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendPATCH("/tasks/{$taskId}", ['managerId' => 9999999]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPATCH("/tasks/{$taskId}", ['observerIds' => [9999999]]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPATCH("/tasks/{$taskId}", ['managerId' => null, 'observerIds' => []]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['managerId' => null, 'managerName' => null, 'observers' => []],
+        ]);
+
+        $I->sendDELETE("/tasks/{$taskId}");
+        $I->sendDELETE("/users/{$observerId}");
+    }
+
     public function unauthorizedIsRejected(ApiTester $I): void
     {
         $I->deleteHeader('Authorization');

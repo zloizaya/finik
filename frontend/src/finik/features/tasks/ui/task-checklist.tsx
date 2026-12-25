@@ -24,7 +24,13 @@ function isChecklistItem(value: unknown): value is ChecklistItem {
 }
 
 /** Чек-лист задачи. Хранится локально: в API задачи нет checklist-сущности. */
-export function TaskChecklist({ taskId }: { taskId: number }) {
+export function TaskChecklist({
+  taskId,
+  readOnly = false,
+}: {
+  taskId: number;
+  readOnly?: boolean;
+}) {
   const [stored, setStored] = useLocalStorageState<unknown>(
     `finik.task.checklist.${taskId}`,
     [],
@@ -34,6 +40,7 @@ export function TaskChecklist({ taskId }: { taskId: number }) {
   const doneCount = items.filter((item) => item.done).length;
 
   const addItem = () => {
+    if (readOnly) return;
     const text = draft.trim();
     if (text === '') return;
     setStored([...items, { id: Date.now(), text, done: false }]);
@@ -41,10 +48,12 @@ export function TaskChecklist({ taskId }: { taskId: number }) {
   };
 
   const toggleItem = (id: number, done: boolean) => {
+    if (readOnly) return;
     setStored(items.map((item) => (item.id === id ? { ...item, done } : item)));
   };
 
   const removeItem = (id: number) => {
+    if (readOnly) return;
     setStored(items.filter((item) => item.id !== id));
   };
 
@@ -70,6 +79,7 @@ export function TaskChecklist({ taskId }: { taskId: number }) {
             <div key={item.id} className={styles.item}>
               <Checkbox
                 checked={item.done}
+                disabled={readOnly}
                 onUpdate={(checked) => toggleItem(item.id, checked)}
                 content={
                   <span className={item.done ? styles.itemTextDone : styles.itemText}>
@@ -77,41 +87,45 @@ export function TaskChecklist({ taskId }: { taskId: number }) {
                   </span>
                 }
               />
-              <Button
-                view="flat-danger"
-                size="s"
-                className={styles.remove}
-                aria-label={`Удалить пункт «${item.text}»`}
-                onClick={() => removeItem(item.id)}
-              >
-                <TrashBin width={14} height={14} />
-              </Button>
+              {!readOnly ? (
+                <Button
+                  view="flat-danger"
+                  size="s"
+                  className={styles.remove}
+                  aria-label={`Удалить пункт «${item.text}»`}
+                  onClick={() => removeItem(item.id)}
+                >
+                  <TrashBin width={14} height={14} />
+                </Button>
+              ) : null}
             </div>
           ))}
         </div>
       )}
 
-      <Flex gap="2" alignItems="center" wrap>
-        <TextInput
-          className={styles.input}
-          value={draft}
-          onUpdate={setDraft}
-          placeholder="Новый пункт"
-          qa="task-checklist-input"
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') addItem();
-          }}
-        />
-        <Button
-          view="action"
-          onClick={addItem}
-          disabled={draft.trim() === ''}
-          qa="task-checklist-add"
-        >
-          <Plus width={16} height={16} />
-          Добавить пункт
-        </Button>
-      </Flex>
+      {!readOnly ? (
+        <Flex gap="2" alignItems="center" wrap>
+          <TextInput
+            className={styles.input}
+            value={draft}
+            onUpdate={setDraft}
+            placeholder="Новый пункт"
+            qa="task-checklist-input"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') addItem();
+            }}
+          />
+          <Button
+            view="action"
+            onClick={addItem}
+            disabled={draft.trim() === ''}
+            qa="task-checklist-add"
+          >
+            <Plus width={16} height={16} />
+            Добавить пункт
+          </Button>
+        </Flex>
+      ) : null}
       <Text variant="caption-2" color="secondary">
         Пункты сохраняются автоматически
       </Text>

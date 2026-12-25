@@ -242,6 +242,9 @@ export interface MockTask {
   dueDate?: string | null;
   assigneeId?: number | null;
   assignees?: Array<{ id: number; name?: string | null }>;
+  managerId?: number | null;
+  managerName?: string | null;
+  observers?: Array<{ id: number; name?: string | null }>;
   authorId?: number | null;
   projectId?: number | null;
   entityType?: string | null;
@@ -1351,6 +1354,13 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       : null;
   };
 
+  const mockUserName = (id: number): string => {
+    const user = DEMO_USERS.find((candidate) => Number(candidate.userId) === id);
+    if (!user) return `Пользователь #${id}`;
+    const name = [user.lastName, user.firstName].filter(Boolean).join(' ').trim();
+    return name || user.email;
+  };
+
   const presentMockTask = (task: MockTask): Record<string, unknown> => {
     const typeId = task.typeId ?? null;
     const workspaceId = task.workspaceId ?? defaultTaskWorkspace?.id ?? null;
@@ -1368,6 +1378,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }));
     const assigneeId = assignees[0]?.id ?? null;
     const assigneeName = assignees[0]?.name ?? null;
+    const managerId = task.managerId ?? null;
+    const managerName =
+      managerId === null
+        ? null
+        : (task.managerName ?? mockUserName(managerId));
+    const observers = (task.observers ?? []).map((observer) => ({
+      id: observer.id,
+      name: observer.name ?? mockUserName(observer.id),
+    }));
 
     return {
       id: task.id,
@@ -1382,6 +1401,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       assigneeId,
       assigneeName,
       assignees,
+      managerId,
+      managerName,
+      observers,
       authorId: task.authorId ?? ROLE_USER_ID[role],
       projectId: task.projectId ?? null,
       counterpartyId: null,
@@ -1431,10 +1453,16 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       const assigneeIds = Array.isArray(task.assignees)
         ? task.assignees.map((assignee) => Number(assignee.id))
         : [];
+      const observerIds = Array.isArray(task.observers)
+        ? task.observers.map((observer) => Number(observer.id))
+        : [];
       const isAssignee =
         assigneeIds.includes(currentUserId) || Number(task.assigneeId ?? 0) === currentUserId;
-      if (mine === 'assignee' && !isAssignee) return false;
-      if (mine === '1' && !isAssignee && Number(task.authorId ?? 0) !== currentUserId) return false;
+      const isManager = Number(task.managerId ?? 0) === currentUserId;
+      const isObserver = observerIds.includes(currentUserId);
+      const isParticipant = isAssignee || isManager || isObserver;
+      if (mine === 'assignee' && !isParticipant) return false;
+      if (mine === '1' && !isParticipant && Number(task.authorId ?? 0) !== currentUserId) return false;
       if (query !== '' && !String(task.title).toLowerCase().includes(query)) return false;
 
       return true;
@@ -4219,6 +4247,16 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       }
       return ok(route, filtered);
     }
+    if (method === 'GET' && pathname === '/tasks/user-options') {
+      return ok(
+        route,
+        DEMO_USERS.map((user) => ({
+          id: Number(user.userId),
+          name:
+            [user.lastName, user.firstName].filter(Boolean).join(' ').trim() || user.email,
+        })),
+      );
+    }
     const taskByIdMatch = pathname.match(/^\/tasks\/(\d+)$/);
     if (method === 'GET' && taskByIdMatch) {
       const task = mockTasks.find((candidate) => Number(candidate.id) === Number(taskByIdMatch[1]));
@@ -4235,6 +4273,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         assignee_id?: number | null;
         assigneeIds?: number[];
         assignee_ids?: number[];
+        managerId?: number | null;
+        manager_id?: number | null;
+        observerIds?: number[];
+        observer_ids?: number[];
         project_id?: number | null;
         typeId?: number | null;
         workspaceId?: number | null;
@@ -4274,6 +4316,18 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           : body.assignee_id !== undefined && body.assignee_id !== null
             ? [Number(body.assignee_id)]
             : [];
+      const rawManager = body.managerId ?? body.manager_id ?? null;
+      const managerId = rawManager === null ? null : Number(rawManager);
+      const requestedObservers = body.observerIds ?? body.observer_ids;
+      const createObserverIds = Array.isArray(requestedObservers)
+        ? Array.from(
+            new Set(
+              requestedObservers
+                .map((value) => Number(value))
+                .filter((value) => Number.isInteger(value) && value > 0),
+            ),
+          )
+        : [];
       const created = presentMockTask({
         id: taskNextId++,
         title,
@@ -4281,7 +4335,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         priority: body.priority ?? 'normal',
         dueDate: body.due_date ?? null,
         assigneeId: createAssigneeIds[0] ?? null,
-        assignees: createAssigneeIds.map((id) => ({ id, name: `Пользователь #${id}` })),
+        assignees: createAssigneeIds.map((id) => ({ id, name: mockUserName(id) })),
+        managerId: managerId !== null && Number.isInteger(managerId) && managerId > 0 ? managerId : null,
+        observers: createObserverIds.map((id) => ({ id, name: mockUserName(id) })),
         projectId: body.project_id ?? null,
         entityType: body.entity_type ?? null,
         entityId: body.entity_id ?? null,
@@ -4362,6 +4418,14 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         priority: String(current.priority ?? 'normal'),
         dueDate: (current.dueDate as string | null) ?? null,
         assigneeId: (current.assigneeId as number | null) ?? null,
+        assignees: Array.isArray(current.assignees)
+          ? (current.assignees as Array<{ id: number; name?: string | null }>)
+          : undefined,
+        managerId: (current.managerId as number | null) ?? null,
+        managerName: (current.managerName as string | null) ?? null,
+        observers: Array.isArray(current.observers)
+          ? (current.observers as Array<{ id: number; name?: string | null }>)
+          : undefined,
         authorId: (current.authorId as number | null) ?? null,
         projectId: (current.projectId as number | null) ?? null,
         entityType: (current.entityType as string | null) ?? null,
@@ -4412,6 +4476,29 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             ? []
             : [Number(body.assignee_id)]
           : currentAssignees.map((assignee) => Number(assignee.id));
+      const hasManager = body.managerId !== undefined || body.manager_id !== undefined;
+      const rawManager = body.managerId !== undefined ? body.managerId : body.manager_id;
+      const managerId = hasManager
+        ? rawManager === null || rawManager === ''
+          ? null
+          : Number(rawManager)
+        : ((current.managerId as number | null | undefined) ?? null);
+      const hasObservers = body.observerIds !== undefined || body.observer_ids !== undefined;
+      const rawObservers = body.observerIds !== undefined ? body.observerIds : body.observer_ids;
+      const currentObservers = Array.isArray(current.observers)
+        ? (current.observers as Array<{ id: number; name?: string | null }>)
+        : [];
+      const patchObserverIds = hasObservers
+        ? Array.isArray(rawObservers)
+          ? Array.from(
+              new Set(
+                rawObservers
+                  .map((value) => Number(value))
+                  .filter((value) => Number.isInteger(value) && value > 0),
+              ),
+            )
+          : []
+        : currentObservers.map((observer) => Number(observer.id));
       const next = presentMockTask({
         id,
         title: body.title !== undefined ? String(body.title) : String(current.title),
@@ -4424,7 +4511,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           id: assigneeId,
           name:
             currentAssignees.find((assignee) => Number(assignee.id) === assigneeId)?.name ??
-            `Пользователь #${assigneeId}`,
+            mockUserName(assigneeId),
+        })),
+        managerId,
+        managerName: managerId === null ? null : mockUserName(managerId),
+        observers: patchObserverIds.map((observerId) => ({
+          id: observerId,
+          name:
+            currentObservers.find((observer) => Number(observer.id) === observerId)?.name ??
+            mockUserName(observerId),
         })),
         authorId: (current.authorId as number | null) ?? null,
         projectId: body.project_id !== undefined ? (body.project_id as number | null) : ((current.projectId as number | null) ?? null),

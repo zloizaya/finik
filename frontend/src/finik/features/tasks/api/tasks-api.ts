@@ -48,7 +48,8 @@ function invalidateTaskTypes(queryClient: QueryClient): void {
 
 /**
  * Задачи проекта с серверной фильтрацией, сортировкой и пагинацией.
- * `mine=1` сужает выборку до задач, где пользователь исполнитель или автор.
+ * `mine=1` сужает выборку до задач, где пользователь исполнитель, руководитель,
+ * наблюдатель, автор или участник проекта.
  */
 export interface ProjectTaskFilters {
   projectId: number;
@@ -342,6 +343,20 @@ export function useTaskQuery(id: number | null) {
   });
 }
 
+/** GET /tasks/user-options: краткий справочник пользователей для ролей задачи. */
+export function useTaskUserOptionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['task-user-options'],
+    queryFn: async () => {
+      const raw = await apiRequest<Array<{ id: number; name: string }>>('/tasks/user-options');
+      return raw
+        .filter((item) => typeof item?.id === 'number' && item.id > 0)
+        .map((item) => ({ id: item.id, name: item.name ?? `Пользователь #${item.id}` }));
+    },
+    enabled,
+  });
+}
+
 export function useCreateTaskMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -354,6 +369,10 @@ export function useCreateTaskMutation() {
       project_id?: number | null;
       assignee_id?: number | null;
       assigneeIds?: number[];
+      managerId?: number | null;
+      manager_id?: number | null;
+      observerIds?: number[];
+      observer_ids?: number[];
       typeId?: number | null;
       workspaceId?: number | null;
       stageId?: number | null;
@@ -384,6 +403,10 @@ export interface CreateSubtaskPayload {
   due_date?: string | null;
   assignee_id?: number | null;
   assigneeIds?: number[];
+  managerId?: number | null;
+  manager_id?: number | null;
+  observerIds?: number[];
+  observer_ids?: number[];
   typeId?: number | null;
 }
 
@@ -413,6 +436,10 @@ export interface UpdateTaskPayload {
   due_date?: string | null;
   assignee_id?: number | null;
   assigneeIds?: number[];
+  managerId?: number | null;
+  manager_id?: number | null;
+  observerIds?: number[];
+  observer_ids?: number[];
   project_id?: number | null;
   typeId?: number | null;
   workspaceId?: number | null;

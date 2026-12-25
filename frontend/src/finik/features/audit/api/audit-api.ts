@@ -74,6 +74,7 @@ export function useAuditHistoryQuery(entityType: string, entityId: string) {
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof auditLogFromApi>[0][]>(
         `/audit/entities/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/history`,
+        { silentForbidden: true },
       );
       return raw.map(auditLogFromApi);
     },

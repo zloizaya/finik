@@ -631,6 +631,9 @@ return [
     Route::get('/tasks/board')
         ->action([TaskController::class, 'board'])
         ->name('task/board'),
+    Route::get('/tasks/user-options')
+        ->action([TaskController::class, 'userOptions'])
+        ->name('task/user-options'),
     Route::get('/tasks/controls/overdue')
         ->action([TaskController::class, 'overdue'])
         ->name('task/controls/overdue'),

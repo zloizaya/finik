@@ -1248,6 +1248,7 @@ return [
     App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskWorkspaceRepository::class,
     App\Module\Task\Domain\Repository\TaskStageRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskStageRepository::class,
     App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskAssigneeRepository::class,
+    App\Module\Task\Domain\Repository\TaskObserverRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskObserverRepository::class,
     App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
     App\Module\Task\Domain\Service\TaskTypeServiceInterface::class => App\Module\Task\Application\Service\TaskTypeService::class,
     App\Module\Task\Domain\Service\TaskWorkspaceServiceInterface::class => App\Module\Task\Application\Service\TaskWorkspaceService::class,

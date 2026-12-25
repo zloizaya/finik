@@ -10,6 +10,7 @@ use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Entity\TaskStage;
 use App\Module\Task\Domain\Entity\TaskType;
 use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskObserverRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
@@ -29,6 +30,7 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
         private TaskWorkspaceRepositoryInterface $workspaces,
         private TaskStageRepositoryInterface $stages,
         private TaskAssigneeRepositoryInterface $taskAssignees,
+        private TaskObserverRepositoryInterface $taskObservers,
         private UserRepositoryInterface $users,
     ) {}
 
@@ -53,6 +55,13 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
                 $assignees,
             );
         }
+        $observerIdsByTask = [];
+        foreach ($this->taskObservers->findByTaskIds($taskIds) as $taskId => $observers) {
+            $observerIdsByTask[$taskId] = array_map(
+                static fn($observer): int => $observer->getUserId(),
+                $observers,
+            );
+        }
         $userNames = $this->userNameMap();
 
         $columns = [];
@@ -71,7 +80,15 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
             if (!isset($columns[$key])) {
                 $columns[$key] = [];
             }
-            $columns[$key][] = $this->present($task, $types, $workspaces, $stages, $assigneeIdsByTask, $userNames);
+            $columns[$key][] = $this->present(
+                $task,
+                $types,
+                $workspaces,
+                $stages,
+                $assigneeIdsByTask,
+                $observerIdsByTask,
+                $userNames,
+            );
         }
         foreach ($columns as &$column) {
             usort($column, static fn(array $a, array $b): int => [$a['boardPosition'], $a['id']] <=> [$b['boardPosition'], $b['id']]);
@@ -86,6 +103,7 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
      * @param array<int, string> $workspaces
      * @param array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}> $stages
      * @param array<int, list<int>> $assigneeIdsByTask
+     * @param array<int, list<int>> $observerIdsByTask
      * @param array<int, string> $userNames
      *
      * @return array<string, mixed>
@@ -96,6 +114,7 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
         array $workspaces,
         array $stages,
         array $assigneeIdsByTask,
+        array $observerIdsByTask,
         array $userNames,
     ): array {
         $typeId = $task->getTypeId();
@@ -109,6 +128,11 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
         }
         $primaryAssigneeId = $assigneeIds[0] ?? $task->getAssigneeId();
         $primaryAssigneeName = $assignees[0]['name'] ?? ($primaryAssigneeId === null ? null : ($userNames[$primaryAssigneeId] ?? null));
+        $managerId = $task->getManagerId();
+        $observers = [];
+        foreach ($taskId === null ? [] : ($observerIdsByTask[$taskId] ?? []) as $observerId) {
+            $observers[] = ['id' => $observerId, 'name' => $userNames[$observerId] ?? null];
+        }
 
         return [
             'id' => $task->getId(),
@@ -122,6 +146,9 @@ final readonly class TaskBoardService implements TaskBoardServiceInterface
             'assigneeId' => $primaryAssigneeId,
             'assigneeName' => $primaryAssigneeName,
             'assignees' => $assignees,
+            'managerId' => $managerId,
+            'managerName' => $managerId === null ? null : ($userNames[$managerId] ?? null),
+            'observers' => $observers,
             'projectId' => $task->getProjectId(),
             'counterpartyId' => $task->getCounterpartyId(),
             'documentId' => $task->getDocumentId(),

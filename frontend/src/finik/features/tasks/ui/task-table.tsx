@@ -21,7 +21,7 @@ import {
   type ColumnOption,
 } from '../../../shared/ui';
 import { TaskStageBadge } from './task-stage-badge';
-import { TaskAssignees } from './task-assignees';
+import { TaskAssignees, TaskManager, TaskObservers } from './task-assignees';
 import { TaskTypeBadge } from './task-type-badge';
 import styles from './task-table.module.css';
 
@@ -59,6 +59,8 @@ const TASK_COLUMN_OPTIONS: ColumnOption[] = [
   { key: 'dueDate', label: 'Срок' },
   { key: 'legalEntity', label: 'Юрлицо' },
   { key: 'assignee', label: 'Исполнитель' },
+  { key: 'manager', label: 'Руководитель' },
+  { key: 'observers', label: 'Наблюдатели' },
 ];
 
 const TASK_COLUMN_KEYS = TASK_COLUMN_OPTIONS.map((option) => option.key);
@@ -180,6 +182,18 @@ export function TaskTable({
       name: 'Исполнитель',
       width: 180,
       template: (task) => <TaskAssignees task={task} assigneeNames={assigneeNames} />,
+    },
+    {
+      id: 'manager',
+      name: 'Руководитель',
+      width: 160,
+      template: (task) => <TaskManager task={task} userNames={assigneeNames} />,
+    },
+    {
+      id: 'observers',
+      name: 'Наблюдатели',
+      width: 180,
+      template: (task) => <TaskObservers task={task} userNames={assigneeNames} />,
     },
   ];
 

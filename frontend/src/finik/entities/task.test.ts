@@ -5,7 +5,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { taskAssigneesOf, taskFromApi, taskTypeIdOf, type Task } from './task';
+import {
+  taskAssigneesOf,
+  taskFromApi,
+  taskManagerOf,
+  taskObserversOf,
+  taskTypeIdOf,
+  type Task,
+} from './task';
 import { taskTypeFromApi, taskTypeRefFromApi } from './task-type';
 
 const rawTask: Task = {
@@ -94,6 +101,36 @@ describe('task type mapping', () => {
     expect(taskAssigneesOf(legacy, new Map([[9, 'Фолбэк']]))).toEqual([
       { id: 9, name: 'Пётр Сидоров' },
     ]);
+  });
+
+  it('maps manager and observers with name fallbacks', () => {
+    const task = taskFromApi({
+      ...rawTask,
+      managerId: 12,
+      managerName: 'Ольга Смирнова',
+      observers: [
+        { id: 15, name: 'Анна Кузнецова' },
+        { id: 16, name: null },
+      ],
+    });
+
+    expect(task.managerId).toBe(12);
+    expect(task.managerName).toBe('Ольга Смирнова');
+    expect(taskManagerOf(task)).toEqual({ id: 12, name: 'Ольга Смирнова' });
+    expect(taskObserversOf(task)).toEqual([
+      { id: 15, name: 'Анна Кузнецова' },
+      { id: 16, name: null },
+    ]);
+    expect(taskObserversOf(task, new Map([[16, 'Фолбэк']]))).toEqual([
+      { id: 15, name: 'Анна Кузнецова' },
+      { id: 16, name: 'Фолбэк' },
+    ]);
+
+    const empty = taskFromApi(rawTask);
+    expect(empty.managerId).toBeNull();
+    expect(empty.managerName).toBeNull();
+    expect(empty.observers).toEqual([]);
+    expect(taskManagerOf(empty, new Map([[12, 'Из карты']]))).toBeNull();
   });
 
   it('defaults optional task type fields to null', () => {

@@ -8,6 +8,7 @@ use App\Module\Project\Domain\Repository\ProjectMemberRepositoryInterface;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Enum\TaskPriority;
 use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskObserverRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -33,6 +34,7 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
         EntityManagerInterface $entityManager,
         private readonly DatabaseInterface $database,
         private readonly TaskAssigneeRepositoryInterface $taskAssignees,
+        private readonly TaskObserverRepositoryInterface $taskObservers,
         private readonly ProjectMemberRepositoryInterface $projectMembers,
     ) {
         parent::__construct($orm, $entityManager);
@@ -158,7 +160,7 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
         if (!$includeDeleted) {
             $select = $select->where('deletedAt', null);
         }
-        foreach (['status', 'stageId', 'priority', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId', 'workspaceId'] as $field) {
+        foreach (['status', 'stageId', 'priority', 'managerId', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId', 'workspaceId'] as $field) {
             if (isset($filters[$field]) && $filters[$field] !== '') {
                 $select = $select->where($field, $filters[$field]);
             }
@@ -173,6 +175,14 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
                 }
             });
         }
+        if (isset($filters['observerId']) && $filters['observerId'] !== '') {
+            $observedTaskIds = $this->taskObservers->findTaskIdsByUserId((int) $filters['observerId']);
+            if ($observedTaskIds === []) {
+                $select = $select->where('id', 0);
+            } else {
+                $select = $select->where('id', 'in', $observedTaskIds);
+            }
+        }
         if (isset($filters['legalEntityId']) && $filters['legalEntityId'] !== '') {
             $legalEntityId = (int) $filters['legalEntityId'];
             $select = $select->where(static function (QueryBuilder $query) use ($legalEntityId): void {
@@ -186,13 +196,17 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
             $userId = (int) $filters[$visibilityFilter];
             $projectIds = $this->projectMembers->findProjectIdsByUser($userId);
             $assignedTaskIds = $this->taskAssignees->findTaskIdsByUserId($userId);
-            $select = $select->where(static function (QueryBuilder $query) use ($userId, $projectIds, $assignedTaskIds): void {
-                $query->where('assigneeId', $userId)->orWhere('authorId', $userId);
+            $observedTaskIds = $this->taskObservers->findTaskIdsByUserId($userId);
+            $select = $select->where(static function (QueryBuilder $query) use ($userId, $projectIds, $assignedTaskIds, $observedTaskIds): void {
+                $query->where('assigneeId', $userId)->orWhere('authorId', $userId)->orWhere('managerId', $userId);
                 if ($projectIds !== []) {
                     $query->orWhere('projectId', 'in', $projectIds);
                 }
                 if ($assignedTaskIds !== []) {
                     $query->orWhere('id', 'in', $assignedTaskIds);
+                }
+                if ($observedTaskIds !== []) {
+                    $query->orWhere('id', 'in', $observedTaskIds);
                 }
             });
         }
@@ -200,13 +214,17 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
             $userId = (int) $filters['assigneeUserId'];
             $projectIds = $this->projectMembers->findProjectIdsByUser($userId);
             $assignedTaskIds = $this->taskAssignees->findTaskIdsByUserId($userId);
-            $select = $select->where(static function (QueryBuilder $query) use ($userId, $projectIds, $assignedTaskIds): void {
-                $query->where('assigneeId', $userId);
+            $observedTaskIds = $this->taskObservers->findTaskIdsByUserId($userId);
+            $select = $select->where(static function (QueryBuilder $query) use ($userId, $projectIds, $assignedTaskIds, $observedTaskIds): void {
+                $query->where('assigneeId', $userId)->orWhere('managerId', $userId);
                 if ($projectIds !== []) {
                     $query->orWhere('projectId', 'in', $projectIds);
                 }
                 if ($assignedTaskIds !== []) {
                     $query->orWhere('id', 'in', $assignedTaskIds);
+                }
+                if ($observedTaskIds !== []) {
+                    $query->orWhere('id', 'in', $observedTaskIds);
                 }
             });
         }

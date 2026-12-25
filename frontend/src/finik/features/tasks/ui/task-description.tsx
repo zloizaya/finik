@@ -14,16 +14,20 @@ export function TaskDescription({
   description,
   saving = false,
   onSave,
+  readOnly = false,
 }: {
   description: string | null;
   saving?: boolean;
   onSave?: (value: string | null) => void;
+  readOnly?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(description ?? '');
   const hasDescription = typeof description === 'string' && description.trim() !== '';
+  const isEditing = editing && !readOnly;
 
   const startEditing = () => {
+    if (readOnly) return;
     setDraft(description ?? '');
     setEditing(true);
   };
@@ -45,7 +49,7 @@ export function TaskDescription({
         <Text as="h2" variant="subheader-2" className={styles.title}>
           Описание
         </Text>
-        {onSave && !editing ? (
+        {onSave && !readOnly && !isEditing ? (
           <Button view="outlined" size="s" onClick={startEditing} qa="task-description-edit">
             <Pencil width={14} height={14} />
             {hasDescription ? 'Изменить' : 'Добавить'}
@@ -53,7 +57,7 @@ export function TaskDescription({
         ) : null}
       </Flex>
 
-      {editing ? (
+      {isEditing ? (
         <>
           <TextArea
             value={draft}

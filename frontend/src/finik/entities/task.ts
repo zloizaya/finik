@@ -29,6 +29,11 @@ export interface Task {
   assigneeId: number | null;
   /** Полный список исполнителей (аддитивное поле API). */
   assignees?: TaskAssignee[];
+  /** Руководитель задачи (аддитивное поле API). */
+  managerId?: number | null;
+  managerName?: string | null;
+  /** Наблюдатели задачи (аддитивное поле API). */
+  observers?: TaskAssignee[];
   authorId: number | null;
   projectId: number | null;
   counterpartyId: number | null;
@@ -77,6 +82,9 @@ export function taskFromApi(raw: Task): Task {
     dueDate: raw.dueDate === null ? null : raw.dueDate.slice(0, 10),
     assigneeName: raw.assigneeName ?? null,
     assignees: normalizeTaskAssignees(raw),
+    managerId: raw.managerId ?? null,
+    managerName: raw.managerName ?? null,
+    observers: normalizeTaskObservers(raw),
     authorName: raw.authorName ?? null,
     entityType: raw.entityType ?? null,
     entityId: raw.entityId ?? null,
@@ -104,6 +112,37 @@ function normalizeTaskAssignees(raw: {
     return [{ id: raw.assigneeId, name: raw.assigneeName ?? null }];
   }
   return [];
+}
+
+function normalizeTaskObservers(raw: { observers?: TaskAssignee[] }): TaskAssignee[] {
+  if (!Array.isArray(raw.observers)) return [];
+  return raw.observers
+    .filter((item): item is TaskAssignee => typeof item?.id === 'number' && item.id > 0)
+    .map((item) => ({ id: item.id, name: item.name ?? null }));
+}
+
+/** Руководитель задачи с fallback на карту имён. */
+export function taskManagerOf(
+  task: Pick<Task, 'managerId' | 'managerName'>,
+  names?: ReadonlyMap<number, string>,
+): TaskAssignee | null {
+  if (task.managerId === null || task.managerId === undefined) return null;
+  return {
+    id: task.managerId,
+    name: task.managerName ?? names?.get(task.managerId) ?? null,
+  };
+}
+
+/** Наблюдатели с fallback на карту имён. */
+export function taskObserversOf(
+  task: Pick<Task, 'observers'>,
+  names?: ReadonlyMap<number, string>,
+): TaskAssignee[] {
+  const list = task.observers ?? [];
+  return list.map((observer) => ({
+    id: observer.id,
+    name: observer.name ?? names?.get(observer.id) ?? null,
+  }));
 }
 
 /** Список исполнителей с fallback на legacy assigneeId/assigneeName и карту имён. */

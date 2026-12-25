@@ -110,6 +110,20 @@
   font-size: 12px;
 }
 
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.roleItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .cardFooter {
   display: flex;
   align-items: center;

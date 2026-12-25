@@ -35,13 +35,15 @@ import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { triggerBlobDownload } from '../../shared/lib/download';
 import { toApiDate, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { hashSearchParams, navigateToTask, navigateToTasks } from '../../app/router';
-import { useMeQuery, useUsersQuery } from '../../features/auth/api/auth-api';
+import { useMeQuery } from '../../features/auth/api/auth-api';
 import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
   taskAssigneesOf,
+  taskManagerOf,
+  taskObserversOf,
   type TaskPriority,
 } from '../../entities/task';
 import type { TaskWorkspace } from '../../entities/task-workspace';
@@ -50,13 +52,18 @@ import {
   useMoveTaskMutation,
   useTaskBoardQuery,
   useTaskStagesQuery,
+  useTaskUserOptionsQuery,
   useTaskWorkspacesQuery,
 } from '../../features/tasks/api/tasks-api';
 import {
   useTasksWorkspaceStore,
   type TasksWorkspaceSelection,
 } from '../../features/tasks/model/tasks-workspace-store';
-import { TaskAssigneesSelect, type TaskAssigneeOption } from '../../features/tasks/ui/task-assignees-select';
+import {
+  TaskAssigneesSelect,
+  TaskManagerSelect,
+  type TaskAssigneeOption,
+} from '../../features/tasks/ui/task-assignees-select';
 import { TaskColumn } from '../../features/tasks/ui/task-column';
 import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
@@ -162,8 +169,8 @@ export function TasksPage() {
     mine: isMyTasks ? 'assignee' : undefined,
   });
   const meQuery = useMeQuery(true);
-  const canListUsers = meQuery.data?.roles.includes('admin') === true;
-  const usersQuery = useUsersQuery(canListUsers);
+  const userOptionsQuery = useTaskUserOptionsQuery(true);
+  const canPickAssignees = (userOptionsQuery.data?.length ?? 0) > 0;
   const move = useMoveTaskMutation();
   const create = useCreateTaskMutation();
   const board = query.data;
@@ -180,12 +187,11 @@ export function TasksPage() {
       const name = [me.lastName, me.firstName].filter(Boolean).join(' ').trim() || me.email;
       map.set(Number(me.userId), name);
     }
-    for (const user of usersQuery.data ?? []) {
-      const name = [user.lastName, user.firstName].filter(Boolean).join(' ').trim() || user.email;
-      map.set(Number(user.userId), name);
+    for (const user of userOptionsQuery.data ?? []) {
+      if (user.name.trim() !== '') map.set(user.id, user.name);
     }
     return map;
-  }, [meQuery.data, usersQuery.data]);
+  }, [meQuery.data, userOptionsQuery.data]);
 
   const assigneeOptions = useMemo<TaskAssigneeOption[]>(
     () =>
@@ -258,17 +264,33 @@ export function TasksPage() {
       notifyError('Нечего экспортировать', 'На доске нет задач');
       return;
     }
-    const header = ['ID', 'Заголовок', 'Статус', 'Приоритет', 'Срок', 'Исполнитель'];
-    const rows = allTasks.map((task) => [
-      String(task.id),
-      task.title,
-      task.stage?.name ?? TASK_STATUS_LABELS[task.status],
-      TASK_PRIORITY_LABELS[task.priority],
-      task.dueDate ?? '',
-      taskAssigneesOf(task, assigneeNames)
-        .map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`)
-        .join(', '),
-    ]);
+    const header = [
+      'ID',
+      'Заголовок',
+      'Статус',
+      'Приоритет',
+      'Срок',
+      'Исполнитель',
+      'Руководитель',
+      'Наблюдатели',
+    ];
+    const rows = allTasks.map((task) => {
+      const manager = taskManagerOf(task, assigneeNames);
+      return [
+        String(task.id),
+        task.title,
+        task.stage?.name ?? TASK_STATUS_LABELS[task.status],
+        TASK_PRIORITY_LABELS[task.priority],
+        task.dueDate ?? '',
+        taskAssigneesOf(task, assigneeNames)
+          .map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`)
+          .join(', '),
+        manager ? (manager.name ?? `Пользователь #${manager.id}`) : '',
+        taskObserversOf(task, assigneeNames)
+          .map((observer) => observer.name ?? `Пользователь #${observer.id}`)
+          .join(', '),
+      ];
+    });
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
     triggerBlobDownload(
       new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }),
@@ -478,7 +500,7 @@ export function TasksPage() {
         workspaces={workspaces}
         defaultWorkspaceId={defaultWorkspaceId}
         assigneeOptions={assigneeOptions}
-        canPickAssignees={canListUsers}
+        canPickAssignees={canPickAssignees}
         onClose={() => setCreateOpen(false)}
         onCreate={(payload) =>
           create.mutate(payload, {
@@ -541,6 +563,8 @@ function CreateTaskDialog({
     workspaceId?: number | null;
     stageId?: number | null;
     assigneeIds?: number[];
+    managerId?: number | null;
+    observerIds?: number[];
   }) => void;
 }) {
   const [title, setTitle] = useState('');
@@ -551,6 +575,8 @@ function CreateTaskDialog({
   const [stageId, setStageId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
   const [assigneeIds, setAssigneeIds] = useState<number[]>([]);
+  const [managerId, setManagerId] = useState<number | null>(null);
+  const [observerIds, setObserverIds] = useState<number[]>([]);
   // Справочник пространств может догрузиться уже после открытия диалога.
   const effectiveWorkspaceId =
     workspaceId !== null && workspaces.some((workspace) => workspace.id === workspaceId)
@@ -574,6 +600,8 @@ function CreateTaskDialog({
     setStageId(null);
     setDueDate(null);
     setAssigneeIds([]);
+    setManagerId(null);
+    setObserverIds([]);
     onClose();
   };
 
@@ -589,6 +617,8 @@ function CreateTaskDialog({
       stageId: effectiveStageId,
       due_date: dueDate ? toApiDate(dueDate) : null,
       assigneeIds,
+      managerId,
+      observerIds,
     });
   };
 
@@ -661,17 +691,42 @@ function CreateTaskDialog({
               />
             </div>
             {canPickAssignees ? (
-              <div className={styles.createField}>
-                <Text variant="caption-2" color="secondary">
-                  Исполнители
-                </Text>
-                <TaskAssigneesSelect
-                  value={assigneeIds}
-                  onChange={setAssigneeIds}
-                  options={assigneeOptions}
-                  qa="task-create-assignees"
-                />
-              </div>
+              <>
+                <div className={styles.createField}>
+                  <Text variant="caption-2" color="secondary">
+                    Исполнители
+                  </Text>
+                  <TaskAssigneesSelect
+                    value={assigneeIds}
+                    onChange={setAssigneeIds}
+                    options={assigneeOptions}
+                    qa="task-create-assignees"
+                  />
+                </div>
+                <div className={styles.createField}>
+                  <Text variant="caption-2" color="secondary">
+                    Руководитель
+                  </Text>
+                  <TaskManagerSelect
+                    value={managerId}
+                    onChange={setManagerId}
+                    options={assigneeOptions}
+                    qa="task-create-manager"
+                  />
+                </div>
+                <div className={styles.createField}>
+                  <Text variant="caption-2" color="secondary">
+                    Наблюдатели
+                  </Text>
+                  <TaskAssigneesSelect
+                    value={observerIds}
+                    onChange={setObserverIds}
+                    options={assigneeOptions}
+                    placeholder="Нет наблюдателей"
+                    qa="task-create-observers"
+                  />
+                </div>
+              </>
             ) : null}
             <div className={styles.createField}>
               <Text variant="caption-2" color="secondary">

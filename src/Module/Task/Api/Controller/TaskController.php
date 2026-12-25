@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Module\Task\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
@@ -14,6 +15,7 @@ use App\Module\Task\Domain\Exception\TaskConflictException;
 use App\Module\Task\Domain\Exception\TaskNotFoundException;
 use App\Module\Task\Domain\Exception\TaskValidationException;
 use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskObserverRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
@@ -29,9 +31,12 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 
+use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_values;
 use function ctype_digit;
+use function implode;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -55,6 +60,7 @@ final readonly class TaskController
         private UserRepositoryInterface $users,
         private ProjectAccessServiceInterface $projectAccess,
         private TaskAssigneeRepositoryInterface $taskAssignees,
+        private TaskObserverRepositoryInterface $taskObservers,
         private ResponseFactory $responseFactory,
     ) {}
 
@@ -66,6 +72,7 @@ final readonly class TaskController
             $this->workspaces,
             $this->taskStages,
             $this->taskAssignees,
+            $this->taskObservers,
         );
     }
 
@@ -77,7 +84,7 @@ final readonly class TaskController
         $actorId = $this->actorId($request);
         $viewAll = $this->canViewAll($actorId);
         $filters = [];
-        foreach (['status', 'stageId', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'entityType', 'entityId', 'typeId', 'workspaceId', 'dueFrom', 'dueTo', 'q'] as $key) {
+        foreach (['status', 'stageId', 'priority', 'assigneeId', 'managerId', 'observerId', 'projectId', 'counterpartyId', 'documentId', 'legalEntityId', 'entityType', 'entityId', 'typeId', 'workspaceId', 'dueFrom', 'dueTo', 'q'] as $key) {
             if (array_key_exists($key, $query) && $query[$key] !== '') {
                 $filters[$key] = is_numeric($query[$key]) && str_contains($key, 'Id') ? (int) $query[$key] : $query[$key];
             }
@@ -185,6 +192,21 @@ final readonly class TaskController
                 $this->controlVisibilityUserId($request),
             ),
         );
+    }
+
+    #[OA\Get(path: '/tasks/user-options', summary: 'Пользователи для выбора в задачах', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
+    public function userOptions(): ResponseInterface
+    {
+        $options = [];
+        foreach ($this->users->findAll() as $user) {
+            $id = $user->getId();
+            if ($id === null) {
+                continue;
+            }
+            $options[] = ['id' => $id, 'name' => $this->formatUserName($user)];
+        }
+
+        return $this->responseFactory->success($options);
     }
 
     #[OA\Get(path: '/tasks/{id}', summary: 'Задача по id', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
@@ -426,7 +448,21 @@ final readonly class TaskController
             return true;
         }
 
-        if ($task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId) {
+        if (
+            $task->getAuthorId() === $actorId
+            || $task->getAssigneeId() === $actorId
+            || $task->getManagerId() === $actorId
+        ) {
+            return true;
+        }
+        $taskId = $task->getId();
+        if (
+            $taskId !== null
+            && (
+                in_array($taskId, $this->taskAssignees->findTaskIdsByUserId($actorId), true)
+                || in_array($taskId, $this->taskObservers->findTaskIdsByUserId($actorId), true)
+            )
+        ) {
             return true;
         }
         $projectId = $task->getProjectId();
@@ -438,9 +474,10 @@ final readonly class TaskController
     }
 
     /**
-     * Менять задачу могут её автор/исполнитель, admin, manager и руководитель проекта
-     * (участник с проектной ролью manager). Право `task/view-all` даёт обзор всех
-     * задач, но не право редактировать чужие.
+     * Менять задачу могут её автор/исполнитель/руководитель задачи, admin, manager
+     * и руководитель проекта (участник с проектной ролью manager). Наблюдатель
+     * задачи имеет только просмотр. Право `task/view-all` даёт обзор всех задач,
+     * но не право редактировать чужие.
      */
     private function canManageTask(Task $task, ServerRequestInterface $request): bool
     {
@@ -464,7 +501,11 @@ final readonly class TaskController
         if ($this->isAdminOrManager($actorId)) {
             return true;
         }
-        if ($task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId) {
+        if (
+            $task->getAuthorId() === $actorId
+            || $task->getAssigneeId() === $actorId
+            || $task->getManagerId() === $actorId
+        ) {
             return true;
         }
         $projectId = $task->getProjectId();
@@ -502,7 +543,8 @@ final readonly class TaskController
         $mine = $query['mine'] ?? null;
         if ($mine === 'assignee') {
             // «Мои задачи»: задачи, где пользователь исполнитель (включая
-            // мультивыбор), либо состоит в команде проекта.
+            // мультивыбор), руководитель или наблюдатель, либо состоит в
+            // команде проекта.
             $filters['assigneeUserId'] = $actorId;
 
             return;
@@ -545,6 +587,17 @@ final readonly class TaskController
             $filters['dueFrom'] = $today->format('Y-m-d');
             $filters['dueTo'] = $today->modify('sunday')->format('Y-m-d');
         }
+    }
+
+    private function formatUserName(User $user): string
+    {
+        $parts = array_filter(
+            [$user->getLastName(), $user->getFirstName(), $user->getMiddleName()],
+            static fn(?string $part): bool => $part !== null && trim($part) !== '',
+        );
+        $name = trim(implode(' ', $parts));
+
+        return $name !== '' ? $name : $user->getEmail();
     }
 
     private function forbidden(): ResponseInterface

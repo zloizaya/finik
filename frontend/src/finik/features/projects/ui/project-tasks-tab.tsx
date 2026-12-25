@@ -57,8 +57,8 @@ import {
   useReopenTaskMutation,
   useUpdateTaskMutation,
 } from '../../tasks/api/tasks-api';
-import { TaskAssignees } from '../../tasks/ui/task-assignees';
-import { TaskAssigneesSelect } from '../../tasks/ui/task-assignees-select';
+import { TaskAssignees, TaskManager, TaskObservers } from '../../tasks/ui/task-assignees';
+import { TaskAssigneesSelect, TaskManagerSelect } from '../../tasks/ui/task-assignees-select';
 import { TaskStageBadge } from '../../tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
@@ -80,7 +80,7 @@ const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'dang
 };
 
 const READ_ONLY_HINT =
-  'Только просмотр: изменять задачу может её автор, исполнитель, администратор или руководитель.';
+  'Только просмотр: изменять задачу может её автор, исполнитель, руководитель задачи, руководитель проекта или администратор.';
 
 const SCOPE_OPTIONS = [
   { value: 'mine', content: 'Мои задачи' },
@@ -243,7 +243,7 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
     resetPaging,
   ]);
 
-  const assigneeOptions = useMemo(() => {
+  const userNames = useMemo(() => {
     const names = new Map<number, string>();
     if (me && userId !== null) names.set(userId, userName(me));
     for (const member of membersQuery.data ?? []) {
@@ -254,6 +254,14 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
       if (task.assigneeId !== null) {
         names.set(task.assigneeId, task.assigneeName ?? names.get(task.assigneeId) ?? `Пользователь #${task.assigneeId}`);
       }
+      if (task.managerId != null) {
+        names.set(task.managerId, task.managerName ?? names.get(task.managerId) ?? `Пользователь #${task.managerId}`);
+      }
+      for (const observer of task.observers ?? []) {
+        if (observer.id > 0) {
+          names.set(observer.id, observer.name ?? names.get(observer.id) ?? `Пользователь #${observer.id}`);
+        }
+      }
       if (task.authorId !== null) {
         names.set(task.authorId, task.authorName ?? names.get(task.authorId) ?? `Пользователь #${task.authorId}`);
       }
@@ -261,11 +269,16 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
     if (view.assigneeId !== null && !names.has(view.assigneeId)) {
       names.set(view.assigneeId, `Пользователь #${view.assigneeId}`);
     }
-
-    return [...names.entries()]
-      .sort((left, right) => left[1].localeCompare(right[1], 'ru'))
-      .map(([id, name]) => ({ value: String(id), content: name }));
+    return names;
   }, [me, userId, membersQuery.data, tasksQuery.data, view.assigneeId]);
+
+  const assigneeOptions = useMemo(
+    () =>
+      [...userNames.entries()]
+        .sort((left, right) => left[1].localeCompare(right[1], 'ru'))
+        .map(([id, name]) => ({ value: String(id), content: name })),
+    [userNames],
+  );
 
   const total = tasksQuery.data?.total ?? 0;
   const tasks = tasksQuery.data?.items ?? [];
@@ -506,7 +519,25 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
       id: 'assignee',
       name: 'Исполнитель',
       width: 190,
-      template: (task) => <TaskAssignees task={task} emptyLabel="Не назначен" />,
+      template: (task) => (
+        <TaskAssignees task={task} assigneeNames={userNames} emptyLabel="Не назначен" />
+      ),
+    },
+    {
+      id: 'manager',
+      name: 'Руководитель',
+      width: 170,
+      template: (task) => (
+        <TaskManager task={task} userNames={userNames} emptyLabel="Не назначен" />
+      ),
+    },
+    {
+      id: 'observers',
+      name: 'Наблюдатели',
+      width: 180,
+      template: (task) => (
+        <TaskObservers task={task} userNames={userNames} mode="names" emptyLabel="—" />
+      ),
     },
     {
       id: 'dueDate',
@@ -567,9 +598,9 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
             ? 'Измените фильтры или сбросьте поиск — задачи могли не попасть в выборку.'
             : scope === 'mine'
               ? viewAll
-                ? 'Вы не назначены исполнителем и не создавали задачи. Переключитесь на «Все задачи», чтобы увидеть задачи команды.'
-                : 'Вы не назначены исполнителем и не создавали задачи. Задачи коллег появятся здесь, когда вас назначат или вы создадите свою.'
-              : 'Создайте первую задачу, чтобы отслеживать сроки, приоритеты и исполнителей.'
+                ? 'Вы не назначены исполнителем, руководителем или наблюдателем и не создавали задачи. Переключитесь на «Все задачи», чтобы увидеть задачи команды.'
+                : 'Вы не назначены исполнителем, руководителем или наблюдателем и не создавали задачи. Задачи коллег появятся здесь, когда вас назначат или вы создадите свою.'
+              : 'Создайте первую задачу, чтобы отслеживать сроки, приоритеты, исполнителей и руководителей.'
         }
         action={
           <Flex gap="2" wrap justifyContent="center">
@@ -898,6 +929,8 @@ interface CreateTaskPayload {
   priority?: TaskPriority;
   due_date?: string | null;
   assigneeIds?: number[];
+  managerId?: number | null;
+  observerIds?: number[];
   typeId?: number | null;
 }
 
@@ -922,6 +955,8 @@ function ProjectTaskCreateDialog({
   const [typeId, setTypeId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
   const [assigneeIds, setAssigneeIds] = useState<number[]>([]);
+  const [managerId, setManagerId] = useState<number | null>(null);
+  const [observerIds, setObserverIds] = useState<number[]>([]);
 
   const submit = () => {
     const trimmed = title.trim();
@@ -933,6 +968,8 @@ function ProjectTaskCreateDialog({
       typeId,
       due_date: dueDate === null ? null : toApiDate(dueDate),
       assigneeIds,
+      managerId,
+      observerIds,
     });
   };
 
@@ -1015,6 +1052,35 @@ function ProjectTaskCreateDialog({
                   label: option.content,
                 }))}
                 qa="project-task-assignee"
+              />
+            </div>
+            <div className={styles.formField}>
+              <Text variant="caption-2" color="secondary">
+                Руководитель
+              </Text>
+              <TaskManagerSelect
+                value={managerId}
+                onChange={setManagerId}
+                options={assigneeOptions.map((option) => ({
+                  value: Number(option.value),
+                  label: option.content,
+                }))}
+                qa="project-task-manager"
+              />
+            </div>
+            <div className={styles.formField}>
+              <Text variant="caption-2" color="secondary">
+                Наблюдатели
+              </Text>
+              <TaskAssigneesSelect
+                value={observerIds}
+                onChange={setObserverIds}
+                options={assigneeOptions.map((option) => ({
+                  value: Number(option.value),
+                  label: option.content,
+                }))}
+                placeholder="Нет наблюдателей"
+                qa="project-task-observers"
               />
             </div>
             <div className={styles.formField}>

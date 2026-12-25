@@ -15,7 +15,7 @@ import {
   type TaskPriority,
 } from '../../../entities/task';
 import { TaskTypeBadge } from './task-type-badge';
-import { TaskAssignees } from './task-assignees';
+import { TaskAssignees, TaskManager, TaskObservers } from './task-assignees';
 import styles from './task-card.module.css';
 
 const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
@@ -143,6 +143,27 @@ export function TaskCard({
           <span className={styles.dueMuted}>Без срока</span>
         )}
       </div>
+
+      {(task.managerId != null || (task.observers?.length ?? 0) > 0) ? (
+        <div className={styles.roles} data-qa={`task-card-roles-${task.id}`}>
+          {task.managerId != null ? (
+            <span className={styles.roleItem}>
+              <Text variant="caption-2" color="secondary">
+                Руководитель:
+              </Text>
+              <TaskManager task={task} userNames={assigneeNames} mode="names" />
+            </span>
+          ) : null}
+          {(task.observers?.length ?? 0) > 0 ? (
+            <span className={styles.roleItem}>
+              <Text variant="caption-2" color="secondary">
+                Наблюдатели:
+              </Text>
+              <TaskObservers task={task} userNames={assigneeNames} mode="avatars" />
+            </span>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className={styles.cardFooter}>
         <span className={styles.cardId}>#{task.id}</span>

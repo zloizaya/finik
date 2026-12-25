@@ -41,6 +41,13 @@ describe('task permissions', () => {
     expect(canManageTask({ roles: ['accountant'] }, TASK, 30, false)).toBe(false);
   });
 
+  it('lets the task manager edit but keeps observers read-only', () => {
+    const withManager = { ...TASK, managerId: 30 };
+    expect(canManageTask({ roles: ['accountant'] }, withManager, 30)).toBe(true);
+    expect(canManageTask({ roles: ['accountant'] }, withManager, 40)).toBe(false);
+    expect(canManageTask({ roles: ['accountant'] }, withManager, 40, false)).toBe(false);
+  });
+
   it('does not grant write access through view-all permission alone', () => {
     expect(
       canManageTask(
