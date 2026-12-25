@@ -37,6 +37,7 @@ use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
 
 final readonly class BenefitController
 {
@@ -46,6 +47,7 @@ final readonly class BenefitController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private CurrentUserIdHolder $currentUser,
+        private PayrollPayoutRepositoryInterface $payoutRepository,
     ) {
     }
 
@@ -95,7 +97,7 @@ final readonly class BenefitController
             self::dateOrNull($query, 'to'),
         );
 
-        return $this->responseFactory->paginated($page, new BenefitPresenter($this->accruals));
+        return $this->responseFactory->paginated($page, new BenefitPresenter($this->accruals, $this->payoutRepository));
     }
 
     #[OA\Post(
@@ -163,7 +165,7 @@ final readonly class BenefitController
             return $this->responseFactory->notFound($e->getMessage());
         }
 
-        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals));
+        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals, $this->payoutRepository));
     }
 
     #[OA\Post(
@@ -208,7 +210,7 @@ final readonly class BenefitController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals))->withStatus(Status::CREATED);
+        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals, $this->payoutRepository))->withStatus(Status::CREATED);
     }
 
     #[OA\Patch(
@@ -260,7 +262,7 @@ final readonly class BenefitController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals));
+        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals, $this->payoutRepository));
     }
 
     #[OA\Post(
@@ -291,7 +293,7 @@ final readonly class BenefitController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals));
+        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals, $this->payoutRepository));
     }
 
     #[OA\Post(
@@ -320,6 +322,7 @@ final readonly class BenefitController
             'walletId' => [new Required(), new Integer(min: 1)],
             'date' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'amount' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -331,6 +334,7 @@ final readonly class BenefitController
                 isset($data['date']) && $data['date'] !== '' ? new DateTimeImmutable((string) $data['date'], new DateTimeZone('UTC')) : null,
                 isset($data['categoryId']) && $data['categoryId'] !== '' ? (int) $data['categoryId'] : null,
                 $this->currentUser->get(),
+                    isset($data['amount']) && $data['amount'] !== '' ? (int) $data['amount'] : null,
             );
         } catch (BenefitNotFoundException | WalletNotFoundException | CategoryNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -342,7 +346,7 @@ final readonly class BenefitController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals));
+        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals, $this->payoutRepository));
     }
 
     #[OA\Post(
@@ -368,7 +372,7 @@ final readonly class BenefitController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals));
+        return $this->responseFactory->success($benefit, new BenefitPresenter($this->accruals, $this->payoutRepository));
     }
 
     #[OA\Delete(

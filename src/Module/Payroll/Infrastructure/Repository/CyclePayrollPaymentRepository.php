@@ -366,4 +366,20 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
 
         return $result;
     }
+
+    public function findByEmployeeForUpdate(int $employeeId): array
+    {
+        /** @var list<PayrollPayment> $items */
+        $items = \iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('employee_id', $employeeId)
+                ->orderBy('id', 'ASC')
+                ->forUpdate()
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
+    }
 }

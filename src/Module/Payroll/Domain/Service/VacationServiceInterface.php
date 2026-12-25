@@ -48,6 +48,8 @@ interface VacationServiceInterface
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
         ?int $actorId = null,
+        ?int $amount = null,
+
     ): VacationCalculation;
 
     public function cancel(int $id, ?int $actorId = null): VacationCalculation;

@@ -596,6 +596,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'payroll/cancel',
     'payroll/delete',
     'payroll/recalculate',
+    'payroll/debt/index',
     'payroll/adjustment/index',
     'payroll/adjustment/create',
     'payroll/adjustment/update',
@@ -5809,6 +5810,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         body: '<?xml version="1.0" encoding="UTF-8"?><Документ/>',
       });
     }
+    if (method === 'GET' && pathname === '/payroll/debts') {
+      return ok(route, { items: [], totalsByCurrency: [], total: 0 });
+    }
+
     if (method === 'GET' && pathname === '/reports/payroll') {
       const from = url.searchParams.get('from') ?? `${payrollYearNow}-01-01`;
       const to = url.searchParams.get('to') ?? `${payrollYearNow}-12-31`;

@@ -4205,10 +4205,13 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `deductionAmount` | int | удержания по исполнительным документам, копейки |
 | `payableAmount` | int | к выплате после удержаний: `max(0, netAmount − deductionAmount)`, копейки |
 | `currency` | string | валюта начисления (наследуется от сотрудника) |
-| `status` | `calculated`\|`paid`\|`cancelled` | состояние |
-| `paidAt` | date \| null | дата выплаты |
-| `walletId`, `walletName` | int \| null | кошелёк выплаты |
-| `transactionId` | int \| null | созданная расходная операция |
+| `status` | `calculated`\|`partially_paid`\|`paid`\|`cancelled` | состояние |
+| `paidAt` | date \| null | дата полной выплаты |
+| `walletId`, `walletName` | int \| null | кошелёк полной выплаты |
+| `transactionId` | int \| null | расходная операция полной выплаты |
+| `paidAmount` | int | сумма фактически выплаченного, копейки |
+| `remainingAmount` | int | остаток к выплате (`payableAmount − paidAmount`), копейки |
+| `payouts` | array | история выплат: `[{id, amount, paidAt, walletId, transactionId, createdAt}]` |
 | `policyId` | int \| null | политика, по которой выполнен расчёт; `null` у legacy-начислений |
 | `breakdown` | object \| null | снимок деталей расчёта; `null` у legacy-начислений |
 | `recalculatedAt` | datetime \| null | время последнего пересчёта/изменения периода |
@@ -4270,11 +4273,12 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `GET` | `/payroll` | список (постраничный): фильтры `employeeId`, `status`, `from`, `to` (даты), `page`, `perPage`; сортировка `sort=period\|employee\|gross\|ndfl\|contributions\|net\|status\|createdAt`, `order=asc\|desc` |
 | `POST` | `/payroll` | создать начисление (`201`; повтор за тот же период — `409`, `Idempotency-Key`) |
 | `GET` | `/payroll/{id}` | начисление |
-| `PATCH` | `/payroll/{id}` | изменить период и пересчитать (только `calculated`; `paid`/`cancelled` — `409`) |
-| `POST` | `/payroll/{id}/recalculate` | пересчитать `calculated`-начисление по текущей политике/календарю (paid/cancelled — `409`, `Idempotency-Key`) |
-| `DELETE` | `/payroll/{id}` | удалить (`409`, если выплачено) |
-| `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5}`, `Idempotency-Key`) |
-| `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если выплачено, `Idempotency-Key`) |
+| `PATCH` | `/payroll/{id}` | изменить период и пересчитать (только `calculated` без выплат; `paid`/`cancelled`/`partially_paid` — `409`) |
+| `POST` | `/payroll/{id}/recalculate` | пересчитать `calculated`-начисление по текущей политике/календарю (paid/cancelled/частично выплаченное — `409`, `Idempotency-Key`) |
+| `DELETE` | `/payroll/{id}` | удалить (`409`, если есть выплаты) |
+| `GET` | `/payroll/debts` | отчёт по задолженностям: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`; возвращает `{items, totalsByCurrency, total}` |
+| `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5, "amount": 50000}`; `amount` необязателен, копейки, `Idempotency-Key`) |
+| `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если есть выплаты, `Idempotency-Key`) |
 | `POST` | `/payroll/calculate` | массовый расчёт за период (`Idempotency-Key`) |
 
 Существующие legacy-начисления (созданные до статутного движка, с
@@ -4301,14 +4305,34 @@ legacy-расчёт 13 %/30 % с предупреждением.
 }
 ```
 
-Выплата (`POST /payroll/{id}/pay`):
+Выплата (`POST /payroll/{id}/pay`) и частичные выплаты:
 
-- создаёт расходную операцию на `payableAmount` (`netAmount − deductionAmount`, если есть удержания) в указанном кошельке с датой выплаты
-  (по умолчанию сегодня), `description` = «Выплата ФОТ: ФИО, ММ.ГГГГ»;
-- переводит начисление в `paid`, сохраняет `walletId` и `transactionId`;
-- валюта кошелька должна совпадать с валютой начисления, иначе `422`;
-- повторная выплата — `409`; категория, если указана, должна быть типа `expense`;
-- выплата аннулированного начисления — `409`.
+- `amount` необязателен (положительное целое, копейки). Без него выплачивается
+  остаток указанного начисления; с ним сумма распределяется по принципу FIFO
+  (сначала самые старые долги) между незакрытыми начислениями сотрудника в той же
+  валюте: `payroll_payments`, `vacation_calculations`, `employee_benefits`,
+  `severance_calculations`;
+- на общую сумму создаётся одна расходная операция (`expense`) в выбранном
+  кошельке с датой выплаты (по умолчанию сегодня) и категорией типа `expense`,
+  если она указана; каждая доля фиксируется в истории `payroll_payouts`;
+- частичная выплата переводит начисление в `partially_paid` и увеличивает
+  `paidAmount`/`remainingAmount`; полная — в `paid`, заполняет legacy-поля
+  `paidAt`/`walletId`/`transactionId` и отмечает удержания переданными;
+- переплата сверх общего долга сотрудника — `422`; валюта кошелька должна
+  совпадать с валютой начисления; повторная выплата полностью закрытого
+  начисления — `409`;
+- пересчёт, изменение периода, отмена и удаление начисления с выплатами
+  запрещены (`409`);
+- `GET /payroll/debts` возвращает строки с `employeeId`, `employeeName`,
+  `position`, `departmentId`, `currency`, `sourceType` (`payroll|vacation|benefit|severance`),
+  `sourceLabel`, `sourceId`, `documentDate`, `periodStart`, `periodEnd`,
+  `accruedAmount`, `paidAmount`, `remainingAmount`, `lastPaidAt`, `payouts` и
+  итоги `totalsByCurrency: [{currency, accrued, paid, remaining}]`, `total`.
+
+Выплаты отпускных, пособий и расчёта при увольнении (`POST /payroll/vacations|benefits|severance/{id}/pay`)
+также принимают необязательный `amount` (копейки) и участвуют в общем FIFO-распределении
+задолженности сотрудника и отчёте `/payroll/debts`; информационное пособие по-прежнему
+нельзя выплатить (`409`).
 
 ### 25.5. Политики ФОТ
 
@@ -4824,7 +4848,7 @@ UI: вкладка «Больничные» на `#/payroll` (список с ф
 | `PATCH` | `/payroll/vacations/{id}` | `payroll/vacation/update` | изменить/пересчитать только `draft` |
 | `DELETE` | `/payroll/vacations/{id}` | `payroll/vacation/delete` | удалить только `draft` |
 | `POST` | `/payroll/vacations/{id}/approve` | `payroll/vacation/approve` | `draft → approved` (с пересчётом) |
-| `POST` | `/payroll/vacations/{id}/pay` | `payroll/vacation/pay` | `approved → paid`, расходная операция на `payableAmount` (`{walletId, date?, categoryId?}`) |
+| `POST` | `/payroll/vacations/{id}/pay` | `payroll/vacation/pay` | `approved`/`partially_paid` → `paid`/`partially_paid`, расход на сумму выплаты (`{walletId, date?, categoryId?, amount?}`; по умолчанию остаток) |
 | `POST` | `/payroll/vacations/{id}/cancel` | `payroll/vacation/cancel` | отмена (кроме `paid` — `409`) |
 
 Тело расчёта/создания: `employeeId`, `startDate`, `endDate`, `days?`,
@@ -4899,7 +4923,7 @@ UI: вкладка «Больничные» на `#/payroll` (список с ф
 | `PATCH` | `/payroll/severance/{id}` | `payroll/severance/update` | изменить только `draft` |
 | `DELETE` | `/payroll/severance/{id}` | `payroll/severance/delete` | удалить только `draft` |
 | `POST` | `/payroll/severance/{id}/approve` | `payroll/severance/approve` | утвердить |
-| `POST` | `/payroll/severance/{id}/pay` | `payroll/severance/pay` | выплатить (расход на `payableAmount`) |
+| `POST` | `/payroll/severance/{id}/pay` | `payroll/severance/pay` | выплатить (`{walletId, date?, categoryId?, amount?}`; по умолчанию остаток, частичные выплаты учитываются в общем долге) |
 | `POST` | `/payroll/severance/{id}/cancel` | `payroll/severance/cancel` | отменить (кроме `paid`) |
 
 Поля: `employeeId`, `terminationDate?` (если не передан, берётся

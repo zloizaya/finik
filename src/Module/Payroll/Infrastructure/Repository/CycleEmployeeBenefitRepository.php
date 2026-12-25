@@ -84,4 +84,20 @@ final class CycleEmployeeBenefitRepository extends AbstractCycleRepository imple
     {
         $this->deleteEntity($benefit);
     }
+
+    public function findByEmployeeForUpdate(int $employeeId): array
+    {
+        /** @var list<EmployeeBenefit> $items */
+        $items = \iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('employee_id', $employeeId)
+                ->orderBy('id', 'ASC')
+                ->forUpdate()
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
+    }
 }

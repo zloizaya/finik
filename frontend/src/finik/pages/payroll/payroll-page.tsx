@@ -26,6 +26,7 @@ import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Calendar, CircleExclamation } from '@gravity-ui/icons';
 import { useCalculatePayrollMutation } from '../../features/payroll/api/payroll-api';
 import { PayrollAccrualsPanel } from '../../features/payroll/ui/payroll-accruals-panel';
+import { PayrollDebtsPanel } from '../../features/payroll/ui/payroll-debts-panel';
 import { PayrollCalendarPanel } from '../../features/payroll/ui/payroll-calendar-panel';
 import { PayrollProfilesPanel } from '../../features/payroll/ui/payroll-profiles-panel';
 import { EnforcementPanel } from '../../features/payroll/ui/payroll-enforcement-panel';
@@ -70,10 +71,12 @@ export type PayrollTab =
   | 'severance'
   | 'enforcement'
   | 'tax-reports'
-  | 'report';
+  | 'report'
+  | 'debts';
 
 const ALL_TABS: Array<{ id: PayrollTab; label: string }> = [
   { id: 'payments', label: 'Начисления' },
+  { id: 'debts', label: 'Задолженности' },
   { id: 'adjustments', label: 'Корректировки' },
   { id: 'policies', label: 'Политики' },
   { id: 'calendar', label: 'Календарь' },
@@ -160,6 +163,7 @@ export function PayrollPage() {
   const allowedTabs = useMemo<PayrollTab[]>(() => {
     const availability: Record<PayrollTab, boolean> = {
       payments: canPayments,
+    debts: canPayments,
       adjustments: canAdjustments,
       policies: canPolicies,
       calendar: canCalendar,
@@ -271,7 +275,9 @@ export function PayrollPage() {
 
   const renderContent = (): React.ReactNode => {
     switch (activeTab) {
-      case 'payments':
+      case 'debts':
+      return <PayrollDebtsPanel />;
+    case 'payments':
         return <PayrollAccrualsPanel onCalculate={() => setCalculateOpen(true)} onNavigateTab={handleNavigateTab} />;
       case 'adjustments':
         return <PayrollAdjustmentsPanel />;

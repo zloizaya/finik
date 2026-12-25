@@ -34,6 +34,7 @@ use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
 
 final readonly class SeveranceController
 {
@@ -42,6 +43,7 @@ final readonly class SeveranceController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private CurrentUserIdHolder $currentUser,
+        private PayrollPayoutRepositoryInterface $payoutRepository,
     ) {
     }
 
@@ -85,7 +87,7 @@ final readonly class SeveranceController
             self::dateOrNull($query, 'to'),
         );
 
-        return $this->responseFactory->paginated($page, new SeverancePresenter());
+        return $this->responseFactory->paginated($page, new SeverancePresenter($this->payoutRepository));
     }
 
     #[OA\Post(
@@ -149,7 +151,7 @@ final readonly class SeveranceController
             return $this->responseFactory->notFound($e->getMessage());
         }
 
-        return $this->responseFactory->success($calculation, new SeverancePresenter());
+        return $this->responseFactory->success($calculation, new SeverancePresenter($this->payoutRepository));
     }
 
     #[OA\Post(
@@ -190,7 +192,7 @@ final readonly class SeveranceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($calculation, new SeverancePresenter())->withStatus(Status::CREATED);
+        return $this->responseFactory->success($calculation, new SeverancePresenter($this->payoutRepository))->withStatus(Status::CREATED);
     }
 
     #[OA\Patch(
@@ -238,7 +240,7 @@ final readonly class SeveranceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($calculation, new SeverancePresenter());
+        return $this->responseFactory->success($calculation, new SeverancePresenter($this->payoutRepository));
     }
 
     #[OA\Post(
@@ -269,7 +271,7 @@ final readonly class SeveranceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($calculation, new SeverancePresenter());
+        return $this->responseFactory->success($calculation, new SeverancePresenter($this->payoutRepository));
     }
 
     #[OA\Post(
@@ -298,6 +300,7 @@ final readonly class SeveranceController
             'walletId' => [new Required(), new Integer(min: 1)],
             'date' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'categoryId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'amount' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -309,6 +312,7 @@ final readonly class SeveranceController
                 isset($data['date']) && $data['date'] !== '' ? new DateTimeImmutable((string) $data['date'], new DateTimeZone('UTC')) : null,
                 isset($data['categoryId']) && $data['categoryId'] !== '' ? (int) $data['categoryId'] : null,
                 $this->currentUser->get(),
+                    isset($data['amount']) && $data['amount'] !== '' ? (int) $data['amount'] : null,
             );
         } catch (SeveranceCalculationNotFoundException | WalletNotFoundException | CategoryNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -318,7 +322,7 @@ final readonly class SeveranceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($calculation, new SeverancePresenter());
+        return $this->responseFactory->success($calculation, new SeverancePresenter($this->payoutRepository));
     }
 
     #[OA\Post(
@@ -344,7 +348,7 @@ final readonly class SeveranceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($calculation, new SeverancePresenter());
+        return $this->responseFactory->success($calculation, new SeverancePresenter($this->payoutRepository));
     }
 
     #[OA\Delete(

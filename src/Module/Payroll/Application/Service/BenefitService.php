@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Application\Service;
 
+use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
+use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Payroll\Domain\Entity\BenefitAccrual;
@@ -75,8 +77,8 @@ final readonly class BenefitService implements BenefitServiceInterface
         private BenefitCalculator $calculator,
         private EnforcementServiceInterface $enforcement,
         private NdflReportServiceInterface $ndfl,
-        private PayrollAccrualOperations $operations,
         private AuditServiceInterface $audit,
+        private PayrollPayoutServiceInterface $payoutService,
     ) {
     }
 
@@ -285,45 +287,47 @@ final readonly class BenefitService implements BenefitServiceInterface
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
         ?int $actorId = null,
+        ?int $amount = null,
     ): EmployeeBenefit {
         $benefit = $this->findById($id);
-        if (!$benefit->isApproved()) {
+        if (!$benefit->isApproved() && !$benefit->isPartiallyPaid()) {
             throw BenefitStatusConflictException::cannotTransition($benefit->getStatus(), 'paid');
         }
         if ($benefit->isInformational()) {
             throw BenefitInformationalException::cannotPay();
         }
-        $payout = $this->operations->createExpense(
+        $payout = $this->payoutService->pay(
+            PayrollPayoutSourceType::BENEFIT->value,
+            $id,
             $walletId,
-            $benefit->getPayableAmount(),
-            $benefit->getEmployee()->getCurrency(),
             $date,
             $categoryId,
+            $amount,
             sprintf(
                 'Пособие: %s (%s)',
                 $benefit->getEmployee()->getFullName(),
                 $benefit->getKindEnum()->label(),
             ),
         );
-        $benefit->markPaid($payout['date'], $walletId, $payout['transactionId']);
-        $this->benefits->save($benefit);
-        $this->enforcement->markSourceTransferred('benefit', $id, new DateTimeImmutable());
-        $this->ndfl->syncBenefit($benefit);
+        $updated = $this->findById($id);
         $this->audit->log(
             self::ENTITY_TYPE,
             (string) $id,
             AuditAction::Update,
             $actorId,
-            $this->snapshot($benefit) + ['transactionId' => $payout['transactionId']],
+            $this->snapshot($updated) + [
+                'transactionId' => $payout['transactionId'],
+                'amount' => $payout['amount'],
+            ],
         );
 
-        return $benefit;
+        return $updated;
     }
 
     public function cancel(int $id, ?int $actorId = null): EmployeeBenefit
     {
         $benefit = $this->findById($id);
-        if ($benefit->isPaid()) {
+        if ($benefit->isPaid() || $benefit->hasPayouts()) {
             throw BenefitStatusConflictException::cannotTransition($benefit->getStatus(), 'cancelled');
         }
         if ($benefit->isCancelled()) {

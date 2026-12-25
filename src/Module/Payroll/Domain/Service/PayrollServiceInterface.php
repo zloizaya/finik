@@ -88,6 +88,8 @@ interface PayrollServiceInterface
         int $walletId,
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
+        ?int $amount = null,
+
     ): PayrollPayment;
 
     public function cancel(int $id): PayrollPayment;

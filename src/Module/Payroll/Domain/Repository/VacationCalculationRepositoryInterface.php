@@ -65,4 +65,7 @@ interface VacationCalculationRepositoryInterface
     public function save(VacationCalculation $calculation): void;
 
     public function delete(VacationCalculation $calculation): void;
+
+    /** @return list<VacationCalculation> */
+    public function findByEmployeeForUpdate(int $employeeId): array;
 }
