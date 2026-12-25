@@ -47,7 +47,6 @@ import {
   ResponsiveFilters,
   SortableHeader,
   TableSkeleton,
-  TwoLineCell,
 } from '../../../shared/ui/data-table';
 import { PayrollDetailsModal } from './payroll-details-modal';
 import { PayrollFormModal } from './payroll-form-modal';
@@ -420,16 +419,14 @@ export function PayrollAccrualsPanel({
           onSort={changeSort}
         />
       ),
-      width: '16%',
+      width: 'calc((100% - 44px) * 0.16)',
       template: (payment) => (
-        <TwoLineCell
-          primary={
-            <>
-              {formatDateRu(payment.periodStart)} — {formatDateRu(payment.periodEnd)}
-            </>
-          }
-          secondary={formatPeriodMonth(payment.periodStart)}
-        />
+        <div className={styles.stackCell}>
+          <span className={styles.periodRange}>
+            {formatDateRu(payment.periodStart)} — {formatDateRu(payment.periodEnd)}
+          </span>
+          <span className={styles.subLine}>{formatPeriodMonth(payment.periodStart)}</span>
+        </div>
       ),
     },
     {
@@ -443,7 +440,7 @@ export function PayrollAccrualsPanel({
           onSort={changeSort}
         />
       ),
-      width: '22%',
+      width: 'calc((100% - 44px) * 0.20)',
       template: (payment) => (
         <div className={styles.stackCell}>
           <button
@@ -471,16 +468,16 @@ export function PayrollAccrualsPanel({
         />
       ),
       align: 'end',
-      width: '17%',
+      width: 'calc((100% - 44px) * 0.19)',
       template: (payment) => (
         <div className={styles.moneyStack}>
           <span className={styles.strong}>
             <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
           </span>
-          <span className={styles.subLine}>
+          <span className={styles.moneySubLine}>
             НДФЛ: {formatKopecks(payment.ndfl, payment.currency)}
           </span>
-          <span className={styles.subLine}>
+          <span className={styles.moneySubLine}>
             Взносы: {formatKopecks(payment.contributions, payment.currency)}
           </span>
         </div>
@@ -499,16 +496,16 @@ export function PayrollAccrualsPanel({
         />
       ),
       align: 'end',
-      width: '20%',
+      width: 'calc((100% - 44px) * 0.28)',
       template: (payment) => (
         <div className={styles.moneyStack}>
           <span className={styles.strong}>
             <NumberCell value={formatKopecks(payableAmount(payment), payment.currency)} />
           </span>
-          <span className={styles.subLine}>
+          <span className={styles.moneySubLine}>
             Выплачено: {formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)}
           </span>
-          <span className={styles.subLine}>
+          <span className={styles.moneySubLine}>
             Остаток: {formatKopecks(remainingAmount(payment), payment.currency)}
           </span>
         </div>
@@ -525,7 +522,7 @@ export function PayrollAccrualsPanel({
           onSort={changeSort}
         />
       ),
-      width: '13%',
+      width: 'calc((100% - 44px) * 0.17)',
       template: (payment) => (
         <PayrollBadge tone={statusTone(payment.status)}>
           {PAYROLL_STATUS_LABEL[payment.status]}
@@ -536,7 +533,7 @@ export function PayrollAccrualsPanel({
       id: 'actions',
       name: '',
       template: actionsSwitcher,
-      width: '12%',
+      width: 44,
       align: 'end',
     },
   ];
@@ -677,6 +674,7 @@ export function PayrollAccrualsPanel({
               data={paymentsQuery.data.items}
               getRowId={(payment) => String(payment.id)}
               width="max"
+              wordWrap
               qa="payroll-table"
               aria-label="Начисления ФОТ"
             />

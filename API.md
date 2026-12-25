@@ -4329,6 +4329,13 @@ legacy-расчёт 13 %/30 % с предупреждением.
   `sourceLabel`, `sourceId`, `documentDate`, `periodStart`, `periodEnd`,
   `accruedAmount`, `paidAmount`, `remainingAmount`, `lastPaidAt`, `payouts` и
   итоги `totalsByCurrency: [{currency, accrued, paid, remaining}]`, `total`.
+  Каждая строка — одно начисление или выплата источника: `accruedAmount` равен
+  `payableAmount` этого начисления (один календарный месяц, без умножения на
+  количество месяцев с даты приёма), `paidAmount` — фактически выплаченное,
+  `remainingAmount = max(0, accruedAmount − paidAmount)`. Фильтр `from`/`to`
+  отбирает по `documentDate` (`periodStart` для начислений ФОТ), поэтому для
+  декабря 2026 попадает только декабрьское начисление. `totalsByCurrency`
+  суммирует строки отчёта по валютам.
 
 История начислений и выплат сотрудника (`GET /payroll/employees/{employeeId}/history`):
 - постраничный ответ (`page`, `perPage` до 200): `{employee, totalsByCurrency, items, total, page, perPage, pages}`;
