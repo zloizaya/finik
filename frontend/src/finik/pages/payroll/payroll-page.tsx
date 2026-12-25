@@ -76,7 +76,6 @@ export type PayrollTab =
 
 const ALL_TABS: Array<{ id: PayrollTab; label: string }> = [
   { id: 'payments', label: 'Начисления' },
-  { id: 'debts', label: 'Задолженности' },
   { id: 'adjustments', label: 'Корректировки' },
   { id: 'policies', label: 'Политики' },
   { id: 'calendar', label: 'Календарь' },
@@ -87,6 +86,7 @@ const ALL_TABS: Array<{ id: PayrollTab; label: string }> = [
   { id: 'severance', label: 'Увольнение' },
   { id: 'enforcement', label: 'Удержания' },
   { id: 'tax-reports', label: 'Отчётность НДФЛ' },
+  { id: 'debts', label: 'Задолженности' },
   { id: 'report', label: 'Отчёт по ФОТ' },
 ];
 
@@ -163,7 +163,7 @@ export function PayrollPage() {
   const allowedTabs = useMemo<PayrollTab[]>(() => {
     const availability: Record<PayrollTab, boolean> = {
       payments: canPayments,
-    debts: canPayments,
+      debts: canPayments,
       adjustments: canAdjustments,
       policies: canPolicies,
       calendar: canCalendar,

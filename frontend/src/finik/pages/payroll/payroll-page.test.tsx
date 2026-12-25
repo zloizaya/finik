@@ -29,6 +29,9 @@ vi.mock('../../features/payroll/api/payroll-api', () => ({
 vi.mock('../../features/payroll/ui/payroll-accruals-panel', () => ({
   PayrollAccrualsPanel: () => <div data-qa="panel-payments">Начисления</div>,
 }));
+vi.mock('../../features/payroll/ui/payroll-debts-panel', () => ({
+  PayrollDebtsPanel: () => <div data-qa="panel-debts">Задолженности</div>,
+}));
 vi.mock('../../features/payroll/ui/payroll-calendar-panel', () => ({
   PayrollCalendarPanel: () => <div data-qa="panel-calendar">Календарь</div>,
 }));
@@ -91,7 +94,7 @@ describe('PayrollPage shell', () => {
     expect(panel).toHaveAttribute('id', 'payroll-panel-payments');
     expect(panel).toHaveAttribute('aria-labelledby', 'payroll-tab-payments');
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Начисления');
-    expect(screen.getAllByRole('tab')).toHaveLength(12);
+    expect(screen.getAllByRole('tab')).toHaveLength(13);
   });
 
   it('selects tabs with arrow keys and persists active tab in localStorage', async () => {
