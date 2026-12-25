@@ -1262,16 +1262,16 @@ final class PayrollCest
         ]);
         $firstItems = $I->grabDataFromResponseByJsonPath('$.data.items')[0] ?? [];
         Assert::assertCount(1, $firstItems);
-        Assert::assertSame('accrual', $firstItems[0]['type'] ?? null);
-        Assert::assertSame('payroll', $firstItems[0]['sourceType'] ?? null);
-        Assert::assertSame('Начисление', $firstItems[0]['sourceLabel'] ?? null);
+        Assert::assertSame('payment', $firstItems[0]['type'] ?? null);
+        Assert::assertSame(400000, $firstItems[0]['amount'] ?? null);
 
         $I->sendGET('/payroll/employees/' . $employeeId . '/history?page=2&perPage=1');
         $I->seeResponseCodeIs(HttpCode::OK);
         $secondItems = $I->grabDataFromResponseByJsonPath('$.data.items')[0] ?? [];
         Assert::assertCount(1, $secondItems);
-        Assert::assertSame('payment', $secondItems[0]['type'] ?? null);
-        Assert::assertSame(400000, $secondItems[0]['amount'] ?? null);
+        Assert::assertSame('accrual', $secondItems[0]['type'] ?? null);
+        Assert::assertSame('payroll', $secondItems[0]['sourceType'] ?? null);
+        Assert::assertSame('Начисление', $secondItems[0]['sourceLabel'] ?? null);
 
         $I->sendGET('/payroll/employees/' . $employeeId . '/history?perPage=0');
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
@@ -1291,6 +1291,13 @@ final class PayrollCest
 
         $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
         $I->amBearerAuthenticated($adminToken);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/' . $payrollId . '/pay', [
+            'walletId' => $walletId,
+            'date' => '2026-02-01',
+            'amount' => 600000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
         $this->purgeEmployee($I, $employeeId);
     }
 

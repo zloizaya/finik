@@ -121,7 +121,7 @@ test('Зарплата: таблица начислений без горизо�
   expect(overflow.wrapper).toBeLessThanOrEqual(1);
   expect(overflow.page).toBeLessThanOrEqual(1);
 
-  await panel.getByRole('button', { name: 'Смирнова Анна Сергеевна' }).click();
+  await panel.getByRole('button', { name: 'Смирнова Анна Сергеевна', exact: true }).click();
   await expect(page).toHaveURL(/#\/payroll\/employees\/1$/);
   await expect(page.locator('[data-qa="payroll-employee-history-page"]')).toBeVisible();
   await expect(page.locator('[data-qa="payroll-history-total-RUB"]')).toContainText('Остаток к выплате');
