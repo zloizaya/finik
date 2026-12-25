@@ -256,15 +256,10 @@ runtime-контейнеры не монтируются: `/opt/finik:/app` и `
 Production backend собирается из `docker/Dockerfile.prod`; `docker/Dockerfile`
 остаётся dev-образом (Debian + Xdebug).
 
-> **Bootstrap-база.** Пока production-образ собирается на публичном FrankenPHP
-> (digest закреплён), а готовые `intl`, `gd`, `pgsql` и `zip` копируются из
-> последнего опубликованного `ghcr.io/zloizaya/finikerp-app:latest` — они
-> собраны против того же PHP 8.4 ZTS. Старые слои приложения из донора в
-> финальный образ не попадают. Донор хранится в GHCR; при миграции он
-> однократно скопирован из старого registry, чтобы первая сборка в GitHub
-> Actions могла разрешить `FROM ghcr.io/zloizaya/finikerp-app:latest`.
-> TODO: вынести расширения в отдельный образ `finikerp-base` и закрепить его
-> по digest.
+Production-образ собирается на публичном FrankenPHP (digest закреплён);
+PHP-расширения `intl`, `gd`, `pgsql`, `zip` и `opcache` компилируются в
+отдельной стадии `php-ext-builder` того же Dockerfile, поэтому внешний
+донорский образ и предварительная публикация `finikerp-app` не требуются.
 
 1. CI `.github/workflows/publish-images.yml` собирает и публикует
    `ghcr.io/zloizaya/finikerp-app` и
