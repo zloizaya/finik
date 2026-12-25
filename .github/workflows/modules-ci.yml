@@ -11,12 +11,11 @@ name: modules-ci
 # в рабочем дереве. Это сохраняет один composer install и не тратит раннер на
 # три одинаковые сборки.
 #
-# Workflow запускается только для main: push в main и pull_request с базой main
-# (ручной PR dev -> main). В dev и ветках задач проверки не запускаются.
+# Workflow запускается только из main: push в main (после ручного merge dev -> main)
+# и ручной workflow_dispatch из main. В dev, ветках задач и PR CI не запускается —
+# проверки перед PR выполняются локально.
 on:
   push:
-    branches: [main]
-  pull_request:
     branches: [main]
   workflow_dispatch:
 
