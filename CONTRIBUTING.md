@@ -418,12 +418,12 @@ make test-e2e
 
 ## CI
 
-GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) запускается на push и pull request в `dev`/`main`, а также вручную. Он проверяет:
+GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) запускается только для `main`: на push в `main`, в pull request с базовой веткой `main` (ручной PR `dev -> main`), а также вручную из `main`. В `dev` и ветках задач workflow не запускаются — проверки перед PR выполняются локально. Он проверяет:
 
 - **backend:** `composer validate --strict`, `composer install`, `php bin/finik-modules check`, `composer yii-config-rebuild`, `php -l` по исходникам, `composer-dependency-analyser`, PHPStan (level 6), наборы модулей `core`/`core+uis`/`core+all`;
 - **frontend:** `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint`, `bun run test` (Vitest), production-сборку `bun run build`.
 
-Обратите внимание: CI не запускает PHP-Codeception (Unit/Api), Psalm, PHP-CS-Fixer и Playwright E2E — их нужно прогонять локально перед PR. Workflow `publish-images` собирает и публикует production-образы в GHCR; запуск push-пайплайна допустим только после ручного merge в `main`.
+Обратите внимание: CI не запускает PHP-Codeception (Unit/Api), Psalm, PHP-CS-Fixer и Playwright E2E — их нужно прогонять локально перед PR. Workflow `publish-images` также запускается только для `main`: на push в `main` после ручного merge `dev -> main` либо вручную из `main`, и собирает/публикует production-образы в GHCR.
 
 ## Процесс pull request
 
@@ -448,8 +448,8 @@ GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) зап
 ### Ревью и слияние
 
 - PR должен пройти ревью мейнтейнера; все замечания должны быть разрешены.
-- CI (`modules-ci`) должен пройти успешно.
-- PR из feature/fix-веток вливаются в `dev`. PR `dev -> main` создаётся и вливается **только вручную** после проверки; прямой push в `main` запрещён.
+- Для PR в `dev` проверки выполняются локально (CI для `dev` не запускается). Для ручного PR `dev -> main` CI (`modules-ci`) должен пройти успешно.
+- PR из feature/fix-веток вливаются в `dev` после локальных проверок и ревью. PR `dev -> main` создаётся и вливается **только вручную** после проверки; прямой push в `main` запрещён.
 
 ## Лицензирование вклада
 
