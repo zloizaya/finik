@@ -4277,6 +4277,7 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `POST` | `/payroll/{id}/recalculate` | пересчитать `calculated`-начисление по текущей политике/календарю (paid/cancelled/частично выплаченное — `409`, `Idempotency-Key`) |
 | `DELETE` | `/payroll/{id}` | удалить (`409`, если есть выплаты) |
 | `GET` | `/payroll/debts` | отчёт по задолженностям: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`; возвращает `{items, totalsByCurrency, total}` |
+| `GET` | `/payroll/employees/{employeeId}/history` | история начислений и выплат сотрудника (`page`, `perPage`; право `payroll/employee-history/index`, доступно ролям с префиксом `payroll/*`: администратору и бухгалтеру, менеджеру — `403`) |
 | `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5, "amount": 50000}`; `amount` необязателен, копейки, `Idempotency-Key`) |
 | `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если есть выплаты, `Idempotency-Key`) |
 | `POST` | `/payroll/calculate` | массовый расчёт за период (`Idempotency-Key`) |
@@ -4328,6 +4329,19 @@ legacy-расчёт 13 %/30 % с предупреждением.
   `sourceLabel`, `sourceId`, `documentDate`, `periodStart`, `periodEnd`,
   `accruedAmount`, `paidAmount`, `remainingAmount`, `lastPaidAt`, `payouts` и
   итоги `totalsByCurrency: [{currency, accrued, paid, remaining}]`, `total`.
+
+История начислений и выплат сотрудника (`GET /payroll/employees/{employeeId}/history`):
+- постраничный ответ (`page`, `perPage` до 200): `{employee, totalsByCurrency, items, total, page, perPage, pages}`;
+- `employee`: `{id, fullName, position, departmentId, currency, status}`;
+- `totalsByCurrency`: `[{currency, accrued, paid, remaining}]` — суммы по валютам
+  (начислено = `payable`, выплачено = `paid`, остаток = `remaining`), считаются
+  только по не отменённым начислениям; черновики и информационные пособия в историю не попадают;
+- `items`: элементы `{id, date, type, amount, currency, status, sourceType, sourceLabel, sourceId, document, periodStart, periodEnd, walletId, transactionId}`,
+  где `type` — `accrual` (начисления ФОТ, отпускных, пособий, расчёта при увольнении)
+  или `payment` (записи `payroll_payouts`); отменённые начисления остаются в истории,
+  но исключаются из итогов;
+- стабильный порядок: `date DESC`, затем начисление перед выплатой, `sourceType`,
+  `sourceId`, `id`; неизвестный сотрудник — `404`, неверные `page`/`perPage` — `422`.
 
 Выплаты отпускных, пособий и расчёта при увольнении (`POST /payroll/vacations|benefits|severance/{id}/pay`)
 также принимают необязательный `amount` (копейки) и участвуют в общем FIFO-распределении

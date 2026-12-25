@@ -19,6 +19,10 @@
  */
 
 import { payrollDebtReportFromApi, type PayrollDebtReport } from '../../../entities/payroll-debt';
+import {
+  payrollEmployeeHistoryFromApi,
+  type PayrollEmployeeHistory,
+} from '../../../entities/payroll-history';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiDownload, apiRequest } from '../../../shared/api/http-client';
 import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
@@ -1126,6 +1130,7 @@ function invalidateStage8(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.reports });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
     void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-employee-history'] });
 }
 
 function cleanFilters(filters: object): Record<string, string | number | boolean | undefined> {
@@ -1142,6 +1147,7 @@ function invalidatePayroll(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.payroll });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
     void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-employee-history'] });
 }
 
 export interface PayrollDebtFilters {
@@ -1162,5 +1168,24 @@ export function usePayrollDebtsQuery(filters: PayrollDebtFilters = {}, enabled =
       return payrollDebtReportFromApi(raw);
     },
     enabled,
+  });
+}
+
+export function useEmployeePayrollHistoryQuery(
+  employeeId: number | null,
+  page = 1,
+  perPage = 50,
+  enabled = true,
+) {
+  return useQuery<PayrollEmployeeHistory>({
+    queryKey: ['payroll-employee-history', employeeId, page, perPage],
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollEmployeeHistoryFromApi>[0]>(
+        `/payroll/employees/${employeeId}/history`,
+        { params: { page, perPage } },
+      );
+      return payrollEmployeeHistoryFromApi(raw);
+    },
+    enabled: enabled && employeeId !== null,
   });
 }

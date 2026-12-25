@@ -1,0 +1,180 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+  max-width: 100%;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.headerMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.breadcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.crumb {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--g-border-radius-s);
+  background: transparent;
+  color: var(--g-color-text-info-heavy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.crumb:hover {
+  text-decoration: underline;
+}
+
+.crumb:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.crumbSep {
+  color: var(--g-color-text-secondary);
+}
+
+.crumbCurrent {
+  color: var(--g-color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-3);
+}
+
+.totalCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 220px;
+  padding: var(--g-spacing-3);
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.totalRemaining {
+  color: var(--g-color-text-danger);
+  font-weight: 600;
+}
+
+.tableCard {
+  min-width: 0;
+  width: 100%;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  overflow: hidden;
+}
+
+.tableCard table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.tableCard table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.tableCard table td {
+  vertical-align: top;
+}
+
+.tableCard table th,
+.tableCard table td {
+  box-sizing: border-box;
+}
+
+.dateCell,
+.amountCell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.amountCell {
+  text-align: end;
+  font-weight: 500;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+@media (max-width: 1023px) {
+  .tableCard {
+    overflow-x: auto;
+  }
+
+  .tableCard table {
+    min-width: 760px;
+  }
+}

@@ -106,6 +106,7 @@ use App\Module\Payroll\Api\Controller\NdflReportController;
 use App\Module\Payroll\Api\Controller\PayrollAdjustmentController;
 use App\Module\Payroll\Api\Controller\PayrollController;
 use App\Module\Payroll\Api\Controller\PayrollDebtController;
+use App\Module\Payroll\Api\Controller\PayrollEmployeeHistoryController;
 use App\Module\Payroll\Api\Controller\PayrollPolicyController;
 use App\Module\Payroll\Api\Controller\PayrollProfileController;
 use App\Module\Payroll\Api\Controller\ProductionCalendarController;
@@ -1938,6 +1939,10 @@ return [
     Route::get('/payroll/debts')
         ->action([PayrollDebtController::class, 'index'])
         ->name('payroll/debt/index'),
+
+    Route::get('/payroll/employees/{employeeId}/history')
+        ->action([PayrollEmployeeHistoryController::class, 'index'])
+        ->name('payroll/employee-history/index'),
 
     Route::post('/payroll/calculate')
         ->middleware(IdempotencyMiddleware::class)
