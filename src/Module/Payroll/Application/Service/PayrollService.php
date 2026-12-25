@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Application\Service;
 
+use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
+use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Category\Domain\Entity\Category;
@@ -68,14 +70,11 @@ final class PayrollService implements PayrollServiceInterface
         private readonly PayrollPaymentRepositoryInterface $paymentRepository,
         private readonly EmployeeServiceInterface $employeeService,
         private readonly PayrollCalculationServiceInterface $calculation,
-        private readonly WalletRepositoryInterface $walletRepository,
-        private readonly CategoryRepositoryInterface $categoryRepository,
-        private readonly TransactionServiceInterface $transactionService,
         private readonly AuditServiceInterface $auditService,
-        private readonly DatabaseInterface $database,
         private readonly PayrollPolicyRepositoryInterface $policies,
         private readonly EnforcementServiceInterface $enforcement,
         private readonly NdflReportServiceInterface $ndfl,
+        private readonly PayrollPayoutServiceInterface $payoutService,
     ) {
     }
 
@@ -155,8 +154,8 @@ final class PayrollService implements PayrollServiceInterface
     {
         $payment = $this->findOrFail($id);
 
-        if ($payment->isPaid() || $payment->isCancelled()) {
-            throw $payment->isPaid()
+        if ($payment->isPaid() || $payment->isCancelled() || $payment->hasPayouts()) {
+            throw $payment->isPaid() || $payment->hasPayouts()
                 ? PayrollPaymentAlreadyPaidException::create()
                 : PayrollPaymentCancelledException::create();
         }
@@ -269,7 +268,7 @@ final class PayrollService implements PayrollServiceInterface
     {
         $payment = $this->findOrFail($id);
 
-        if ($payment->isPaid()) {
+        if ($payment->isPaid() || $payment->hasPayouts()) {
             throw PayrollPaymentAlreadyPaidException::create();
         }
         if ($payment->isCancelled()) {
@@ -310,79 +309,42 @@ final class PayrollService implements PayrollServiceInterface
         int $walletId,
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
+        ?int $amount = null,
     ): PayrollPayment {
-        // FOR UPDATE внутри транзакции: два параллельных POST /pay не создадут
-        // двойную выплату — второй увидит статус paid на заблокированной строке.
-        return $this->database->transaction(function () use ($paymentId, $walletId, $date, $categoryId): PayrollPayment {
-            $payment = $this->paymentRepository->findByIdForUpdate($paymentId);
+        $payment = $this->findOrFail($paymentId);
+        $statusBefore = $payment->getStatus();
+        $payout = $this->payoutService->pay(
+            PayrollPayoutSourceType::PAYROLL->value,
+            $paymentId,
+            $walletId,
+            $date,
+            $categoryId,
+            $amount,
+            $this->describe($payment),
+        );
+        $updated = $this->findOrFail($paymentId);
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $paymentId,
+            AuditAction::Update,
+            null,
+            [
+                'status' => ['from' => $statusBefore, 'to' => $updated->getStatus()],
+                'walletId' => $walletId,
+                'transactionId' => $payout['transactionId'],
+                'amount' => $payout['amount'],
+                'net' => $updated->getNetAmount(),
+            ],
+        );
 
-            if ($payment === null) {
-                throw PayrollPaymentNotFoundException::forId($paymentId);
-            }
-
-            if ($payment->isPaid()) {
-                throw PayrollPaymentAlreadyPaidException::create();
-            }
-
-            if ($payment->isCancelled()) {
-                throw PayrollPaymentCancelledException::create();
-            }
-
-            $wallet = $this->walletRepository->findById($walletId);
-
-            if ($wallet === null) {
-                throw WalletNotFoundException::forId($walletId);
-            }
-
-            if ($wallet->getCurrency() !== $payment->getCurrency()) {
-                throw PayrollCurrencyMismatchException::create();
-            }
-
-            $date ??= new DateTimeImmutable('today', new DateTimeZone('UTC'));
-
-            $category = $categoryId === null ? null : $this->findExpenseCategory($categoryId);
-
-            $transaction = $this->transactionService->createExpense(
-                $walletId,
-                $payment->getPayableAmount(),
-                $date,
-                $category?->getId(),
-                $this->describe($payment),
-            );
-
-            $transactionId = $transaction->getId();
-
-            if ($transactionId === null) {
-                throw new InvalidArgumentException('Failed to create payroll transaction.');
-            }
-
-            $payment->markPaid($date, $walletId, $transactionId);
-            $this->paymentRepository->save($payment);
-            $this->enforcement->markSourceTransferred('payroll', $paymentId, new DateTimeImmutable());
-            $this->ndfl->syncPayrollPayment($payment);
-
-            $this->auditService->log(
-                self::ENTITY_TYPE,
-                (string) $paymentId,
-                AuditAction::Update,
-                null,
-                [
-                    'status' => ['from' => PayrollPaymentStatus::CALCULATED->value, 'to' => PayrollPaymentStatus::PAID->value],
-                    'walletId' => $walletId,
-                    'transactionId' => $transactionId,
-                    'net' => $payment->getNetAmount(),
-                ],
-            );
-
-            return $payment;
-        });
+        return $updated;
     }
 
     public function cancel(int $id): PayrollPayment
     {
         $payment = $this->findOrFail($id);
 
-        if ($payment->isPaid()) {
+        if ($payment->isPaid() || $payment->hasPayouts()) {
             throw PayrollPaymentNotCancellableException::create();
         }
 
@@ -407,7 +369,7 @@ final class PayrollService implements PayrollServiceInterface
     {
         $payment = $this->findOrFail($id);
 
-        if ($payment->isPaid()) {
+        if ($payment->isPaid() || $payment->hasPayouts()) {
             throw PayrollPaymentAlreadyPaidException::create();
         }
 
@@ -458,21 +420,6 @@ final class PayrollService implements PayrollServiceInterface
         if ($periodStart > $periodEnd || $periodStart->format('Y-m') !== $periodEnd->format('Y-m')) {
             throw PayrollInvalidPeriodException::create();
         }
-    }
-
-    private function findExpenseCategory(int $categoryId): Category
-    {
-        $category = $this->categoryRepository->findById($categoryId);
-
-        if ($category === null) {
-            throw CategoryNotFoundException::forId($categoryId);
-        }
-
-        if ($category->getType() !== 'expense') {
-            throw new InvalidArgumentException('Payroll category must be of type expense.');
-        }
-
-        return $category;
     }
 
     private function describe(PayrollPayment $payment): string

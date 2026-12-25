@@ -22,6 +22,9 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Api\Presenter;
 
+use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
+use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
+
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
@@ -31,8 +34,10 @@ use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
  */
 final readonly class PayrollPaymentPresenter implements PresenterInterface
 {
-    public function __construct(private WalletRepositoryInterface $walletRepository)
-    {
+    public function __construct(
+        private WalletRepositoryInterface $walletRepository,
+        private PayrollPayoutRepositoryInterface $payoutRepository,
+    ) {
     }
 
     public function present(mixed $value): array
@@ -57,6 +62,9 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
             'netAmount' => $value->getNetAmount(),
             'deductionAmount' => $value->getDeductionAmount(),
             'payableAmount' => $value->getPayableAmount(),
+            'paidAmount' => $value->getPaidAmount(),
+            'remainingAmount' => $value->getRemainingAmount(),
+            'payouts' => $this->presentPayouts(PayrollPayoutSourceType::PAYROLL->value, (int) $value->getId()),
             'currency' => $value->getCurrency(),
             'policyId' => $value->getPolicyId(),
             'breakdown' => $value->getBreakdown(),
@@ -69,5 +77,25 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];
+    }
+
+    /**
+     * @return list<array{id: int|null, amount: int, paidAt: string, walletId: int|null, transactionId: int|null, createdAt: string}>
+     */
+    private function presentPayouts(string $sourceType, int $sourceId): array
+    {
+        $rows = [];
+        foreach ($this->payoutRepository->findBySource($sourceType, $sourceId) as $payout) {
+            $rows[] = [
+                'id' => $payout->getId(),
+                'amount' => $payout->getAmount(),
+                'paidAt' => $payout->getPaidAt()->format('Y-m-d'),
+                'walletId' => $payout->getWalletId(),
+                'transactionId' => $payout->getTransactionId(),
+                'createdAt' => $payout->getCreatedAt()->format(DATE_ATOM),
+            ];
+        }
+
+        return $rows;
     }
 }

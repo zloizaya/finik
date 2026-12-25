@@ -50,6 +50,8 @@ interface BenefitServiceInterface
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
         ?int $actorId = null,
+        ?int $amount = null,
+
     ): EmployeeBenefit;
 
     public function cancel(int $id, ?int $actorId = null): EmployeeBenefit;

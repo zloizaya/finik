@@ -72,6 +72,8 @@ class PayrollPayment
     /** К фактической выплате: netAmount − deductionAmount (nullable у legacy). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $payableAmount = null;
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $paidAmount = 0;
 
     /** Политика, по которой рассчитано начисление (null у legacy-строк). */
     #[Column(type: 'integer', nullable: true)]
@@ -195,6 +197,52 @@ class PayrollPayment
         return $this->payableAmount ?? max(0, $this->netAmount - $this->deductionAmount);
     }
 
+    public function getPaidAmount(): int
+    {
+        return $this->paidAmount;
+    }
+
+    public function getRemainingAmount(): int
+    {
+        return max(0, $this->getPayableAmount() - $this->paidAmount);
+    }
+
+    public function isPartiallyPaid(): bool
+    {
+        return $this->getStatusEnum() === PayrollPaymentStatus::PARTIALLY_PAID;
+    }
+
+    public function hasPayouts(): bool
+    {
+        return $this->paidAmount > 0;
+    }
+
+    public function applyPayout(int $amount, DateTimeImmutable $paidAt, int $walletId, int $transactionId): void
+    {
+        if ($this->isCancelled()) {
+            throw new InvalidArgumentException('Cancelled payroll cannot be paid.');
+        }
+        if ($this->isPaid() || $this->getRemainingAmount() === 0) {
+            throw new InvalidArgumentException('Payroll payment is already paid.');
+        }
+        if ($amount <= 0) {
+            throw new InvalidArgumentException('Payout amount must be positive.');
+        }
+        if ($amount > $this->getRemainingAmount()) {
+            throw new InvalidArgumentException('Payout amount exceeds remaining payable amount.');
+        }
+        $this->paidAmount += $amount;
+        if ($this->paidAmount >= $this->getPayableAmount()) {
+            $this->paidAmount = $this->getPayableAmount();
+            $this->paidAt = $paidAt->setTime(0, 0, 0);
+            $this->walletId = $walletId;
+            $this->transactionId = $transactionId;
+            $this->status = PayrollPaymentStatus::PAID->value;
+        } else {
+            $this->status = PayrollPaymentStatus::PARTIALLY_PAID->value;
+        }
+    }
+
     public function applyEnforcement(int $deductionAmount): void
     {
         if ($deductionAmount < 0 || $deductionAmount > $this->netAmount) {
@@ -284,7 +332,7 @@ class PayrollPayment
         ?int $policyId = null,
         ?array $breakdown = null,
     ): void {
-        if ($this->isPaid() || $this->isCancelled()) {
+        if ($this->isPaid() || $this->isCancelled() || $this->hasPayouts()) {
             throw new InvalidArgumentException('Only calculated payroll can be changed.');
         }
 
@@ -302,7 +350,7 @@ class PayrollPayment
      */
     public function recalculate(PayrollAmount $amount, ?int $policyId, ?array $breakdown): void
     {
-        if ($this->isPaid() || $this->isCancelled()) {
+        if ($this->isPaid() || $this->isCancelled() || $this->hasPayouts()) {
             throw new InvalidArgumentException('Only calculated payroll can be recalculated.');
         }
 
@@ -326,12 +374,13 @@ class PayrollPayment
         $this->paidAt = $paidAt;
         $this->walletId = $walletId;
         $this->transactionId = $transactionId;
+        $this->paidAmount = $this->getPayableAmount();
         $this->status = PayrollPaymentStatus::PAID->value;
     }
 
     public function cancel(): void
     {
-        if ($this->isPaid()) {
+        if ($this->isPaid() || $this->hasPayouts()) {
             throw new InvalidArgumentException('Paid payroll cannot be cancelled.');
         }
 

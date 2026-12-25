@@ -153,11 +153,14 @@ function AccrualPayDialog({
   amount: number;
   currency: string;
   onClose: () => void;
-  onPay: (walletId: number, date: string) => Promise<void>;
+  onPay: (walletId: number, date: string, amount: number) => Promise<void>;
 }) {
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const [walletId, setWalletId] = useState('');
   const [date, setDate] = useState(today());
+  const [amountInput, setAmountInput] = useState(() =>
+    amount > 0 ? (amount / 100).toFixed(2).replace('.', ',') : '',
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -167,6 +170,7 @@ function AccrualPayDialog({
     disabled: wallet.currency !== currency,
   }));
 
+  const parsedAmount = parseRublesInput(amountInput);
   const submit = async (): Promise<void> => {
     if (walletId === '') {
       setError('Выберите кошелёк для выплаты');
@@ -176,10 +180,14 @@ function AccrualPayDialog({
       setError('Укажите дату выплаты');
       return;
     }
+    if (parsedAmount === null || parsedAmount <= 0) {
+      setError('Укажите корректную сумму');
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
-      await onPay(Number(walletId), date);
+      await onPay(Number(walletId), date, parsedAmount);
       onClose();
     } catch (payError) {
       setError(errMessage(payError));
@@ -198,6 +206,19 @@ function AccrualPayDialog({
               ? `К выплате: ${formatKopecks(asKopecks(amount), currency)}. Будет создана расходная операция на выбранном кошельке.`
               : 'Сумма к выплате равна нулю — выплата недоступна.'}
           </PayrollNotice>
+          <PayrollField
+            label="Сумма выплаты"
+            htmlFor="stage8-pay-amount"
+            error={error?.includes('сумм') ? error : null}
+            required
+          >
+            <TextInput
+              id="stage8-pay-amount"
+              value={amountInput}
+              onUpdate={setAmountInput}
+              qa="stage8-pay-amount"
+            />
+          </PayrollField>
           <PayrollField label="Кошелёк" htmlFor="stage8-pay-wallet" error={error?.includes('кошелёк') ? error : null} required>
             <Select
               id="stage8-pay-wallet"
@@ -232,7 +253,10 @@ function AccrualPayDialog({
         textButtonCancel="Отмена"
         textButtonApply="Выплатить"
         loading={saving}
-        propsButtonApply={{ view: 'action', disabled: walletId === '' || amount <= 0 }}
+        propsButtonApply={{
+          view: 'action',
+          disabled: walletId === '' || parsedAmount === null || parsedAmount <= 0,
+        }}
       />
     </Dialog>
   );
@@ -709,8 +733,8 @@ export function VacationsPanel({ employeeId }: { employeeId?: number }) {
           amount={paying.amount}
           currency={paying.currency}
           onClose={() => setPaying(null)}
-          onPay={async (walletId, date) => {
-            await pay.mutateAsync({ id: paying.id, payload: { walletId, date } });
+          onPay={async (walletId, date, amount) => {
+            await pay.mutateAsync({ id: paying.id, payload: { walletId, date, amount } });
             notifySuccess('Отпускные выплачены');
           }}
         />
@@ -1244,8 +1268,8 @@ export function BenefitsPanel({ employeeId }: { employeeId?: number }) {
           amount={paying.amount}
           currency={paying.currency}
           onClose={() => setPaying(null)}
-          onPay={async (walletId, date) => {
-            await pay.mutateAsync({ id: paying.id, payload: { walletId, date } });
+          onPay={async (walletId, date, amount) => {
+            await pay.mutateAsync({ id: paying.id, payload: { walletId, date, amount } });
             notifySuccess('Пособие выплачено');
           }}
         />
@@ -1750,8 +1774,8 @@ export function SeverancePanel({ employeeId }: { employeeId?: number }) {
           amount={paying.amount}
           currency={paying.currency}
           onClose={() => setPaying(null)}
-          onPay={async (walletId, date) => {
-            await pay.mutateAsync({ id: paying.id, payload: { walletId, date } });
+          onPay={async (walletId, date, amount) => {
+            await pay.mutateAsync({ id: paying.id, payload: { walletId, date, amount } });
             notifySuccess('Расчёт выплачен');
           }}
         />

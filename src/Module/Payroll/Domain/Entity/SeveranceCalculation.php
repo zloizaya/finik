@@ -87,6 +87,8 @@ class SeveranceCalculation
 
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $payableAmount = null;
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $paidAmount = 0;
 
     /** @var array<array-key, mixed>|null */
     #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
@@ -173,6 +175,48 @@ class SeveranceCalculation
     public function getPayableAmount(): int
     {
         return $this->payableAmount ?? max(0, $this->netAmount - $this->deductionAmount);
+    }
+
+    public function getPaidAmount(): int
+    {
+        return $this->paidAmount;
+    }
+
+    public function getRemainingAmount(): int
+    {
+        return max(0, $this->getPayableAmount() - $this->paidAmount);
+    }
+
+    public function isPartiallyPaid(): bool
+    {
+        return $this->status === AccrualStatus::PARTIALLY_PAID->value;
+    }
+
+    public function hasPayouts(): bool
+    {
+        return $this->paidAmount > 0;
+    }
+
+    public function applyPayout(int $amount, DateTimeImmutable $paidAt, int $walletId, int $transactionId): void
+    {
+        if ($this->isCancelled() || $this->isPaid()) {
+            throw new InvalidArgumentException('Cannot apply payout to this severance.');
+        }
+        $remaining = $this->getRemainingAmount();
+        if ($amount < 1 || $amount > $remaining) {
+            throw new InvalidArgumentException('Payout amount must be between 1 and remaining amount.');
+        }
+        $this->paidAmount += $amount;
+        if ($this->paidAmount >= $this->getPayableAmount()) {
+            $this->paidAmount = $this->getPayableAmount();
+            $this->paidAt = $paidAt->setTime(0, 0, 0);
+            $this->walletId = $walletId;
+            $this->transactionId = $transactionId;
+            $this->paidAmount = $this->getPayableAmount();
+        $this->status = AccrualStatus::PAID->value;
+        } else {
+            $this->status = AccrualStatus::PARTIALLY_PAID->value;
+        }
     }
     /** @return array<array-key, mixed>|null */
     public function getBreakdown(): ?array { return $this->breakdown; }
@@ -271,7 +315,7 @@ class SeveranceCalculation
 
     public function markPaid(DateTimeImmutable $paidAt, int $walletId, int $transactionId): void
     {
-        if (!$this->isApproved()) {
+        if (!$this->isApproved() && !$this->isPartiallyPaid()) {
             throw new InvalidArgumentException(sprintf('Severance in status "%s" cannot be paid.', $this->status));
         }
         $this->paidAt = $paidAt->setTime(0, 0, 0);
@@ -282,7 +326,7 @@ class SeveranceCalculation
 
     public function markCancelled(): void
     {
-        if ($this->isPaid()) {
+        if ($this->hasPayouts()) {
             throw new InvalidArgumentException('Paid severance cannot be cancelled.');
         }
         if ($this->isCancelled()) {

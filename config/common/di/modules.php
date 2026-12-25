@@ -351,6 +351,12 @@ use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
 use App\Module\Absence\Application\Service\AbsencePayrollProvider;
 use App\Module\Employee\Application\Service\EmploymentContractPayrollProvider;
 use App\Module\Payroll\Application\Service\BenefitService;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPayoutRepository;
+use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollDebtServiceInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
+use App\Module\Payroll\Application\Service\PayrollPayoutService;
+use App\Module\Payroll\Application\Service\PayrollDebtService;
 use App\Module\Payroll\Application\Service\EmployeeService;
 use App\Module\Payroll\Application\Service\EnforcementService;
 use App\Module\Payroll\Application\Service\NdflReportService;
@@ -706,6 +712,7 @@ return [
     FixedAssetServiceInterface::class => FixedAssetService::class,
     EmployeeRepositoryInterface::class => CycleEmployeeRepository::class,
     PayrollPaymentRepositoryInterface::class => CyclePayrollPaymentRepository::class,
+    PayrollPayoutRepositoryInterface::class => CyclePayrollPayoutRepository::class,
     PayrollPolicyRepositoryInterface::class => CyclePayrollPolicyRepository::class,
     ProductionCalendarRepositoryInterface::class => CycleProductionCalendarRepository::class,
     ProductionCalendarExternalCacheRepositoryInterface::class => CycleProductionCalendarExternalCacheRepository::class,
@@ -827,6 +834,8 @@ return [
     PurchaseBatchServiceInterface::class => PurchaseBatchService::class,
     EmployeeServiceInterface::class => EmployeeService::class,
     PayrollServiceInterface::class => PayrollService::class,
+    PayrollPayoutServiceInterface::class => PayrollPayoutService::class,
+    PayrollDebtServiceInterface::class => PayrollDebtService::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoiceItemRepositoryInterface::class => CycleInvoiceItemRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,

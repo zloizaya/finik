@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Application\Service;
 
+use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
+use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
@@ -72,8 +74,8 @@ final readonly class VacationService implements VacationServiceInterface
         private VacationCalculator $calculator,
         private EnforcementServiceInterface $enforcement,
         private NdflReportServiceInterface $ndfl,
-        private PayrollAccrualOperations $operations,
         private AuditServiceInterface $audit,
+        private PayrollPayoutServiceInterface $payoutService,
         private ?PayrollEmployeeReferenceProviderInterface $references = null,
         private ?PayrollAbsenceReferenceProviderInterface $absenceReferences = null,
     ) {
@@ -264,17 +266,19 @@ final readonly class VacationService implements VacationServiceInterface
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
         ?int $actorId = null,
+        ?int $amount = null,
     ): VacationCalculation {
         $vacation = $this->findById($id);
-        if (!$vacation->isApproved()) {
+        if (!$vacation->isApproved() && !$vacation->isPartiallyPaid()) {
             throw VacationStatusConflictException::cannotTransition($vacation->getStatus(), 'paid');
         }
-        $payout = $this->operations->createExpense(
+        $payout = $this->payoutService->pay(
+            PayrollPayoutSourceType::VACATION->value,
+            $id,
             $walletId,
-            $vacation->getPayableAmount(),
-            $vacation->getEmployee()->getCurrency(),
             $date,
             $categoryId,
+            $amount,
             sprintf(
                 'Отпускные: %s за %s — %s',
                 $vacation->getEmployee()->getFullName(),
@@ -282,25 +286,25 @@ final readonly class VacationService implements VacationServiceInterface
                 $vacation->getEndDate()->format('Y-m-d'),
             ),
         );
-        $vacation->markPaid($payout['date'], $walletId, $payout['transactionId']);
-        $this->vacations->save($vacation);
-        $this->enforcement->markSourceTransferred('vacation', $id, new DateTimeImmutable());
-        $this->ndfl->syncVacation($vacation);
+        $updated = $this->findById($id);
         $this->audit->log(
             self::ENTITY_TYPE,
             (string) $id,
             AuditAction::Update,
             $actorId,
-            $this->snapshot($vacation) + ['transactionId' => $payout['transactionId']],
+            $this->snapshot($updated) + [
+                'transactionId' => $payout['transactionId'],
+                'amount' => $payout['amount'],
+            ],
         );
 
-        return $vacation;
+        return $updated;
     }
 
     public function cancel(int $id, ?int $actorId = null): VacationCalculation
     {
         $vacation = $this->findById($id);
-        if ($vacation->isPaid()) {
+        if ($vacation->isPaid() || $vacation->hasPayouts()) {
             throw VacationStatusConflictException::cannotTransition($vacation->getStatus(), 'cancelled');
         }
         if ($vacation->isCancelled()) {

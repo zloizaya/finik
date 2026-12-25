@@ -115,4 +115,7 @@ interface PayrollPaymentRepositoryInterface
      * @return list<array{currency: string, total: int}>
      */
     public function aggregateUnpaidNet(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array;
+
+    /** @return list<PayrollPayment> */
+    public function findByEmployeeForUpdate(int $employeeId): array;
 }

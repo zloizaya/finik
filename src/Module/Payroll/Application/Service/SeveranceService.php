@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\Payroll\Application\Service;
 
+use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
+use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
@@ -74,8 +76,8 @@ final readonly class SeveranceService implements SeveranceServiceInterface
         private SeveranceCalculator $calculator,
         private EnforcementServiceInterface $enforcement,
         private NdflReportServiceInterface $ndfl,
-        private PayrollAccrualOperations $operations,
         private AuditServiceInterface $audit,
+        private PayrollPayoutServiceInterface $payoutService,
         private ?PayrollEmployeeReferenceProviderInterface $references = null,
     ) {
     }
@@ -256,41 +258,43 @@ final readonly class SeveranceService implements SeveranceServiceInterface
         ?DateTimeImmutable $date = null,
         ?int $categoryId = null,
         ?int $actorId = null,
+        ?int $amount = null,
     ): SeveranceCalculation {
         $calculation = $this->findById($id);
-        if (!$calculation->isApproved()) {
+        if (!$calculation->isApproved() && !$calculation->isPartiallyPaid()) {
             throw SeveranceStatusConflictException::cannotTransition($calculation->getStatus(), 'paid');
         }
-        $payout = $this->operations->createExpense(
+        $payout = $this->payoutService->pay(
+            PayrollPayoutSourceType::SEVERANCE->value,
+            $id,
             $walletId,
-            $calculation->getPayableAmount(),
-            $calculation->getEmployee()->getCurrency(),
             $date,
             $categoryId,
+            $amount,
             sprintf(
                 'Расчёт при увольнении: %s',
                 $calculation->getEmployee()->getFullName(),
             ),
         );
-        $calculation->markPaid($payout['date'], $walletId, $payout['transactionId']);
-        $this->severances->save($calculation);
-        $this->enforcement->markSourceTransferred('severance', $id, new DateTimeImmutable());
-        $this->ndfl->syncSeverance($calculation);
+        $updated = $this->findById($id);
         $this->audit->log(
             self::ENTITY_TYPE,
             (string) $id,
             AuditAction::Update,
             $actorId,
-            $this->snapshot($calculation) + ['transactionId' => $payout['transactionId']],
+            $this->snapshot($updated) + [
+                'transactionId' => $payout['transactionId'],
+                'amount' => $payout['amount'],
+            ],
         );
 
-        return $calculation;
+        return $updated;
     }
 
     public function cancel(int $id, ?int $actorId = null): SeveranceCalculation
     {
         $calculation = $this->findById($id);
-        if ($calculation->isPaid()) {
+        if ($calculation->isPaid() || $calculation->hasPayouts()) {
             throw SeveranceStatusConflictException::cannotTransition($calculation->getStatus(), 'cancelled');
         }
         if ($calculation->isCancelled()) {

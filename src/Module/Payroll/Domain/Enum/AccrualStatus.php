@@ -26,6 +26,7 @@ enum AccrualStatus: string
 {
     case DRAFT = 'draft';
     case APPROVED = 'approved';
+    case PARTIALLY_PAID = 'partially_paid';
     case PAID = 'paid';
     case CANCELLED = 'cancelled';
 
@@ -34,6 +35,7 @@ enum AccrualStatus: string
         return match ($this) {
             self::DRAFT => 'Черновик',
             self::APPROVED => 'Утверждён',
+            self::PARTIALLY_PAID => 'Частично выплачен',
             self::PAID => 'Выплачен',
             self::CANCELLED => 'Отменён',
         };

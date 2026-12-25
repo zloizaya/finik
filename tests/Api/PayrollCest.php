@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use PHPUnit\Framework\Assert;
+
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 use DateTimeImmutable;
@@ -1148,6 +1150,87 @@ final class PayrollCest
             'amount' => 1000,
         ]);
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function partialPayrollPayoutsFifoAndDebtReport(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, ['fullName' => 'Частичная Выплата', 'salary' => 1000000]);
+        $january = $this->createPayroll($I, $employeeId, '2026-01-01', '2026-01-31');
+        $february = $this->createPayroll($I, $employeeId, '2026-02-01', '2026-02-28');
+        $walletId = $this->createWallet($I, 'Зарплатный ' . $this->token());
+
+        $I->sendGET('/payroll/debts?employeeId=' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['total' => 2]]);
+        $items = $I->grabDataFromResponseByJsonPath('$.data.items')[0] ?? [];
+        Assert::assertCount(2, $items);
+        Assert::assertSame(2000000, array_sum(array_column($items, 'remainingAmount')));
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/' . $january . '/pay', [
+            'walletId' => $walletId,
+            'date' => '2026-01-31',
+            'amount' => 400000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'partially_paid',
+            'paidAmount' => 400000,
+            'remainingAmount' => 600000,
+        ]]);
+
+        // Выплата 1 200 000 закрывает остаток января и часть февраля по FIFO.
+        $I->sendPOST('/payroll/' . $february . '/pay', [
+            'walletId' => $walletId,
+            'date' => '2026-02-28',
+            'amount' => 1200000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'partially_paid',
+            'paidAmount' => 600000,
+            'remainingAmount' => 400000,
+        ]]);
+
+        $I->sendGET('/payroll/' . $january);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'paid',
+            'paidAmount' => 1000000,
+            'remainingAmount' => 0,
+        ]]);
+
+        $I->sendGET('/payroll/debts?employeeId=' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['total' => 1]]);
+        $debtItems = $I->grabDataFromResponseByJsonPath('$.data.items')[0] ?? [];
+        Assert::assertSame(400000, array_sum(array_column($debtItems, 'remainingAmount')));
+
+        // Переплата сверх общего долга отклоняется.
+        $I->sendPOST('/payroll/' . $february . '/pay', [
+            'walletId' => $walletId,
+            'amount' => 400001,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Полное погашение остатка.
+        $I->sendPOST('/payroll/' . $february . '/pay', [
+            'walletId' => $walletId,
+            'date' => '2026-03-01',
+            'amount' => 400000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'paid',
+            'paidAmount' => 1000000,
+            'remainingAmount' => 0,
+        ]]);
+
+        $I->sendGET('/payroll/debts?employeeId=' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['total' => 0, 'items' => []]]);
 
         $this->purgeEmployee($I, $employeeId);
     }

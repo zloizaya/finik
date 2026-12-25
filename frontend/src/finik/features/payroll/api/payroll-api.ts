@@ -18,6 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { payrollDebtReportFromApi, type PayrollDebtReport } from '../../../entities/payroll-debt';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiDownload, apiRequest } from '../../../shared/api/http-client';
 import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
@@ -234,7 +235,7 @@ export function useDeletePayrollMutation() {
 export function usePayPayrollMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number } }) =>
+    mutationFn: ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number; amount?: number } }) =>
       apiRequest<PayrollPayment>(`/payroll/${id}/pay`, { method: 'POST', body: payload }),
     onSuccess: () => {
       invalidatePayroll(queryClient);
@@ -783,7 +784,7 @@ export function useApproveVacationMutation() {
 export function usePayVacationMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number } }): Promise<VacationCalculation> => {
+    mutationFn: async ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number; amount?: number } }): Promise<VacationCalculation> => {
       const raw = await apiRequest<Parameters<typeof vacationCalculationFromApi>[0]>(`/payroll/vacations/${id}/pay`, { method: 'POST', body: payload });
       return vacationCalculationFromApi(raw);
     },
@@ -869,7 +870,7 @@ export function useApproveBenefitMutation() {
 export function usePayBenefitMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number } }): Promise<EmployeeBenefit> => {
+    mutationFn: async ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number; amount?: number } }): Promise<EmployeeBenefit> => {
       const raw = await apiRequest<Parameters<typeof employeeBenefitFromApi>[0]>(`/payroll/benefits/${id}/pay`, { method: 'POST', body: payload });
       return employeeBenefitFromApi(raw);
     },
@@ -955,7 +956,7 @@ export function useApproveSeveranceMutation() {
 export function usePaySeveranceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number } }): Promise<SeveranceCalculation> => {
+    mutationFn: async ({ id, payload }: { id: number; payload: { walletId: number; date?: string; categoryId?: number; amount?: number } }): Promise<SeveranceCalculation> => {
       const raw = await apiRequest<Parameters<typeof severanceCalculationFromApi>[0]>(`/payroll/severance/${id}/pay`, { method: 'POST', body: payload });
       return severanceCalculationFromApi(raw);
     },
@@ -1124,6 +1125,7 @@ function invalidateStage8(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.transactionsAll });
   void queryClient.invalidateQueries({ queryKey: qk.reports });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
+    void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
 }
 
 function cleanFilters(filters: object): Record<string, string | number | boolean | undefined> {
@@ -1139,4 +1141,26 @@ function invalidatePayroll(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.employeeRoot });
   void queryClient.invalidateQueries({ queryKey: qk.payroll });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
+    void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+}
+
+export interface PayrollDebtFilters {
+  from?: string;
+  to?: string;
+  employeeId?: number;
+  departmentId?: number;
+  currency?: string;
+}
+
+export function usePayrollDebtsQuery(filters: PayrollDebtFilters = {}, enabled = true) {
+  return useQuery<PayrollDebtReport>({
+    queryKey: ['payroll-debts', filters],
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollDebtReportFromApi>[0]>('/payroll/debts', {
+        params: cleanFilters(filters),
+      });
+      return payrollDebtReportFromApi(raw);
+    },
+    enabled,
+  });
 }

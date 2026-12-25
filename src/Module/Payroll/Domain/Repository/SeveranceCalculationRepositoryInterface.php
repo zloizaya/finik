@@ -32,4 +32,7 @@ interface SeveranceCalculationRepositoryInterface
     public function save(SeveranceCalculation $calculation): void;
 
     public function delete(SeveranceCalculation $calculation): void;
+
+    /** @return list<SeveranceCalculation> */
+    public function findByEmployeeForUpdate(int $employeeId): array;
 }

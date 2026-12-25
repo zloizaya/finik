@@ -28,6 +28,7 @@ enum PayrollPaymentStatus: string
     case CALCULATED = 'calculated';
 
     /** Выплачено: создана расходная операция. */
+    case PARTIALLY_PAID = 'partially_paid';
     case PAID = 'paid';
 
     /** Аннулировано. */

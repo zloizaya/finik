@@ -34,4 +34,7 @@ interface EmployeeBenefitRepositoryInterface
     public function save(EmployeeBenefit $benefit): void;
 
     public function delete(EmployeeBenefit $benefit): void;
+
+    /** @return list<EmployeeBenefit> */
+    public function findByEmployeeForUpdate(int $employeeId): array;
 }

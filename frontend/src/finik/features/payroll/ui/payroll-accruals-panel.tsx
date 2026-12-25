@@ -21,7 +21,7 @@ import {
   Wallet,
 } from '@gravity-ui/icons';
 import { formatDateRu } from '../../../shared/lib/date';
-import { formatKopecks } from '../../../shared/lib/money';
+import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../../shared/lib/use-hash-filters';
@@ -124,6 +124,7 @@ const PERIOD_OPTIONS: Array<{ value: PaymentPeriod; label: string }> = [
 const STATUS_OPTIONS = [
   { value: 'all', content: 'Все статусы' },
   { value: 'calculated', content: 'Начислено' },
+      { value: 'partially_paid', content: 'Частично выплачено' },
   { value: 'paid', content: 'Выплачено' },
   { value: 'cancelled', content: 'Отменено' },
 ];
@@ -140,7 +141,7 @@ function parseFilters(params: URLSearchParams): AccrualFilters {
     // Алиас employeeId нормализуется при обновлении, чтобы фильтр сбрасывался корректно.
     employeeId: '',
     status:
-      status === 'calculated' || status === 'paid' || status === 'cancelled'
+      status === 'calculated' || status === 'paid' || status === 'partially_paid' || status === 'cancelled'
         ? status
         : 'all',
     period:
@@ -351,6 +352,14 @@ export function PayrollAccrualsPanel({
           iconStart: <TrashBin width={16} height={16} aria-hidden />,
         });
       }
+    } else if (payment.status === 'partially_paid') {
+      if (canPay) {
+        items.push({
+          action: () => setPaying(payment),
+          text: 'Выплатить',
+          iconStart: <Wallet width={16} height={16} aria-hidden />,
+        });
+      }
     } else if (payment.status === 'cancelled' && canDelete) {
       items.push({
         action: () => setDeleting(payment),
@@ -480,8 +489,32 @@ export function PayrollAccrualsPanel({
       width: '12%',
       template: (payment) => (
         <span className={styles.strong}>
-          <NumberCell value={formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)} />
+          <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
         </span>
+      ),
+    },
+    {
+      id: 'paid',
+      name: 'Выплачено',
+      width: '11%',
+      template: (payment) => (
+        <NumberCell value={formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)} />
+      ),
+    },
+    {
+      id: 'remaining',
+      name: 'Остаток',
+      width: '11%',
+      template: (payment) => (
+        <NumberCell
+          value={formatKopecks(
+            asKopecks(
+              payment.remainingAmount ??
+                Math.max(0, (payment.payableAmount ?? payment.netAmount) - (payment.paidAmount ?? 0)),
+            ),
+            payment.currency,
+          )}
+        />
       ),
     },
     {
@@ -680,8 +713,28 @@ export function PayrollAccrualsPanel({
                 </DataCardRow>
                 <DataCardRow label="К выплате">
                   <span className={styles.strong}>
-                    <NumberCell value={formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)} />
+                    <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
                   </span>
+                </DataCardRow>
+                <DataCardRow label="Выплачено">
+                  <NumberCell
+                    value={formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)}
+                  />
+                </DataCardRow>
+                <DataCardRow label="Остаток">
+                  <NumberCell
+                    value={formatKopecks(
+                      asKopecks(
+                        payment.remainingAmount ??
+                          Math.max(
+                            0,
+                            (payment.payableAmount ?? payment.netAmount) -
+                              (payment.paidAmount ?? 0),
+                          ),
+                      ),
+                      payment.currency,
+                    )}
+                  />
                 </DataCardRow>
               </DataCard>
             ))}

@@ -20,7 +20,7 @@
 import { asKopecks, type Kopecks } from '../shared/lib/money';
 
 export type EmployeeStatus = 'active' | 'on_leave' | 'terminated';
-export type PayrollPaymentStatus = 'calculated' | 'paid' | 'cancelled';
+export type PayrollPaymentStatus = 'calculated' | 'paid' | 'partially_paid' | 'cancelled';
 
 export const EMPLOYEE_STATUS_LABEL: Record<EmployeeStatus, string> = {
   active: 'Работает',
@@ -31,6 +31,7 @@ export const EMPLOYEE_STATUS_LABEL: Record<EmployeeStatus, string> = {
 export const PAYROLL_STATUS_LABEL: Record<PayrollPaymentStatus, string> = {
   calculated: 'Начислено',
   paid: 'Выплачено',
+  partially_paid: 'Частично выплачено',
   cancelled: 'Отменено',
 };
 
@@ -288,6 +289,15 @@ export interface PayrollBreakdown {
 }
 
 /** PayrollPayment entity (GET /payroll). */
+export interface PayrollPayout {
+  id: number;
+  amount: Kopecks;
+  paidAt: string;
+  walletId: number | null;
+  transactionId: number | null;
+  createdAt: string | null;
+}
+
 export interface PayrollPayment {
   id: number;
   employeeId: number;
@@ -302,6 +312,9 @@ export interface PayrollPayment {
   netAmount: Kopecks;
   deductionAmount?: Kopecks;
   payableAmount?: Kopecks;
+  paidAmount?: Kopecks;
+  remainingAmount?: Kopecks;
+  payouts?: PayrollPayout[];
   currency: string;
   status: PayrollPaymentStatus;
   /** Y-m-d, null — не выплачено */
@@ -328,6 +341,16 @@ interface RawPayrollPayment {
   netAmount: number;
   deductionAmount?: number;
   payableAmount?: number;
+  paidAmount?: number;
+  remainingAmount?: number;
+  payouts?: Array<{
+    id: number;
+    amount: number;
+    paidAt: string;
+    walletId?: number | null;
+    transactionId?: number | null;
+    createdAt?: string | null;
+  }>;
   currency: string;
   status: string;
   paidAt: string | null;
@@ -342,6 +365,12 @@ interface RawPayrollPayment {
 }
 
 export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
+  const payableAmount = asKopecks(
+    raw.payableAmount ?? Math.max(0, raw.netAmount - (raw.deductionAmount ?? 0)),
+  );
+  const paidAmount = asKopecks(
+    raw.paidAmount ?? (raw.status === 'paid' ? payableAmount : 0),
+  );
   return {
     ...raw,
     grossAmount: asKopecks(raw.grossAmount),
@@ -349,9 +378,17 @@ export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
     contributions: asKopecks(raw.contributions),
     netAmount: asKopecks(raw.netAmount),
     deductionAmount: asKopecks(raw.deductionAmount ?? 0),
-    payableAmount: asKopecks(
-      raw.payableAmount ?? Math.max(0, raw.netAmount - (raw.deductionAmount ?? 0)),
-    ),
+    payableAmount,
+    paidAmount,
+    remainingAmount: asKopecks(raw.remainingAmount ?? Math.max(0, payableAmount - paidAmount)),
+    payouts: (raw.payouts ?? []).map((payout) => ({
+      id: payout.id,
+      amount: asKopecks(payout.amount),
+      paidAt: payout.paidAt,
+      walletId: payout.walletId ?? null,
+      transactionId: payout.transactionId ?? null,
+      createdAt: payout.createdAt ?? null,
+    })),
     status: raw.status as PayrollPaymentStatus,
     policyId: raw.policyId ?? null,
     breakdown: raw.breakdown ?? null,

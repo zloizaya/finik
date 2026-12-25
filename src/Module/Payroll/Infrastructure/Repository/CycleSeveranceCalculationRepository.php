@@ -76,4 +76,20 @@ final class CycleSeveranceCalculationRepository extends AbstractCycleRepository 
     {
         $this->deleteEntity($calculation);
     }
+
+    public function findByEmployeeForUpdate(int $employeeId): array
+    {
+        /** @var list<SeveranceCalculation> $items */
+        $items = \iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('employee_id', $employeeId)
+                ->orderBy('id', 'ASC')
+                ->forUpdate()
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
+    }
 }

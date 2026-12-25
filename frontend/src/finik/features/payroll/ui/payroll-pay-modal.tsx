@@ -22,13 +22,13 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Select } from '@gravity-ui/uikit';
+import { Select, TextInput } from '@gravity-ui/uikit';
 import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { UI_DATE_FORMAT, formatDateRu, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
-import { formatKopecks } from '../../../shared/lib/money';
+import { asKopecks, formatKopecks, parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { usePayPayrollMutation } from '../api/payroll-api';
@@ -38,12 +38,31 @@ import styles from './payroll-pay-modal.module.css';
 const schema = z.object({
   walletId: z.string().min(1, 'Выберите кошелёк'),
   date: z.string().min(1, 'Укажите дату выплаты'),
+  amount: z
+    .string()
+    .min(1, 'Укажите сумму выплаты')
+    .refine((value) => {
+      const kopecks = parseRublesInput(value);
+      return kopecks !== null && kopecks > 0;
+    }, 'Некорректная сумма'),
 });
 
 type PayrollPayValues = z.infer<typeof schema>;
 
-function fromPay(): PayrollPayValues {
-  return { walletId: '', date: today() };
+function remainingToPay(payment: PayrollPayment | null): Kopecks {
+  if (!payment) return asKopecks(0);
+  const payable = payment.payableAmount ?? payment.netAmount;
+  const paid = payment.paidAmount ?? 0;
+  return asKopecks(payment.remainingAmount ?? Math.max(0, payable - paid));
+}
+
+function fromPay(payment: PayrollPayment | null): PayrollPayValues {
+  const remaining = remainingToPay(payment);
+  return {
+    walletId: '',
+    date: today(),
+    amount: remaining > 0 ? (remaining / 100).toFixed(2).replace('.', ',') : '',
+  };
 }
 
 export interface PayrollPayModalProps {
@@ -53,7 +72,7 @@ export interface PayrollPayModalProps {
 }
 
 /**
- * Pay accrual: POST /payroll/{id}/pay — создаёт расходную операцию на netAmount.
+ * Pay accrual: POST /payroll/{id}/pay — создаёт расходную операцию на переданную сумму (по умолчанию остаток начисления).
  * Валюта кошелька должна совпадать с валютой начисления, иначе 422.
  */
 export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps) {
@@ -62,26 +81,31 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
 
   const form = useForm<PayrollPayValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: fromPay(),
+    defaultValues: fromPay(null),
   });
 
   // Диалог переиспользуется для разных начислений — сбрасываем кошелёк и дату.
   useEffect(() => {
     if (open) {
-      form.reset(fromPay());
+      form.reset(fromPay(payment));
     }
-  }, [open, form]);
+  }, [open, payment, form]);
 
   const submit = form.handleSubmit(async (values) => {
     if (!payment) return;
+    const amountKopecks = parseRublesInput(values.amount);
+    if (amountKopecks === null || amountKopecks <= 0) {
+      form.setError('amount', { message: 'Укажите корректную сумму' });
+      return;
+    }
     try {
       await payMutation.mutateAsync({
         id: payment.id,
-        payload: { walletId: Number(values.walletId), date: values.date },
+        payload: { walletId: Number(values.walletId), date: values.date, amount: amountKopecks },
       });
       notifySuccess(
         'Выплата проведена',
-        `${payment.employeeName} · ${formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)}`,
+        `${payment.employeeName} · ${formatKopecks(amountKopecks, payment.currency)}`,
       );
       onClose();
     } catch (error) {
@@ -114,15 +138,25 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
           <div className={styles.stack}>
             <p className={styles.hint}>
               {payment
-                ? `${payment.employeeName} · ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} · к выплате ${formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)}`
+                ? `${payment.employeeName} · ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} · начислено на руки ${formatKopecks(payment.netAmount, payment.currency)} · остаток к выплате ${formatKopecks(remainingToPay(payment), payment.currency)} · сумма может включать погашение прежней задолженности сотрудника`
                 : '—'}
             </p>
+            <div className={styles.field}>
+              <span className={styles.label}>Сумма выплаты</span>
+              <TextInput
+                value={form.watch('amount') /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
+                onUpdate={(value) => form.setValue('amount', value, { shouldValidate: true })}
+                placeholder="Например: 100 000"
+                errorMessage={form.formState.errors.amount?.message}
+                qa="payroll-pay-amount"
+              />
+            </div>
             <div className={styles.field}>
               <Select
                 label="Кошелёк"
                 width="max"
                 placeholder="Не выбран"
-                value={form.watch('walletId') === '' ? [] : [form.watch('walletId')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
+                value={form.watch('walletId') === '' ? [] : [form.watch('walletId')]}
                 options={walletOptions}
                 onUpdate={(value) => form.setValue('walletId', value[0] ?? '', { shouldValidate: true })}
                 errorMessage={form.formState.errors.walletId?.message}
