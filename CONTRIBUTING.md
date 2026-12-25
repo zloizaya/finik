@@ -418,7 +418,7 @@ make test-e2e
 
 ## CI
 
-GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) запускается только для `main`: на push в `main`, в pull request с базовой веткой `main` (ручной PR `dev -> main`), а также вручную из `main`. В `dev` и ветках задач workflow не запускаются — проверки перед PR выполняются локально. Он проверяет:
+GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) запускается только из `main`: на push в `main` (после ручного merge `dev -> main`) и вручную через `workflow_dispatch` из `main`. В `dev`, ветках задач и pull request workflow не запускаются — проверки перед PR выполняются локально. Он проверяет:
 
 - **backend:** `composer validate --strict`, `composer install`, `php bin/finik-modules check`, `composer yii-config-rebuild`, `php -l` по исходникам, `composer-dependency-analyser`, PHPStan (level 6), наборы модулей `core`/`core+uis`/`core+all`;
 - **frontend:** `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint`, `bun run test` (Vitest), production-сборку `bun run build`.
@@ -448,7 +448,7 @@ GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) зап
 ### Ревью и слияние
 
 - PR должен пройти ревью мейнтейнера; все замечания должны быть разрешены.
-- Для PR в `dev` проверки выполняются локально (CI для `dev` не запускается). Для ручного PR `dev -> main` CI (`modules-ci`) должен пройти успешно.
+- Для PR в `dev` и ручного PR `dev -> main` проверки выполняются локально (CI на PR не запускается). `modules-ci` запускается только на push в `main` после ручного merge (либо вручную из `main`).
 - PR из feature/fix-веток вливаются в `dev` после локальных проверок и ревью. PR `dev -> main` создаётся и вливается **только вручную** после проверки; прямой push в `main` запрещён.
 
 ## Лицензирование вклада
