@@ -45,12 +45,10 @@ import {
 } from '../api/transaction-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { MoneyWithBase } from '../../currency/ui/money-with-base';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
-import { useAllArticlesQuery } from '../../articles/api/articles-api';
-import { filterArticlesForCategory } from '../../../entities/article';
 import { useAllProductsQuery } from '../../inventory/api/inventory-api';
 import { useAllEmployeesQuery } from '../../payroll/api/payroll-api';
 import { DepartmentSelect } from '../../departments/ui/department-select';
@@ -75,7 +73,6 @@ const transactionSchema = z.object({
   description: z.string().max(MAX_TEXT_LENGTH, `Не больше ${MAX_TEXT_LENGTH} символов`),
   counterpartyId: z.string(),
   projectId: z.string(),
-  articleId: z.string(),
   productId: z.string(),
   employeeId: z.string(),
   departmentId: z.string(),
@@ -144,9 +141,7 @@ export function TransactionFormModal({
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
-  const categoriesQuery = useCategoriesQuery(type);
   const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
-  const articlesQuery = useAllArticlesQuery(type, open);
   const productsQuery = useAllProductsQuery({}, open);
   const employeesQuery = useAllEmployeesQuery(open);
   const createMutation = useCreateTransactionMutation();
@@ -167,7 +162,6 @@ export function TransactionFormModal({
       description: '',
       counterpartyId: '',
       projectId: '',
-      articleId: '',
       productId: '',
       employeeId: '',
       departmentId: '',
@@ -187,7 +181,6 @@ export function TransactionFormModal({
         counterpartyId:
           transaction.counterpartyId === null ? '' : String(transaction.counterpartyId),
         projectId: transaction.projectId === null ? '' : String(transaction.projectId),
-        articleId: transaction.articleId === null ? '' : String(transaction.articleId),
         productId: transaction.productId === null ? '' : String(transaction.productId),
         employeeId: transaction.employeeId === null ? '' : String(transaction.employeeId),
         departmentId: transaction.departmentId === null ? '' : String(transaction.departmentId),
@@ -202,7 +195,6 @@ export function TransactionFormModal({
         description: '',
         counterpartyId: '',
         projectId: initialProjectId === null ? '' : String(initialProjectId),
-        articleId: '',
         productId: '',
         employeeId: '',
         departmentId: '',
@@ -211,9 +203,6 @@ export function TransactionFormModal({
     }
   }, [open, isEdit, transaction, initialProjectId, initialWalletId, form]);
 
-  // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
-  const selectedCategoryId = form.watch('categoryId');
-
   const walletOptions = useMemo(
     () =>
       (walletsQuery.data?.items ?? []).map((wallet) => ({
@@ -221,17 +210,6 @@ export function TransactionFormModal({
         content: `${wallet.name} · ${wallet.currency}`,
       })),
     [walletsQuery.data],
-  );
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: '', content: 'Без категории' },
-      ...(categoriesQuery.data?.items ?? []).map((category) => ({
-        value: String(category.id),
-        content: category.name,
-      })),
-    ],
-    [categoriesQuery.data],
   );
 
   const counterpartyOptions = useMemo(
@@ -261,7 +239,6 @@ export function TransactionFormModal({
     if (!template) return;
     form.reset({
       ...transactionTemplateToFormPatch(template, today()),
-      articleId: '',
       productId: '',
       employeeId: '',
       departmentId: '',
@@ -296,21 +273,6 @@ export function TransactionFormModal({
       onError: (error) => notifyError('Не удалось сохранить шаблон', error.message),
     });
   };
-
-  const articleOptions = useMemo(
-    () => [
-      { value: '', content: 'Без статьи' },
-      ...filterArticlesForCategory(
-        articlesQuery.data ?? [],
-        selectedCategoryId === '' ? null : Number(selectedCategoryId),
-        type,
-      ).map((article) => ({
-        value: String(article.id),
-        content: article.name,
-      })),
-    ],
-    [articlesQuery.data, selectedCategoryId, type],
-  );
 
   const productOptions = useMemo(
     () => [
@@ -352,7 +314,6 @@ export function TransactionFormModal({
           description: description === '' ? null : description,
           vatRate: values.vatRate,
           projectId: values.projectId === '' ? null : Number(values.projectId),
-          articleId: values.articleId === '' ? null : Number(values.articleId),
           productId: values.productId === '' ? null : Number(values.productId),
           employeeId: values.employeeId === '' ? null : Number(values.employeeId),
           departmentId: values.departmentId === '' ? null : Number(values.departmentId),
@@ -371,7 +332,6 @@ export function TransactionFormModal({
             values.counterpartyId === '' ? null : Number(values.counterpartyId),
           vatRate: values.vatRate,
           projectId: values.projectId === '' ? null : Number(values.projectId),
-          articleId: values.articleId === '' ? null : Number(values.articleId),
           productId: values.productId === '' ? null : Number(values.productId),
           employeeId: values.employeeId === '' ? null : Number(values.employeeId),
           departmentId: values.departmentId === '' ? null : Number(values.departmentId),
@@ -478,18 +438,14 @@ export function TransactionFormModal({
               qa="transaction-wallet-select"
             />
 
-            <Select
+            <CategorySelect
               label="Категория"
               placeholder="Без категории"
-              value={[categoryId]}
-              options={categoryOptions}
-              loading={categoriesQuery.isLoading}
+              type={type}
+              value={categoryId === '' ? null : Number(categoryId)}
+              onChange={(next) => form.setValue('categoryId', next === null ? '' : String(next))}
               disabled={isEdit}
-              onUpdate={(value) => {
-                const next = value[0] ?? '';
-                if (next !== form.getValues('categoryId')) form.setValue('articleId', '');
-                form.setValue('categoryId', next);
-              }}
+              enabled={open}
               validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
               errorMessage={form.formState.errors.categoryId?.message}
               width="max"
@@ -558,18 +514,6 @@ export function TransactionFormModal({
                   }
                   enabled={open}
                   qa="transaction-project-select"
-                />
-
-                <Select
-                  label="Статья"
-                  placeholder="Без статьи"
-                  value={form.watch('articleId') === '' ? [] : [form.watch('articleId')]}
-                  options={articleOptions}
-                  loading={articlesQuery.isLoading}
-                  filterable
-                  onUpdate={(value) => form.setValue('articleId', value[0] ?? '')}
-                  width="max"
-                  qa="transaction-article-select"
                 />
 
                 <Select

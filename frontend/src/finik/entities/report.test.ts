@@ -51,19 +51,6 @@ describe('incomeStatementFromApi', () => {
     expect(report.methodology?.taxesBasis).toBe('cash');
   });
 
-  it('maps income and expense totals by article', () => {
-    const report = incomeStatementFromApi({
-      ...base,
-      incomeByArticle: [{ articleId: 4, articleName: 'Услуги', amount: 120_000 }],
-      expenseByArticle: [{ articleId: null, articleName: 'Без статьи', amount: 30_000 }],
-    });
-
-    expect(report.incomeByArticle[0].amount).toBe(120_000);
-    expect(report.incomeByArticle[0].articleName).toBe('Услуги');
-    expect(report.expenseByArticle[0].articleId).toBeNull();
-    expect(report.expenseByArticle[0].articleName).toBe('Без статьи');
-  });
-
   it('keeps a null margin and defaults missing EBITDA fields to zero', () => {
     const report = incomeStatementFromApi(base);
 

@@ -720,34 +720,6 @@ Query-параметры:
 
 ---
 
-## 3.1. Article — статьи аналитики
-
-Статья — управленческая аналитика дохода/расхода (отчёт «По статьям»).
-Доступ по умолчанию: **admin** и **manager**; бухгалтер получает `403`.
-
-| Метод | Путь | Назначение |
-|-------|------|------------|
-| GET | `/articles` | список (`page`, `perPage`, `type`, `categoryId`, `search`, `isActive`) |
-| POST | `/articles` | создать (поддерживает `Idempotency-Key`) |
-| GET | `/articles/{id}` | статья по id |
-| PATCH | `/articles/{id}` | изменить |
-| DELETE | `/articles/{id}` | мягкое удаление |
-| POST | `/articles/{id}/restore` | восстановить |
-
-Поля: `name` (до 255), `type` (`income|expense`), `categoryId` (nullable),
-`isActive` (по умолчанию `true`), `description` (nullable). В ответе также
-`categoryName`, `createdAt`, `updatedAt`.
-
-Имя уникально в разрезе типа без учёта регистра: `UNIQUE (lower(name), type)`.
-Если `categoryId` задан, категория должна существовать и совпадать по типу
-со статьёй, иначе `422`. Статья без категории подходит к операциям с любой
-категорией.
-
-**Ошибки:** `404` — статья/категория не найдена; `409` — имя занято;
-`422` — валидация или несовпадение типа категории; `403` — нет доступа.
-
----
-
 ## 4. Transaction — операции
 
 Доступ по умолчанию: **admin** и **manager**.
@@ -874,7 +846,6 @@ Query-параметры (все опциональны):
 | `vatRate` | integer 0–100 \| null | нет | Ставка НДС, % |
 | `vatIncluded` | boolean | нет | НДС включён в `amount` (по умолчанию `true`) |
 | `projectId` | integer > 0 \| null | нет | ID проекта |
-| `articleId` | integer > 0 \| null | нет | ID статьи аналитики |
 | `productId` | integer > 0 \| null | нет | ID товара |
 | `employeeId` | integer > 0 \| null | нет | ID сотрудника |
 
@@ -883,11 +854,8 @@ Query-параметры (все опциональны):
 Результат возвращается в `vatAmount`, `netAmount`, `grossAmount` и
 пересчитывается при каждом изменении `amount`, `vatRate` или `vatIncluded`.
 
-`articleId/productId/employeeId` — необязательная аналитика операции. Статья
-должна совпадать по типу с операцией; если у статьи задана категория, она
-должна совпадать с `categoryId` операции. Статья без категории допустима с
-любой категорией. Нарушение — `422`. В ответе возвращаются `articleName`,
-`productName`, `employeeName`.
+`productId/employeeId` — необязательная аналитика операции. Нарушение — `422`.
+В ответе возвращаются `productName`, `employeeName`.
 
 **Ответ `201`:** созданная операция.
 
@@ -961,10 +929,9 @@ Query-параметры (все опциональны):
 Контрагент и категория через `PATCH` не меняются (см. `/{id}/category`); поля
 НДС обновляются с пересчётом `vatAmount`/`netAmount`/`grossAmount`.
 
-Аналитика `articleId/productId/employeeId` может быть передана в `PATCH`: если
+Аналитика `productId/employeeId` может быть передана в `PATCH`: если
 передан хотя бы один из ключей, сохраняется весь набор (непереданные поля
-сбрасываются в `null`). Правила совместимости статьи и категории те же, что
-при создании.
+сбрасываются в `null`).
 
 **Ответ `200`:** обновлённая операция.
 
@@ -1387,21 +1354,12 @@ Query-параметры (`from`/`to` обязательные):
     "expenseByCategory": [
       { "categoryId": 7, "categoryName": "Рестораны", "amount": 120000 }
     ],
-    "incomeByArticle": [
-      { "articleId": 4, "articleName": "Выручка услуг", "amount": 200000 }
-    ],
-    "expenseByArticle": [
-      { "articleId": null, "articleName": "Без статьи", "amount": 120000 }
-    ],
     "warnings": []
   }
 }
 ```
 
 Для операций без категории `categoryName` = `"Без категории"`, `categoryId` = `null`.
-Разбивки `incomeByArticle`/`expenseByArticle` устроены так же; операции без
-статьи попадают в строку `articleName = "Без статьи"`, `articleId = null`.
-Ключи `incomeByCategory`/`expenseByCategory` сохранены без изменений.
 В режиме `method=accrual` счета попадают в ту же строку «Без категории»
 (`categoryId = null`).
 
@@ -8103,7 +8061,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 При миграции старые описания вида `Тип: Звонок · Время: 10:00` переносятся в
 `tasks.type_id`, текст `description` не меняется; неизвестные метки дают `null`.
 
-Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled` — legacy-поле, синхронизируется со стадией), `stageId`, `stage` (`{id, workspaceId, name, color, sortOrder}|null`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
+`assignees` (`[{id, name}]` в порядке назначения), а legacy-поля `assigneeId`/`assigneeName` — первый исполнитель; `assigneeId` остаётся основным исполнителем и синхронизируется с первым элементом списка. Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled` — legacy-поле, синхронизируется со стадией), `stageId`, `stage` (`{id, workspaceId, name, color, sortOrder}|null`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `assigneeName`, `assignees`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
 
 ### Рабочие пространства задач
 
@@ -8118,9 +8076,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 Пространство задачи меняется через `PATCH /tasks/{id}` (`workspaceId`,
 алиас `workspace_id`); при создании без пространства задача попадает в
 дефолтное. `GET /tasks` и `GET /tasks/board` принимают фильтр `workspaceId`.
-`mine=assignee` — задачи, где текущий пользователь строго исполнитель (не
-автор), без фильтра по пространству; прежний `mine=1` (исполнитель или автор)
-сохранён для проектной вкладки.
+`mine=assignee` — задачи, где текущий пользователь является исполнителем (включая `task_assignees` и legacy `assignee_id`), либо участником проекта-владельца задачи в любой проектной роли (`manager`, `member`, `viewer`), без фильтра по пространству. Прежний `mine=1` (исполнитель или автор) также включает задачи проектов, где пользователь состоит в команде. Видимость задач синхронизирована с этим правилом: участник проекта может открыть задачу и видеть её вне фильтра. Руководитель проекта (проектная роль `manager`) может редактировать его задачи наряду с автором, исполнителем, admin и manager; `member` и `viewer` — только читать. `GET /tasks` и `GET /tasks/board` возвращают для задач всех пространств одинаковый набор полей, включая `assignees` и legacy `assigneeId`/`assigneeName`.
 
 | Метод | Путь | Право |
 |-------|------|-------|
@@ -8174,8 +8130,16 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
 
 `POST/PATCH /tasks` принимает опциональный `typeId` (для обратной совместимости
-без типа задача создаётся с `null`). Доска, контроли и лента сделки отдают
-`taskTypeId`/`taskType`; в ленте ключ `type` остаётся признаком элемента (`task`).
+без типа задача создаётся с `null`). Несколько исполнителей задаются массивом
+`assigneeIds` (приоритет над legacy `assignee_id`/`assigneeId`); дубликаты
+дедуплицируются с сохранением порядка, несуществующий пользователь даёт `422`.
+Пустой `assigneeIds: []` допустим и очищает исполнителей; отсутствие полей
+исполнителей в `PATCH` оставляет список без изменений. `POST /tasks/{id}/assign`
+также принимает `assigneeIds` или legacy `assignee_id`. Все изменения синхронизируют
+`tasks.assignee_id` с первым исполнителем (или `null`) в одной транзакции с
+`task_assignees`; миграция `20270110.120000_0_default_add_task_assignees`
+бэкфилит прежние `assignee_id`. Доска, контроли и лента сделки отдают
+`taskTypeId`/`taskType` и `assignees`; в ленте ключ `type` остаётся признаком элемента (`task`).
 Композеры задач в сделке, проекте, контакте и подзадачах отправляют `typeId`;
 лента сделки показывает `taskType`, а для старых задач без `type_id` —
 legacy-метку `Тип: …` из описания (текст описания не перезаписывается).

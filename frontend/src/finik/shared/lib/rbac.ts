@@ -66,11 +66,6 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'category/index',
     probe: () => apiRequest('/categories?perPage=1', probeOptions),
   },
-  articles: {
-    key: 'articles',
-    routeName: 'article/index',
-    probe: () => apiRequest('/articles?perPage=1', probeOptions),
-  },
 
   departments: {
     key: 'departments',
@@ -382,7 +377,6 @@ async function probeSection(section: SectionDefinition): Promise<boolean> {
 const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   wallets: 'wallet',
   categories: 'category',
-  articles: 'article',
   departments: 'department',
   transactions: 'transaction',
   'transaction-templates': 'transaction-template',

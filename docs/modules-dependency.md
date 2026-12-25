@@ -35,7 +35,6 @@
 | budget | Budget | budget | — | — |
 | fund | Fund | fund | — | — |
 | category | Category | category | — | — |
-| article | Article | article | — | — |
 | transaction-template | TransactionTemplate | transaction-template | transaction | — |
 | department | Department | department | — | — |
 | report | Report | report | — | — |

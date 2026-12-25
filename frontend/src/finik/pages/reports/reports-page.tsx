@@ -291,30 +291,6 @@ function PnlSection({ from, to, projectId, resetAction }: PeriodRange & { projec
         />
       </div>
 
-      <div className={styles.tablesGrid}>
-        <SplitTableCard
-          title="Доходы по статьям"
-          splits={data.incomeByArticle.map((split) => ({
-            categoryId: split.articleId,
-            categoryName: split.articleName,
-            amount: split.amount,
-          }))}
-          qa="pnl-table-income-articles"
-          emptyDescription="Нет доходов по статьям за выбранный период"
-          resetAction={resetAction}
-        />
-        <SplitTableCard
-          title="Расходы по статьям"
-          splits={data.expenseByArticle.map((split) => ({
-            categoryId: split.articleId,
-            categoryName: split.articleName,
-            amount: split.amount,
-          }))}
-          qa="pnl-table-expense-articles"
-          emptyDescription="Нет расходов по статьям за выбранный период"
-          resetAction={resetAction}
-        />
-      </div>
     </div>
   );
 }

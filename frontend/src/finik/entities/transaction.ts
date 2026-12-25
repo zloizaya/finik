@@ -40,8 +40,6 @@ export interface Transaction {
   projectId: number | null;
   departmentId: number | null;
   departmentName: string | null;
-  articleId: number | null;
-  articleName: string | null;
   productId: number | null;
   productName: string | null;
   employeeId: number | null;
@@ -69,8 +67,6 @@ export function transactionFromApi(raw: {
   vatRate: number | null;
   transferGroupId: number | null;
   projectId: number | null;
-  articleId?: number | null;
-  articleName?: string | null;
   productId?: number | null;
   productName?: string | null;
   employeeId?: number | null;
@@ -100,8 +96,6 @@ export function transactionFromApi(raw: {
     projectId: raw.projectId,
     departmentId: raw.departmentId ?? null,
     departmentName: raw.departmentName ?? null,
-    articleId: raw.articleId ?? null,
-    articleName: raw.articleName ?? null,
     productId: raw.productId ?? null,
     productName: raw.productName ?? null,
     employeeId: raw.employeeId ?? null,

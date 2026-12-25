@@ -41,6 +41,7 @@ import { useLegalEntityScopeStore } from '../../features/legal-entity/model/lega
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
+  taskAssigneesOf,
   type TaskPriority,
 } from '../../entities/task';
 import type { TaskWorkspace } from '../../entities/task-workspace';
@@ -55,6 +56,7 @@ import {
   useTasksWorkspaceStore,
   type TasksWorkspaceSelection,
 } from '../../features/tasks/model/tasks-workspace-store';
+import { TaskAssigneesSelect, type TaskAssigneeOption } from '../../features/tasks/ui/task-assignees-select';
 import { TaskColumn } from '../../features/tasks/ui/task-column';
 import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
@@ -185,6 +187,15 @@ export function TasksPage() {
     return map;
   }, [meQuery.data, usersQuery.data]);
 
+  const assigneeOptions = useMemo<TaskAssigneeOption[]>(
+    () =>
+      Array.from(assigneeNames.entries()).map(([value, label]) => ({
+        value,
+        label,
+      })),
+    [assigneeNames],
+  );
+
   const allTasks = useMemo(
     () => Object.values(board?.columns ?? {}).flat(),
     [board],
@@ -254,7 +265,9 @@ export function TasksPage() {
       task.stage?.name ?? TASK_STATUS_LABELS[task.status],
       TASK_PRIORITY_LABELS[task.priority],
       task.dueDate ?? '',
-      (task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined) ?? '',
+      taskAssigneesOf(task, assigneeNames)
+        .map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`)
+        .join(', '),
     ]);
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
     triggerBlobDownload(
@@ -464,6 +477,8 @@ export function TasksPage() {
         creating={create.isPending}
         workspaces={workspaces}
         defaultWorkspaceId={defaultWorkspaceId}
+        assigneeOptions={assigneeOptions}
+        canPickAssignees={canListUsers}
         onClose={() => setCreateOpen(false)}
         onCreate={(payload) =>
           create.mutate(payload, {
@@ -505,6 +520,8 @@ function CreateTaskDialog({
   creating,
   workspaces,
   defaultWorkspaceId,
+  assigneeOptions,
+  canPickAssignees,
   onClose,
   onCreate,
 }: {
@@ -512,6 +529,8 @@ function CreateTaskDialog({
   creating?: boolean;
   workspaces: TaskWorkspace[];
   defaultWorkspaceId: number | null;
+  assigneeOptions: TaskAssigneeOption[];
+  canPickAssignees: boolean;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -521,6 +540,7 @@ function CreateTaskDialog({
     typeId?: number | null;
     workspaceId?: number | null;
     stageId?: number | null;
+    assigneeIds?: number[];
   }) => void;
 }) {
   const [title, setTitle] = useState('');
@@ -530,6 +550,7 @@ function CreateTaskDialog({
   const [workspaceId, setWorkspaceId] = useState<number | null>(defaultWorkspaceId);
   const [stageId, setStageId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
+  const [assigneeIds, setAssigneeIds] = useState<number[]>([]);
   // Справочник пространств может догрузиться уже после открытия диалога.
   const effectiveWorkspaceId =
     workspaceId !== null && workspaces.some((workspace) => workspace.id === workspaceId)
@@ -552,6 +573,7 @@ function CreateTaskDialog({
     setWorkspaceId(defaultWorkspaceId);
     setStageId(null);
     setDueDate(null);
+    setAssigneeIds([]);
     onClose();
   };
 
@@ -566,6 +588,7 @@ function CreateTaskDialog({
       workspaceId: effectiveWorkspaceId,
       stageId: effectiveStageId,
       due_date: dueDate ? toApiDate(dueDate) : null,
+      assigneeIds,
     });
   };
 
@@ -637,6 +660,19 @@ function CreateTaskDialog({
                 qa="task-type"
               />
             </div>
+            {canPickAssignees ? (
+              <div className={styles.createField}>
+                <Text variant="caption-2" color="secondary">
+                  Исполнители
+                </Text>
+                <TaskAssigneesSelect
+                  value={assigneeIds}
+                  onChange={setAssigneeIds}
+                  options={assigneeOptions}
+                  qa="task-create-assignees"
+                />
+              </div>
+            ) : null}
             <div className={styles.createField}>
               <Text variant="caption-2" color="secondary">
                 Пространство

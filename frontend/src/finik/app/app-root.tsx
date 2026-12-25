@@ -86,10 +86,6 @@ const CategoriesPage = dynamic(
   () => import('../pages/categories/categories-page').then((module) => module.CategoriesPage),
   { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
 );
-const ArticlesPage = dynamic(
-  () => import('../pages/articles/articles-page').then((module) => module.ArticlesPage),
-  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
-);
 const DepartmentsPage = dynamic(
   () => import('../pages/departments/departments-page').then((module) => module.DepartmentsPage),
   { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
@@ -319,7 +315,6 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
   categories: 'category',
-  articles: 'article',
   departments: 'department',
   transactions: 'transaction',
   transaction: 'transaction',
@@ -395,7 +390,6 @@ const ROUTE_SECTION: Record<
   wallets: 'wallets',
   wallet: 'wallets',
   categories: 'categories',
-  articles: 'articles',
   departments: 'departments',
   transactions: 'transactions',
   transaction: 'transactions',
@@ -473,7 +467,6 @@ const ROUTE_PAGE: Record<
   wallets: () => <WalletsPage />,
   wallet: () => <WalletDetailPage />,
   categories: () => <CategoriesPage />,
-  articles: () => <ArticlesPage />,
   departments: () => <DepartmentsPage />,
   transactions: () => <TransactionsPage />,
   transaction: () => <TransactionDetailPage />,

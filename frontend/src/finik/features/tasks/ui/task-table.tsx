@@ -21,6 +21,7 @@ import {
   type ColumnOption,
 } from '../../../shared/ui';
 import { TaskStageBadge } from './task-stage-badge';
+import { TaskAssignees } from './task-assignees';
 import { TaskTypeBadge } from './task-type-badge';
 import styles from './task-table.module.css';
 
@@ -178,10 +179,7 @@ export function TaskTable({
       id: 'assignee',
       name: 'Исполнитель',
       width: 180,
-      template: (task) =>
-        (task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined) ?? (
-          <Text color="secondary">—</Text>
-        ),
+      template: (task) => <TaskAssignees task={task} assigneeNames={assigneeNames} />,
     },
   ];
 

@@ -46,6 +46,8 @@ const FIELD_LABELS: Record<string, string> = {
   description: 'Описание',
   assigneeId: 'Исполнитель',
   assignee_id: 'Исполнитель',
+  assigneeIds: 'Исполнители',
+  assignee_ids: 'Исполнители',
   authorId: 'Автор',
   author_id: 'Автор',
   dueDate: 'Срок',

@@ -97,8 +97,6 @@ export interface MockTransaction {
   projectId?: number | null;
   departmentId?: number | null;
   departmentName?: string | null;
-  articleId?: number | null;
-  articleName?: string | null;
   productId?: number | null;
   productName?: string | null;
   employeeId?: number | null;
@@ -243,6 +241,7 @@ export interface MockTask {
   priority?: string;
   dueDate?: string | null;
   assigneeId?: number | null;
+  assignees?: Array<{ id: number; name?: string | null }>;
   authorId?: number | null;
   projectId?: number | null;
   entityType?: string | null;
@@ -1357,6 +1356,18 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const workspaceId = task.workspaceId ?? defaultTaskWorkspace?.id ?? null;
     const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
     const stageId = resolveTaskStageId(task, workspaceId);
+    const rawAssignees =
+      task.assignees && task.assignees.length > 0
+        ? task.assignees
+        : task.assigneeId !== null && task.assigneeId !== undefined
+          ? [{ id: task.assigneeId, name: null }]
+          : [];
+    const assignees = rawAssignees.map((assignee) => ({
+      id: assignee.id,
+      name: assignee.name ?? `Пользователь #${assignee.id}`,
+    }));
+    const assigneeId = assignees[0]?.id ?? null;
+    const assigneeName = assignees[0]?.name ?? null;
 
     return {
       id: task.id,
@@ -1368,7 +1379,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       priority: task.priority ?? 'normal',
       dueDate: task.dueDate ?? null,
       completedAt: null,
-      assigneeId: task.assigneeId ?? null,
+      assigneeId,
+      assigneeName,
+      assignees,
       authorId: task.authorId ?? ROLE_USER_ID[role],
       projectId: task.projectId ?? null,
       counterpartyId: null,
@@ -1414,7 +1427,14 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (stageId && String(task.stageId ?? '') !== stageId) return false;
       if (priority && task.priority !== priority) return false;
       if (workspaceId && String(task.workspaceId ?? '') !== workspaceId) return false;
-      if (mine === 'assignee' && Number(task.assigneeId ?? 0) !== ROLE_USER_ID[role]) return false;
+      const currentUserId = ROLE_USER_ID[role];
+      const assigneeIds = Array.isArray(task.assignees)
+        ? task.assignees.map((assignee) => Number(assignee.id))
+        : [];
+      const isAssignee =
+        assigneeIds.includes(currentUserId) || Number(task.assigneeId ?? 0) === currentUserId;
+      if (mine === 'assignee' && !isAssignee) return false;
+      if (mine === '1' && !isAssignee && Number(task.authorId ?? 0) !== currentUserId) return false;
       if (query !== '' && !String(task.title).toLowerCase().includes(query)) return false;
 
       return true;
@@ -2638,8 +2658,6 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         projectId: transaction.projectId ?? null,
         departmentId: transaction.departmentId ?? null,
         departmentName: transaction.departmentName ?? null,
-        articleId: transaction.articleId ?? null,
-        articleName: transaction.articleName ?? null,
         productId: transaction.productId ?? null,
         productName: transaction.productName ?? null,
         employeeId: transaction.employeeId ?? null,
@@ -4215,6 +4233,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         priority?: string;
         due_date?: string | null;
         assignee_id?: number | null;
+        assigneeIds?: number[];
+        assignee_ids?: number[];
         project_id?: number | null;
         typeId?: number | null;
         workspaceId?: number | null;
@@ -4241,13 +4261,27 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           });
         }
       }
+      const requestedAssignees = body.assigneeIds ?? body.assignee_ids;
+      const createAssigneeIds =
+        Array.isArray(requestedAssignees)
+          ? Array.from(
+              new Set(
+                requestedAssignees
+                  .map((value) => Number(value))
+                  .filter((value) => Number.isInteger(value) && value > 0),
+              ),
+            )
+          : body.assignee_id !== undefined && body.assignee_id !== null
+            ? [Number(body.assignee_id)]
+            : [];
       const created = presentMockTask({
         id: taskNextId++,
         title,
         description: body.description ?? null,
         priority: body.priority ?? 'normal',
         dueDate: body.due_date ?? null,
-        assigneeId: body.assignee_id ?? null,
+        assigneeId: createAssigneeIds[0] ?? null,
+        assignees: createAssigneeIds.map((id) => ({ id, name: `Пользователь #${id}` })),
         projectId: body.project_id ?? null,
         entityType: body.entity_type ?? null,
         entityId: body.entity_id ?? null,
@@ -4359,6 +4393,25 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       } else if (stageId !== undefined && stageId !== null && !mockTaskStages.some((stage) => stage.id === stageId && stage.workspaceId === workspaceId)) {
         return json(route, 422, { status: 'failed', error_message: 'stageId: Invalid task stage.', error_data: { stageId: ['Invalid task stage.'] } });
       }
+      const requestedPatchAssignees = body.assigneeIds ?? body.assignee_ids;
+      const currentAssignees = Array.isArray(current.assignees)
+        ? (current.assignees as Array<{ id: number; name?: string | null }>)
+        : current.assigneeId !== null && current.assigneeId !== undefined
+          ? [{ id: Number(current.assigneeId), name: current.assigneeName as string | null }]
+          : [];
+      const patchAssigneeIds = Array.isArray(requestedPatchAssignees)
+        ? Array.from(
+            new Set(
+              requestedPatchAssignees
+                .map((value) => Number(value))
+                .filter((value) => Number.isInteger(value) && value > 0),
+            ),
+          )
+        : body.assignee_id !== undefined
+          ? body.assignee_id === null || body.assignee_id === ''
+            ? []
+            : [Number(body.assignee_id)]
+          : currentAssignees.map((assignee) => Number(assignee.id));
       const next = presentMockTask({
         id,
         title: body.title !== undefined ? String(body.title) : String(current.title),
@@ -4366,7 +4419,13 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         status: String(current.status ?? 'todo'),
         priority: body.priority !== undefined ? String(body.priority) : String(current.priority ?? 'normal'),
         dueDate: body.due_date !== undefined ? (body.due_date as string | null) : ((current.dueDate as string | null) ?? null),
-        assigneeId: body.assignee_id !== undefined ? (body.assignee_id as number | null) : ((current.assigneeId as number | null) ?? null),
+        assigneeId: patchAssigneeIds[0] ?? null,
+        assignees: patchAssigneeIds.map((assigneeId) => ({
+          id: assigneeId,
+          name:
+            currentAssignees.find((assignee) => Number(assignee.id) === assigneeId)?.name ??
+            `Пользователь #${assigneeId}`,
+        })),
         authorId: (current.authorId as number | null) ?? null,
         projectId: body.project_id !== undefined ? (body.project_id as number | null) : ((current.projectId as number | null) ?? null),
         typeId: body.typeId !== undefined ? (body.typeId as number | null) : ((current.taskTypeId as number | null) ?? null),

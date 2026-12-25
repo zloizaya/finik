@@ -47,6 +47,7 @@ import { currentTaskId, navigate, navigateToTask } from '../../app/router';
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
+  taskAssigneesOf,
   taskTypeIdOf,
   type Task,
   type TaskPriority,
@@ -67,6 +68,8 @@ import {
   useTaskWorkspacesQuery,
   useUpdateTaskMutation,
 } from '../../features/tasks/api/tasks-api';
+import { TaskAssignees } from '../../features/tasks/ui/task-assignees';
+import { TaskAssigneesSelect } from '../../features/tasks/ui/task-assignees-select';
 import { TaskDescription } from '../../features/tasks/ui/task-description';
 import { TaskChecklist } from '../../features/tasks/ui/task-checklist';
 import { TaskComments } from '../../features/tasks/ui/task-comments';
@@ -192,10 +195,6 @@ export function TaskDetailPage() {
   const projectName = task?.projectId ? (projectNames.get(task.projectId) ?? null) : null;
   const linkLabel = link?.entityType ? LINK_LABELS[link.entityType] ?? link.entityType : null;
   const groupLabel = projectName ?? (linkLabel ? `${linkLabel} #${link?.entityId ?? ''}` : 'Без проекта');
-  const assigneeName =
-    task?.assigneeId !== null && task?.assigneeId !== undefined
-      ? userNameById.get(task.assigneeId) ?? `User #${task.assigneeId}`
-      : 'Не назначен';
   const authorName =
     task?.authorId !== null && task?.authorId !== undefined
       ? userNameById.get(task.authorId) ?? `User #${task.authorId}`
@@ -511,10 +510,6 @@ export function TaskDetailPage() {
             ) : (
               <div className={styles.subtaskList} data-qa="task-subtasks">
                 {(subtasksQuery.data ?? []).map((subtask) => {
-                  const subAssignee =
-                    subtask.assigneeId !== null
-                      ? userNameById.get(subtask.assigneeId) ?? `User #${subtask.assigneeId}`
-                      : '—';
                   return (
                     <button
                       key={subtask.id}
@@ -535,7 +530,13 @@ export function TaskDetailPage() {
                         <Icon data={Calendar} size={14} />
                         {subtask.dueDate ? formatDateRu(subtask.dueDate) : 'Без срока'}
                       </span>
-                      <span className={styles.subtaskAssignee}>{subAssignee}</span>
+                      <span className={styles.subtaskAssignee}>
+                        <TaskAssignees
+                          task={subtask}
+                          assigneeNames={userNameById}
+                          mode="names"
+                        />
+                      </span>
                     </button>
                   );
                 })}
@@ -699,34 +700,26 @@ export function TaskDetailPage() {
 
             <SidebarField label="Исполнитель">
               {canListUsers ? (
-                <Select
-                  width="max"
-                  value={task.assigneeId ? [String(task.assigneeId)] : []}
-                  onUpdate={(values) => {
-                    const value = values[0];
+                <TaskAssigneesSelect
+                  value={taskAssigneesOf(task, userNameById).map((assignee) => assignee.id)}
+                  onChange={(assigneeIds) =>
                     update.mutate(
+                      { id: task.id, payload: { assigneeIds } },
                       {
-                        id: task.id,
-                        payload: { assignee_id: value ? Number(value) : null },
-                      },
-                      {
-                        onSuccess: () => notifySuccess('Исполнитель обновлён'),
+                        onSuccess: () => notifySuccess('Исполнители обновлены'),
                         onError: (error) =>
-                          notifyError('Не удалось обновить исполнителя', error.message),
+                          notifyError('Не удалось обновить исполнителей', error.message),
                       },
-                    );
-                  }}
-                  placeholder="Не назначен"
+                    )
+                  }
+                  options={(usersQuery.data ?? []).map((user) => ({
+                    value: Number(user.userId),
+                    label: userDisplayName(user),
+                  }))}
                   qa="task-assignee-select"
-                >
-                  {(usersQuery.data ?? []).map((user) => (
-                    <Select.Option key={user.userId} value={user.userId}>
-                      {userDisplayName(user)}
-                    </Select.Option>
-                  ))}
-                </Select>
+                />
               ) : (
-                <Text variant="body-1">{assigneeName}</Text>
+                <TaskAssignees task={task} assigneeNames={userNameById} mode="names" />
               )}
             </SidebarField>
 

@@ -33,7 +33,6 @@ use App\Module\Accounting\Domain\Enum\EntryStatus;
 use App\Module\Approval\Domain\Entity\ApprovalRequest;
 use App\Module\Approval\Domain\Entity\ApprovalRule;
 use App\Module\Approval\Domain\Enum\ApprovalStatus;
-use App\Module\Article\Domain\Entity\Article;
 use App\Module\Attachment\Domain\Entity\Attachment;
 use App\Module\Audit\Domain\Entity\AuditLog;
 use App\Module\Audit\Domain\Enum\AuditAction;
@@ -223,7 +222,6 @@ final class DemoDataSeeder
         $this->seedDepartments($legalEntityId, $adminId);
         $this->seedProjects($adminId);
         $this->seedContacts($adminId);
-        $this->seedArticles();
         $this->seedInventory();
         $this->seedEmployeeDocumentKinds();
         $this->seedEmployees($legalEntityId);
@@ -679,47 +677,6 @@ final class DemoDataSeeder
                 );
             }
         }
-    }
-
-    private function seedArticles(): void
-    {
-        $rent = $this->category('Аренда', 'expense');
-        $revenue = $this->category('Выручка от реализации', 'income');
-        $misc = $this->category('Прочие расходы', 'expense');
-
-        $this->ensure(
-            Article::class,
-            ['name' => 'Аренда офиса', 'type' => Article::TYPE_EXPENSE],
-            static fn(): Article => new Article(
-                'Аренда офиса',
-                Article::TYPE_EXPENSE,
-                $rent?->getId(),
-                true,
-                'Арендные платежи по договору Д-2026-002.',
-            ),
-        );
-        $this->ensure(
-            Article::class,
-            ['name' => 'Выручка по договорам', 'type' => Article::TYPE_INCOME],
-            static fn(): Article => new Article(
-                'Выручка по договорам',
-                Article::TYPE_INCOME,
-                $revenue?->getId(),
-                true,
-                'Поступления от реализации товаров и услуг.',
-            ),
-        );
-        $this->ensure(
-            Article::class,
-            ['name' => 'Хозяйственные расходы', 'type' => Article::TYPE_EXPENSE],
-            static fn(): Article => new Article(
-                'Хозяйственные расходы',
-                Article::TYPE_EXPENSE,
-                $misc?->getId(),
-                true,
-                'Канцелярия, мелкий инвентарь и прочие расходы.',
-            ),
-        );
     }
 
     private function seedInventory(): void

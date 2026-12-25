@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { taskFromApi, taskTypeIdOf, type Task } from './task';
+import { taskAssigneesOf, taskFromApi, taskTypeIdOf, type Task } from './task';
 import { taskTypeFromApi, taskTypeRefFromApi } from './task-type';
 
 const rawTask: Task = {
@@ -65,6 +65,35 @@ describe('task type mapping', () => {
       color: '#F59E0B',
       sortOrder: 30,
     });
+  });
+
+  it('maps multiple assignees and falls back to legacy assignee fields', () => {
+    const withAssignees = taskFromApi({
+      ...rawTask,
+      assignees: [
+        { id: 7, name: 'Иван Петров' },
+        { id: 8, name: 'Мария Иванова' },
+      ],
+    });
+    expect(withAssignees.assignees).toEqual([
+      { id: 7, name: 'Иван Петров' },
+      { id: 8, name: 'Мария Иванова' },
+    ]);
+    expect(taskAssigneesOf(withAssignees)).toEqual([
+      { id: 7, name: 'Иван Петров' },
+      { id: 8, name: 'Мария Иванова' },
+    ]);
+
+    const legacy = taskFromApi({
+      ...rawTask,
+      assigneeId: 9,
+      assigneeName: 'Пётр Сидоров',
+      assignees: undefined,
+    });
+    expect(taskAssigneesOf(legacy)).toEqual([{ id: 9, name: 'Пётр Сидоров' }]);
+    expect(taskAssigneesOf(legacy, new Map([[9, 'Фолбэк']]))).toEqual([
+      { id: 9, name: 'Пётр Сидоров' },
+    ]);
   });
 
   it('defaults optional task type fields to null', () => {

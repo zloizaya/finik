@@ -6,12 +6,14 @@ namespace App\Module\Task\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Module\Project\Domain\Service\ProjectAccessServiceInterface;
 use App\Module\Rbac\Domain\Service\RbacServiceInterface;
 use App\Module\Task\Api\Presenter\TaskPresenter;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Exception\TaskConflictException;
 use App\Module\Task\Domain\Exception\TaskNotFoundException;
 use App\Module\Task\Domain\Exception\TaskValidationException;
+use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
@@ -51,12 +53,20 @@ final readonly class TaskController
         private TaskStageRepositoryInterface $taskStages,
         private RbacServiceInterface $rbacService,
         private UserRepositoryInterface $users,
+        private ProjectAccessServiceInterface $projectAccess,
+        private TaskAssigneeRepositoryInterface $taskAssignees,
         private ResponseFactory $responseFactory,
     ) {}
 
     private function presenter(): TaskPresenter
     {
-        return new TaskPresenter($this->users, $this->taskTypes, $this->workspaces, $this->taskStages);
+        return new TaskPresenter(
+            $this->users,
+            $this->taskTypes,
+            $this->workspaces,
+            $this->taskStages,
+            $this->taskAssignees,
+        );
     }
 
     #[OA\Get(path: '/tasks', summary: 'Список задач', tags: ['Task'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]
@@ -89,21 +99,24 @@ final readonly class TaskController
             }
             $direction = ($query['direction'] ?? null) === 'desc' ? 'desc' : 'asc';
 
-            return $this->responseFactory->paginated(
-                $this->tasks->findPage(
-                    $filters,
-                    PaginationParams::fromQuery($query),
-                    $sort,
-                    $direction,
-                    ($filters['includeDeleted'] ?? false) === true,
-                ),
-                $presenter,
+            $page = $this->tasks->findPage(
+                $filters,
+                PaginationParams::fromQuery($query),
+                $sort,
+                $direction,
+                ($filters['includeDeleted'] ?? false) === true,
             );
+            $presenter->preload($page->getItems());
+
+            return $this->responseFactory->paginated($page, $presenter);
         }
+
+        $tasks = $this->tasks->findAll($filters, ($filters['includeDeleted'] ?? false) === true);
+        $presenter->preload($tasks);
 
         return $this->responseFactory->success(array_map(
             $presenter->present(...),
-            $this->tasks->findAll($filters, ($filters['includeDeleted'] ?? false) === true),
+            $tasks,
         ));
     }
 
@@ -320,7 +333,6 @@ final readonly class TaskController
     public function assign(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
     {
         $data = $request->getParsedBody();
-        $assigneeId = is_array($data) && isset($data['assignee_id']) && $data['assignee_id'] !== '' ? (int) $data['assignee_id'] : null;
         try {
             $task = $this->service->findById($id);
             if (!$this->canManageTask($task, $request)) {
@@ -328,7 +340,9 @@ final readonly class TaskController
             }
 
             return $this->responseFactory->success(
-                $this->presenter()->present($this->service->assign($id, $assigneeId, $this->actorId($request))),
+                $this->presenter()->present(
+                    $this->service->assign($id, is_array($data) ? $data : null, $this->actorId($request)),
+                ),
             );
         } catch (TaskNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -348,9 +362,11 @@ final readonly class TaskController
             return $this->responseFactory->fail('ids and stageId/status are required.');
         }
         $ids = array_values(array_filter($idsInput, static fn(mixed $id): bool => is_int($id) && $id > 0));
+        $actorId = $this->actorId($request);
+        $managerProjectIds = $actorId === null ? [] : $this->projectAccess->managerProjectIds((string) $actorId);
         foreach ($ids as $id) {
             $task = $this->tasks->findById($id);
-            if ($task !== null && !$this->canManageTask($task, $request)) {
+            if ($task !== null && ($actorId === null || !$this->canManageTaskForActor($task, $actorId, $managerProjectIds))) {
                 return $this->forbidden();
             }
         }
@@ -410,12 +426,21 @@ final readonly class TaskController
             return true;
         }
 
-        return $task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId;
+        if ($task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId) {
+            return true;
+        }
+        $projectId = $task->getProjectId();
+        if ($projectId === null) {
+            return false;
+        }
+
+        return in_array($projectId, $this->projectAccess->memberProjectIds((string) $actorId), true);
     }
 
     /**
-     * Менять задачу могут её автор/исполнитель, admin и manager.
-     * Право `task/view-all` даёт обзор всех задач, но не право редактировать чужие.
+     * Менять задачу могут её автор/исполнитель, admin, manager и руководитель проекта
+     * (участник с проектной ролью manager). Право `task/view-all` даёт обзор всех
+     * задач, но не право редактировать чужие.
      */
     private function canManageTask(Task $task, ServerRequestInterface $request): bool
     {
@@ -423,11 +448,28 @@ final readonly class TaskController
         if ($actorId === null) {
             return false;
         }
+
+        return $this->canManageTaskForActor(
+            $task,
+            $actorId,
+            $this->projectAccess->managerProjectIds((string) $actorId),
+        );
+    }
+
+    /**
+     * @param list<int> $managerProjectIds
+     */
+    private function canManageTaskForActor(Task $task, int $actorId, array $managerProjectIds): bool
+    {
         if ($this->isAdminOrManager($actorId)) {
             return true;
         }
+        if ($task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId) {
+            return true;
+        }
+        $projectId = $task->getProjectId();
 
-        return $task->getAuthorId() === $actorId || $task->getAssigneeId() === $actorId;
+        return $projectId !== null && in_array($projectId, $managerProjectIds, true);
     }
 
     private function isAdminOrManager(int $actorId): bool
@@ -459,8 +501,8 @@ final readonly class TaskController
         }
         $mine = $query['mine'] ?? null;
         if ($mine === 'assignee') {
-            // «Мои задачи»: строго задачи, где пользователь исполнитель,
-            // независимо от роли и пространства.
+            // «Мои задачи»: задачи, где пользователь исполнитель (включая
+            // мультивыбор), либо состоит в команде проекта.
             $filters['assigneeUserId'] = $actorId;
 
             return;

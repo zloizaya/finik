@@ -53,8 +53,12 @@ test('категории фильтруются по типу операции',
   await page.locator('[data-qa="transaction-create-income"]').click();
   await expectGravityOptions(page, 'transaction-category-select', ['Продажи', 'Проценты'], ['Аренда', 'Зарплата'], page.getByRole('dialog'));
 
-  expect(requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=income'))).toBe(true);
-  expect(requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=expense'))).toBe(true);
+  // Классификация по типу операции — на клиенте из общего дерева категорий,
+  // поэтому запрос справочника не зависит от типа операции.
+  expect(requestLog.some((line) => line.startsWith('GET /categories?'))).toBe(true);
+  expect(
+    requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=')),
+  ).toBe(false);
 });
 
 test('проект ищется на сервере и выбранное значение восстанавливается по id', async ({ page }) => {

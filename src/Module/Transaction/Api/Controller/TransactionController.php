@@ -315,7 +315,6 @@ $forbidden = $this->ensureWalletAllowed(
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
-            'articleId' => [new Integer(min: 1, skipOnEmpty: true)],
             'productId' => [new Integer(min: 1, skipOnEmpty: true)],
             'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
@@ -544,7 +543,6 @@ $forbidden = $this->ensureWalletAllowed(
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'vatIncluded' => [new BooleanValue(skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
-            'articleId' => [new Integer(min: 1, skipOnEmpty: true)],
             'productId' => [new Integer(min: 1, skipOnEmpty: true)],
             'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
@@ -743,15 +741,13 @@ $forbidden = $this->ensureWalletAllowed(
     private function analytics(array $data): ?TransactionAnalytics
     {
         if (
-            !array_key_exists('articleId', $data)
-            && !array_key_exists('productId', $data)
+            !array_key_exists('productId', $data)
             && !array_key_exists('employeeId', $data)
         ) {
             return null;
         }
 
         return new TransactionAnalytics(
-            isset($data['articleId']) ? (int) $data['articleId'] : null,
             isset($data['productId']) ? (int) $data['productId'] : null,
             isset($data['employeeId']) ? (int) $data['employeeId'] : null,
         );

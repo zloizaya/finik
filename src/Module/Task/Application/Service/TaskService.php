@@ -6,6 +6,7 @@ namespace App\Module\Task\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
@@ -17,6 +18,7 @@ use App\Module\Task\Domain\Enum\TaskStatus;
 use App\Module\Task\Domain\Exception\TaskConflictException;
 use App\Module\Task\Domain\Exception\TaskNotFoundException;
 use App\Module\Task\Domain\Exception\TaskValidationException;
+use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
@@ -29,8 +31,12 @@ use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
+use function array_merge;
+use function array_unique;
+use function array_values;
 use function count;
 use function ctype_digit;
+use function in_array;
 use function is_int;
 use function is_string;
 use function mb_strlen;
@@ -42,6 +48,8 @@ final readonly class TaskService implements TaskServiceInterface
 {
     public function __construct(
         private TaskRepositoryInterface $tasks,
+        private TaskAssigneeRepositoryInterface $taskAssignees,
+        private UserRepositoryInterface $users,
         private TaskTypeRepositoryInterface $taskTypes,
         private TaskWorkspaceRepositoryInterface $workspaces,
         private TaskStageRepositoryInterface $stages,
@@ -71,6 +79,8 @@ final readonly class TaskService implements TaskServiceInterface
         $entityType = $this->entityType($data['entity_type'] ?? null);
         $entityId = $this->entityId($data['entity_id'] ?? null);
         $this->assertEntityLink($entityType, $entityId);
+        $assigneeIds = $this->assigneeIds($data, []);
+        $primaryAssigneeId = $assigneeIds[0] ?? null;
 
         $task = new Task(
             $title,
@@ -78,7 +88,7 @@ final readonly class TaskService implements TaskServiceInterface
             $status,
             $priority,
             $this->date($data['due_date'] ?? null),
-            $this->nullableInt($data['assignee_id'] ?? null),
+            $primaryAssigneeId,
             $projectId,
             $counterpartyId,
             $documentId,
@@ -91,8 +101,11 @@ final readonly class TaskService implements TaskServiceInterface
             $workspaceId,
             $stage->getId(),
         );
-        $this->tasks->save($task);
-        $this->audit('task.create', $task, $actorId, AuditAction::Create);
+        $this->database->transaction(function () use ($task, $assigneeIds): void {
+            $this->tasks->save($task);
+            $this->taskAssignees->replaceForTask((int) $task->getId(), $assigneeIds);
+        });
+        $this->audit('task.create', $task, $actorId, AuditAction::Create, ['assigneeIds' => $assigneeIds]);
         $this->events->dispatch(new BusinessEvent('task.created', ['taskId' => $task->getId()], 'task:' . (string) $task->getId() . ':created'));
 
         return $task;
@@ -117,8 +130,9 @@ final readonly class TaskService implements TaskServiceInterface
         if (array_key_exists('due_date', $data)) {
             $task->changeDueDate($this->date($data['due_date']));
         }
-        if (array_key_exists('assignee_id', $data)) {
-            $task->changeAssignee($this->nullableInt($data['assignee_id']));
+        $assigneeIds = $this->assigneeIds($data, null);
+        if ($assigneeIds !== null) {
+            $task->changeAssignee($assigneeIds[0] ?? null);
         }
         if (array_key_exists('project_id', $data)) {
             $task->changeProject($this->nullableInt($data['project_id']));
@@ -180,8 +194,19 @@ final readonly class TaskService implements TaskServiceInterface
         }
 
         $this->assertLinks($task->getProjectId(), $task->getCounterpartyId(), $task->getDocumentId());
-        $this->tasks->save($task);
-        $this->audit('task.update', $task, $actorId, AuditAction::Update);
+        $this->database->transaction(function () use ($task, $assigneeIds): void {
+            $this->tasks->save($task);
+            if ($assigneeIds !== null) {
+                $this->taskAssignees->replaceForTask((int) $task->getId(), $assigneeIds);
+            }
+        });
+        $this->audit(
+            'task.update',
+            $task,
+            $actorId,
+            AuditAction::Update,
+            $assigneeIds === null ? [] : ['assigneeIds' => $assigneeIds],
+        );
 
         return $task;
     }
@@ -294,12 +319,26 @@ final readonly class TaskService implements TaskServiceInterface
         ];
     }
 
-    public function assign(int $id, ?int $assigneeId, ?int $actorId = null): Task
+    public function assign(int $id, array|int|null $assignee, ?int $actorId = null): Task
     {
         $task = $this->findById($id);
-        $task->changeAssignee($assigneeId);
-        $this->tasks->save($task);
-        $this->audit('task.assign', $task, $actorId, AuditAction::Update);
+        if (is_array($assignee)) {
+            $assigneeIds = $this->assigneeIds($assignee, []) ?? [];
+        } else {
+            $primaryId = $this->nullableInt($assignee);
+            $assigneeIds = $primaryId === null ? [] : [$primaryId];
+            foreach ($assigneeIds as $userId) {
+                if ($this->users->findById($userId) === null) {
+                    throw TaskValidationException::invalidField('assigneeId');
+                }
+            }
+        }
+        $task->changeAssignee($assigneeIds[0] ?? null);
+        $this->database->transaction(function () use ($task, $assigneeIds): void {
+            $this->tasks->save($task);
+            $this->taskAssignees->replaceForTask((int) $task->getId(), $assigneeIds);
+        });
+        $this->audit('task.assign', $task, $actorId, AuditAction::Update, ['assigneeIds' => $assigneeIds]);
 
         return $task;
     }
@@ -604,8 +643,81 @@ final readonly class TaskService implements TaskServiceInterface
         }
     }
 
-    private function audit(string $action, Task $task, ?int $actorId, AuditAction $auditAction): void
+    /**
+     * @param array<string, mixed> $data
+     * @param list<int>|null $default
+     *
+     * @return list<int>|null
+     */
+    private function assigneeIds(array $data, ?array $default): ?array
     {
-        $this->audit->log('task', (string) $task->getId(), $auditAction, $actorId, ['action' => $action]);
+        if (array_key_exists('assigneeIds', $data) || array_key_exists('assignee_ids', $data)) {
+            $raw = array_key_exists('assigneeIds', $data) ? $data['assigneeIds'] : $data['assignee_ids'];
+
+            return $this->normalizeAssigneeIds($raw);
+        }
+        if (array_key_exists('assigneeId', $data) || array_key_exists('assignee_id', $data)) {
+            $raw = array_key_exists('assigneeId', $data) ? $data['assigneeId'] : $data['assignee_id'];
+            $id = $this->nullableInt($raw);
+            if ($id !== null && $this->users->findById($id) === null) {
+                throw TaskValidationException::invalidField('assignee_id');
+            }
+
+            return $id === null ? [] : [$id];
+        }
+
+        return $default;
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function normalizeAssigneeIds(mixed $value): array
+    {
+        if ($value === null || $value === '') {
+            return [];
+        }
+        if (!is_array($value)) {
+            throw TaskValidationException::invalidField('assigneeIds');
+        }
+
+        $ids = [];
+        foreach ($value as $item) {
+            $id = null;
+            if (is_int($item)) {
+                $id = $item;
+            } elseif (is_string($item) && ctype_digit($item)) {
+                $id = (int) $item;
+            }
+            if ($id === null || $id < 1) {
+                throw TaskValidationException::invalidField('assigneeIds');
+            }
+            if (!in_array($id, $ids, true)) {
+                $ids[] = $id;
+            }
+        }
+        foreach ($ids as $id) {
+            if ($this->users->findById($id) === null) {
+                throw TaskValidationException::invalidField('assigneeIds');
+            }
+        }
+
+        return $ids;
+    }
+
+    private function audit(
+        string $action,
+        Task $task,
+        ?int $actorId,
+        AuditAction $auditAction,
+        array $extra = [],
+    ): void {
+        $this->audit->log(
+            'task',
+            (string) $task->getId(),
+            $auditAction,
+            $actorId,
+            array_merge(['action' => $action], $extra),
+        );
     }
 }

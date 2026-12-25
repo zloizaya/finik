@@ -13,9 +13,4 @@ final class TransactionAnalyticsInvalidException extends \RuntimeException
     {
         return new self("Invalid transaction analytics field: {$field}.");
     }
-
-    public static function categoryMismatch(): self
-    {
-        return new self('Article category does not match transaction category.');
-    }
 }

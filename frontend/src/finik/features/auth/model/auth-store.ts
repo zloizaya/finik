@@ -35,7 +35,6 @@ export type SectionKey =
   | 'dashboard'
   | 'wallets'
   | 'categories'
-  | 'articles'
   | 'departments'
   | 'transactions'
   | 'transaction-templates'
@@ -115,7 +114,6 @@ const emptyGrants: Grants = {
   dashboard: undefined,
   wallets: undefined,
   categories: undefined,
-  articles: undefined,
   departments: undefined,
   transactions: undefined,
   'transaction-templates': undefined,

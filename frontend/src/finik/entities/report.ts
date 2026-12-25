@@ -29,12 +29,6 @@ export interface CategorySplit {
   amount: Kopecks;
 }
 
-export interface ArticleSplit {
-  articleId: number | null;
-  articleName: string;
-  amount: Kopecks;
-}
-
 /**
  * Непересчитанная сумма: курс пары на нужную дату в базе отсутствует, поэтому
  * сумма не вошла в итог отчёта (отчёт считается по доступным курсам).
@@ -128,8 +122,6 @@ export interface IncomeStatement {
   methodology?: IncomeStatementMethodology;
   incomeByCategory: CategorySplit[];
   expenseByCategory: CategorySplit[];
-  incomeByArticle: ArticleSplit[];
-  expenseByArticle: ArticleSplit[];
   warnings: ReportWarning[];
 }
 
@@ -252,8 +244,6 @@ export function incomeStatementFromApi(raw: {
   methodology?: IncomeStatementMethodology;
   incomeByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
   expenseByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
-  incomeByArticle?: { articleId: number | null; articleName: string; amount: number }[];
-  expenseByArticle?: { articleId: number | null; articleName: string; amount: number }[];
   warnings?: ReportWarningRaw[];
 }): IncomeStatement {
   return {
@@ -268,16 +258,6 @@ export function incomeStatementFromApi(raw: {
     methodology: raw.methodology,
     incomeByCategory: raw.incomeByCategory.map(splitFromApi),
     expenseByCategory: raw.expenseByCategory.map(splitFromApi),
-    incomeByArticle: (raw.incomeByArticle ?? []).map((split) => ({
-      articleId: split.articleId,
-      articleName: split.articleName,
-      amount: asKopecks(split.amount),
-    })),
-    expenseByArticle: (raw.expenseByArticle ?? []).map((split) => ({
-      articleId: split.articleId,
-      articleName: split.articleName,
-      amount: asKopecks(split.amount),
-    })),
     warnings: warningsFromApi(raw.warnings),
   };
 }

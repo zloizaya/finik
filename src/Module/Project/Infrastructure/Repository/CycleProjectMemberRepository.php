@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Project\Infrastructure\Repository;
 
 use App\Module\Project\Domain\Entity\ProjectMember;
+use App\Module\Project\Domain\Enum\ProjectMemberRole;
 use App\Module\Project\Domain\Repository\ProjectMemberRepositoryInterface;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 
@@ -59,6 +60,26 @@ final class CycleProjectMemberRepository extends AbstractCycleRepository impleme
         $members = iterator_to_array(
             $this->repository()
                 ->findAll(['userId' => $userId], ['projectId' => 'ASC']),
+            false,
+        );
+
+        $ids = [];
+        foreach ($members as $member) {
+            $ids[] = $member->getProjectId();
+        }
+
+        return array_values(array_unique($ids));
+    }
+
+    public function findManagerProjectIdsByUser(int $userId): array
+    {
+        /** @var list<ProjectMember> $members */
+        $members = iterator_to_array(
+            $this->repository()
+                ->findAll(
+                    ['userId' => $userId, 'role' => ProjectMemberRole::MANAGER->value],
+                    ['projectId' => 'ASC'],
+                ),
             false,
         );
 

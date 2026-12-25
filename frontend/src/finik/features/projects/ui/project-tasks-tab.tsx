@@ -32,6 +32,7 @@ import {
   TASK_SORT_LABELS,
   TASK_STATUSES,
   TASK_STATUS_LABELS,
+  taskAssigneesOf,
   type ProjectTaskSortKey,
   type Task,
   type TaskDueFilter,
@@ -44,7 +45,7 @@ import { ConfirmDialog, DataPagination, EmptyState, ErrorState } from '../../../
 import { usePageState } from '../../../shared/lib/use-pagination';
 import { isInteractiveRowClick } from '../../../shared/lib/table';
 import { formatDateRu, toApiDate, today, UI_DATE_FORMAT } from '../../../shared/lib/date';
-import { canManageTask, canViewAllTasks, hasRole } from '../../../shared/lib/permissions';
+import { canManageTask, canViewAllTasks } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useProjectMembersQuery } from '../api/projects-api';
 import {
@@ -56,6 +57,8 @@ import {
   useReopenTaskMutation,
   useUpdateTaskMutation,
 } from '../../tasks/api/tasks-api';
+import { TaskAssignees } from '../../tasks/ui/task-assignees';
+import { TaskAssigneesSelect } from '../../tasks/ui/task-assignees-select';
 import { TaskStageBadge } from '../../tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
 import { TaskTypeSelect } from '../../tasks/ui/task-type-select';
@@ -149,7 +152,6 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
   const me = meQuery.data ?? null;
   const userId = numericUserId(me?.userId);
   const viewAll = canViewAllTasks(me);
-  const canListMembers = hasRole(me, 'admin') || hasRole(me, 'manager');
 
   const [view, setView] = useState<ProjectTaskViewState>(initialProjectTaskView);
   const [searchInput, setSearchInput] = useState(view.search);
@@ -157,13 +159,21 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
   const [createOpen, setCreateOpen] = useState(false);
   const [assigning, setAssigning] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
-  const [assignValue, setAssignValue] = useState('none');
+  const [assignValue, setAssignValue] = useState<number[]>([]);
 
   const paging = usePageState(20);
   const resetPaging = paging.reset;
   const scope = defaultScopeFor(viewAll, view.scope);
 
-  const membersQuery = useProjectMembersQuery(canListMembers ? projectId : null);
+  const membersQuery = useProjectMembersQuery(meQuery.isLoading ? null : projectId);
+  const isProjectManager = useMemo(
+    () =>
+      userId !== null &&
+      (membersQuery.data ?? []).some(
+        (member) => numericUserId(member.userId) === userId && member.role === 'manager',
+      ),
+    [membersQuery.data, userId],
+  );
   const tasksQuery = useProjectTasksQuery(
     {
       projectId,
@@ -274,7 +284,7 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
 
   const openAssign = (task: Task) => {
     setAssigning(task);
-    setAssignValue(task.assigneeId === null ? 'none' : String(task.assigneeId));
+    setAssignValue(taskAssigneesOf(task).map((assignee) => assignee.id));
   };
 
   const resetFilters = () => {
@@ -329,18 +339,17 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
 
   const submitAssign = () => {
     if (assigning === null) return;
-    const assigneeId = assignValue === 'none' ? null : Number(assignValue);
     updateTask.mutate(
-      { id: assigning.id, payload: { assignee_id: assigneeId } },
+      { id: assigning.id, payload: { assigneeIds: assignValue } },
       {
         onSuccess: () => {
           notifySuccess(
-            assigneeId === null ? 'Исполнитель снят' : 'Исполнитель назначен',
+            assignValue.length === 0 ? 'Исполнители сняты' : 'Исполнители назначены',
             assigning.title,
           );
           setAssigning(null);
         },
-        onError: (error) => notifyError('Не удалось назначить исполнителя', error.message),
+        onError: (error) => notifyError('Не удалось назначить исполнителей', error.message),
       },
     );
   };
@@ -384,7 +393,7 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
   };
 
   const rowMenu = (task: Task) => {
-    const manageable = canManageTask(me, task, userId);
+    const manageable = canManageTask(me, task, userId, isProjectManager);
     const items: DropdownMenuItem[] = [
       { text: 'Открыть', action: () => openTask(task.id) },
     ];
@@ -497,12 +506,7 @@ export function ProjectTasksTab({ projectId, projectName, onOpenTask }: ProjectT
       id: 'assignee',
       name: 'Исполнитель',
       width: 190,
-      template: (task) =>
-        task.assigneeId === null ? (
-          <Text color="secondary">Не назначен</Text>
-        ) : (
-          task.assigneeName ?? `Пользователь #${task.assigneeId}`
-        ),
+      template: (task) => <TaskAssignees task={task} emptyLabel="Не назначен" />,
     },
     {
       id: 'dueDate',
@@ -893,7 +897,7 @@ interface CreateTaskPayload {
   description?: string | null;
   priority?: TaskPriority;
   due_date?: string | null;
-  assignee_id?: number | null;
+  assigneeIds?: number[];
   typeId?: number | null;
 }
 
@@ -917,7 +921,7 @@ function ProjectTaskCreateDialog({
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [typeId, setTypeId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
-  const [assigneeId, setAssigneeId] = useState('none');
+  const [assigneeIds, setAssigneeIds] = useState<number[]>([]);
 
   const submit = () => {
     const trimmed = title.trim();
@@ -928,7 +932,7 @@ function ProjectTaskCreateDialog({
       priority,
       typeId,
       due_date: dueDate === null ? null : toApiDate(dueDate),
-      assignee_id: assigneeId === 'none' ? null : Number(assigneeId),
+      assigneeIds,
     });
   };
 
@@ -1003,14 +1007,13 @@ function ProjectTaskCreateDialog({
               <Text variant="caption-2" color="secondary">
                 Исполнитель
               </Text>
-              <Select
-                width="max"
-                value={[assigneeId]}
-                options={[
-                  { value: 'none', content: 'Не назначен' },
-                  ...assigneeOptions,
-                ]}
-                onUpdate={(values) => setAssigneeId(values[0] ?? 'none')}
+              <TaskAssigneesSelect
+                value={assigneeIds}
+                onChange={setAssigneeIds}
+                options={assigneeOptions.map((option) => ({
+                  value: Number(option.value),
+                  label: option.content,
+                }))}
                 qa="project-task-assignee"
               />
             </div>
@@ -1062,20 +1065,18 @@ function AssignTaskDialog({
   onSubmit,
 }: {
   task: Task | null;
-  value: string;
+  value: number[];
   options: Array<{ value: string; content: string }>;
   saving: boolean;
-  onChange: (value: string) => void;
+  onChange: (value: number[]) => void;
   onClose: () => void;
   onSubmit: () => void;
 }) {
-  let currentName = 'Не назначен';
-  if (task !== null && task.assigneeId !== null) {
-    currentName =
-      task.assigneeName ??
-      options.find((option) => option.value === String(task.assigneeId))?.content ??
-      `Пользователь #${task.assigneeId}`;
-  }
+  const current = task === null ? [] : taskAssigneesOf(task);
+  const currentName =
+    current.length === 0
+      ? 'Не назначен'
+      : current.map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`).join(', ');
 
   return (
     <Dialog
@@ -1092,14 +1093,13 @@ function AssignTaskDialog({
           <Text variant="body-1" color="secondary">
             Сейчас: {currentName}
           </Text>
-          <Select
-            width="max"
-            value={[value]}
-            options={[
-              { value: 'none', content: 'Не назначен' },
-              ...options,
-            ]}
-            onUpdate={(values) => onChange(values[0] ?? 'none')}
+          <TaskAssigneesSelect
+            value={value}
+            onChange={onChange}
+            options={options.map((option) => ({
+              value: Number(option.value),
+              label: option.content,
+            }))}
             qa="project-task-assign-select"
           />
         </div>

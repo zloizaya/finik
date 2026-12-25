@@ -44,7 +44,7 @@ import {
   useUpdateRecurringRuleMutation,
 } from '../api/recurring-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import styles from './recurring-form-modal.module.css';
@@ -145,7 +145,6 @@ export function RecurringFormModal({
   const createMutation = useCreateRecurringRuleMutation();
   const updateMutation = useUpdateRecurringRuleMutation();
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
-  const categoriesQuery = useCategoriesQuery(undefined);
 
   const form = useForm<RecurringFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -161,21 +160,9 @@ export function RecurringFormModal({
   // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const frequency = form.watch('frequency');
   const type = form.watch('type');
-  const categories = useMemo(() => categoriesQuery.data?.items ?? [], [categoriesQuery.data]);
-
   const walletOptions = useMemo(
     () => (walletsQuery.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
     [walletsQuery.data],
-  );
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: '', content: 'Без категории' },
-      ...categories
-        .filter((category) => category.type === type)
-        .map((category) => ({ value: String(category.id), content: category.name })),
-    ],
-    [categories, type],
   );
 
   const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
@@ -428,13 +415,18 @@ export function RecurringFormModal({
                 />
               </div>
               <div className={styles.field}>
-                <Select
+                <CategorySelect
                   label="Категория"
+                  placeholder="Без категории"
+                  type={type === 'income' ? 'income' : 'expense'}
+                  value={form.watch('categoryId') === '' ? null : Number(form.watch('categoryId'))}
+                  onChange={(next) =>
+                    form.setValue('categoryId', next === null ? '' : String(next), {
+                      shouldValidate: true,
+                    })
+                  }
+                  enabled={open}
                   width="max"
-                  value={form.watch('categoryId') === '' ? [] : [form.watch('categoryId')]}
-                  options={categoryOptions}
-                  loading={categoriesQuery.isLoading}
-                  onUpdate={(value) => form.setValue('categoryId', value[0] ?? '', { shouldValidate: true })}
                   qa="recurring-category-input"
                 />
               </div>

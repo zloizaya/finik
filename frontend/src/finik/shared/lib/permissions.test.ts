@@ -36,6 +36,11 @@ describe('task permissions', () => {
     expect(canManageTask({ roles: ['manager'] }, TASK, 30)).toBe(true);
   });
 
+  it('lets a project manager edit a task even when not its author or assignee', () => {
+    expect(canManageTask({ roles: ['accountant'] }, TASK, 30, true)).toBe(true);
+    expect(canManageTask({ roles: ['accountant'] }, TASK, 30, false)).toBe(false);
+  });
+
   it('does not grant write access through view-all permission alone', () => {
     expect(
       canManageTask(

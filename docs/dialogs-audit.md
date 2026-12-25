@@ -132,7 +132,6 @@
 | D-103 | `src/finik/features/wallets/ui/wallet-form-modal.tsx` | 120 | WalletFormModal | `wallet-form-dialog` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |
 | D-104 | `src/finik/pages/accounting/accounting-page.tsx` | 354 | AccountingPage | `accounting-entry-dialog` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |
 | D-105 | `src/finik/pages/accounting/accounting-page.tsx` | 740 | AccountingPage | `accounting-rule-dialog` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |
-| D-106 | `src/finik/pages/articles/articles-page.tsx` | 224 | ArticlesPage | `article-name` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |
 | D-107 | `src/finik/pages/budgets/budgets-page.tsx` | 202 | BudgetsPage | `—` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |
 | D-108 | `src/finik/pages/departments/departments-page.tsx` | 262 | DepartmentsPage | `department-name` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |
 | D-109 | `src/finik/pages/imports/imports-page.tsx` | 183 | ImportsPage | `import-errors-modal` | Gravity Dialog | Переведено на `AppDialog` (`Dialog`-совместимость, native `<dialog>`) |

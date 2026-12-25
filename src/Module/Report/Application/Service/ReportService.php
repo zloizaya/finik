@@ -105,8 +105,6 @@ final class ReportService implements ReportServiceInterface
         $expense = 0;
         $incomeByCategory = [];
         $expenseByCategory = [];
-        $incomeByArticle = [];
-        $expenseByArticle = [];
 
         foreach ($totals as $row) {
             // Переводы между своими кошельками в расчёт не входят — конвертировать
@@ -124,11 +122,9 @@ final class ReportService implements ReportServiceInterface
             if ($row->type === Transaction::TYPE_INCOME) {
                 $income += $amount;
                 $this->addToCategoryTotals($incomeByCategory, $row->categoryId, $row->categoryName, $amount);
-                $this->addToArticleTotals($incomeByArticle, $row->articleId, $row->articleName, $amount);
             } else {
                 $expense += $amount;
                 $this->addToCategoryTotals($expenseByCategory, $row->categoryId, $row->categoryName, $amount);
-                $this->addToArticleTotals($expenseByArticle, $row->articleId, $row->articleName, $amount);
             }
         }
 
@@ -150,11 +146,9 @@ final class ReportService implements ReportServiceInterface
                 if ($row->kind === 'receivable') {
                     $income += $amount;
                     $this->addToCategoryTotals($incomeByCategory, null, null, $amount);
-                    $this->addToArticleTotals($incomeByArticle, null, null, $amount);
                 } else {
                     $expense += $amount;
                     $this->addToCategoryTotals($expenseByCategory, null, null, $amount);
-                    $this->addToArticleTotals($expenseByArticle, null, null, $amount);
                 }
             }
         }
@@ -179,8 +173,6 @@ final class ReportService implements ReportServiceInterface
             'taxes' => $ebitda['taxes'],
             'incomeByCategory' => array_values($incomeByCategory),
             'expenseByCategory' => array_values($expenseByCategory),
-            'incomeByArticle' => array_values($incomeByArticle),
-            'expenseByArticle' => array_values($expenseByArticle),
             'methodology' => [
                 'amortizationIncluded' => true,
                 'taxesIncluded' => true,
@@ -690,28 +682,6 @@ final class ReportService implements ReportServiceInterface
             $totals[$key] = [
                 'categoryId' => $categoryId,
                 'categoryName' => $categoryName ?? 'Без категории',
-                'amount' => 0,
-            ];
-        }
-
-        $totals[$key]['amount'] += $amount;
-    }
-
-    /**
-     * @param array<int, array{articleId: int|null, articleName: string, amount: int}> $totals
-     */
-    private function addToArticleTotals(
-        array &$totals,
-        ?int $articleId,
-        ?string $articleName,
-        int $amount,
-    ): void {
-        $key = $articleId ?? 0;
-
-        if (!isset($totals[$key])) {
-            $totals[$key] = [
-                'articleId' => $articleId,
-                'articleName' => $articleName ?? 'Без статьи',
                 'amount' => 0,
             ];
         }

@@ -11,6 +11,7 @@ import { Button, Checkbox, Icon, SegmentedRadioGroup, Select, Text, TextArea, Te
 import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Lock, Xmark } from '@gravity-ui/icons';
 import { ConfirmDialog, MoneyInput } from '../../../shared/ui';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { minorUnitsToInput, parseRublesInput } from '../../../shared/lib/money';
 import {
   TRANSACTION_TEMPLATE_TYPE_LABELS,
@@ -34,7 +35,6 @@ interface TemplateFormDialogProps {
   mode: TemplateFormMode;
   template?: TransactionTemplate | null;
   walletOptions: TemplateOption[];
-  categoryOptions: TemplateOption[];
   canShare?: boolean;
   loading?: boolean;
   onClose: () => void;
@@ -117,7 +117,6 @@ export function TemplateFormDialog({
   mode,
   template,
   walletOptions,
-  categoryOptions,
   canShare = true,
   loading = false,
   onClose,
@@ -315,14 +314,15 @@ export function TemplateFormDialog({
                 qa="transaction-template-to-wallet"
               />
             ) : (
-              <Select
+              <CategorySelect
                 label="Категория"
-                value={form.categoryId ? [form.categoryId] : []}
-                options={categoryOptions}
-                onUpdate={(value) => update('categoryId', value[0] ?? '')}
+                type={form.type === 'income' ? 'income' : 'expense'}
+                value={form.categoryId === '' ? null : Number(form.categoryId)}
+                onChange={(next) =>
+                  update('categoryId', next === null ? '' : String(next))
+                }
                 placeholder="Без категории"
                 width="max"
-                hasClear
                 qa="transaction-template-category"
               />
             )}

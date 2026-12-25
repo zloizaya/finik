@@ -130,9 +130,6 @@ export function TransactionDetailPage() {
       muted: transaction.categoryName === null,
     },
     { label: 'Дата и время', value: formatDateRu(transaction.date) },
-    ...(transaction.articleName !== null
-      ? [{ label: 'Статья', value: transaction.articleName }]
-      : []),
     ...(projectEnabled && projectName !== null
       ? [{ label: 'Проект', value: projectName }]
       : []),

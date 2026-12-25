@@ -28,7 +28,6 @@ use App\Module\Bank\Domain\Enum\BankProviderCode;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
-use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
@@ -43,7 +42,6 @@ final readonly class TransactionPresenter implements PresenterInterface
 {
     public function __construct(
         private CounterpartyRepositoryInterface $counterpartyRepository,
-        private ?ArticleRepositoryInterface $articleRepository = null,
         private ?ProductRepositoryInterface $productRepository = null,
         private ?EmployeeRepositoryInterface $employeeRepository = null,
         private ?DepartmentRepositoryInterface $departmentRepository = null,
@@ -68,11 +66,6 @@ final readonly class TransactionPresenter implements PresenterInterface
         $counterparty = $counterpartyId === null
             ? null
             : $this->counterpartyRepository->findById($counterpartyId);
-
-        $articleId = $value->getArticleId();
-        $articleName = $articleId === null
-            ? null
-            : $this->articleRepository?->findById($articleId)?->getName();
 
         $productId = $value->getProductId();
         $productName = $productId === null
@@ -113,8 +106,6 @@ final readonly class TransactionPresenter implements PresenterInterface
             'projectId' => $value->getProjectId(),
             'departmentId' => $value->getDepartmentId(),
             'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
-            'articleId' => $articleId,
-            'articleName' => $articleName,
             'productId' => $productId,
             'productName' => $productName,
             'employeeId' => $employeeId,

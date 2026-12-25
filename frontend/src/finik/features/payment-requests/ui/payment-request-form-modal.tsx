@@ -38,7 +38,7 @@ import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useBudgetsQuery } from '../../budgets/api/budget-api';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import {
   useCreatePaymentRequestMutation,
   useTrafficLightPreviewQuery,
@@ -142,7 +142,6 @@ export function PaymentRequestFormModal({
   const budgetsQuery = useBudgetsQuery(undefined, open && budgetEnabled);
   const counterpartiesQuery = useCounterpartiesQuery({}, open && counterpartyEnabled);
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
-  const categoriesQuery = useCategoriesQuery('expense');
 
   const budgetOptions = useMemo(() => {
     const projects = budgetsQuery.data?.items ?? [];
@@ -181,16 +180,6 @@ export function PaymentRequestFormModal({
       })),
     ],
     [walletsQuery.data],
-  );
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: '', content: 'Без категории' },
-      ...(categoriesQuery.data?.items ?? [])
-        .filter((category) => category.type === 'expense')
-        .map((category) => ({ value: String(category.id), content: category.name })),
-    ],
-    [categoriesQuery.data],
   );
 
   const amountKopecks = useMemo(() => parseRublesInput(amountValue), [amountValue]);
@@ -364,15 +353,18 @@ export function PaymentRequestFormModal({
                 />
               </div>
               <div className={styles.field}>
-                <Select
+                <CategorySelect
                   label="Категория (расход)"
-                  width="max"
-                  value={form.watch('categoryId') === '' ? [] : [form.watch('categoryId')]}
-                  options={categoryOptions}
-                  loading={categoriesQuery.isLoading}
-                  onUpdate={(value) =>
-                    form.setValue('categoryId', value[0] ?? '', { shouldValidate: true })
+                  placeholder="Без категории"
+                  type="expense"
+                  value={form.watch('categoryId') === '' ? null : Number(form.watch('categoryId'))}
+                  onChange={(next) =>
+                    form.setValue('categoryId', next === null ? '' : String(next), {
+                      shouldValidate: true,
+                    })
                   }
+                  enabled={open}
+                  width="max"
                   qa="payment-request-category-select"
                 />
               </div>

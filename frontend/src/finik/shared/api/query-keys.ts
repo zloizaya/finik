@@ -55,12 +55,9 @@ export const qk = {
   transactions: (filters: TransactionFilters & { page?: number; perPage?: number }) =>
     ['transactions', filters] as const,
   transactionsAll: ['transactions'] as const,
-  articles: (type?: string | null) => ['articles', type ?? ''] as const,
   departments: ['departments'] as const,
   departmentList: (filters: object) => ['departments', 'list', filters] as const,
   departmentTree: (legalEntityId: number | null) => ['departments', 'tree', legalEntityId] as const,
-  articleList: (filters: object) => ['articles', 'list', filters] as const,
-  article: (id: number) => ['article', id] as const,
   transactionTemplates: (filters: object) => ['transaction-templates', filters] as const,
   transactionTemplatesAll: ['transaction-templates'] as const,
   transactionTemplate: (id: number) => ['transaction-template', id] as const,

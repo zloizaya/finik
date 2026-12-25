@@ -219,10 +219,6 @@ return (static function (): array {
             'backendModules' => ['Category'],
             'frontendFeatures' => ['categories'],
         ]),
-        'article' => $module('article', 'Статьи', 'Статьи учёта.', 'Справочники', false, ['article'], [
-            'backendModules' => ['Article'],
-            'frontendFeatures' => ['articles'],
-        ]),
         'transaction-template' => $module('transaction-template', 'Шаблоны операций', 'Быстрое создание типовых операций.', 'Финансы', false, ['transaction-template'], [
             'backendModules' => ['TransactionTemplate'],
             'frontendFeatures' => ['transaction-templates'],

@@ -264,8 +264,10 @@ export function canManageTask(
   subject: PermissionSubject | null | undefined,
   task: TaskOwnership,
   userId: number | null,
+  isProjectManager = false,
 ): boolean {
   if (hasRole(subject, 'admin') || hasRole(subject, 'manager')) return true;
+  if (isProjectManager) return true;
   if (userId === null) return false;
   return task.authorId === userId || task.assigneeId === userId;
 }

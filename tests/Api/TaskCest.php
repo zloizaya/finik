@@ -313,6 +313,124 @@ final readonly class TaskCest
         $I->sendDELETE('/task-workspaces/' . $workspaceId);
     }
 
+    public function multipleAssigneesAndLegacyPayload(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $adminId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        $managerToken = $this->loginAs($I, 'manager@finik.local', 'mng123');
+        $I->amBearerAuthenticated($managerToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $managerId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendPOST('/tasks', [
+            'title' => 'Задача с несколькими исполнителями',
+            'assigneeIds' => [$adminId, $managerId, $adminId],
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $taskId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $assignees = $I->grabDataFromResponseByJsonPath('$.data.assignees')[0] ?? [];
+        Assert::assertSame([$adminId, $managerId], array_map(
+            static fn(array $item): int => (int) $item['id'],
+            $assignees,
+        ));
+        $I->seeResponseContainsJson(['data' => ['assigneeId' => $adminId]]);
+
+        $I->sendPATCH("/tasks/{$taskId}", ['assigneeIds' => [$managerId], 'assignee_id' => $adminId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['assigneeId' => $managerId]]);
+
+        $I->amBearerAuthenticated($managerToken);
+        $I->sendGET('/tasks?mine=assignee');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        Assert::assertContains(
+            $taskId,
+            array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+        );
+
+        // Пустой список допустим: задача остаётся без исполнителей.
+        $I->sendPATCH("/tasks/{$taskId}", ['assigneeIds' => []]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['assigneeId' => null, 'assignees' => []]]);
+
+        $I->amBearerAuthenticated($adminToken);
+        // Legacy-поле по-прежнему принимается.
+        $I->sendPATCH("/tasks/{$taskId}", ['assignee_id' => $adminId]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['assigneeId' => $adminId]]);
+
+        $I->sendPATCH("/tasks/{$taskId}", ['assigneeIds' => [9999999]]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendDELETE("/tasks/{$taskId}");
+    }
+
+    public function projectMembershipExpandsMineAndAllowsManagerEdit(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $accountantToken = $this->loginAs($I, 'accountant@finik.local', 'acc123');
+        $I->amBearerAuthenticated($accountantToken);
+        $I->sendGET('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $accountantId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        $adminToken = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($adminToken);
+        $taskIds = [];
+        $projectIds = [];
+        foreach (['member', 'viewer', 'manager'] as $role) {
+            $I->sendPOST('/projects', ['name' => 'Роль ' . $role . ' ' . bin2hex(random_bytes(3))]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+            $projectId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+            $projectIds[] = $projectId;
+
+            $I->sendPOST("/projects/{$projectId}/members", [
+                'userId' => (string) $accountantId,
+                'role' => $role,
+            ]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+
+            $taskIds[$role] = $this->create($I, 'Задача проекта ' . $role, $projectId);
+        }
+
+        $I->amBearerAuthenticated($accountantToken);
+        $I->sendGET('/tasks?mine=1');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $mineOne = array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id'));
+        foreach ($taskIds as $taskId) {
+            Assert::assertContains($taskId, $mineOne);
+        }
+
+        foreach ($taskIds as $role => $taskId) {
+            $I->sendGET('/tasks?mine=assignee');
+            $I->seeResponseCodeIs(HttpCode::OK);
+            Assert::assertContains(
+                $taskId,
+                array_map('intval', $I->grabDataFromResponseByJsonPath('$.data[*].id')),
+            );
+
+            $I->sendGET("/tasks/{$taskId}");
+            $I->seeResponseCodeIs(HttpCode::OK);
+
+            $I->sendPATCH("/tasks/{$taskId}", ['title' => 'Изменено ' . $role]);
+            $I->seeResponseCodeIs($role === 'manager' ? HttpCode::OK : HttpCode::FORBIDDEN);
+        }
+
+        $I->amBearerAuthenticated($adminToken);
+        foreach ($taskIds as $taskId) {
+            $I->sendDELETE("/tasks/{$taskId}");
+        }
+        foreach ($projectIds as $projectId) {
+            $I->sendDELETE("/projects/{$projectId}");
+        }
+    }
+
     public function unauthorizedIsRejected(ApiTester $I): void
     {
         $I->deleteHeader('Authorization');

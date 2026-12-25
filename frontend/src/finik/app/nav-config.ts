@@ -130,7 +130,6 @@ export const NAV_ITEMS: NavDefinition[] = [
 
   { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },
-  { route: 'articles', section: 'articles', title: 'Статьи', icon: FileText, groupId: 'finance' },
   {
     route: 'transactions',
     section: 'transactions',
@@ -332,7 +331,6 @@ export function navGroupForRoute(route: RouteName): string | undefined {
 const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   wallets: 'wallet',
   categories: 'category',
-  articles: 'article',
   departments: 'department',
   transactions: 'transaction',
   'transaction-templates': 'transaction-template',

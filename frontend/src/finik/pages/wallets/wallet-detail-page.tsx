@@ -59,7 +59,7 @@ import {
 } from '../../features/wallets/api/wallet-api';
 import { useTransactionsQuery } from '../../features/transactions/api/transaction-api';
 import { TransactionFormModal } from '../../features/transactions/ui/transaction-form-modal';
-import { useAllCategoriesQuery } from '../../features/categories/api/category-api';
+import { CategorySelect } from '../../features/categories/ui/category-select';
 import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
 import { useAllEmployeesQuery } from '../../features/payroll/api/payroll-api';
 import styles from './wallet-detail-page.module.css';
@@ -124,7 +124,6 @@ function WalletDetailContent({ id }: { id: number }) {
   const [counterpartyId, setCounterpartyId] = useState<number | null>(null);
   const [employeeId, setEmployeeId] = useState<number | null>(null);
 
-  const categoriesQuery = useAllCategoriesQuery();
   const counterpartiesQuery = useCounterpartiesQuery();
   const employeesQuery = useAllEmployeesQuery();
 
@@ -164,17 +163,6 @@ function WalletDetailContent({ id }: { id: number }) {
     }
     setPeriod({ from: toApiDate(value.start), to: toApiDate(value.end) });
   };
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: 'all', content: 'Все категории' },
-      ...(categoriesQuery.data ?? []).map((category) => ({
-        value: String(category.id),
-        content: category.name,
-      })),
-    ],
-    [categoriesQuery.data],
-  );
 
   const counterpartyOptions = useMemo(
     () => [
@@ -495,17 +483,13 @@ function WalletDetailContent({ id }: { id: number }) {
               />
             </div>
             <div className={styles.selectField}>
-              <Select
+              <CategorySelect
                 label="Категория"
+                placeholder="Все категории"
+                type="any"
+                value={categoryId}
+                onChange={setCategoryId}
                 width="max"
-                filterable
-                value={[categoryId === null ? 'all' : String(categoryId)]}
-                options={categoryOptions}
-                loading={categoriesQuery.isLoading}
-                onUpdate={(value) => {
-                  const next = value[0];
-                  setCategoryId(next && next !== 'all' ? Number(next) : null);
-                }}
                 qa="wallet-filter-category"
               />
             </div>

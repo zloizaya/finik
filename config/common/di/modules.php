@@ -51,7 +51,6 @@ use App\Module\Accounting\Infrastructure\Repository\CycleAccountingEntryReposito
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingPeriodRepository;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingRuleRepository;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountRepository;
-use App\Module\Article\Application\Service\ArticleService;
 use App\Module\Department\Application\Service\DepartmentService;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Department\Domain\Service\DepartmentServiceInterface;
@@ -63,9 +62,6 @@ use App\Module\Fund\Domain\Service\FundBalanceCalculator;
 use App\Module\Fund\Domain\Service\FundServiceInterface;
 use App\Module\Fund\Infrastructure\Repository\CycleFundAllocationRepository;
 use App\Module\Fund\Infrastructure\Repository\CycleFundRepository;
-use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
-use App\Module\Article\Domain\Service\ArticleServiceInterface;
-use App\Module\Article\Infrastructure\Repository\CycleArticleRepository;
 use App\Module\Audit\Application\Service\AuditService;
 use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
@@ -1251,14 +1247,13 @@ return [
     App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskTypeRepository::class,
     App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskWorkspaceRepository::class,
     App\Module\Task\Domain\Repository\TaskStageRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskStageRepository::class,
+    App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskAssigneeRepository::class,
     App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
     App\Module\Task\Domain\Service\TaskTypeServiceInterface::class => App\Module\Task\Application\Service\TaskTypeService::class,
     App\Module\Task\Domain\Service\TaskWorkspaceServiceInterface::class => App\Module\Task\Application\Service\TaskWorkspaceService::class,
     App\Module\Task\Domain\Service\TaskStageServiceInterface::class => App\Module\Task\Application\Service\TaskStageService::class,
     App\Module\Task\Domain\Service\TaskBoardServiceInterface::class => App\Module\Task\Application\Service\TaskBoardService::class,
     App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
-    ArticleRepositoryInterface::class => CycleArticleRepository::class,
-    ArticleServiceInterface::class => ArticleService::class,
     DepartmentRepositoryInterface::class => CycleDepartmentRepository::class,
     DepartmentServiceInterface::class => DepartmentService::class,
     FundRepositoryInterface::class => CycleFundRepository::class,

@@ -39,7 +39,6 @@ use App\Module\Employee\Api\Controller\StaffUnitController;
 use App\Module\Employee\Api\Controller\StaffingController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentKindController;
 use App\Module\Fund\Api\Controller\FundController;
-use App\Module\Article\Api\Controller\ArticleController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
 use App\Module\Bot\Api\Controller\BotLinkController;
@@ -361,27 +360,6 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([DepartmentController::class, 'restore'])
         ->name('department/restore'),
-
-    Route::get('/articles')
-        ->action([ArticleController::class, 'index'])
-        ->name('article/index'),
-    Route::post('/articles')
-        ->middleware(IdempotencyMiddleware::class)
-        ->action([ArticleController::class, 'create'])
-        ->name('article/create'),
-    Route::get('/articles/{id}')
-        ->action([ArticleController::class, 'view'])
-        ->name('article/view'),
-    Route::patch('/articles/{id}')
-        ->action([ArticleController::class, 'update'])
-        ->name('article/update'),
-    Route::delete('/articles/{id}')
-        ->action([ArticleController::class, 'delete'])
-        ->name('article/delete'),
-    Route::post('/articles/{id}/restore')
-        ->middleware(IdempotencyMiddleware::class)
-        ->action([ArticleController::class, 'restore'])
-        ->name('article/restore'),
 
     // Литералы /funds/balances и /funds/free-cash — до /funds/{id}.
     Route::get('/funds')

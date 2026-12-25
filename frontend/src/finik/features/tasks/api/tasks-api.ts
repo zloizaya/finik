@@ -353,6 +353,7 @@ export function useCreateTaskMutation() {
       legal_entity_id?: number | null;
       project_id?: number | null;
       assignee_id?: number | null;
+      assigneeIds?: number[];
       typeId?: number | null;
       workspaceId?: number | null;
       stageId?: number | null;
@@ -382,6 +383,7 @@ export interface CreateSubtaskPayload {
   priority?: TaskPriority;
   due_date?: string | null;
   assignee_id?: number | null;
+  assigneeIds?: number[];
   typeId?: number | null;
 }
 
@@ -410,6 +412,7 @@ export interface UpdateTaskPayload {
   priority?: TaskPriority;
   due_date?: string | null;
   assignee_id?: number | null;
+  assigneeIds?: number[];
   project_id?: number | null;
   typeId?: number | null;
   workspaceId?: number | null;
