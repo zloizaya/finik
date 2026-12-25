@@ -4,7 +4,7 @@ name: publish-images
 # через Buildx. Доступ к образам осуществляется по пути ghcr.io/zloizaya/*.
 on:
   push:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
 
 permissions:

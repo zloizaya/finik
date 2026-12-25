@@ -17,6 +17,12 @@ Finik — это open-source платформа для контроля дене
 - **Бэкенд** (`src/`) — REST API на PHP 8.4 / Yii3 / Cycle ORM / PostgreSQL.
 - **Фронтенд** (`frontend/`) — SPA на Next.js 16 / React 19 / Gravity UI / TanStack Query.
 
+## Демо-доступы
+
+- **Онлайн-демо:** https://demo.finikerp.ru
+- **Логин:** `admin@finik.local`
+- **Пароль:** `secret123`
+
 ## Возможности
 
 - **Кошельки** — учёт денежных средств с автоматическим расчётом баланса на основе транзакций.
@@ -311,7 +317,7 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
 - **Postman-коллекции:** каталог `postman/` (коллекция + локальное окружение), описание — [postman/README.md](postman/README.md).
 - **Инструкции для агентов/разработчиков:** см. [AGENTS.md](AGENTS.md).
 - **Методологии и эксплуатация:** [docs/owner-dashboard.md](docs/owner-dashboard.md) (дашборд собственника), [docs/bots.md](docs/bots.md) (боты Telegram/MAX: настройка, команды для сотрудников), [docs/crm-integration.md](docs/crm-integration.md) (интеграция с amoCRM/Битрикс24).
-- **План работ и статус этапов:** [TZ.md](TZ.md); журнал фронтенд-задач — [frontend/worklog.md](frontend/worklog.md).
+- **План работ и статус этапов:** журнал фронтенд-задач — [frontend/worklog.md](frontend/worklog.md).
 - **Отчёт о предрелизном прогоне:** [RELEASE-CHECK.md](RELEASE-CHECK.md) (снимок на 2026-09-21).
 
 ## Тестирование
