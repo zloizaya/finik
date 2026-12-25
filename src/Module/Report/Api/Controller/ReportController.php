@@ -578,9 +578,11 @@ new OA\Parameter(name: 'departmentId', in: 'query', required: false, schema: new
 
     #[OA\Get(
         path: '/reports/payroll',
-        summary: 'Отчёт по ФОТ: начисления, НДФЛ, страховые взносы, суммы к выплате',
+        summary: 'Отчёт по ФОТ: начислено на руки, НДФЛ, взносы, ИТОГО и к выплате',
         description: 'Учитываются начисления, период которых пересекается с [from, to] (статус cancelled исключается). '
-            . 'Суммы пересчитываются в базовую валюту по курсу на дату окончания периода начисления.',
+            . 'Суммы пересчитываются в базовую валюту по курсу на дату окончания периода начисления. '
+            . 'net — начислено на руки до удержаний, deduction — удержания после НДФЛ, payable — к выплате, '
+            . 'total = net + НДФЛ + взносы (ИТОГО), totalCost = gross + взносы (полная стоимость ФОТ).',
         tags: ['Report'],
         parameters: [
             new OA\Parameter(name: 'from', in: 'query', required: true, schema: new OA\Schema(type: 'string', format: 'date', example: '2026-09-01')),

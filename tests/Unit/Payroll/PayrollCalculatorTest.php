@@ -65,6 +65,25 @@ final class PayrollCalculatorTest extends Unit
         $this->assertSame(77, $result->policyId);
     }
 
+    public function testHundredThousandSalaryNetStaysTakeHome(): void
+    {
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(10000000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+
+        // Обещанный оклад 100 000 ₽ остаётся суммой на руки:
+        // гросс 114 942,53, НДФЛ 14 942,53, взносы 34 482,76.
+        $this->assertSame(11494253, $result->amount->gross);
+        $this->assertSame(1494253, $result->amount->ndfl);
+        $this->assertSame(3448276, $result->amount->contributions);
+        $this->assertSame(10000000, $result->amount->net);
+    }
+
     public function testProratesPartialHireAndTerminationByWorkingDays(): void
     {
         $employee = $this->employee(500000, hireDate: '2026-06-15');

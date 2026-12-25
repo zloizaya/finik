@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { incomeStatementFromApi, reportWarningMessage } from './report';
+import { incomeStatementFromApi, payrollReportFromApi, reportWarningMessage } from './report';
 
 const base = {
   period: { from: '2026-09-01', to: '2026-09-30' },
@@ -59,6 +59,71 @@ describe('incomeStatementFromApi', () => {
     expect(report.amortization).toBe(0);
     expect(report.taxes).toBe(0);
     expect(Number.isNaN(report.ebitda)).toBe(false);
+  });
+});
+
+describe('payrollReportFromApi', () => {
+  const employee = {
+    employeeId: 1,
+    employeeName: 'Иванов Иван Иванович',
+    gross: 1149425,
+    ndfl: 149425,
+    contributions: 344828,
+    net: 1000000,
+    payments: 1,
+  };
+
+  it('maps deduction, payable and total including per-employee rows', () => {
+    const report = payrollReportFromApi({
+      from: '2026-12-01',
+      to: '2026-12-31',
+      baseCurrency: 'RUB',
+      paymentsCount: 1,
+      paidCount: 0,
+      calculatedCount: 1,
+      gross: 1149425,
+      ndfl: 149425,
+      contributions: 344828,
+      net: 1000000,
+      deduction: 500000,
+      payable: 500000,
+      total: 1494253,
+      totalCost: 1494253,
+      byEmployee: [{ ...employee, deduction: 500000, payable: 500000, total: 1494253 }],
+    });
+
+    expect(report.net).toBe(1000000);
+    expect(report.deduction).toBe(500000);
+    expect(report.payable).toBe(500000);
+    expect(report.total).toBe(1494253);
+    expect(report.totalCost).toBe(1494253);
+    expect(report.byEmployee[0].deduction).toBe(500000);
+    expect(report.byEmployee[0].payable).toBe(500000);
+    expect(report.byEmployee[0].total).toBe(1494253);
+  });
+
+  it('falls back for legacy responses without deduction, payable or total', () => {
+    const report = payrollReportFromApi({
+      from: '2026-12-01',
+      to: '2026-12-31',
+      baseCurrency: 'RUB',
+      paymentsCount: 1,
+      paidCount: 0,
+      calculatedCount: 1,
+      gross: 1149425,
+      ndfl: 149425,
+      contributions: 344828,
+      net: 1000000,
+      totalCost: 1494253,
+      byEmployee: [employee],
+    });
+
+    expect(report.deduction).toBe(0);
+    expect(report.payable).toBe(1000000);
+    expect(report.total).toBe(1494253);
+    expect(report.byEmployee[0].deduction).toBe(0);
+    expect(report.byEmployee[0].payable).toBe(1000000);
+    expect(report.byEmployee[0].total).toBe(1494253);
   });
 });
 

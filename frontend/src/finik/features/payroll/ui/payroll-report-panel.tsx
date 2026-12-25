@@ -10,7 +10,7 @@ import { useMemo } from 'react';
 import { Button, Select } from '@gravity-ui/uikit';
 import { Calendar } from '@gravity-ui/icons';
 import { formatDateRu } from '../../../shared/lib/date';
-import { asKopecks, formatKopecks } from '../../../shared/lib/money';
+import { formatKopecks } from '../../../shared/lib/money';
 
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../../shared/lib/use-hash-filters';
 import { usePayrollReportQuery } from '../../reports/api/report-api';
@@ -48,13 +48,14 @@ interface ReportFilters {
   reportPerPage: number;
 }
 
-const REPORT_SORT_FIELDS = ['employee', 'gross', 'ndfl', 'contributions', 'net', 'payments'];
+const REPORT_SORT_FIELDS = ['employee', 'net', 'ndfl', 'contributions', 'total', 'payable', 'payments'];
 const REPORT_DEFAULT_ORDER: Record<string, SortOrder> = {
   employee: 'asc',
-  gross: 'desc',
+  net: 'desc',
   ndfl: 'desc',
   contributions: 'desc',
-  net: 'desc',
+  total: 'desc',
+  payable: 'desc',
   payments: 'desc',
 };
 const PER_PAGE_OPTIONS = [20, 50, 100, 200];
@@ -79,7 +80,9 @@ const PERIOD_OPTIONS: Array<{ value: ReportRangeKey; label: string }> = [
 
 function parseReportFilters(params: URLSearchParams): ReportFilters {
   const range = params.get('reportRange');
-  const sortRaw = params.get('reportSort') ?? DEFAULT_REPORT_FILTERS.reportSort;
+  const sortParam = params.get('reportSort') ?? DEFAULT_REPORT_FILTERS.reportSort;
+  // Старые ссылки с сортировкой по гроссу теперь сортируют «Начислено» (на руки).
+  const sortRaw = sortParam === 'gross' ? 'net' : sortParam;
   const pageRaw = Number(params.get('reportPage'));
   const perPageRaw = Number(params.get('reportPerPage'));
   const legalEntityRaw = params.get('reportLegalEntityId') ?? '';
@@ -134,8 +137,8 @@ function sortReportRows(rows: PayrollReportRow[], sort: string, order: SortOrder
   return [...rows].sort((left, right) => {
     let result = 0;
     switch (sort) {
-      case 'gross':
-        result = left.gross - right.gross;
+      case 'net':
+        result = left.net - right.net;
         break;
       case 'ndfl':
         result = left.ndfl - right.ndfl;
@@ -143,8 +146,11 @@ function sortReportRows(rows: PayrollReportRow[], sort: string, order: SortOrder
       case 'contributions':
         result = left.contributions - right.contributions;
         break;
-      case 'net':
-        result = left.net - right.net;
+      case 'total':
+        result = left.total - right.total;
+        break;
+      case 'payable':
+        result = left.payable - right.payable;
         break;
       case 'payments':
         result = left.payments - right.payments;
@@ -227,12 +233,12 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
       render: (row) => <span className={styles.strong}>{row.employeeName}</span>,
     },
     {
-      key: 'gross',
+      key: 'net',
       label: 'Начислено',
       align: 'end',
-      sortField: 'gross',
+      sortField: 'net',
       render: (row) => (
-        <MoneyOrEmpty value={row.gross} currency={reportQuery.data?.baseCurrency} />
+        <MoneyOrEmpty value={row.net} currency={reportQuery.data?.baseCurrency} />
       ),
     },
     {
@@ -254,12 +260,21 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
       ),
     },
     {
-      key: 'net',
+      key: 'total',
+      label: 'ИТОГО',
+      align: 'end',
+      sortField: 'total',
+      render: (row) => (
+        <MoneyOrEmpty value={row.total} currency={reportQuery.data?.baseCurrency} />
+      ),
+    },
+    {
+      key: 'payable',
       label: 'К выплате',
       align: 'end',
-      sortField: 'net',
+      sortField: 'payable',
       render: (row) => (
-        <MoneyOrEmpty value={row.net} currency={reportQuery.data?.baseCurrency} />
+        <MoneyOrEmpty value={row.payable} currency={reportQuery.data?.baseCurrency} />
       ),
     },
     {
@@ -334,7 +349,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
       {reportQuery.isLoading ? (
         <>
           <TableSkeleton rows={2} columns={5} label="Загрузка сводки ФОТ" />
-          <TableSkeleton rows={6} columns={6} label="Загрузка отчёта по ФОТ" />
+          <TableSkeleton rows={6} columns={7} label="Загрузка отчёта по ФОТ" />
         </>
       ) : reportQuery.isError ? (
         <ErrorState
@@ -370,9 +385,9 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-gross">
               <span className={styles.kpiLabel}>Начислено</span>
               <span className={styles.kpiValue}>
-                <MoneyOrEmpty value={report.gross} currency={report.baseCurrency} />
+                <MoneyOrEmpty value={report.net} currency={report.baseCurrency} />
               </span>
-              <span className={styles.kpiHint}>Начислений: {report.paymentsCount}</span>
+              <span className={styles.kpiHint}>На руки · начислений: {report.paymentsCount}</span>
             </div>
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-ndfl">
               <span className={styles.kpiLabel}>НДФЛ</span>
@@ -391,22 +406,16 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-net">
               <span className={styles.kpiLabel}>К выплате</span>
               <span className={`${styles.kpiValue} ${styles.kpiValueAccent}`}>
-                <MoneyOrEmpty value={report.net} currency={report.baseCurrency} />
+                <MoneyOrEmpty value={report.payable} currency={report.baseCurrency} />
               </span>
-              <span className={styles.kpiHint}>Начислено минус НДФЛ</span>
+              <span className={styles.kpiHint}>С учётом всех удержаний</span>
             </div>
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-total-cost">
-              <span className={styles.kpiLabel}>Полная стоимость ФОТ</span>
+              <span className={styles.kpiLabel}>ИТОГО</span>
               <span className={styles.kpiValue}>
-                <MoneyOrEmpty
-                  value={
-                    report.totalCost ??
-                    (Number(report.gross) + Number(report.contributions))
-                  }
-                  currency={report.baseCurrency}
-                />
+                <MoneyOrEmpty value={report.total} currency={report.baseCurrency} />
               </span>
-              <span className={styles.kpiHint}>Начислено + страховые взносы</span>
+              <span className={styles.kpiHint}>На руки + НДФЛ + взносы</span>
             </div>
           </div>
 
@@ -448,7 +457,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                   <tr data-qa="payroll-report-totals-row">
                     <td>Итого</td>
                     <td className={styles.right}>
-                      <MoneyOrEmpty value={report.gross} currency={report.baseCurrency} />
+                      <MoneyOrEmpty value={report.net} currency={report.baseCurrency} />
                     </td>
                     <td className={styles.right}>
                       <MoneyOrEmpty value={report.ndfl} currency={report.baseCurrency} />
@@ -457,7 +466,10 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                       <MoneyOrEmpty value={report.contributions} currency={report.baseCurrency} />
                     </td>
                     <td className={styles.right}>
-                      <MoneyOrEmpty value={report.net} currency={report.baseCurrency} />
+                      <MoneyOrEmpty value={report.total} currency={report.baseCurrency} />
+                    </td>
+                    <td className={styles.right}>
+                      <MoneyOrEmpty value={report.payable} currency={report.baseCurrency} />
                     </td>
                     <td className={styles.right}>
                       <span className={styles.numeric}>{report.paymentsCount}</span>
@@ -474,7 +486,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                       <div className={styles.metricBox}>
                         <span className={styles.metricLabel}>Начислено</span>
                         <span className={styles.metricValue}>
-                          <MoneyOrEmpty value={row.gross} currency={report.baseCurrency} />
+                          <MoneyOrEmpty value={row.net} currency={report.baseCurrency} />
                         </span>
                       </div>
                       <div className={styles.metricBox}>
@@ -490,9 +502,15 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                         </span>
                       </div>
                       <div className={styles.metricBox}>
+                        <span className={styles.metricLabel}>ИТОГО</span>
+                        <span className={styles.metricValue}>
+                          <MoneyOrEmpty value={row.total} currency={report.baseCurrency} />
+                        </span>
+                      </div>
+                      <div className={styles.metricBox}>
                         <span className={styles.metricLabel}>К выплате</span>
                         <span className={styles.metricValue}>
-                          <MoneyOrEmpty value={row.net} currency={report.baseCurrency} />
+                          <MoneyOrEmpty value={row.payable} currency={report.baseCurrency} />
                         </span>
                       </div>
                     </div>
@@ -506,11 +524,8 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                 }
               />
               <div className={styles.hint}>
-                Итого по сотрудникам: {formatKopecks(report.gross)} начислено ·{' '}
-                {formatKopecks(
-                  report.totalCost ?? asKopecks(Number(report.gross) + Number(report.contributions)),
-                )}{' '}
-                полная стоимость ФОТ
+                Итого по сотрудникам: {formatKopecks(report.net)} начислено на руки ·{' '}
+                {formatKopecks(report.total)} ИТОГО · {formatKopecks(report.payable)} к выплате
               </div>
             </>
           )}

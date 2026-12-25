@@ -42,6 +42,8 @@ final readonly class PayrollPeriodAggregate
         public int $ndfl,
         public int $contributions,
         public int $net,
+        public int $deduction,
+        public int $payable,
     ) {
     }
 }

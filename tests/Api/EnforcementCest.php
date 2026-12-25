@@ -81,6 +81,30 @@ final class EnforcementCest
             'payableAmount' => 500000,
         ]]);
 
+        // Отчёт по ФОТ: Начислено (net) до удержаний, К выплате (payable) — после удержаний.
+        $I->sendGET('/reports/payroll?from=2026-02-01&to=2026-02-28');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $report = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $I->assertSame(1149425, $report['gross'] ?? null);
+        $I->assertSame(149425, $report['ndfl'] ?? null);
+        $I->assertSame(344828, $report['contributions'] ?? null);
+        $I->assertSame(1000000, $report['net'] ?? null);
+        $I->assertSame(500000, $report['deduction'] ?? null);
+        $I->assertSame(500000, $report['payable'] ?? null);
+        $I->assertSame(1494253, $report['total'] ?? null);
+        $employeeRow = null;
+        foreach ($report['byEmployee'] ?? [] as $row) {
+            if (($row['employeeId'] ?? null) === $employeeId) {
+                $employeeRow = $row;
+                break;
+            }
+        }
+        $I->assertNotNull($employeeRow);
+        $I->assertSame(1000000, $employeeRow['net'] ?? null);
+        $I->assertSame(500000, $employeeRow['deduction'] ?? null);
+        $I->assertSame(500000, $employeeRow['payable'] ?? null);
+        $I->assertSame(1494253, $employeeRow['total'] ?? null);
+
         $I->sendGET('/payroll/enforcement/withholdings?employeeId=' . $employeeId . '&documentId=' . $doc1);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['total' => 1, 'items' => [[

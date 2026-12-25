@@ -5728,6 +5728,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         ndfl: 3900000,
         contributions: 9000000,
         net: 26100000,
+        deduction: 1100000,
+        payable: 25000000,
+        total: 39000000,
         totalCost: 39000000,
         byEmployee: [
           {
@@ -5737,6 +5740,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             ndfl: 2600000,
             contributions: 6000000,
             net: 17400000,
+            deduction: 1000000,
+            payable: 16400000,
+            total: 26000000,
             payments: 1,
           },
           {
@@ -5746,6 +5752,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             ndfl: 1300000,
             contributions: 3000000,
             net: 8700000,
+            deduction: 100000,
+            payable: 8600000,
+            total: 13000000,
             payments: 1,
           },
         ],

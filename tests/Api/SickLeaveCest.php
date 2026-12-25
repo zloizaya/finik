@@ -504,9 +504,14 @@ final class SickLeaveCest
         $I->assertSame(140223, $report['ndfl'] ?? null);
         $I->assertSame(323593, $report['contributions'] ?? null);
         $I->assertSame(938419, $report['net'] ?? null);
+        $I->assertSame(0, $report['deduction'] ?? null);
+        $I->assertSame(938419, $report['payable'] ?? null);
+        $I->assertSame(1402235, $report['total'] ?? null);
         $I->assertSame(1402235, $report['totalCost'] ?? null);
         $I->assertSame(1, $report['paymentsCount'] ?? null);
         $I->assertSame(1078642, $report['byEmployee'][0]['gross'] ?? null);
+        $I->assertSame(938419, $report['byEmployee'][0]['net'] ?? null);
+        $I->assertSame(1402235, $report['byEmployee'][0]['total'] ?? null);
 
         // Повторный пересчёт идемпотентен и не создаёт дубликатов.
         $I->sendPOST('/payroll/' . $paymentId . '/recalculate');
@@ -534,6 +539,9 @@ final class SickLeaveCest
         $I->assertSame(149425, $reportAfterCancel['ndfl'] ?? null);
         $I->assertSame(344828, $reportAfterCancel['contributions'] ?? null);
         $I->assertSame(1000000, $reportAfterCancel['net'] ?? null);
+        $I->assertSame(0, $reportAfterCancel['deduction'] ?? null);
+        $I->assertSame(1000000, $reportAfterCancel['payable'] ?? null);
+        $I->assertSame(1494253, $reportAfterCancel['total'] ?? null);
         $I->assertSame(1494253, $reportAfterCancel['totalCost'] ?? null);
     }
 

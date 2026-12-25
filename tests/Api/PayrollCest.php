@@ -674,9 +674,19 @@ final class PayrollCest
             'ndfl' => 149425,
             'contributions' => 344828,
             'net' => 1000000,
+            'deduction' => 0,
+            'payable' => 1000000,
+            'total' => 1494253,
             'totalCost' => 1494253,
         ]);
-        $I->seeResponseContainsJson(['data' => ['byEmployee' => [['employeeId' => $employeeId, 'gross' => 1149425]]]]);
+        $I->seeResponseContainsJson(['data' => ['byEmployee' => [[
+            'employeeId' => $employeeId,
+            'gross' => 1149425,
+            'net' => 1000000,
+            'deduction' => 0,
+            'payable' => 1000000,
+            'total' => 1494253,
+        ]]]]);
 
         $this->purgeEmployee($I, $employeeId);
     }
@@ -695,7 +705,14 @@ final class PayrollCest
 
         $I->sendGET('/reports/payroll?from=2019-02-01&to=2019-02-28');
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['gross' => 0, 'net' => 0, 'paymentsCount' => 0]);
+        $I->seeResponseContainsJson([
+            'gross' => 0,
+            'net' => 0,
+            'deduction' => 0,
+            'payable' => 0,
+            'total' => 0,
+            'paymentsCount' => 0,
+        ]);
 
         $this->purgeEmployee($I, $employeeId);
     }
@@ -974,6 +991,24 @@ final class PayrollCest
         $recalculated = json_decode($I->grabResponse(), true)['data'] ?? [];
         $I->assertSame(1499425, $recalculated['grossAmount'] ?? null);
         $I->assertNotNull($recalculated['recalculatedAt'] ?? null);
+
+        // Премия входит в «Начислено» (net) и ИТОГО отчёта по ФОТ.
+        $I->sendGET('/reports/payroll?from=2026-08-01&to=2026-08-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $report = json_decode($I->grabResponse(), true)['data'] ?? [];
+        $employeeRow = null;
+        foreach ($report['byEmployee'] ?? [] as $row) {
+            if (($row['employeeId'] ?? null) === $employeeId) {
+                $employeeRow = $row;
+                break;
+            }
+        }
+        $I->assertNotNull($employeeRow);
+        $I->assertSame(1499425, $employeeRow['gross'] ?? null);
+        $I->assertSame(1317500, $employeeRow['net'] ?? null);
+        $I->assertSame(0, $employeeRow['deduction'] ?? null);
+        $I->assertSame(1317500, $employeeRow['payable'] ?? null);
+        $I->assertSame(1949253, $employeeRow['total'] ?? null);
     }
 
     public function payrollProgressiveNdflAndContributionsAcrossMonths(ApiTester $I): void

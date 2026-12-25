@@ -84,9 +84,15 @@ test('Зарплата: календарь, профили, удержания, 
   await page.getByRole('tab', { name: '2-НДФЛ' }).click();
   await expect(page.getByText(/Не заполнен ИНН — укажите в документе вида «ИНН»/).first()).toBeVisible();
 
-  // Отчёт по ФОТ: KPI-карточки и итоговая строка.
+  // Отчёт по ФОТ: KPI-карточки, новые колонки «ИТОГО» и итоговая строка.
   await page.getByRole('tab', { name: 'Отчёт по ФОТ' }).click();
-  await expect(qa(page, 'payroll-report-kpi-total-cost')).toBeVisible();
+  await expect(qa(page, 'payroll-report-kpi-total-cost')).toContainText('ИТОГО');
+  await expect(qa(page, 'payroll-report-kpi-gross')).toContainText('Начислено');
+  await expect(qa(page, 'payroll-report-kpi-net')).toContainText('К выплате');
+  const reportTable = qa(page, 'payroll-report-table');
+  await expect(reportTable).toContainText('Начислено');
+  await expect(reportTable).toContainText('ИТОГО');
+  await expect(reportTable).toContainText('К выплате');
   await expect(qa(page, 'payroll-report-totals-row')).toContainText('Итого');
 });
 

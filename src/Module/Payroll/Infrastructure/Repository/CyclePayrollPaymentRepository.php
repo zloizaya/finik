@@ -253,7 +253,9 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
                    SUM(p.gross_amount)::bigint AS gross,
                    SUM(p.ndfl)::bigint AS ndfl,
                    SUM(p.contributions)::bigint AS contributions,
-                   SUM(p.net_amount)::bigint AS net
+                   SUM(p.net_amount)::bigint AS net,
+                   SUM(COALESCE(p.deduction_amount, 0))::bigint AS deduction,
+                   SUM(COALESCE(p.payable_amount, GREATEST(p.net_amount - COALESCE(p.deduction_amount, 0), 0)))::bigint AS payable
             FROM payroll_payments p
             JOIN employees e ON e.id = p.employee_id
             WHERE p.status <> 'cancelled'
@@ -305,6 +307,8 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
                 (int) $row['ndfl'],
                 (int) $row['contributions'],
                 (int) $row['net'],
+                (int) $row['deduction'],
+                (int) $row['payable'],
             );
         }
 

@@ -440,14 +440,3 @@ export function payrollRunFromApi(raw: RawPayrollRunResult): PayrollRunResult {
     })),
   };
 }
-
-/** Раздел отчёта по ФОТ (GET /reports/payroll → byEmployee). */
-export interface PayrollReportRow {
-  employeeId: number;
-  employeeName: string;
-  gross: number;
-  ndfl: number;
-  contributions: number;
-  net: number;
-  payments: number;
-}

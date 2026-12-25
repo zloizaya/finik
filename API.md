@@ -4526,17 +4526,23 @@ updated, skippedOverrides, warnings`. Без `overwriteOverrides=true` ручн�
   "ndfl": 325000,
   "contributions": 750000,
   "net": 2175000,
+  "deduction": 125000,
+  "payable": 2050000,
+  "total": 3250000,
   "totalCost": 3250000,
   "byEmployee": [
-    { "employeeId": 7, "employeeName": "…", "position": "…", "gross": 300000, "ndfl": 39000, "contributions": 90000, "net": 261000, "payments": 1 }
+    { "employeeId": 7, "employeeName": "…", "position": "…", "gross": 300000, "ndfl": 39000, "contributions": 90000, "net": 261000, "deduction": 15000, "payable": 246000, "total": 390000, "payments": 1 }
   ],
   "warnings": []
 }
 ```
 
-- в отчёт попадают начисления, период которых пересекается с `[from, to]`;
+- в отчёт попадают начисления `payroll_payments`, период которых пересекается с `[from, to]`;
   `cancelled` исключаются; legacy-начисления (`policyId = null`) учитываются;
-- `totalCost` = `gross + contributions` — полная нагрузка на ФОТ;
+- `net` — начислено сотруднику на руки (оклад, премии и корректировки, доля работодателя по больничному) до удержаний после НДФЛ;
+- `deduction` — удержания после НДФЛ (исполнительные документы); `payable` — итоговая сумма к выплате сотруднику (`net − deduction`, с fallback для legacy-начислений без `payable_amount`);
+- `total` = `net + ndfl + contributions` — ИТОГО (на руки + НДФЛ + взносы);
+- `gross` — расчётный гросс (для совместимости); `totalCost` = `gross + contributions` — полная нагрузка на ФОТ;
 - суммы пересчитываются в базовую валюту по курсу на дату окончания периода
   начисления; при отсутствии курса сумма не попадает в итог, а в `warnings`
   приходит причина (`currency_rate_unavailable`) — по образцу остальных отчётов.
