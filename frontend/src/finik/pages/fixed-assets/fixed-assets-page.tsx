@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Button, DropdownMenu, Select, Sheet, Table, Text } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Select, Table, Text } from '@gravity-ui/uikit';
+import { AppDialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { Calendar, EllipsisVertical, Eye, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
@@ -682,11 +683,16 @@ export function FixedAssetsPage() {
         onClose={() => setDeleting(null)}
       />
 
-      <Sheet
-        visible={depreciating !== null}
+      <AppDialog
+        open={depreciating !== null}
         onClose={() => setDepreciating(null)}
+        variant="offcanvas"
+        placement="right"
+        size={560}
+        contentOverflow="auto"
+        qa="fixed-asset-depreciation"
         id="fixed-asset-depreciation"
-        aria-label="Амортизация основного средства"
+        ariaLabel="Амортизация основного средства"
       >
         {depreciating ? (
           <div className={styles.drawer}>
@@ -775,7 +781,7 @@ export function FixedAssetsPage() {
             )}
           </div>
         ) : null}
-      </Sheet>
+      </AppDialog>
 
     </div>
   );

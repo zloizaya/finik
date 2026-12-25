@@ -5,7 +5,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Avatar, Dialog, Flex, Icon, Label, Text } from '@gravity-ui/uikit';
+import { Avatar, Flex, Icon, Label, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ArrowRight, CircleCheck, Clock, Pencil, TrashBin } from '@gravity-ui/icons';
 import type { AuditLog } from '../../../entities/audit';
 import type { User } from '../../../entities/user';

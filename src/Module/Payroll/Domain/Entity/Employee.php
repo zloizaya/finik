@@ -470,16 +470,18 @@ class Employee
     /**
      * Работал ли сотрудник в указанный период (пересечение с интервалом работы).
      *
-     * Частичные месяцы не применяются: достаточно пересечения хотя бы с одним днём.
+     * Уволенный сотрудник считается работавшим в месяце увольнения, если дата
+     * увольнения не раньше начала периода — это нужно для пропорционального
+     * расчёта за неполный месяц. Если дата увольнения раньше периода — не работал.
      */
     public function worksDuring(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): bool
     {
-        if ($this->isTerminated()) {
-            return false;
-        }
-
         $start = $this->hireDate;
         $end = $this->terminationDate ?? new DateTimeImmutable('9999-12-31');
+
+        if ($this->isTerminated() && $end < $periodStart) {
+            return false;
+        }
 
         return $start <= $periodEnd && $end >= $periodStart;
     }

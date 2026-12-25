@@ -22,7 +22,8 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
@@ -33,6 +34,8 @@ import styles from './warehouse-form-modal.module.css';
 const schema = z.object({
   name: z.string().trim().min(1, 'Введите название склада').max(255, 'Не больше 255 символов'),
   address: z.string().trim().max(500, 'Не больше 500 символов'),
+  code: z.string().trim().max(64, 'Не больше 64 символов'),
+  isActive: z.boolean(),
 });
 
 type WarehouseFormValues = z.infer<typeof schema>;
@@ -41,6 +44,8 @@ function fromWarehouse(warehouse?: Warehouse | null): WarehouseFormValues {
   return {
     name: warehouse?.name ?? '',
     address: warehouse?.address ?? '',
+    code: warehouse?.code ?? '',
+    isActive: warehouse?.isActive ?? true,
   };
 }
 
@@ -69,7 +74,12 @@ export function WarehouseFormModal({ open, warehouse, onClose }: WarehouseFormMo
 
   const submit = form.handleSubmit(async (values) => {
     // пустая строка очищает адрес (в БД он nullable)
-    const payload = { name: values.name, address: values.address === '' ? null : values.address };
+    const payload = {
+      name: values.name,
+      address: values.address === '' ? null : values.address,
+      code: values.code === '' ? null : values.code,
+      isActive: values.isActive,
+    };
 
     try {
       if (isEdit && warehouse) {
@@ -92,7 +102,7 @@ export function WarehouseFormModal({ open, warehouse, onClose }: WarehouseFormMo
     }
   });
 
-  const fieldProps = (field: 'name' | 'address') => ({
+  const fieldProps = (field: 'name' | 'address' | 'code') => ({
     // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
     value: form.watch(field),
     onUpdate: (value: string) => form.setValue(field, value, { shouldValidate: true }),
@@ -118,6 +128,19 @@ export function WarehouseFormModal({ open, warehouse, onClose }: WarehouseFormMo
               {...fieldProps('address')}
               qa="warehouse-address-input"
             />
+            <TextInput
+              label="Код склада"
+              placeholder="WH-1"
+              {...fieldProps('code')}
+              qa="warehouse-code-input"
+            />
+            <Checkbox
+              checked={form.watch('isActive')}
+              onUpdate={(checked) => form.setValue('isActive', checked)}
+              qa="warehouse-is-active-checkbox"
+            >
+              Склад активен
+            </Checkbox>
           </div>
         </form>
       </Dialog.Body>

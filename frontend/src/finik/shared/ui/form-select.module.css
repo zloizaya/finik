@@ -1,0 +1,39 @@
+/* Единый controlled-select формы на Gravity Select. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.optionContent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.optionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colorDot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.disabledAnchor {
+  display: block;
+  width: 100%;
+  border-radius: var(--g-border-radius-m);
+}
+
+.disabledAnchor:focus-visible {
+  outline: 2px solid var(--g-color-line-brand);
+  outline-offset: 2px;
+}

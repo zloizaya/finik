@@ -24,6 +24,7 @@ import type { AbsenceFilters } from '@/finik/entities/absence';
 import type { NotificationFilters, NotificationRuleFilters } from '@/finik/entities/notification';
 import type { FixedAssetFilters } from '@/finik/entities/fixed-asset';
 import type { EmployeeFilters, PayrollFilters } from '@/finik/entities/employee';
+import type { SickLeaveFilters } from '@/finik/entities/payroll';
 import type { ProductFilters, StockMovementFilters, WarehouseFilters } from '@/finik/entities/inventory';
 import type { CrmEventFilters, CrmProviderCode } from '@/finik/entities/crm';
 import type { CustomFieldEntityType } from '@/finik/entities/custom-field';
@@ -54,12 +55,9 @@ export const qk = {
   transactions: (filters: TransactionFilters & { page?: number; perPage?: number }) =>
     ['transactions', filters] as const,
   transactionsAll: ['transactions'] as const,
-  articles: (type?: string | null) => ['articles', type ?? ''] as const,
   departments: ['departments'] as const,
   departmentList: (filters: object) => ['departments', 'list', filters] as const,
   departmentTree: (legalEntityId: number | null) => ['departments', 'tree', legalEntityId] as const,
-  articleList: (filters: object) => ['articles', 'list', filters] as const,
-  article: (id: number) => ['article', id] as const,
   transactionTemplates: (filters: object) => ['transaction-templates', filters] as const,
   transactionTemplatesAll: ['transaction-templates'] as const,
   transactionTemplate: (id: number) => ['transaction-template', id] as const,
@@ -197,6 +195,8 @@ export const qk = {
     ['employees', filters] as const,
   employeeRoot: ['employee'] as const,
   employee: (id: number) => ['employee', id] as const,
+  employeeCalendar: (from: string, to: string, types: string) =>
+    ['employee-calendar', from, to, types] as const,
 
   payroll: ['payroll'] as const,
   payrollList: (filters: PayrollFilters & { page?: number; perPage?: number }) =>
@@ -204,6 +204,41 @@ export const qk = {
   payrollPayment: (id: number) => ['payroll-payment', id] as const,
   payrollReport: (from: string, to: string, legalEntityId?: number | null) =>
     ['report', 'payroll', from, to, legalEntityId ?? 0] as const,
+  payrollPolicies: ['payroll-policies'] as const,
+  payrollPolicyCurrent: (date?: string) => ['payroll-policies', 'current', date ?? 'today'] as const,
+  payrollCalendar: (year: number) => ['payroll-calendar', year] as const,
+  payrollProfile: (employeeId: number) => ['payroll-profile', employeeId] as const,
+  payrollAdjustments: ['payroll-adjustments'] as const,
+  payrollAdjustmentList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-adjustments', filters] as const,
+  payrollSickLeaves: ['payroll-sick-leaves'] as const,
+  payrollSickLeaveList: (filters: SickLeaveFilters & { page?: number; perPage?: number }) =>
+    ['payroll-sick-leaves', filters] as const,
+  payrollSickLeave: (id: number) => ['payroll-sick-leave', id] as const,
+  payrollVacations: ['payroll-vacations'] as const,
+  payrollVacationList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-vacations', filters] as const,
+  payrollVacation: (id: number) => ['payroll-vacation', id] as const,
+  payrollBenefits: ['payroll-benefits'] as const,
+  payrollBenefitList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-benefits', filters] as const,
+  payrollBenefit: (id: number) => ['payroll-benefit', id] as const,
+  payrollSeverances: ['payroll-severances'] as const,
+  payrollSeveranceList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-severances', filters] as const,
+  payrollSeverance: (id: number) => ['payroll-severance', id] as const,
+  payrollEnforcementDocuments: ['payroll-enforcement-documents'] as const,
+  payrollEnforcementDocumentList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-enforcement-documents', filters] as const,
+  payrollEnforcementWithholdings: ['payroll-enforcement-withholdings'] as const,
+  payrollEnforcementWithholdingList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-enforcement-withholdings', filters] as const,
+  payrollNdfl6: (year: number, quarter: number) => ['payroll-tax-reports', '6-ndfl', year, quarter] as const,
+  payrollNdfl2: (year: number, employeeId: number | null) =>
+    ['payroll-tax-reports', '2-ndfl', year, employeeId ?? 0] as const,
+  payrollReportExports: ['payroll-tax-exports'] as const,
+  payrollReportExportList: (filters: object & { page?: number; perPage?: number }) =>
+    ['payroll-tax-exports', filters] as const,
 
   products: ['products'] as const,
   productList: (filters: ProductFilters & { page?: number; perPage?: number }) =>

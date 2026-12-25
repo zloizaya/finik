@@ -147,7 +147,7 @@ function UisSettingsForm({ settings }: { settings: UisSettings }) {
           {settings.webhookConfigured === false ? (
             <div style={{ marginTop: 8 }}>
               <Label theme="warning">
-                Webhook недоступен: не настроен APP_MASTER_KEY. Задайте ключ в окружении и перезапустите приложение.
+                Webhook недоступен: не настроен CREDENTIALS_MASTER_KEY. Задайте ключ в окружении и перезапустите приложение.
               </Label>
             </div>
           ) : null}

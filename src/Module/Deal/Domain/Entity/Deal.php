@@ -66,6 +66,12 @@ class Deal
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $warehouseId = null;
+
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $stockWrittenOffAt = null;
+
     #[Column(type: 'string(16)', defaultValue: DealStatus::Open->value)]
     private string $status = DealStatus::Open->value;
 
@@ -105,6 +111,7 @@ class Deal
         DealStatus $status = DealStatus::Open,
         ?int $contactId = null,
         ?DateTimeImmutable $createdAt = null,
+        ?int $warehouseId = null,
     ) {
         if (trim($title) === '') {
             throw new InvalidArgumentException('Deal title must not be empty.');
@@ -136,6 +143,7 @@ class Deal
         $this->externalId = $externalId === null || trim($externalId) === '' ? null : trim($externalId);
         $this->status = $status->value;
         $this->contactId = $contactId;
+        $this->changeWarehouse($warehouseId);
         $this->createdAt = $createdAt ?? new DateTimeImmutable();
     }
 
@@ -402,6 +410,38 @@ class Deal
     public function restore(): void
     {
         $this->deletedAt = null;
+        $this->touch();
+    }
+
+    public function getWarehouseId(): ?int
+    {
+        return $this->warehouseId;
+    }
+
+    public function getStockWrittenOffAt(): ?DateTimeImmutable
+    {
+        return $this->stockWrittenOffAt;
+    }
+
+    public function changeWarehouse(?int $warehouseId): void
+    {
+        if ($warehouseId !== null && $warehouseId < 1) {
+            throw new InvalidArgumentException('Deal warehouse id must be positive.');
+        }
+
+        $this->warehouseId = $warehouseId;
+        $this->touch();
+    }
+
+    public function markStockWrittenOff(?DateTimeImmutable $at = null): void
+    {
+        $this->stockWrittenOffAt = $at ?? new DateTimeImmutable();
+        $this->touch();
+    }
+
+    public function clearStockWrittenOff(): void
+    {
+        $this->stockWrittenOffAt = null;
         $this->touch();
     }
 

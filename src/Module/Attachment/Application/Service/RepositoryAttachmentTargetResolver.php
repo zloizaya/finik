@@ -30,6 +30,8 @@ use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollReportExportRepositoryInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Vat\Domain\Repository\VatInvoiceRepositoryInterface;
 
@@ -49,6 +51,8 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private DocumentRepositoryInterface $documentRepository,
         private ContactRepositoryInterface $contactRepository,
+        private EmployeeRepositoryInterface $employeeRepository,
+        private ?PayrollReportExportRepositoryInterface $payrollReportExports = null,
     ) {
     }
 
@@ -62,6 +66,8 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
             Attachment::ENTITY_TYPE_COUNTERPARTY => $this->counterpartyRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_DOCUMENT => $this->documentRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_CONTACT => $this->contactRepository->findById($this->toId($entityId)) !== null,
+            Attachment::ENTITY_TYPE_EMPLOYEE => $this->employeeRepository->findById($this->toId($entityId)) !== null,
+            Attachment::ENTITY_TYPE_PAYROLL_REPORT => $this->payrollReportExports?->findById($this->toId($entityId)) !== null,
             default => false,
         };
 

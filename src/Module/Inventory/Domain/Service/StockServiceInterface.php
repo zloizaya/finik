@@ -62,6 +62,7 @@ interface StockServiceInterface
      *
      * @throws ProductNotFoundException товар не найден (404)
      * @throws WarehouseNotFoundException склад не найден (404)
+     * @throws \App\Module\Transaction\Domain\Exception\TransactionNotFoundException операция не найдена (404)
      */
     public function receive(
         int $productId,
@@ -78,6 +79,7 @@ interface StockServiceInterface
      * @throws ProductNotFoundException товар не найден (404)
      * @throws WarehouseNotFoundException склад не найден (404)
      * @throws InsufficientStockException нехватка остатка (409)
+     * @throws \App\Module\Transaction\Domain\Exception\TransactionNotFoundException операция не найдена (404)
      */
     public function issue(
         int $productId,
@@ -107,6 +109,7 @@ interface StockServiceInterface
      * @throws ProductNotFoundException товар не найден (404)
      * @throws WarehouseNotFoundException склад не найден (404)
      * @throws InsufficientStockException нехватка остатка на дату движения (409)
+     * @throws \App\Module\Transaction\Domain\Exception\TransactionNotFoundException операция не найдена (404)
      * @throws \InvalidArgumentException некорректная себестоимость (422)
      */
     public function create(
@@ -117,6 +120,11 @@ interface StockServiceInterface
         ?int $unitCost,
         DateTimeImmutable $date,
         ?int $transactionId = null,
+        ?int $toWarehouseId = null,
+        ?int $documentId = null,
+        ?string $documentNumber = null,
+        ?string $comment = null,
+        ?int $dealId = null,
     ): StockMovement;
 
     /**

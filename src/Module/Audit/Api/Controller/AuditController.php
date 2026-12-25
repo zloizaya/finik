@@ -57,7 +57,7 @@ final readonly class AuditController
             new OA\Parameter(name: 'entityType', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Тип сущности (wallet, transaction, …)'),
             new OA\Parameter(name: 'entityId', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Id сущности'),
             new OA\Parameter(name: 'userId', in: 'query', required: false, schema: new OA\Schema(type: 'string'), description: 'Id пользователя'),
-            new OA\Parameter(name: 'action', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['create', 'update', 'delete', 'restore', 'approve', 'reject']), description: 'Действие'),
+            new OA\Parameter(name: 'action', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['create', 'update', 'delete', 'restore', 'approve', 'reject', 'sync']), description: 'Действие'),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата начала (Y-m-d)'),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date'), description: 'Дата конца (Y-m-d)'),
             new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['createdAt', 'user'], default: 'createdAt'), description: 'Поле сортировки'),
@@ -78,7 +78,7 @@ final readonly class AuditController
 
         $result = $this->validator->validate($query, [
             ...PaginationParams::rules(),
-            'action' => [new In(['create', 'update', 'delete', 'restore', 'approve', 'reject'], skipOnEmpty: true)],
+            'action' => [new In(['create', 'update', 'delete', 'restore', 'approve', 'reject', 'sync'], skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'sort' => [new In(['createdAt', 'user'], skipOnEmpty: true)],

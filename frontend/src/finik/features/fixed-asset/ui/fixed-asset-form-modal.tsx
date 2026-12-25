@@ -22,7 +22,8 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
@@ -30,7 +31,7 @@ import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../shared/l
 import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { ConfirmDialog, MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
-import { useAllCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { useDepartmentsQuery } from '../../departments/api/departments-api';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useAllEmployeesQuery } from '../../payroll/api/payroll-api';
@@ -196,7 +197,6 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
   // Справочники подгружаются только при открытом диалоге: закрытая модалка не должна
   // дёргать эндпоинты, к которым у роли может не быть доступа (403 -> экран запрета).
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
-  const categoriesQuery = useAllCategoriesQuery('expense');
 
   const form = useForm<FixedAssetFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -303,11 +303,6 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
     value: String(wallet.id),
     content: `${wallet.name} (${wallet.currency})`,
   }));
-  const categoryOptions = (categoriesQuery.data ?? []).map((category) => ({
-    value: String(category.id),
-    content: category.name,
-  }));
-
   return (
     <>
       <Dialog
@@ -408,13 +403,16 @@ export function FixedAssetFormModal({ open, asset, onClose }: FixedAssetFormModa
                     {OPTIONAL_NOTE}
                   </div>
                   <div className={styles.field}>
-                    <Select
+                    <CategorySelect
                       label="Категория"
                       width="max"
                       placeholder="Не выбрана"
-                      value={form.watch('categoryId') === '' ? [] : [form.watch('categoryId')]}
-                      options={categoryOptions}
-                      onUpdate={(value) => form.setValue('categoryId', value[0] ?? '')}
+                      type="expense"
+                      value={form.watch('categoryId') === '' ? null : Number(form.watch('categoryId'))}
+                      onChange={(next) =>
+                        form.setValue('categoryId', next === null ? '' : String(next))
+                      }
+                      enabled={open}
                       qa="asset-category-select"
                     />
                     {OPTIONAL_NOTE}

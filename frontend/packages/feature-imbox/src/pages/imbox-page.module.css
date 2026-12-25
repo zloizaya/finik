@@ -51,7 +51,7 @@
 .layout {
   display: grid;
   flex: 1;
-  grid-template-columns: clamp(320px, 24vw, 360px) minmax(0, 1fr) clamp(330px, 24.2vw, 352px);
+  grid-template-columns: clamp(320px, 24vw, 360px) minmax(0, 1fr) 30%;
   gap: var(--g-spacing-3);
   min-width: 0;
   min-height: 0;
@@ -78,7 +78,7 @@
 
 @media (min-width: 768px) {
   .layout.listCollapsed {
-    grid-template-columns: minmax(0, 1fr) clamp(330px, 24.2vw, 352px);
+    grid-template-columns: minmax(0, 1fr) 30%;
   }
 
   .layout.listCollapsed .listColumn {
@@ -1059,46 +1059,6 @@
 }
 
 /* -------------------------------------------------------------------------------------------------
- * OAuth notice
- * ------------------------------------------------------------------------------------------------ */
-
-.oauthLoading {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--g-spacing-2);
-  padding: var(--g-spacing-2) var(--g-spacing-3);
-}
-
-.oauthNotice {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--g-spacing-4);
-  padding: var(--g-spacing-3) var(--g-spacing-4);
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: var(--g-border-radius-l);
-}
-
-.oauthNotice > div {
-  display: flex;
-  flex-direction: column;
-  gap: var(--g-spacing-1);
-  min-width: 0;
-}
-
-.oauthWarning {
-  background: var(--g-color-base-warning-light);
-  border-color: var(--g-color-line-warning);
-}
-
-.oauthConnected {
-  background: var(--g-color-base-positive-light);
-  border-color: var(--g-color-line-positive);
-}
-
-/* -------------------------------------------------------------------------------------------------
  * Responsive layout
  * ------------------------------------------------------------------------------------------------ */
 
@@ -1178,16 +1138,6 @@
     max-width: 88%;
   }
 
-  .oauthNotice {
-    align-items: stretch;
-    flex-direction: column;
-    gap: var(--g-spacing-2);
-  }
-
-  .oauthNotice > button {
-    width: 100%;
-  }
-
   .threadMeta {
     gap: var(--g-spacing-2);
   }
@@ -1198,66 +1148,11 @@
 }
 
 /* -------------------------------------------------------------------------------------------------
- * Redesign: unified properties tabs, compact OAuth, messages, reply states
+ * Redesign: unified properties tabs, messages, reply states
  * ------------------------------------------------------------------------------------------------ */
 
 .page {
   font-size: 14px;
-}
-
-.oauthNotice.oauthCompact {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--g-spacing-1);
-  margin: 0;
-  padding: var(--g-spacing-2) var(--g-spacing-3);
-  border: 0;
-  border-bottom: 1px solid var(--g-color-line-generic);
-  border-radius: 0;
-}
-
-.oauthCompactBody {
-  display: flex;
-  flex-direction: column;
-  gap: var(--g-spacing-1);
-  min-width: 0;
-}
-
-.oauthCompactTitleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--g-spacing-2);
-}
-
-.oauthCompactTitle {
-  font-weight: 600;
-}
-
-.oauthText {
-  color: var(--g-color-text-secondary);
-  font-size: 13px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-
-.oauthCompactActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--g-spacing-2);
-}
-
-.oauthDetailsLink {
-  color: var(--g-color-text-link);
-  font-size: 13px;
-  text-decoration: underline;
-  overflow-wrap: anywhere;
-}
-
-.oauthDetailsLink:hover {
-  color: var(--g-color-text-link-hover);
 }
 
 .propertiesTabs {
@@ -1456,7 +1351,7 @@
   right: var(--g-spacing-4);
   bottom: var(--g-spacing-3);
   z-index: 3;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+  box-shadow: 0 2px 8px var(--g-color-sfx-shadow);
 }
 
 .replyPanelReadonly {
@@ -1511,14 +1406,6 @@
   .scrollToLatest {
     right: var(--g-spacing-2);
     bottom: var(--g-spacing-2);
-  }
-
-  .oauthCompactActions {
-    align-items: stretch;
-  }
-
-  .oauthCompactActions button {
-    width: 100%;
   }
 }
 

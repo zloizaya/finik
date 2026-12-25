@@ -42,6 +42,7 @@ import type {
   UpdateCrmSettingsPayload,
 } from '@/finik/entities/crm';
 import { crmEventFromApi } from '@/finik/entities/crm';
+import type { ImboxAmoOAuthStatus } from '@/finik/entities/imbox';
 
 /** GET /crm/amocrm/connection — состояние подключения (admin). */
 export function useAmoConnectionQuery(options: { enabled?: boolean } = {}) {
@@ -49,6 +50,16 @@ export function useAmoConnectionQuery(options: { enabled?: boolean } = {}) {
     queryKey: qk.crmAmoConnection,
     queryFn: () => apiRequest<AmoConnection>('/crm/amocrm/connection'),
     enabled: options.enabled ?? true,
+  });
+}
+
+/** GET /imbox/amocrm/oauth/status — состояние OAuth Imbox в amoCRM (только admin). */
+export function useImboxAmoOAuthStatusQuery(options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: qk.imboxAmoOAuthStatus,
+    queryFn: () => apiRequest<ImboxAmoOAuthStatus>('/imbox/amocrm/oauth/status'),
+    enabled: options.enabled ?? true,
+    retry: false,
   });
 }
 
@@ -131,6 +142,7 @@ export function useConnectAmoMutation() {
       apiRequest<AmoConnection>('/crm/amocrm/connection', { method: 'PUT', body: payload }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+      void queryClient.invalidateQueries({ queryKey: qk.imboxAmoOAuthStatus });
     },
   });
 }
@@ -143,6 +155,7 @@ export function useSaveAmoOAuthMutation() {
       apiRequest<AmoConnection>('/crm/amocrm/connection/oauth', { method: 'PUT', body: payload }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+      void queryClient.invalidateQueries({ queryKey: qk.imboxAmoOAuthStatus });
     },
   });
 }
@@ -169,6 +182,7 @@ export function useDisconnectAmoMutation() {
     mutationFn: () => apiRequest<{ configured: boolean; status: string }>('/crm/amocrm/connection', { method: 'DELETE' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: qk.crmAmoConnection });
+      void queryClient.invalidateQueries({ queryKey: qk.imboxAmoOAuthStatus });
     },
   });
 }

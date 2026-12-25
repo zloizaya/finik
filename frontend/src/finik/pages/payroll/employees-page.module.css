@@ -10,7 +10,7 @@
   overflow: hidden;
 }
 
-.table :global(.g-table__body .g-table__row) {
+.table table tbody tr {
   position: relative;
   cursor: pointer;
 }

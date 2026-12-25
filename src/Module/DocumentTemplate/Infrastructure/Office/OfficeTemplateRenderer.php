@@ -35,6 +35,13 @@ use Throwable;
 use ZipArchive;
 
 use function array_keys;
+use function array_merge;
+use function count;
+use function is_array;
+use function is_bool;
+use function is_float;
+use function is_int;
+use function preg_match_all;
 use function array_key_exists;
 use function file_get_contents;
 use function file_put_contents;
@@ -47,8 +54,10 @@ use function rename;
 use function rmdir;
 use function sprintf;
 use function str_contains;
+use function str_starts_with;
 use function stripos;
 use function strlen;
+use function substr;
 use function sys_get_temp_dir;
 use function unlink;
 use function uniqid;
@@ -100,6 +109,30 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
     /** Лимит числа записей в ZIP-пакете (DoS «zip bomb»). */
     private const MAX_ZIP_ENTRIES = 10_000;
 
+    /** Поля строки табличной части, поддерживаемые в макросах `item.*` / `items.*`. */
+    public const ROW_PLACEHOLDER_FIELDS = [
+        'index', 'number', 'name', 'productName', 'productId', 'sku', 'unit', 'uom',
+        'quantity', 'price', 'price_raw', 'priceMinor', 'amount', 'amount_raw', 'amountMinor',
+        'vatRate', 'vat_rate', 'vatAmount', 'vat_amount', 'vatAmount_raw', 'vat_amount_raw',
+    ];
+
+    /**
+     * Плоские ключи `item.field`/`items.field`, допустимые при наличии строк.
+     *
+     * @return list<string>
+     */
+    public static function rowPlaceholderKeys(): array
+    {
+        $keys = [];
+        foreach (['item', 'items'] as $prefix) {
+            foreach (self::ROW_PLACEHOLDER_FIELDS as $field) {
+                $keys[] = $prefix . '.' . $field;
+            }
+        }
+
+        return $keys;
+    }
+
     public function __construct(
         private OfficeXmlPlaceholderReplacer $replacer,
     ) {
@@ -137,7 +170,7 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
      * поддерживается синтаксис PhpWord `${key}` — так шаблон можно править
      * и в Word, и старыми средствами PhpWord.
      *
-     * @param array<string, string> $values
+     * @param array<string, mixed> $values
      *
      * @throws DocumentTemplateUnsupportedTypeException не DOCX
      * @throws DocumentTemplateRenderFailedException битый пакет, макросы, ошибка рендера
@@ -158,8 +191,32 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
             }
 
             $this->assertDocxPackage($path);
-            $this->fillPlaceholders($path, $values);
-            $this->fillPhpWordMacros($path, $values);
+            $rows = self::rowsFromValues($values);
+            $scalarValues = [];
+            foreach ($values as $key => $value) {
+                if (is_array($value)) {
+                    continue;
+                }
+                if ($value === null) {
+                    $scalarValues[$key] = '';
+                } elseif (is_bool($value)) {
+                    $scalarValues[$key] = $value ? '1' : '';
+                } elseif (is_int($value) || is_float($value)) {
+                    $scalarValues[$key] = (string) $value;
+                } else {
+                    $scalarValues[$key] = (string) $value;
+                }
+            }
+            $placeholderValues = $scalarValues;
+            if ($rows !== null) {
+                foreach (self::rowSentinels() as $key => $sentinel) {
+                    if (!array_key_exists($key, $placeholderValues)) {
+                        $placeholderValues[$key] = $sentinel;
+                    }
+                }
+            }
+            $this->fillPlaceholders($path, $placeholderValues);
+            $this->fillPhpWordMacros($path, $scalarValues, $rows);
 
             $contents = file_get_contents($path);
 
@@ -215,14 +272,16 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
     }
 
     /**
-     * Поддержка `${key}` из PhpWord\TemplateProcessor.
+     * Поддержка `${key}` из PhpWord\TemplateProcessor и повторяющихся строк
+     * таблицы (макросы `${item.name}`, `${item.quantity}`, ...).
      *
      * `{{key}}` уже заменён `OfficeXmlPlaceholderReplacer`; здесь проход
      * только по макросам PhpWord. Если синтаксиса нет, файл не трогаем.
      *
-     * @param array<string, string> $values
+     * @param array<string, mixed> $values
+     * @param list<array<string, string>>|null $rows
      */
-    private function fillPhpWordMacros(string $path, array $values): void
+    private function fillPhpWordMacros(string $path, array $values, ?array $rows = null): void
     {
         if (!$this->hasPhpWordMacros($path)) {
             return;
@@ -230,9 +289,13 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
 
         $processor = new TemplateProcessor($path);
 
+        if ($rows !== null) {
+            $this->fillPhpWordRows($processor, $rows);
+        }
+
         foreach ($processor->getVariables() as $variable) {
-            if (array_key_exists($variable, $values)) {
-                $processor->setValue($variable, $values[$variable]);
+            if (array_key_exists($variable, $values) && !is_array($values[$variable])) {
+                $processor->setValue($variable, (string) $values[$variable]);
             }
         }
 
@@ -242,6 +305,100 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
         if (!rename($output, $path)) {
             throw new RuntimeException('Failed to replace template with PhpWord-rendered copy.');
         }
+    }
+
+    /**
+     * @param list<array<string, string>> $rows
+     */
+    private function fillPhpWordRows(TemplateProcessor $processor, array $rows): void
+    {
+        $variables = $processor->getVariables();
+        $prefix = null;
+        $anchor = null;
+        foreach (['item', 'items'] as $candidate) {
+            foreach (self::ROW_PLACEHOLDER_FIELDS as $field) {
+                $variable = $candidate . '.' . $field;
+                if (in_array($variable, $variables, true)) {
+                    $prefix = $candidate;
+                    $anchor = $variable;
+                    break 2;
+                }
+            }
+        }
+
+        if ($prefix === null || $anchor === null) {
+            return;
+        }
+
+        try {
+            $processor->cloneRow('${' . $anchor . '}', count($rows));
+        } catch (Throwable) {
+            // Макрос в обычном абзаце, а не в таблице: подставляем первую строку.
+            $first = $rows[0] ?? [];
+            foreach ($variables as $variable) {
+                if (!str_starts_with($variable, $prefix . '.')) {
+                    continue;
+                }
+                $field = substr($variable, strlen($prefix) + 1);
+                if (array_key_exists($field, $first)) {
+                    $processor->setValue($variable, $first[$field]);
+                }
+            }
+
+            return;
+        }
+
+        foreach ($processor->getVariables() as $variable) {
+            if (preg_match('/^(item|items)\.([A-Za-z0-9_]+)#(\d+)$/', $variable, $matches) !== 1) {
+                continue;
+            }
+            $rowIndex = (int) $matches[3] - 1;
+            $field = $matches[2];
+            $row = $rows[$rowIndex] ?? null;
+            if ($row !== null && array_key_exists($field, $row)) {
+                $processor->setValue($variable, $row[$field]);
+            }
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     * @return list<array<string, string>>|null
+     */
+    private static function rowsFromValues(array $values): ?array
+    {
+        $raw = $values['items'] ?? null;
+        if (!is_array($raw)) {
+            return null;
+        }
+
+        $rows = [];
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $stringRow = [];
+            foreach ($row as $field => $value) {
+                $stringRow[(string) $field] = $value === null ? '' : (string) $value;
+            }
+            $rows[] = $stringRow;
+        }
+
+        return $rows;
+    }
+
+    /** @return array<string, string> */
+    private static function rowSentinels(): array
+    {
+        $result = [];
+        foreach (['item', 'items'] as $prefix) {
+            foreach (self::ROW_PLACEHOLDER_FIELDS as $field) {
+                $key = $prefix . '.' . $field;
+                $result[$key] = '${' . $key . '}';
+            }
+        }
+
+        return $result;
     }
 
     /**

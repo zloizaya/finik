@@ -18,7 +18,7 @@ parameters:
     excludePaths:
         - vendor
         - runtime
-        - tests/_output
+        - tests/_output (?)
 
     # Каталог для кэша результатов: /app/runtime в контейнере недоступен на запись.
     tmpDir: /tmp/phpstan

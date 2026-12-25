@@ -1,0 +1,9 @@
+.panel { display: flex; flex-direction: column; gap: 16px; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; align-items: end; padding: 12px; border: 1px solid var(--g-color-line-generic); border-radius: 8px; }
+.form input, .form select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--g-color-line-generic); background: var(--g-color-base-background); color: var(--g-color-text-primary); }
+.dateLabel { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--g-color-text-secondary); }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: 8px; border-bottom: 1px solid var(--g-color-line-generic); text-align: left; font-size: 13px; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.badge { margin-left: 6px; }

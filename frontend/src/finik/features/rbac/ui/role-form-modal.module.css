@@ -102,7 +102,7 @@
   padding-right: 4px;
 }
 
-.permissionGrid :global(.g-checkbox__label) {
+.permissionGrid label {
   font-size: 12px;
   font-family: var(--g-text-code-font-family);
   word-break: break-all;

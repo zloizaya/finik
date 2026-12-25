@@ -90,7 +90,7 @@
   font-size: 13px;
 }
 
-.metaItem > :global(.g-icon) {
+.metaItem > svg {
   flex: none;
   color: var(--g-color-text-hint);
 }
@@ -120,14 +120,6 @@
 .tabs {
   align-self: flex-start;
   --g-color-line-brand: var(--g-color-base-brand);
-}
-
-.tabs :global(.g-tabs-legacy__item-title) {
-  font-weight: 600;
-}
-
-.tabs :global(.g-tabs-legacy__item_active) {
-  border-color: var(--g-color-base-brand);
 }
 
 .tableCard {

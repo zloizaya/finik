@@ -4,13 +4,17 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 
 export default defineConfig({
   plugins: [tsconfigPaths(), react()],
-  // в тестах стили не нужны: свой postcss.config.mjs (Tailwind v4) несовместим
-  // с Vite, а CSS-модули возвращают прокси с именами классов
+  // В тестах стили не нужны: CSS-модули возвращают прокси с именами классов,
+  // а обработка PostCSS только замедляет прогон.
   css: { postcss: {} },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
+    // Тяжёлые страницы (crm-automation) под параллельной нагрузкой иногда
+    // превышают дефолтные 5 с на один тест; 15 с стабильно для CI.
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
     include: [
       'src/**/*.{test,spec}.{ts,tsx}',
       'packages/**/*.{test,spec}.{ts,tsx}',

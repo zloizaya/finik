@@ -33,7 +33,7 @@ export const DEMO_ACCOUNTS: Record<DemoRole, { email: string; password: string }
 /** GET /users возвращает массив (не страницу), как и authApi.users(). */
 const DEMO_USERS: User[] = [
   {
-    userId: 'e2e-admin',
+    userId: '1',
     email: DEMO_ACCOUNTS.admin.email,
     firstName: 'Алексей',
     lastName: 'Абрамов',
@@ -42,7 +42,7 @@ const DEMO_USERS: User[] = [
     roles: ['admin'],
   },
   {
-    userId: 'e2e-manager',
+    userId: '2',
     email: DEMO_ACCOUNTS.manager.email,
     firstName: 'Борис',
     lastName: 'Борисов',
@@ -51,7 +51,7 @@ const DEMO_USERS: User[] = [
     roles: ['manager'],
   },
   {
-    userId: 'e2e-accountant',
+    userId: '3',
     email: DEMO_ACCOUNTS.accountant.email,
     firstName: 'Виктор',
     lastName: 'Волков',
@@ -97,8 +97,6 @@ export interface MockTransaction {
   projectId?: number | null;
   departmentId?: number | null;
   departmentName?: string | null;
-  articleId?: number | null;
-  articleName?: string | null;
   productId?: number | null;
   productName?: string | null;
   employeeId?: number | null;
@@ -156,6 +154,17 @@ export interface MockTaskWorkspace {
   color?: string | null;
   sortOrder?: number;
   isDefault?: boolean;
+  doneStageId?: number | null;
+  cancelledStageId?: number | null;
+  tasksCount?: number;
+}
+
+export interface MockTaskStage {
+  id: number;
+  workspaceId: number;
+  name: string;
+  color: string | null;
+  sortOrder: number;
   tasksCount?: number;
 }
 
@@ -166,6 +175,31 @@ export interface MockTaskType {
   sortOrder: number;
   isActive: boolean;
   usageCount: number;
+}
+
+export interface MockAbsenceType {
+  id: number;
+  name: string;
+  code: string;
+  color: string;
+  isActive: boolean;
+  sortOrder: number;
+  usageCount?: number;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockAbsence {
+  id: number;
+  employeeId: number;
+  typeId: number;
+  startDate: string;
+  endDate: string;
+  comment?: string | null;
+  createdByUserId?: number | null;
+  createdByName?: string | null;
+  createdAt?: string;
+  updatedAt?: string | null;
 }
 
 export interface MockDealCustomField {
@@ -207,12 +241,14 @@ export interface MockTask {
   priority?: string;
   dueDate?: string | null;
   assigneeId?: number | null;
+  assignees?: Array<{ id: number; name?: string | null }>;
   authorId?: number | null;
   projectId?: number | null;
   entityType?: string | null;
   entityId?: number | null;
   typeId?: number | null;
   workspaceId?: number | null;
+  stageId?: number | null;
   createdAt?: string;
 }
 
@@ -273,6 +309,72 @@ export interface MockAutomationLog {
   createdAt?: string;
 }
 
+export interface MockDepartment {
+  id: number;
+  name: string;
+  code?: string | null;
+  isActive?: boolean;
+}
+
+export interface MockStaffPositionInput {
+  id?: number;
+  name: string;
+  code: string;
+  departmentId?: number | null;
+  departmentName?: string | null;
+  salaryMinKopecks?: number;
+  salaryMaxKopecks?: number;
+  rate?: string;
+  status?: 'active' | 'archived';
+  statusLabel?: string;
+  sortOrder?: number;
+}
+
+export interface MockStaffUnitInput {
+  id?: number;
+  positionId: number;
+  positionName?: string | null;
+  departmentId?: number | null;
+  employeeId?: number | null;
+  employeeName?: string | null;
+  rate?: string;
+  salaryKopecks?: number;
+  startDate: string;
+  endDate?: string | null;
+  isActive?: boolean;
+}
+
+export interface MockPayrollCalendarOptions {
+  /** Источник, который вернёт source-preview/sync. */
+  source?: string;
+  /** Прогнозный календарь (показывать предупреждение). */
+  forecast?: boolean;
+  /** Даты конфликтов с ручными правками. */
+  conflicts?: string[];
+  /** Имитировать недоступность источников (503). */
+  previewError?: boolean;
+  /** Изначально пустой календарь (кнопка загрузки). */
+  empty?: boolean;
+}
+
+export interface MockSickLeave {
+  id: number;
+  employeeId: number;
+  certificateNumber: string;
+  issueDate?: string;
+  startDate: string;
+  endDate: string;
+  cause?: 'general_illness' | 'work_injury' | 'childcare' | 'other';
+  status?: 'draft' | 'approved' | 'cancelled';
+  manualEarningsYear1Kopecks?: number | null;
+  manualEarningsYear2Kopecks?: number | null;
+  insuranceExperienceMonthsOverride?: number | null;
+  breakdown?: Record<string, unknown> | null;
+  warnings?: string[];
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
 export interface ApiMockOptions {
   wallets?: MockWallet[];
   categories?: MockCategory[];
@@ -286,6 +388,8 @@ export interface ApiMockOptions {
   taskTypes?: MockTaskType[];
   /** Рабочие пространства задач (in-memory, мутируют POST/PATCH/DELETE `/task-workspaces`). */
   taskWorkspaces?: MockTaskWorkspace[];
+  /** Стадии задач по пространствам (in-memory, мутируют `/task-stages`). */
+  taskStages?: MockTaskStage[];
   /** Пользовательские поля сделок (in-memory CRUD `/deal-custom-fields`). */
   dealCustomFields?: MockDealCustomField[];
   /** Пользовательские поля контактов (in-memory CRUD `/contact-custom-fields`). */
@@ -316,10 +420,32 @@ export interface ApiMockOptions {
   requestLog?: string[];
   /** Состояние модулей, возвращаемое в GET /auth/me. */
   modules?: Record<string, boolean>;
+  /** Настройки мока внешнего производственного календаря. */
+  payrollCalendar?: MockPayrollCalendarOptions;
+  /** Больничные листы для in-memory мока `/payroll/sick-leaves`. */
+  sickLeaves?: MockSickLeave[];
+  /** Справочник подразделений (GET /departments). */
+  departments?: MockDepartment[];
+  /** Штатные должности (in-memory CRUD `/staff-positions`). */
+  staffPositions?: MockStaffPositionInput[];
+  /** Штатные единицы (in-memory CRUD `/staff-units`). */
+  staffUnits?: MockStaffUnitInput[];
   /** Правила автоматизации CRM (in-memory, мутируют POST/PATCH). */
   automationRules?: MockAutomationRule[];
   /** Журнал срабатываний автоматизации. */
   automationLogs?: MockAutomationLog[];
+  /** Имитировать недоступность списка правил (503) для e2e состояния ошибки. */
+  automationRulesError?: boolean;
+  /** Имитировать ошибку dry-run теста (500). */
+  automationDryRunError?: boolean;
+  /** Переопределить ответ dry-run теста (например, matched:false). */
+  automationDryRunResult?: Record<string, unknown>;
+  /** Отсутствия для in-memory мока `/absences` (CRUD + календарь). */
+  absences?: MockAbsence[];
+  /** Типы отсутствий для in-memory мока `/absence-types`. */
+  absenceTypes?: MockAbsenceType[];
+  /** Имитировать недоступность списка типов отсутствий (503). */
+  absenceTypesError?: boolean;
 }
 
 /** Префиксы путей, на которые роль отвечает 403 (зеркало RbacService::DEFAULT_ROLES). */
@@ -337,7 +463,6 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
     '/1c/',
     '/tax/',
     '/payroll',
-    '/employees',
     '/reports/income-statement',
     '/reports/cash-flow',
     '/reports/balance-sheet',
@@ -374,8 +499,19 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   // Типы задач и пространства: чтение — всем рабочим ролям, мутации — только admin.
   if (pathname.startsWith('/task-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/task-workspaces') && method !== 'GET' && role !== 'admin') return true;
+  if (pathname.startsWith('/task-stages') && method !== 'GET' && role !== 'admin') return true;
   // Отсутствия: accountant только читает; справочник типов меняет admin.
   if (pathname.startsWith('/absences') && method !== 'GET' && role === 'accountant') return true;
+  // Штатное расписание: accountant только читает, manager и admin управляют.
+  if (
+    (pathname.startsWith('/staff-positions') ||
+      pathname.startsWith('/staff-units') ||
+      pathname.startsWith('/staffing/')) &&
+    role === 'accountant' &&
+    method !== 'GET'
+  ) {
+    return true;
+  }
   if (pathname.startsWith('/absence-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/crm/automation')) {
     if (role === 'admin') return false;
@@ -385,6 +521,13 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
     if (pathname.endsWith('/test') || pathname.endsWith('/run')) return false;
     if (pathname === '/crm/automation/draft') return false;
     return true;
+  }
+  // Производственный календарь: manager получает все календарные маршруты,
+  // accountant — только чтение; source-preview требует sync-права.
+  if (/^\/payroll\/calendars\/\d{4}(?:\/(?:bulk|reset|sync|source-preview))?$/.test(pathname)) {
+    if (pathname.endsWith('/source-preview')) return role !== 'admin' && role !== 'manager';
+    if (role === 'accountant' && method !== 'GET') return true;
+    return false;
   }
   return DENIED_PREFIXES[role].some((prefix) => pathname.startsWith(prefix));
 }
@@ -398,6 +541,7 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
   manager: [
     'task-type/index',
     'task-workspace/index',
+    'task-stage/index',
     'absence/create',
     'absence/update',
     'absence/delete',
@@ -415,12 +559,100 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'purchase-batch/mark-sent',
     'crm-automation/rule-test',
     'crm-automation/rule-run',
+    'payroll-calendar/view',
+    'payroll-calendar/update',
+    'payroll-calendar/bulk',
+    'payroll-calendar/reset',
+    'payroll-calendar/sync',
+    'staff-position/index',
+    'staff-position/view',
+    'staff-position/create',
+    'staff-position/update',
+    'staff-position/delete',
+    'staff-unit/index',
+    'staff-unit/view',
+    'staff-unit/create',
+    'staff-unit/update',
+    'staff-unit/delete',
+    'staff-unit/release',
+    'staffing/coverage',
   ],
   accountant: [
     'task-type/index',
     'task-workspace/index',
+    'task-stage/index',
     'purchase-request/approve',
     'purchase-request/reject',
+    // ФОТ: бухгалтер читает и ведёт операционные документы (префикс payroll/
+    // в RBAC), но политики и календарь только читает.
+    'payroll/index',
+    'payroll/create',
+    'payroll/calculate',
+    'payroll/update',
+    'payroll/pay',
+    'payroll/cancel',
+    'payroll/delete',
+    'payroll/recalculate',
+    'payroll/adjustment/index',
+    'payroll/adjustment/create',
+    'payroll/adjustment/update',
+    'payroll/adjustment/delete',
+    'payroll/profile/view',
+    'payroll/profile/update',
+    'payroll/sick-leave/index',
+    'payroll/sick-leave/create',
+    'payroll/sick-leave/update',
+    'payroll/sick-leave/delete',
+    'payroll/sick-leave/approve',
+    'payroll/sick-leave/cancel',
+    'payroll/sick-leave/calculate',
+    'payroll/vacation/index',
+    'payroll/vacation/create',
+    'payroll/vacation/update',
+    'payroll/vacation/delete',
+    'payroll/vacation/approve',
+    'payroll/vacation/pay',
+    'payroll/vacation/cancel',
+    'payroll/vacation/calculate',
+    'payroll/benefit/index',
+    'payroll/benefit/create',
+    'payroll/benefit/update',
+    'payroll/benefit/delete',
+    'payroll/benefit/approve',
+    'payroll/benefit/pay',
+    'payroll/benefit/cancel',
+    'payroll/benefit/calculate',
+    'payroll/severance/index',
+    'payroll/severance/create',
+    'payroll/severance/update',
+    'payroll/severance/delete',
+    'payroll/severance/approve',
+    'payroll/severance/pay',
+    'payroll/severance/cancel',
+    'payroll/severance/calculate',
+    'payroll/enforcement-document/index',
+    'payroll/enforcement-document/create',
+    'payroll/enforcement-document/view',
+    'payroll/enforcement-document/update',
+    'payroll/enforcement-document/delete',
+    'payroll/enforcement/withholding/index',
+    'payroll/enforcement/withholding/transfer',
+    'payroll/enforcement/register',
+    'payroll/tax-report/6-ndfl',
+    'payroll/tax-report/2-ndfl',
+    'payroll/tax-report/6-ndfl-export',
+    'payroll/tax-report/2-ndfl-export',
+    'payroll/tax-report/export/index',
+    'payroll-policy/index',
+    'payroll-policy/view',
+    'payroll-policy/current',
+    'payroll-calendar/view',
+    'report/payroll',
+    'staff-position/index',
+    'staff-position/view',
+    'staff-unit/index',
+    'staff-unit/view',
+    'staffing/coverage',
   ],
 };
 
@@ -893,11 +1125,31 @@ function automationActionResult(action: AutomationAction): Record<string, unknow
 const apiPath = (url: URL): string => url.pathname.replace(/^\/finik-api/, '');
 
 /** Базовый справочник типов задач (совпадает с миграцией/seed бэкенда). */
+const DEFAULT_TASK_STAGE_DEFS: Array<{ name: string; color: string; sortOrder: number }> = [
+  { name: 'К выполнению', color: '#6B7280', sortOrder: 10 },
+  { name: 'В работе', color: '#2563EB', sortOrder: 20 },
+  { name: 'На проверке', color: '#F59E0B', sortOrder: 30 },
+  { name: 'Готово', color: '#16A34A', sortOrder: 40 },
+  { name: 'Отменено', color: '#DC2626', sortOrder: 50 },
+];
+
 const DEFAULT_TASK_TYPES: MockTaskType[] = [
   { id: 1, name: 'Звонок', color: '#2563EB', sortOrder: 10, isActive: true, usageCount: 0 },
   { id: 2, name: 'Письмо', color: '#16A34A', sortOrder: 20, isActive: true, usageCount: 0 },
   { id: 3, name: 'Встреча', color: '#F59E0B', sortOrder: 30, isActive: true, usageCount: 0 },
   { id: 4, name: 'Другое', color: '#6B7280', sortOrder: 40, isActive: true, usageCount: 0 },
+];
+
+const DEFAULT_ABSENCE_EMPLOYEES = [
+  { employeeId: 1, fullName: 'Смирнова Анна Сергеевна', position: 'Главный бухгалтер', status: 'active' },
+  { employeeId: 2, fullName: 'Кузнецов Дмитрий Игоревич', position: 'Менеджер по продажам', status: 'active' },
+  { employeeId: 3, fullName: 'Волкова Мария Павловна', position: 'Финансовый аналитик', status: 'active' },
+];
+
+const DEFAULT_ABSENCE_TYPES: MockAbsenceType[] = [
+  { id: 1, name: 'Отпуск', code: 'vacation', color: '#4CAF50', isActive: true, sortOrder: 10, usageCount: 0 },
+  { id: 2, name: 'Больничный', code: 'sick_leave', color: '#F44336', isActive: true, sortOrder: 20, usageCount: 0 },
+  { id: 3, name: 'Иное', code: 'other', color: '#9E9E9E', isActive: true, sortOrder: 30, usageCount: 0 },
 ];
 
 /**
@@ -917,6 +1169,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     counterparties = [],
     contacts = [],
     conversionRate = null,
+    sickLeaves = [],
   } = options;
   const mockContacts = contacts.map((contact) => ({
     position: null,
@@ -970,6 +1223,35 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   }));
   let taskTypeNextId = Math.max(0, ...mockTaskTypes.map((type) => type.id)) + 1;
 
+  const mockAbsenceTypes: MockAbsenceType[] = (options.absenceTypes ?? DEFAULT_ABSENCE_TYPES).map(
+    (type) => ({ ...type }),
+  );
+  const mockAbsences: MockAbsence[] = (options.absences ?? []).map((absence) => ({
+    ...absence,
+  }));
+  let absenceNextId = Math.max(0, ...mockAbsences.map((absence) => absence.id)) + 1;
+
+  const presentMockAbsence = (absence: MockAbsence): Record<string, unknown> => {
+    const employee = DEFAULT_ABSENCE_EMPLOYEES.find((item) => item.employeeId === absence.employeeId);
+    const type = mockAbsenceTypes.find((item) => item.id === absence.typeId);
+    return {
+      id: absence.id,
+      employeeId: absence.employeeId,
+      employeeName: employee?.fullName ?? null,
+      typeId: absence.typeId,
+      typeName: type?.name ?? null,
+      color: type?.color ?? '#9E9E9E',
+      startDate: absence.startDate,
+      endDate: absence.endDate,
+      comment: absence.comment ?? null,
+      createdByUserId: absence.createdByUserId ?? ROLE_USER_ID[role],
+      createdByName: absence.createdByName ?? null,
+      createdAt: absence.createdAt ?? '2026-12-01T10:00:00+00:00',
+      updatedAt: absence.updatedAt ?? null,
+      deletedAt: null,
+    };
+  };
+
   const mockTaskWorkspaces: MockTaskWorkspace[] = (
     options.taskWorkspaces ?? [
       {
@@ -987,6 +1269,79 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   const defaultTaskWorkspace =
     mockTaskWorkspaces.find((workspace) => workspace.isDefault) ?? mockTaskWorkspaces[0];
 
+  const mockTaskStages: MockTaskStage[] = (options.taskStages ?? []).map((stage) => ({ ...stage }));
+  let taskStageNextId = Math.max(0, ...mockTaskStages.map((stage) => stage.id)) + 1;
+
+  const ensureWorkspaceStages = (workspace: MockTaskWorkspace): MockTaskStage[] => {
+    let stages = mockTaskStages.filter((stage) => stage.workspaceId === workspace.id);
+    if (stages.length === 0) {
+      for (const definition of DEFAULT_TASK_STAGE_DEFS) {
+        const created: MockTaskStage = {
+          id: taskStageNextId++,
+          workspaceId: workspace.id,
+          name: definition.name,
+          color: definition.color,
+          sortOrder: definition.sortOrder,
+        };
+        mockTaskStages.push(created);
+      }
+      stages = mockTaskStages.filter((stage) => stage.workspaceId === workspace.id);
+    }
+    if (workspace.doneStageId === undefined) {
+      workspace.doneStageId = stages.find((stage) => stage.name === 'Готово')?.id ?? null;
+    }
+    if (workspace.cancelledStageId === undefined) {
+      workspace.cancelledStageId = stages.find((stage) => stage.name === 'Отменено')?.id ?? null;
+    }
+
+    return stages;
+  };
+  for (const workspace of mockTaskWorkspaces) {
+    ensureWorkspaceStages(workspace);
+  }
+
+  const presentTaskStage = (stageId: number | null | undefined): Record<string, unknown> | null => {
+    if (stageId === null || stageId === undefined) return null;
+    const stage = mockTaskStages.find((candidate) => candidate.id === stageId);
+    return stage
+      ? {
+          id: stage.id,
+          workspaceId: stage.workspaceId,
+          name: stage.name,
+          color: stage.color,
+          sortOrder: stage.sortOrder,
+        }
+      : null;
+  };
+
+  const resolveTaskStageId = (task: MockTask, workspaceId: number | null): number | null => {
+    if (task.stageId !== undefined && task.stageId !== null) {
+      if (mockTaskStages.some((stage) => stage.id === task.stageId)) {
+        return task.stageId;
+      }
+    }
+    const workspace =
+      (workspaceId !== null
+        ? mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId)
+        : undefined) ?? defaultTaskWorkspace;
+    if (!workspace) return null;
+    const stages = ensureWorkspaceStages(workspace).sort(
+      (left, right) => left.sortOrder - right.sortOrder || left.id - right.id,
+    );
+    const status = task.status ?? 'todo';
+    if (status === 'done' && workspace.doneStageId) return workspace.doneStageId;
+    if (status === 'cancelled' && workspace.cancelledStageId) return workspace.cancelledStageId;
+    const legacyName: Record<string, string> = {
+      todo: 'К выполнению',
+      in_progress: 'В работе',
+      review: 'На проверке',
+      done: 'Готово',
+      cancelled: 'Отменено',
+    };
+    const name = legacyName[status] ?? 'К выполнению';
+    return stages.find((stage) => stage.name === name)?.id ?? stages[0]?.id ?? null;
+  };
+
   const taskTypeRef = (typeId: number | null | undefined): Record<string, unknown> | null => {
     if (typeId === null || typeId === undefined) return null;
     const type = mockTaskTypes.find((candidate) => candidate.id === typeId);
@@ -1000,16 +1355,33 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const typeId = task.typeId ?? null;
     const workspaceId = task.workspaceId ?? defaultTaskWorkspace?.id ?? null;
     const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
+    const stageId = resolveTaskStageId(task, workspaceId);
+    const rawAssignees =
+      task.assignees && task.assignees.length > 0
+        ? task.assignees
+        : task.assigneeId !== null && task.assigneeId !== undefined
+          ? [{ id: task.assigneeId, name: null }]
+          : [];
+    const assignees = rawAssignees.map((assignee) => ({
+      id: assignee.id,
+      name: assignee.name ?? `Пользователь #${assignee.id}`,
+    }));
+    const assigneeId = assignees[0]?.id ?? null;
+    const assigneeName = assignees[0]?.name ?? null;
 
     return {
       id: task.id,
       title: task.title,
       description: task.description ?? null,
       status: task.status ?? 'todo',
+      stageId,
+      stage: presentTaskStage(stageId),
       priority: task.priority ?? 'normal',
       dueDate: task.dueDate ?? null,
       completedAt: null,
-      assigneeId: task.assigneeId ?? null,
+      assigneeId,
+      assigneeName,
+      assignees,
       authorId: task.authorId ?? ROLE_USER_ID[role],
       projectId: task.projectId ?? null,
       counterpartyId: null,
@@ -1040,6 +1412,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     const projectId = params.get('projectId');
     const typeId = params.get('typeId');
     const status = params.get('status');
+    const stageId = params.get('stageId');
     const priority = params.get('priority');
     const workspaceId = params.get('workspaceId');
     const mine = params.get('mine');
@@ -1051,9 +1424,17 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (projectId && String(task.projectId ?? '') !== projectId) return false;
       if (typeId && String(task.taskTypeId ?? '') !== typeId) return false;
       if (status && task.status !== status) return false;
+      if (stageId && String(task.stageId ?? '') !== stageId) return false;
       if (priority && task.priority !== priority) return false;
       if (workspaceId && String(task.workspaceId ?? '') !== workspaceId) return false;
-      if (mine === 'assignee' && Number(task.assigneeId ?? 0) !== ROLE_USER_ID[role]) return false;
+      const currentUserId = ROLE_USER_ID[role];
+      const assigneeIds = Array.isArray(task.assignees)
+        ? task.assignees.map((assignee) => Number(assignee.id))
+        : [];
+      const isAssignee =
+        assigneeIds.includes(currentUserId) || Number(task.assigneeId ?? 0) === currentUserId;
+      if (mine === 'assignee' && !isAssignee) return false;
+      if (mine === '1' && !isAssignee && Number(task.authorId ?? 0) !== currentUserId) return false;
       if (query !== '' && !String(task.title).toLowerCase().includes(query)) return false;
 
       return true;
@@ -1285,6 +1666,723 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     };
   };
 
+
+  // === Payroll / production calendar mocks ===
+  const payrollYearNow = new Date().getFullYear();
+  type MockCalendarDay = {
+    date: string;
+    isWorking: boolean;
+    note: string | null;
+    dayType: 'working' | 'weekend' | 'holiday' | 'shortened';
+    hours: number;
+    source?: string;
+    isOverride?: boolean;
+  };
+  const mockPayrollEmployees = [
+    {
+      id: 1,
+      fullName: 'Смирнова Анна Сергеевна',
+      position: 'Главный бухгалтер',
+      phone: null,
+      email: 'smirnova@finik.local',
+      birthDate: '1988-03-12',
+      managerId: null,
+      managerName: null,
+      employmentType: 'full-time',
+      schedule: '5/2',
+      probationEndDate: null,
+      address: 'Москва, ул. Тверская, 1',
+      hireDate: '2020-01-15',
+      terminationDate: null,
+      salary: 12000000,
+      currency: 'RUB',
+      paymentDay: 10,
+      status: 'active',
+      createdAt: '2020-01-15T00:00:00+00:00',
+      updatedAt: null,
+      departmentId: null,
+      departmentName: null,
+      userId: null,
+      userName: null,
+      userEmail: null,
+    },
+    {
+      id: 2,
+      fullName: 'Кузнецов Дмитрий Игоревич',
+      position: 'Менеджер по продажам',
+      phone: null,
+      email: 'kuznetsov@finik.local',
+      birthDate: '1991-07-20',
+      managerId: null,
+      managerName: null,
+      employmentType: 'full-time',
+      schedule: '5/2',
+      probationEndDate: null,
+      address: 'Москва, ул. Арбат, 5',
+      hireDate: '2022-02-01',
+      terminationDate: null,
+      salary: 9000000,
+      currency: 'RUB',
+      paymentDay: 10,
+      status: 'active',
+      createdAt: '2022-02-01T00:00:00+00:00',
+      updatedAt: null,
+      departmentId: null,
+      departmentName: null,
+      userId: null,
+      userName: null,
+      userEmail: null,
+    },
+    {
+      id: 3,
+      fullName: 'Волкова Мария Павловна',
+      position: 'Финансовый аналитик',
+      phone: null,
+      email: 'volkova@finik.local',
+      birthDate: null,
+      managerId: null,
+      managerName: null,
+      employmentType: 'full-time',
+      schedule: '5/2',
+      probationEndDate: null,
+      address: null,
+      hireDate: '2023-04-10',
+      terminationDate: null,
+      salary: 8000000,
+      currency: 'RUB',
+      paymentDay: 10,
+      status: 'active',
+      createdAt: '2023-04-10T00:00:00+00:00',
+      updatedAt: null,
+      departmentId: null,
+      departmentName: null,
+      userId: null,
+      userName: null,
+      userEmail: null,
+    },
+  ];
+  const employeeNameById = (id: number): string =>
+    mockPayrollEmployees.find((employee) => employee.id === id)?.fullName ?? 'Сотрудник';
+
+  // === Staffing (штатное расписание) mocks ===
+  type MockDepartmentRecord = {
+    id: number;
+    name: string;
+    code: string | null;
+    legalEntityId: number | null;
+    legalEntityName: string | null;
+    parentId: number | null;
+    parentName: string | null;
+    responsibleUserId: number | null;
+    responsibleUserName: string | null;
+    isActive: boolean;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+  type MockStaffPositionRecord = {
+    id: number;
+    name: string;
+    code: string;
+    departmentId: number | null;
+    departmentName: string | null;
+    salaryMinKopecks: number;
+    salaryMaxKopecks: number;
+    rate: string;
+    status: 'active' | 'archived';
+    statusLabel: string;
+    sortOrder: number;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+  type MockStaffUnitRecord = {
+    id: number;
+    positionId: number;
+    positionName: string | null;
+    departmentId: number | null;
+    employeeId: number | null;
+    employeeName: string | null;
+    rate: string;
+    salaryKopecks: number;
+    startDate: string;
+    endDate: string | null;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+
+  const todayApiDate = (): string => {
+    const now = new Date();
+    const pad = (value: number): string => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  };
+  const normalizeMockRate = (rate: string | undefined): string => {
+    if (rate === undefined || rate.trim() === '') return '1.00';
+    const parts = rate.trim().replace(',', '.').split('.');
+    const whole = Math.max(0, Number.parseInt(parts[0] ?? '0', 10) || 0);
+    const fraction = (parts[1] ?? '').padEnd(2, '0').slice(0, 2);
+    return `${whole}.${fraction}`;
+  };
+  const mockRateHundredths = (rate: string): number => {
+    const [whole = '0', fraction = '00'] = normalizeMockRate(rate).split('.');
+    return Number(whole) * 100 + Number(fraction);
+  };
+  const mockFormatHundredths = (value: number): string =>
+    `${Math.floor(value / 100)}.${String(value % 100).padStart(2, '0')}`;
+  const mockUnitIsActive = (startDate: string, endDate: string | null): boolean => {
+    const current = todayApiDate();
+    return startDate <= current && (endDate === null || endDate >= current);
+  };
+
+  const mockDepartments: MockDepartmentRecord[] = (options.departments ?? []).map((department) => ({
+    id: department.id,
+    name: department.name,
+    code: department.code ?? null,
+    legalEntityId: null,
+    legalEntityName: null,
+    parentId: null,
+    parentName: null,
+    responsibleUserId: null,
+    responsibleUserName: null,
+    isActive: department.isActive ?? true,
+    description: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+  }));
+
+  const mockStaffPositions: MockStaffPositionRecord[] = (options.staffPositions ?? []).map(
+    (input, index) => {
+      const status = input.status ?? 'active';
+      const min = input.salaryMinKopecks ?? 0;
+      const max = input.salaryMaxKopecks ?? min;
+      const department =
+        input.departmentId == null
+          ? undefined
+          : mockDepartments.find((item) => item.id === input.departmentId);
+      return {
+        id: input.id ?? index + 1,
+        name: input.name,
+        code: input.code,
+        departmentId: input.departmentId ?? null,
+        departmentName: input.departmentName ?? department?.name ?? null,
+        salaryMinKopecks: min,
+        salaryMaxKopecks: max,
+        rate: normalizeMockRate(input.rate),
+        status,
+        statusLabel: input.statusLabel ?? (status === 'archived' ? 'В архиве' : 'Активна'),
+        sortOrder: input.sortOrder ?? (index + 1) * 10,
+        createdAt: '2026-01-01T00:00:00+00:00',
+        updatedAt: null,
+      };
+    },
+  );
+  let staffPositionNextId = Math.max(0, ...mockStaffPositions.map((position) => position.id)) + 1;
+
+  const mockStaffUnits: MockStaffUnitRecord[] = (options.staffUnits ?? []).map((input, index) => {
+    const position = mockStaffPositions.find((item) => item.id === input.positionId);
+    const employee =
+      input.employeeId == null
+        ? undefined
+        : mockPayrollEmployees.find((item) => item.id === input.employeeId);
+    const endDate = input.endDate ?? null;
+    return {
+      id: input.id ?? index + 1,
+      positionId: input.positionId,
+      positionName: input.positionName ?? position?.name ?? null,
+      departmentId: input.departmentId ?? position?.departmentId ?? null,
+      employeeId: input.employeeId ?? null,
+      employeeName: input.employeeName ?? employee?.fullName ?? null,
+      rate: normalizeMockRate(input.rate ?? position?.rate),
+      salaryKopecks: input.salaryKopecks ?? position?.salaryMinKopecks ?? 0,
+      startDate: input.startDate,
+      endDate,
+      isActive: input.isActive ?? mockUnitIsActive(input.startDate, endDate),
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: null,
+    };
+  });
+  let staffUnitNextId = Math.max(0, ...mockStaffUnits.map((unit) => unit.id)) + 1;
+
+  const buildMockCoverage = (departmentId: number | null) => {
+    const current = todayApiDate();
+    const rows = mockStaffPositions
+      .filter(
+        (position) =>
+          position.status === 'active' &&
+          (departmentId === null || position.departmentId === departmentId),
+      )
+      .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+      .map((position) => {
+        const units = mockStaffUnits.filter(
+          (unit) =>
+            unit.positionId === position.id &&
+            unit.startDate <= current &&
+            (unit.endDate === null || unit.endDate >= current),
+        );
+        let occupied = 0;
+        let occupiedRateH = 0;
+        let vacantRateH = 0;
+        for (const unit of units) {
+          const rateH = mockRateHundredths(unit.rate);
+          if (unit.employeeId !== null) {
+            occupied += 1;
+            occupiedRateH += rateH;
+          } else {
+            vacantRateH += rateH;
+          }
+        }
+        return {
+          positionId: position.id,
+          name: position.name,
+          code: position.code,
+          departmentId: position.departmentId,
+          departmentName: position.departmentName,
+          units: units.length,
+          occupied,
+          vacant: units.length - occupied,
+          occupiedRate: mockFormatHundredths(occupiedRateH),
+          vacantRate: mockFormatHundredths(vacantRateH),
+        };
+      });
+    const totals = rows.reduce(
+      (acc, row) => ({
+        units: acc.units + row.units,
+        occupied: acc.occupied + row.occupied,
+        vacant: acc.vacant + row.vacant,
+        occupiedRateH: acc.occupiedRateH + mockRateHundredths(row.occupiedRate),
+        vacantRateH: acc.vacantRateH + mockRateHundredths(row.vacantRate),
+      }),
+      { units: 0, occupied: 0, vacant: 0, occupiedRateH: 0, vacantRateH: 0 },
+    );
+    return {
+      asOf: current,
+      departmentId,
+      positions: rows,
+      totals: {
+        units: totals.units,
+        occupied: totals.occupied,
+        vacant: totals.vacant,
+        occupiedRate: mockFormatHundredths(totals.occupiedRateH),
+        vacantRate: mockFormatHundredths(totals.vacantRateH),
+      },
+    };
+  };
+
+  const MOCK_SICK_LEAVE_CAUSE_LABEL: Record<string, string> = {
+    general_illness: 'Общее заболевание',
+    work_injury: 'Производственная травма',
+    childcare: 'Уход за ребёнком',
+    other: 'Иное',
+  };
+  const MOCK_SICK_LEAVE_STATUS_LABEL: Record<string, string> = {
+    draft: 'Черновик',
+    approved: 'Утверждён',
+    cancelled: 'Отменён',
+  };
+  const padSickDate = (value: number): string => String(value).padStart(2, '0');
+  type MockSickLeaveRecord = MockSickLeave & {
+    status: 'draft' | 'approved' | 'cancelled';
+    cause: 'general_illness' | 'work_injury' | 'childcare' | 'other';
+    issueDate: string;
+  };
+  const mockSickLeaves: MockSickLeaveRecord[] = sickLeaves.map((item) => ({
+    ...item,
+    status: item.status ?? 'draft',
+    cause: item.cause ?? 'general_illness',
+    issueDate: item.issueDate ?? item.startDate,
+  }));
+  let nextSickLeaveId =
+    Math.max(0, ...mockSickLeaves.map((item) => item.id)) + 1;
+
+  const buildMockSickLeaveCalculation = (input: {
+    employeeId: number;
+    certificateNumber: string;
+    issueDate: string;
+    startDate: string;
+    endDate: string;
+    cause: string;
+    manualEarningsYear1Kopecks?: number | null;
+    manualEarningsYear2Kopecks?: number | null;
+    insuranceExperienceMonthsOverride?: number | null;
+  }) => {
+    const startYear = Number(input.startDate.slice(0, 4)) || payrollYearNow;
+    const referenceYear1 = startYear - 2;
+    const referenceYear2 = startYear - 1;
+    const manual1 = input.manualEarningsYear1Kopecks ?? null;
+    const manual2 = input.manualEarningsYear2Kopecks ?? null;
+    const experienceOverride = input.insuranceExperienceMonthsOverride ?? null;
+    const earnings1 = manual1 ?? 36500000;
+    const earnings2 = manual2 ?? 48000000;
+    const limit1 = 222500000;
+    const limit2 = 266700000;
+    const capped1 = Math.min(earnings1, limit1);
+    const capped2 = Math.min(earnings2, limit2);
+    const averageDaily = Math.round((capped1 + capped2) / 730);
+    const mrotMonthly = 2709300;
+    const mrotDaily = Math.round((mrotMonthly * 24) / 730);
+    const mrotApplied = mrotDaily > averageDaily;
+    const dailyBase = mrotApplied ? mrotDaily : averageDaily;
+    const experienceMonths = experienceOverride ?? 96;
+    const rateBps = experienceMonths >= 96 ? 10000 : experienceMonths >= 60 ? 8000 : 6000;
+    const dailyBenefit = Math.round((dailyBase * rateBps) / 10000);
+
+    const parseDate = (value: string): Date | null => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+      const [year, month, day] = value.split('-').map(Number);
+      const date = new Date(Date.UTC(year, month - 1, day));
+      return Number.isNaN(date.getTime()) ? null : date;
+    };
+    const startDate = parseDate(input.startDate);
+    const endDate = parseDate(input.endDate);
+    let calendarDays = 10;
+    if (startDate && endDate && endDate >= startDate) {
+      calendarDays = Math.min(
+        366,
+        Math.max(1, Math.round((endDate.getTime() - startDate.getTime()) / 86400000) + 1),
+      );
+    }
+    const startBase = startDate ?? new Date(Date.UTC(startYear, 0, 1));
+    const employerPaidDays = Math.min(3, calendarDays);
+    const monthMap = new Map<string, {
+      month: string;
+      startDate: string;
+      endDate: string;
+      calendarDays: number;
+      employerDays: number;
+      sfrDays: number;
+    }>();
+    for (let index = 0; index < calendarDays; index += 1) {
+      const cursor = new Date(startBase.getTime() + index * 86400000);
+      const date = `${cursor.getUTCFullYear()}-${padSickDate(cursor.getUTCMonth() + 1)}-${padSickDate(cursor.getUTCDate())}`;
+      const monthKey = date.slice(0, 7);
+      const existing = monthMap.get(monthKey) ?? {
+        month: monthKey,
+        startDate: date,
+        endDate: date,
+        calendarDays: 0,
+        employerDays: 0,
+        sfrDays: 0,
+      };
+      existing.endDate = date;
+      existing.calendarDays += 1;
+      if (index < employerPaidDays) existing.employerDays += 1;
+      else existing.sfrDays += 1;
+      monthMap.set(monthKey, existing);
+    }
+    const months = [...monthMap.values()].map((month) => ({
+      ...month,
+      employerAmount: month.employerDays * dailyBenefit,
+      sfrAmount: month.sfrDays * dailyBenefit,
+      totalAmount: month.calendarDays * dailyBenefit,
+      limitApplied: false,
+      limitKopecks: null as number | null,
+    }));
+    const employerAmount = employerPaidDays * dailyBenefit;
+    const sfrAmount = (calendarDays - employerPaidDays) * dailyBenefit;
+    const grossAmount = employerAmount + sfrAmount;
+    const ndfl = Math.round((grossAmount * 1300) / 10000);
+    const ndflEmployer = Math.round((employerAmount * 1300) / 10000);
+    const ndflSfr = ndfl - ndflEmployer;
+    const contributions = Math.round((employerAmount * 3000) / 10000);
+    const netAmount = employerAmount - ndflEmployer;
+    const netSfrAmount = sfrAmount - ndflSfr;
+    const totalNetAmount = netAmount + netSfrAmount;
+    const warnings: string[] = [];
+    if (manual1 !== null) warnings.push(`manual_earnings_year_${referenceYear1}_used`);
+    if (manual2 !== null) warnings.push(`manual_earnings_year_${referenceYear2}_used`);
+    if (experienceOverride !== null) warnings.push('manual_experience_override_used');
+    const causeLabel =
+      MOCK_SICK_LEAVE_CAUSE_LABEL[input.cause] ?? input.cause;
+    const employeeName = employeeNameById(input.employeeId);
+    const breakdown = {
+      version: 1,
+      calculatedAt: new Date().toISOString(),
+      policy: { id: 1, name: `Политика ФОТ РФ на ${startYear} год`, effectiveFrom: `${startYear}-01-01` },
+      employee: { id: input.employeeId, fullName: employeeName, currency: 'RUB' },
+      certificateNumber: input.certificateNumber,
+      issueDate: input.issueDate || input.startDate,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      cause: input.cause,
+      causeLabel,
+      days: {
+        totalCalendarDays: calendarDays,
+        employerPaidDays,
+        employerDays: employerPaidDays,
+        sfrDays: calendarDays - employerPaidDays,
+      },
+      reference: {
+        year1: {
+          year: referenceYear1,
+          earningsKopecks: earnings1,
+          cappedEarningsKopecks: capped1,
+          limitKopecks: limit1,
+          manual: manual1 !== null,
+        },
+        year2: {
+          year: referenceYear2,
+          earningsKopecks: earnings2,
+          cappedEarningsKopecks: capped2,
+          limitKopecks: limit2,
+          manual: manual2 !== null,
+        },
+        totalCappedEarningsKopecks: capped1 + capped2,
+        averageDailyKopecks: averageDaily,
+      },
+      mrot: {
+        monthlyKopecks: mrotMonthly,
+        dailyKopecks: mrotDaily,
+        source: 'policy',
+        applied: mrotApplied,
+      },
+      experience: {
+        months: experienceMonths,
+        source: experienceOverride !== null ? 'manual' : 'profile',
+        overrideMonths: experienceOverride,
+        rateBps,
+        rateSource: 'experience',
+      },
+      daily: {
+        baseKopecks: dailyBase,
+        rateBps,
+        benefitKopecks: dailyBenefit,
+        mrotApplied,
+      },
+      months,
+      employerAmount,
+      sfrAmount,
+      grossAmount,
+      ndfl,
+      ndflEmployer,
+      ndflSfr,
+      contributions,
+      netAmount,
+      netSfrAmount,
+      totalNetAmount,
+      warnings,
+    };
+    return {
+      employeeId: input.employeeId,
+      employeeName,
+      certificateNumber: input.certificateNumber,
+      issueDate: input.issueDate || input.startDate,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      cause: input.cause,
+      causeLabel,
+      policyId: 1,
+      policyName: `Политика ФОТ РФ на ${startYear} год`,
+      currency: 'RUB',
+      employerAmount,
+      sfrAmount,
+      grossAmount,
+      ndfl,
+      ndflEmployer,
+      ndflSfr,
+      contributions,
+      netAmount,
+      netSfrAmount,
+      totalNetAmount,
+      breakdown,
+      warnings,
+    };
+  };
+  const presentMockSickLeave = (record: MockSickLeaveRecord): Record<string, unknown> => {
+    const calculated = buildMockSickLeaveCalculation({
+      employeeId: record.employeeId,
+      certificateNumber: record.certificateNumber,
+      issueDate: record.issueDate,
+      startDate: record.startDate,
+      endDate: record.endDate,
+      cause: record.cause,
+      manualEarningsYear1Kopecks: record.manualEarningsYear1Kopecks,
+      manualEarningsYear2Kopecks: record.manualEarningsYear2Kopecks,
+      insuranceExperienceMonthsOverride: record.insuranceExperienceMonthsOverride,
+    });
+    return {
+      ...calculated,
+      id: record.id,
+      status: record.status,
+      statusLabel: MOCK_SICK_LEAVE_STATUS_LABEL[record.status] ?? record.status,
+      manualEarningsYear1Kopecks: record.manualEarningsYear1Kopecks ?? null,
+      manualEarningsYear2Kopecks: record.manualEarningsYear2Kopecks ?? null,
+      insuranceExperienceMonthsOverride: record.insuranceExperienceMonthsOverride ?? null,
+      referenceYear1: Number(record.startDate.slice(0, 4)) - 2,
+      referenceYear2: Number(record.startDate.slice(0, 4)) - 1,
+      breakdown: record.breakdown ?? calculated.breakdown,
+      warnings: record.warnings ?? calculated.warnings,
+      createdByUserId: 1,
+      createdAt: record.createdAt ?? '2026-04-01T00:00:00+00:00',
+      updatedAt: record.updatedAt ?? null,
+    };
+  };
+
+  const padCalendar = (value: number): string => String(value).padStart(2, '0');
+  const buildMockCalendarBase = (year: number): Map<string, MockCalendarDay> => {
+    const days = new Map<string, MockCalendarDay>();
+    const cursor = new Date(year, 0, 1);
+    while (cursor.getFullYear() === year) {
+      const date = `${year}-${padCalendar(cursor.getMonth() + 1)}-${padCalendar(cursor.getDate())}`;
+      const dayOfWeek = cursor.getDay();
+      const isWorking = dayOfWeek !== 0 && dayOfWeek !== 6;
+      days.set(date, {
+        date,
+        isWorking,
+        note: null,
+        dayType: isWorking ? 'working' : 'weekend',
+        hours: isWorking ? 8 : 0,
+        source: 'base',
+        isOverride: false,
+      });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    return days;
+  };
+  const mockCalendarBaseYears = new Map<number, Map<string, MockCalendarDay>>();
+  const mockCalendarYears = new Map<number, Map<string, MockCalendarDay>>();
+  const mockCalendarMeta = new Map<number, { source: string; fetchedAt: string | null; forecast: boolean }>();
+  const ensureMockBase = (year: number): Map<string, MockCalendarDay> | null => {
+    if (year === payrollYearNow || year === payrollYearNow + 1) {
+      if (!mockCalendarBaseYears.has(year)) {
+        mockCalendarBaseYears.set(year, buildMockCalendarBase(year));
+      }
+      return mockCalendarBaseYears.get(year) ?? null;
+    }
+    return mockCalendarBaseYears.get(year) ?? null;
+  };
+  const ensureMockCalendar = (year: number): Map<string, MockCalendarDay> => {
+    if (!mockCalendarYears.has(year)) {
+      if (options.payrollCalendar?.empty) {
+        mockCalendarYears.set(year, new Map());
+      } else {
+        const base = ensureMockBase(year);
+        mockCalendarYears.set(year, base ? new Map(base) : new Map());
+      }
+    }
+    return mockCalendarYears.get(year) as Map<string, MockCalendarDay>;
+  };
+  const presentMockCalendar = (year: number): Record<string, unknown> => {
+    const days = [...ensureMockCalendar(year).values()].sort((left, right) => left.date.localeCompare(right.date));
+    const meta = mockCalendarMeta.get(year) ?? {
+      source: 'base',
+      fetchedAt: null as string | null,
+      forecast: false,
+    };
+    return {
+      year,
+      totalDays: days.length,
+      workingDays: days.filter((day) => day.isWorking).length,
+      weekendDays: days.filter((day) => day.dayType === 'weekend').length,
+      holidayDays: days.filter((day) => day.dayType === 'holiday').length,
+      shortenedDays: days.filter((day) => day.dayType === 'shortened').length,
+      totalHours: days.reduce((sum, day) => sum + day.hours, 0),
+      days,
+      source: meta.source,
+      fetchedAt: meta.fetchedAt,
+      forecast: meta.forecast,
+      overridesCount: days.filter((day) => day.isOverride === true).length,
+    };
+  };
+  const calendarTypeDefaults = { working: 8, shortened: 7, weekend: 0, holiday: 0 } as const;
+  const calendarTypeWorking = { working: true, shortened: true, weekend: false, holiday: false } as const;
+
+  const mockPayrollProfiles = new Map<number, Record<string, unknown>>();
+  const defaultProfileFor = (employeeId: number): Record<string, unknown> => ({
+    employeeId,
+    employeeName: employeeNameById(employeeId),
+    isDefault: true,
+    taxResidency: 'resident',
+    insuranceExperienceMonths: 0,
+    districtCoefficientBps: null,
+    contributionTariffCode: 'default',
+    monthlyNdflDeduction: 0,
+    regionalMrotKopecks: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+  });
+  const mockPayrollPolicies: Array<{
+    id: number;
+    effectiveFrom: string;
+    name: string;
+    status: string;
+    config: Record<string, unknown>;
+    createdAt: string;
+    updatedAt: string | null;
+  }> = [
+    {
+      id: 1,
+      effectiveFrom: `${payrollYearNow}-01-01`,
+      name: `Политика ФОТ РФ на ${payrollYearNow} год`,
+      status: 'active',
+      config: {
+        ndflBrackets: [
+          { upToKopecks: 240000000, rateBps: 1300 },
+          { upToKopecks: null, rateBps: 1500 },
+        ],
+        contributionBaseLimitKopecks: 222500000,
+        contributionTariffs: [{ code: 'default', withinLimitBps: 3000, aboveLimitBps: 1510 }],
+        mrotKopecks: 2709300,
+        districtCoefficientBps: 10000,
+        nonResidentNdflBps: 3000,
+      },
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: null,
+    },
+  ];
+  const mockEnforcementDocuments: Array<Record<string, unknown>> = [];
+  let nextEnforcementDocumentId = 1;
+  const mockEnforcementWithholdings: Array<Record<string, unknown>> = [];
+  const mockNdflExports: Array<Record<string, unknown>> = [];
+  let nextNdflExportId = 1;
+  const mockReport2Items = [
+    {
+      employeeId: 1,
+      employeeName: 'Смирнова Анна Сергеевна',
+      inn: '770123456789',
+      birthDate: '1988-03-12',
+      address: 'Москва, ул. Тверская, 1',
+      status: 'active',
+      ready: true,
+      missingFields: [] as string[],
+      incomeCodes: [
+        {
+          incomeCode: '2000',
+          amountKopecks: 12000000,
+          deductionKopecks: 0,
+          taxableBaseKopecks: 12000000,
+          taxAssessedKopecks: 1560000,
+          taxWithheldKopecks: 1560000,
+          entriesCount: 12,
+        },
+      ],
+      totalIncomeKopecks: 12000000,
+      totalDeductionKopecks: 0,
+      totalTaxableBaseKopecks: 12000000,
+      totalTaxAssessedKopecks: 1560000,
+      totalTaxWithheldKopecks: 1560000,
+      entriesCount: 12,
+      warnings: [] as string[],
+    },
+    {
+      employeeId: 3,
+      employeeName: 'Волкова Мария Павловна',
+      inn: null,
+      birthDate: null,
+      address: null,
+      status: 'active',
+      ready: false,
+      missingFields: ['inn', 'birthDate', 'address'],
+      incomeCodes: [],
+      totalIncomeKopecks: 8000000,
+      totalDeductionKopecks: 0,
+      totalTaxableBaseKopecks: 8000000,
+      totalTaxAssessedKopecks: 1040000,
+      totalTaxWithheldKopecks: 1040000,
+      entriesCount: 12,
+      warnings: ['employee_required_data_missing:inn,birthDate,address'],
+    },
+  ];
+
   await page.route('**/finik-api/**', async (route) => {
     const request = route.request();
     const method = request.method();
@@ -1419,10 +2517,31 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/contacts') {
       const counterpartyId = url.searchParams.get('counterpartyId');
-      const filtered = counterpartyId
-        ? mockContacts.filter((contact) => String(contact.counterpartyId ?? '') === counterpartyId)
-        : mockContacts;
-      return ok(route, LIST(filtered));
+      const status = url.searchParams.get('status');
+      const standalone = url.searchParams.get('standalone');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockContacts
+        .filter((contact) =>
+          counterpartyId ? String(contact.counterpartyId ?? '') === counterpartyId : true,
+        )
+        .filter((contact) => (status ? contact.status === status : true))
+        .filter((contact) => (standalone === 'true' ? contact.counterpartyId == null : true))
+        .filter((contact) => {
+          if (search === '') return true;
+          return [contact.fullName, contact.phone, contact.email].some((value) =>
+            String(value ?? '').toLowerCase().includes(search),
+          );
+        });
+      const page = Number(url.searchParams.get('page') ?? '1') || 1;
+      const perPage = Number(url.searchParams.get('perPage') ?? '50') || 50;
+      const start = (page - 1) * perPage;
+      return ok(route, {
+        items: filtered.slice(start, start + perPage),
+        total: filtered.length,
+        page,
+        perPage,
+        pages: Math.max(1, Math.ceil(filtered.length / perPage)),
+      });
     }
     if (method === 'POST' && pathname === '/contacts') {
       const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
@@ -1539,8 +2658,6 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         projectId: transaction.projectId ?? null,
         departmentId: transaction.departmentId ?? null,
         departmentName: transaction.departmentName ?? null,
-        articleId: transaction.articleId ?? null,
-        articleName: transaction.articleName ?? null,
         productId: transaction.productId ?? null,
         productName: transaction.productName ?? null,
         employeeId: transaction.employeeId ?? null,
@@ -2555,28 +3672,143 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, []);
     }
 
-    // Отсутствия (read-only mock для навигации/календаря)
+    // Отсутствия (in-memory CRUD + календарь)
     if (method === 'GET' && pathname === '/absence-types') {
-      return ok(route, [
-        { id: 1, name: 'Отпуск', code: 'vacation', color: '#4CAF50', isActive: true, sortOrder: 10, usageCount: 0 },
-        { id: 2, name: 'Больничный', code: 'sick_leave', color: '#F44336', isActive: true, sortOrder: 20, usageCount: 0 },
-        { id: 3, name: 'Иное', code: 'other', color: '#9E9E9E', isActive: true, sortOrder: 30, usageCount: 0 },
-      ]);
+      if (options.absenceTypesError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Сервис типов отсутствий временно недоступен.',
+        });
+      }
+      const onlyActive = url.searchParams.get('active') === 'true';
+      const items = mockAbsenceTypes
+        .filter((type) => !onlyActive || type.isActive)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+        .map((type) => ({
+          ...type,
+          usageCount:
+            type.usageCount ?? mockAbsences.filter((absence) => absence.typeId === type.id).length,
+        }));
+      return ok(route, items);
     }
     if (method === 'GET' && pathname === '/absences/employees') {
-      return ok(route, [
-        { employeeId: 1, fullName: 'Смирнова Анна Сергеевна', position: 'Главный бухгалтер', status: 'active' },
-        { employeeId: 2, fullName: 'Кузнецов Дмитрий Игоревич', position: 'Менеджер по продажам', status: 'active' },
-        { employeeId: 3, fullName: 'Волкова Мария Павловна', position: 'Финансовый аналитик', status: 'active' },
-      ]);
+      return ok(route, DEFAULT_ABSENCE_EMPLOYEES);
     }
     if (method === 'GET' && pathname === '/absences/calendar') {
       const from = url.searchParams.get('from') ?? '2026-12-01';
       const to = url.searchParams.get('to') ?? '2026-12-31';
-      return ok(route, { from, to, employees: [], days: [] });
+      const days: Array<Record<string, unknown>> = [];
+      for (const absence of mockAbsences) {
+        const type = mockAbsenceTypes.find((item) => item.id === absence.typeId);
+        const start = new Date(`${absence.startDate}T00:00:00Z`);
+        const end = new Date(`${absence.endDate}T00:00:00Z`);
+        const rangeStart = new Date(`${from}T00:00:00Z`);
+        const rangeEnd = new Date(`${to}T00:00:00Z`);
+        const first = Math.max(start.getTime(), rangeStart.getTime());
+        const last = Math.min(end.getTime(), rangeEnd.getTime());
+        for (let cursor = first; cursor <= last; cursor += 86_400_000) {
+          const date = new Date(cursor).toISOString().slice(0, 10);
+          days.push({
+            date,
+            employeeId: absence.employeeId,
+            absenceId: absence.id,
+            typeId: absence.typeId,
+            color: type?.color ?? '#9E9E9E',
+            isStart: date === absence.startDate,
+            isEnd: date === absence.endDate,
+          });
+        }
+      }
+      return ok(route, { from, to, employees: DEFAULT_ABSENCE_EMPLOYEES, days });
     }
     if (method === 'GET' && pathname === '/absences') {
-      return ok(route, []);
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const typeId = Number(url.searchParams.get('typeId') ?? 0);
+      const items = mockAbsences
+        .filter((absence) => {
+          if (from && absence.endDate < from) return false;
+          if (to && absence.startDate > to) return false;
+          if (employeeId > 0 && absence.employeeId !== employeeId) return false;
+          if (typeId > 0 && absence.typeId !== typeId) return false;
+          return true;
+        })
+        .sort((left, right) => left.startDate.localeCompare(right.startDate) || left.id - right.id)
+        .map(presentMockAbsence);
+      return ok(route, items);
+    }
+    if (method === 'POST' && pathname === '/absences') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body.employeeId ?? 0);
+      const typeId = Number(body.typeId ?? 0);
+      const startDate = String(body.startDate ?? '');
+      const endDate = String(body.endDate ?? '');
+      if (employeeId <= 0 || typeId <= 0 || startDate === '' || endDate === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Заполните сотрудника, тип отсутствия и даты.',
+        });
+      }
+      if (startDate > endDate) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Дата начала не может быть позже даты окончания.',
+        });
+      }
+      const comment = body.comment === undefined || body.comment === null ? null : String(body.comment).trim() || null;
+      const created: MockAbsence = {
+        id: absenceNextId++,
+        employeeId,
+        typeId,
+        startDate,
+        endDate,
+        comment,
+        createdByUserId: ROLE_USER_ID[role],
+        createdByName: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockAbsences.push(created);
+      return json(route, 201, { status: 'success', data: presentMockAbsence(created) });
+    }
+    const absenceById = pathname.match(/^\/absences\/(\d+)$/);
+    if (absenceById) {
+      const id = Number(absenceById[1]);
+      const index = mockAbsences.findIndex((absence) => absence.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Отсутствие не найдено.' });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const current = mockAbsences[index];
+        const next: MockAbsence = {
+          ...current,
+          employeeId: body.employeeId === undefined ? current.employeeId : Number(body.employeeId),
+          typeId: body.typeId === undefined ? current.typeId : Number(body.typeId),
+          startDate: body.startDate === undefined ? current.startDate : String(body.startDate),
+          endDate: body.endDate === undefined ? current.endDate : String(body.endDate),
+          comment:
+            body.comment === undefined
+              ? current.comment ?? null
+              : body.comment === null
+                ? null
+                : String(body.comment).trim() || null,
+          updatedAt: new Date().toISOString(),
+        };
+        if (next.startDate > next.endDate) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Дата начала не может быть позже даты окончания.',
+          });
+        }
+        mockAbsences[index] = next;
+        return ok(route, presentMockAbsence(next));
+      }
+      if (method === 'DELETE') {
+        mockAbsences.splice(index, 1);
+        return ok(route, null);
+      }
     }
 
     // Рабочие пространства задач (in-memory CRUD)
@@ -2589,6 +3821,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           color: workspace.color ?? null,
           sortOrder: workspace.sortOrder ?? 0,
           isDefault: workspace.isDefault === true,
+          doneStageId: workspace.doneStageId ?? null,
+          cancelledStageId: workspace.cancelledStageId ?? null,
           tasksCount: mockTasks.filter((task) => task.workspaceId === workspace.id).length,
           createdAt: '2026-12-01T10:00:00+00:00',
           updatedAt: null,
@@ -2620,8 +3854,11 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           body.sortOrder ??
           Math.max(0, ...mockTaskWorkspaces.map((workspace) => workspace.sortOrder ?? 0)) + 1,
         isDefault: false,
+        doneStageId: null,
+        cancelledStageId: null,
       };
       mockTaskWorkspaces.push(created);
+      ensureWorkspaceStages(created);
       return json(route, 201, {
         status: 'success',
         data: { ...created, tasksCount: 0, createdAt: '2026-12-01T10:00:00+00:00', updatedAt: null },
@@ -2665,6 +3902,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         };
         return ok(route, {
           ...mockTaskWorkspaces[index],
+          doneStageId: mockTaskWorkspaces[index].doneStageId ?? null,
+          cancelledStageId: mockTaskWorkspaces[index].cancelledStageId ?? null,
           tasksCount: mockTasks.filter((task) => task.workspaceId === id).length,
         });
       }
@@ -2686,6 +3925,171 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           });
         }
         mockTaskWorkspaces.splice(index, 1);
+        for (let i = mockTaskStages.length - 1; i >= 0; i--) {
+          if (mockTaskStages[i].workspaceId === id) mockTaskStages.splice(i, 1);
+        }
+        return ok(route, null);
+      }
+    }
+
+
+    // Стадии задач (in-memory CRUD по пространствам)
+    if (method === 'GET' && pathname === '/task-stages') {
+      const workspaceId = Number(url.searchParams.get('workspaceId') ?? '0');
+      if (!Number.isInteger(workspaceId) || workspaceId < 1) {
+        return json(route, 422, { status: 'failed', error_message: 'workspaceId is required.' });
+      }
+      const items = mockTaskStages
+        .filter((stage) => stage.workspaceId === workspaceId)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+        .map((stage) => ({
+          ...stage,
+          tasksCount: mockTasks.filter((task) => task.stageId === stage.id).length,
+          createdAt: '2026-12-01T10:00:00+00:00',
+          updatedAt: null,
+        }));
+      return ok(route, items);
+    }
+    if (method === 'POST' && pathname === '/task-stages/reorder') {
+      const body = (request.postDataJSON() ?? {}) as {
+        workspaceId?: number;
+        stageIds?: number[];
+      };
+      const workspaceId = Number(body.workspaceId ?? 0);
+      const ids = Array.isArray(body.stageIds) ? body.stageIds.map(Number) : [];
+      const workspaceStages = mockTaskStages
+        .filter((stage) => stage.workspaceId === workspaceId)
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
+      const existingIds = workspaceStages.map((stage) => stage.id);
+      const sortedExisting = [...existingIds].sort((a, b) => a - b);
+      const sortedRequested = [...ids].sort((a, b) => a - b);
+      if (
+        existingIds.length === 0 ||
+        sortedExisting.length !== sortedRequested.length ||
+        sortedExisting.some((id, index) => id !== sortedRequested[index])
+      ) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Reorder must contain every stage of the workspace exactly once.',
+        });
+      }
+      ids.forEach((stageId, index) => {
+        const stage = mockTaskStages.find((candidate) => candidate.id === stageId);
+        if (stage) stage.sortOrder = (index + 1) * 10;
+      });
+      return ok(route, workspaceStages.map((stage) => ({ ...stage, tasksCount: 0 })));
+    }
+    if (method === 'POST' && pathname === '/task-stages') {
+      const body = (request.postDataJSON() ?? {}) as Partial<MockTaskStage>;
+      const workspaceId = Number(body.workspaceId ?? 0);
+      const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
+      if (!workspace) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'workspaceId: Workspace not found.',
+        });
+      }
+      const name = String(body.name ?? '').trim();
+      if (name === '') {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'name: Value cannot be blank.',
+          error_data: { name: ['Value cannot be blank.'] },
+        });
+      }
+      if (
+        mockTaskStages.some(
+          (stage) => stage.workspaceId === workspaceId && stage.name.toLowerCase() === name.toLowerCase(),
+        )
+      ) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Task stage with name "${name}" already exists in workspace ${workspaceId}.`,
+        });
+      }
+      const created: MockTaskStage = {
+        id: taskStageNextId++,
+        workspaceId,
+        name,
+        color: body.color ?? '#2563EB',
+        sortOrder:
+          body.sortOrder ??
+          Math.max(0, ...mockTaskStages.filter((stage) => stage.workspaceId === workspaceId).map((stage) => stage.sortOrder)) + 10,
+      };
+      mockTaskStages.push(created);
+      return json(route, 201, {
+        status: 'success',
+        data: { ...created, tasksCount: 0, createdAt: '2026-12-01T10:00:00+00:00', updatedAt: null },
+      });
+    }
+    const taskStageById = pathname.match(/^\/task-stages\/(\d+)$/);
+    if (taskStageById) {
+      const id = Number(taskStageById[1]);
+      const index = mockTaskStages.findIndex((stage) => stage.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Task stage ${id} not found.` });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Partial<MockTaskStage>;
+        const current = mockTaskStages[index];
+        const nextName = body.name === undefined ? current.name : String(body.name).trim();
+        if (nextName === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'name: Value cannot be blank.',
+            error_data: { name: ['Value cannot be blank.'] },
+          });
+        }
+        if (
+          mockTaskStages.some(
+            (stage) =>
+              stage.id !== id &&
+              stage.workspaceId === current.workspaceId &&
+              stage.name.toLowerCase() === nextName.toLowerCase(),
+          )
+        ) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task stage with name "${nextName}" already exists in workspace ${current.workspaceId}.`,
+          });
+        }
+        mockTaskStages[index] = {
+          ...current,
+          ...body,
+          id: current.id,
+          workspaceId: current.workspaceId,
+          name: nextName,
+        };
+        return ok(route, {
+          ...mockTaskStages[index],
+          tasksCount: mockTasks.filter((task) => task.stageId === id).length,
+        });
+      }
+      if (method === 'DELETE') {
+        const current = mockTaskStages[index];
+        const workspaceStages = mockTaskStages.filter(
+          (stage) => stage.workspaceId === current.workspaceId,
+        );
+        if (workspaceStages.length <= 1) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Cannot delete the last task stage of workspace ${current.workspaceId}.`,
+          });
+        }
+        const usageCount = mockTasks.filter((task) => task.stageId === id).length;
+        if (usageCount > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Task stage ${id} is used by ${usageCount} tasks.`,
+            error_data: { usageCount },
+          });
+        }
+        const workspace = mockTaskWorkspaces.find(
+          (candidate) => candidate.id === current.workspaceId,
+        );
+        if (workspace?.doneStageId === id) workspace.doneStageId = null;
+        if (workspace?.cancelledStageId === id) workspace.cancelledStageId = null;
+        mockTaskStages.splice(index, 1);
         return ok(route, null);
       }
     }
@@ -2780,16 +4184,17 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     // Задачи / канбан
     if (method === 'GET' && pathname === '/tasks/board') {
       const filtered = filterMockTasks(url.searchParams);
-      const columns: Record<string, Array<Record<string, unknown>>> = {
-        todo: [],
-        in_progress: [],
-        review: [],
-        done: [],
-        cancelled: [],
-      };
+      const workspaceIdParam = url.searchParams.get('workspaceId');
+      const columns: Record<string, Array<Record<string, unknown>>> = {};
+      const workspaceStages = workspaceIdParam
+        ? mockTaskStages.filter((stage) => stage.workspaceId === Number(workspaceIdParam))
+        : mockTaskStages;
+      for (const stage of workspaceStages) {
+        columns[String(stage.id)] = [];
+      }
       for (const task of filtered) {
-        const status = String(task.status ?? 'todo');
-        (columns[status] ?? columns.todo).push(task);
+        const stageId = task.stageId === null || task.stageId === undefined ? 'none' : String(task.stageId);
+        (columns[stageId] ??= []).push(task);
       }
       for (const column of Object.values(columns)) {
         column.sort(
@@ -2814,6 +4219,13 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       }
       return ok(route, filtered);
     }
+    const taskByIdMatch = pathname.match(/^\/tasks\/(\d+)$/);
+    if (method === 'GET' && taskByIdMatch) {
+      const task = mockTasks.find((candidate) => Number(candidate.id) === Number(taskByIdMatch[1]));
+      return task
+        ? ok(route, task)
+        : json(route, 404, { status: 'failed', error_message: `Task ${taskByIdMatch[1]} not found.` });
+    }
     if (method === 'POST' && pathname === '/tasks') {
       const body = (request.postDataJSON() ?? {}) as {
         title?: string;
@@ -2821,9 +4233,12 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         priority?: string;
         due_date?: string | null;
         assignee_id?: number | null;
+        assigneeIds?: number[];
+        assignee_ids?: number[];
         project_id?: number | null;
         typeId?: number | null;
         workspaceId?: number | null;
+        stageId?: number | null;
         entity_type?: string | null;
         entity_id?: number | null;
       };
@@ -2846,21 +4261,181 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           });
         }
       }
+      const requestedAssignees = body.assigneeIds ?? body.assignee_ids;
+      const createAssigneeIds =
+        Array.isArray(requestedAssignees)
+          ? Array.from(
+              new Set(
+                requestedAssignees
+                  .map((value) => Number(value))
+                  .filter((value) => Number.isInteger(value) && value > 0),
+              ),
+            )
+          : body.assignee_id !== undefined && body.assignee_id !== null
+            ? [Number(body.assignee_id)]
+            : [];
       const created = presentMockTask({
         id: taskNextId++,
         title,
         description: body.description ?? null,
         priority: body.priority ?? 'normal',
         dueDate: body.due_date ?? null,
-        assigneeId: body.assignee_id ?? null,
+        assigneeId: createAssigneeIds[0] ?? null,
+        assignees: createAssigneeIds.map((id) => ({ id, name: `Пользователь #${id}` })),
         projectId: body.project_id ?? null,
         entityType: body.entity_type ?? null,
         entityId: body.entity_id ?? null,
         typeId,
         workspaceId: body.workspaceId ?? defaultTaskWorkspace?.id ?? null,
+        stageId: body.stageId ?? null,
       });
       mockTasks.unshift(created);
       return json(route, 201, { status: 'success', data: created });
+    }
+    const taskActionMatch = pathname.match(/^\/tasks\/(\d+)\/(move|complete|reopen)$/);
+    if (taskActionMatch && method === 'POST') {
+      const id = Number(taskActionMatch[1]);
+      const action = taskActionMatch[2];
+      const index = mockTasks.findIndex((task) => Number(task.id) === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Task ${id} not found.` });
+      }
+      const current = mockTasks[index];
+      const workspace = mockTaskWorkspaces.find(
+        (candidate) => candidate.id === Number(current.workspaceId ?? defaultTaskWorkspace?.id ?? 0),
+      );
+      if (!workspace) {
+        return json(route, 422, { status: 'failed', error_message: 'Task workspace not found.' });
+      }
+      const stages = ensureWorkspaceStages(workspace).sort(
+        (left, right) => left.sortOrder - right.sortOrder || left.id - right.id,
+      );
+      const body = (request.postDataJSON() ?? {}) as { stageId?: number; status?: string };
+      let targetStageId: number | null = current.stageId == null ? null : Number(current.stageId);
+      if (action === 'move') {
+        if (body.stageId !== undefined) {
+          targetStageId = Number(body.stageId);
+        } else if (body.status === 'done') {
+          targetStageId = workspace.doneStageId ?? null;
+        } else if (body.status === 'cancelled') {
+          targetStageId = workspace.cancelledStageId ?? null;
+        } else if (body.status === 'todo') {
+          targetStageId = stages[0]?.id ?? null;
+        } else {
+          const legacyName: Record<string, string> = {
+            in_progress: 'В работе',
+            review: 'На проверке',
+          };
+          targetStageId =
+            stages.find((stage) => stage.name === (legacyName[body.status ?? ''] ?? ''))?.id ??
+            stages[0]?.id ??
+            null;
+        }
+      } else if (action === 'complete') {
+        if (workspace.doneStageId == null) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Done stage is not configured for task workspace ${workspace.id}.`,
+          });
+        }
+        targetStageId = workspace.doneStageId;
+      } else {
+        targetStageId = stages[0]?.id ?? null;
+      }
+      if (targetStageId === null || !stages.some((stage) => stage.id === targetStageId)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'stageId: Invalid task stage.',
+          error_data: { stageId: ['Invalid task stage.'] },
+        });
+      }
+      let status = String(current.status ?? 'todo');
+      if (targetStageId === workspace.doneStageId) status = 'done';
+      else if (targetStageId === workspace.cancelledStageId) status = 'cancelled';
+      else if (targetStageId === stages[0]?.id) status = 'todo';
+      else status = 'in_progress';
+      const next = presentMockTask({
+        id,
+        title: String(current.title),
+        description: (current.description as string | null) ?? null,
+        status,
+        priority: String(current.priority ?? 'normal'),
+        dueDate: (current.dueDate as string | null) ?? null,
+        assigneeId: (current.assigneeId as number | null) ?? null,
+        authorId: (current.authorId as number | null) ?? null,
+        projectId: (current.projectId as number | null) ?? null,
+        entityType: (current.entityType as string | null) ?? null,
+        entityId: (current.entityId as number | null) ?? null,
+        typeId: (current.taskTypeId as number | null) ?? null,
+        workspaceId: workspace.id,
+        stageId: targetStageId,
+      });
+      if (action === 'reopen' && !['done', 'cancelled'].includes(String(current.status ?? ''))) {
+        return json(route, 409, { status: 'failed', error_message: `Task ${id} is not completed.` });
+      }
+      mockTasks[index] = next;
+      return ok(route, next);
+    }
+    const taskPatchMatch = pathname.match(/^\/tasks\/(\d+)$/);
+    if (taskPatchMatch && method === 'PATCH') {
+      const id = Number(taskPatchMatch[1]);
+      const index = mockTasks.findIndex((task) => Number(task.id) === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Task ${id} not found.` });
+      }
+      const current = mockTasks[index];
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const workspaceId = body.workspaceId !== undefined ? Number(body.workspaceId) : Number(current.workspaceId ?? defaultTaskWorkspace?.id ?? 0);
+      const workspace = mockTaskWorkspaces.find((candidate) => candidate.id === workspaceId);
+      let stageId = body.stageId !== undefined ? Number(body.stageId) : (current.stageId as number | null | undefined);
+      if (body.workspaceId !== undefined && body.stageId === undefined) {
+        stageId = workspace ? ensureWorkspaceStages(workspace).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)[0]?.id ?? null : null;
+      } else if (stageId !== undefined && stageId !== null && !mockTaskStages.some((stage) => stage.id === stageId && stage.workspaceId === workspaceId)) {
+        return json(route, 422, { status: 'failed', error_message: 'stageId: Invalid task stage.', error_data: { stageId: ['Invalid task stage.'] } });
+      }
+      const requestedPatchAssignees = body.assigneeIds ?? body.assignee_ids;
+      const currentAssignees = Array.isArray(current.assignees)
+        ? (current.assignees as Array<{ id: number; name?: string | null }>)
+        : current.assigneeId !== null && current.assigneeId !== undefined
+          ? [{ id: Number(current.assigneeId), name: current.assigneeName as string | null }]
+          : [];
+      const patchAssigneeIds = Array.isArray(requestedPatchAssignees)
+        ? Array.from(
+            new Set(
+              requestedPatchAssignees
+                .map((value) => Number(value))
+                .filter((value) => Number.isInteger(value) && value > 0),
+            ),
+          )
+        : body.assignee_id !== undefined
+          ? body.assignee_id === null || body.assignee_id === ''
+            ? []
+            : [Number(body.assignee_id)]
+          : currentAssignees.map((assignee) => Number(assignee.id));
+      const next = presentMockTask({
+        id,
+        title: body.title !== undefined ? String(body.title) : String(current.title),
+        description: body.description !== undefined ? (body.description as string | null) : ((current.description as string | null) ?? null),
+        status: String(current.status ?? 'todo'),
+        priority: body.priority !== undefined ? String(body.priority) : String(current.priority ?? 'normal'),
+        dueDate: body.due_date !== undefined ? (body.due_date as string | null) : ((current.dueDate as string | null) ?? null),
+        assigneeId: patchAssigneeIds[0] ?? null,
+        assignees: patchAssigneeIds.map((assigneeId) => ({
+          id: assigneeId,
+          name:
+            currentAssignees.find((assignee) => Number(assignee.id) === assigneeId)?.name ??
+            `Пользователь #${assigneeId}`,
+        })),
+        authorId: (current.authorId as number | null) ?? null,
+        projectId: body.project_id !== undefined ? (body.project_id as number | null) : ((current.projectId as number | null) ?? null),
+        typeId: body.typeId !== undefined ? (body.typeId as number | null) : ((current.taskTypeId as number | null) ?? null),
+        entityType: (current.entityType as string | null) ?? null,
+        entityId: (current.entityId as number | null) ?? null,
+        workspaceId,
+        stageId: stageId ?? null,
+      });
+      mockTasks[index] = next;
+      return ok(route, next);
     }
     if (method === 'GET' && pathname === '/tasks/controls/overdue') {
       return ok(route, { items: [], total: 0 });
@@ -2989,6 +4564,12 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
 
     // CRM Automation: список и создание правил
     if (pathname === '/crm/automation/rules' && method === 'GET') {
+      if (options.automationRulesError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Automation service temporarily unavailable.',
+        });
+      }
       const entity = url.searchParams.get('entity');
       const event = url.searchParams.get('event');
       const active = url.searchParams.get('isActive');
@@ -3100,6 +4681,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             error_data: { entityId: ['Field "entityId" is required and must be positive.'] },
           });
         }
+        if (options.automationDryRunError) {
+          return json(route, 500, {
+            status: 'failed',
+            error_message: 'Dry-run failed.',
+          });
+        }
+        if (options.automationDryRunResult) {
+          return ok(route, options.automationDryRunResult);
+        }
         return ok(route, {
           matched: true,
           skippedReason: null,
@@ -3175,6 +4765,1001 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         };
         return ok(route, presentAutomationRule(mockAutomationRules[index]));
       }
+    }
+
+
+    // === Payroll: сотрудники, календарь, профили, политики, удержания, НДФЛ, ФОТ ===
+    if (method === 'GET' && pathname === '/employees') {
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const status = url.searchParams.get('status');
+      const filtered = mockPayrollEmployees.filter((employee) => {
+        if (status && employee.status !== status) return false;
+        if (search && !`${employee.fullName} ${employee.position}`.toLowerCase().includes(search)) return false;
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+
+    // === Штатное расписание: подразделения, должности, единицы, покрытие ===
+    if (method === 'GET' && pathname === '/departments') {
+      const active = url.searchParams.get('isActive');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = mockDepartments.filter((department) => {
+        if (active === '1' && !department.isActive) return false;
+        if (active === '0' && department.isActive) return false;
+        if (search && !department.name.toLowerCase().includes(search)) return false;
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+
+    if (method === 'GET' && pathname === '/staff-positions') {
+      const activeOnlyRaw = url.searchParams.get('activeOnly');
+      const activeOnly = activeOnlyRaw === '1' || activeOnlyRaw === 'true';
+      const departmentRaw = url.searchParams.get('departmentId');
+      const departmentId = departmentRaw && /^\d+$/.test(departmentRaw) ? Number(departmentRaw) : null;
+      const filtered = mockStaffPositions.filter((position) => {
+        if (activeOnly && position.status !== 'active') return false;
+        if (departmentId !== null && position.departmentId !== departmentId) return false;
+        return true;
+      });
+      return ok(route, filtered);
+    }
+    if (method === 'POST' && pathname === '/staff-positions') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const name = String(body['name'] ?? '').trim();
+      const code = String(body['code'] ?? '').trim();
+      const errors: Record<string, string[]> = {};
+      if (name === '') errors['name'] = ['Name is required.'];
+      if (code === '') errors['code'] = ['Code is required.'];
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      if (mockStaffPositions.some((position) => position.code === code)) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: `Staff position code ${code} already exists.`,
+        });
+      }
+      const departmentId =
+        body['departmentId'] == null || body['departmentId'] === ''
+          ? null
+          : Number(body['departmentId']);
+      const department =
+        departmentId === null
+          ? undefined
+          : mockDepartments.find((item) => item.id === departmentId);
+      const rateRaw = body['rate'] == null ? undefined : String(body['rate']);
+      if (rateRaw !== undefined && !/^\d{1,2}(\.\d{1,2})?$/.test(rateRaw.replace(',', '.'))) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { rate: ['Rate is invalid.'] },
+        });
+      }
+      const minRaw = Number(body['salaryMinKopecks'] ?? 0);
+      const maxRaw = Number(body['salaryMaxKopecks'] ?? minRaw);
+      if (!Number.isInteger(minRaw) || minRaw < 0 || !Number.isInteger(maxRaw) || (maxRaw > 0 && maxRaw < minRaw)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { salaryMinKopecks: ['Salary is invalid.'] },
+        });
+      }
+      const created: MockStaffPositionRecord = {
+        id: staffPositionNextId++,
+        name,
+        code,
+        departmentId,
+        departmentName: department?.name ?? null,
+        salaryMinKopecks: minRaw,
+        salaryMaxKopecks: maxRaw,
+        rate: normalizeMockRate(rateRaw),
+        status: body['status'] === 'archived' ? 'archived' : 'active',
+        statusLabel: body['status'] === 'archived' ? 'В архиве' : 'Активна',
+        sortOrder: Number(body['sortOrder'] ?? 0),
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockStaffPositions.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const staffPositionMatch = pathname.match(/^\/staff-positions\/(\d+)$/);
+    if (staffPositionMatch) {
+      const id = Number(staffPositionMatch[1]);
+      const index = mockStaffPositions.findIndex((position) => position.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Staff position ${id} not found.` });
+      }
+      const current = mockStaffPositions[index];
+      if (method === 'GET') return ok(route, current);
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (body['code'] !== undefined) {
+          const code = String(body['code']).trim();
+          if (code === '') {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { code: ['Code is required.'] },
+            });
+          }
+          if (mockStaffPositions.some((position) => position.id !== id && position.code === code)) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `Staff position code ${code} already exists.`,
+            });
+          }
+        }
+        if (body['name'] !== undefined && String(body['name']).trim() === '') {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { name: ['Name is required.'] },
+          });
+        }
+        if (body['rate'] !== undefined && !/^\d{1,2}(\.\d{1,2})?$/.test(String(body['rate']).replace(',', '.'))) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { rate: ['Rate is invalid.'] },
+          });
+        }
+        const next: MockStaffPositionRecord = { ...current, updatedAt: new Date().toISOString() };
+        if (body['name'] !== undefined) next.name = String(body['name']).trim();
+        if (body['code'] !== undefined) next.code = String(body['code']).trim();
+        if (body['rate'] !== undefined) next.rate = normalizeMockRate(String(body['rate']));
+        if (body['status'] !== undefined) {
+          next.status = body['status'] === 'archived' ? 'archived' : 'active';
+          next.statusLabel = next.status === 'archived' ? 'В архиве' : 'Активна';
+        }
+        if (body['sortOrder'] !== undefined) next.sortOrder = Number(body['sortOrder']);
+        if (body['departmentId'] !== undefined) {
+          next.departmentId = body['departmentId'] === null || body['departmentId'] === '' ? null : Number(body['departmentId']);
+          next.departmentName =
+            next.departmentId === null
+              ? null
+              : mockDepartments.find((item) => item.id === next.departmentId)?.name ?? null;
+        }
+        if (body['salaryMinKopecks'] !== undefined) next.salaryMinKopecks = Number(body['salaryMinKopecks']);
+        if (body['salaryMaxKopecks'] !== undefined) next.salaryMaxKopecks = Number(body['salaryMaxKopecks']);
+        if (next.salaryMaxKopecks > 0 && next.salaryMaxKopecks < next.salaryMinKopecks) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'salaryMaxKopecks must be greater than or equal to salaryMinKopecks.',
+            error_data: { salaryMaxKopecks: ['Salary max must be >= min.'] },
+          });
+        }
+        mockStaffPositions[index] = next;
+        return ok(route, next);
+      }
+      if (method === 'DELETE') {
+        const usage = mockStaffUnits.filter((unit) => unit.positionId === id).length;
+        if (usage > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Staff position is used by ${usage} unit(s).`,
+            error_data: { usageCount: usage },
+          });
+        }
+        mockStaffPositions.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+
+    if (method === 'GET' && pathname === '/staff-units') {
+      const positionRaw = url.searchParams.get('positionId');
+      const employeeRaw = url.searchParams.get('employeeId');
+      const activeOnlyRaw = url.searchParams.get('activeOnly');
+      const positionId = positionRaw && /^\d+$/.test(positionRaw) ? Number(positionRaw) : null;
+      const employeeId = employeeRaw && /^\d+$/.test(employeeRaw) ? Number(employeeRaw) : null;
+      const activeOnly = activeOnlyRaw === '1' || activeOnlyRaw === 'true';
+      const filtered = mockStaffUnits.filter((unit) => {
+        if (positionId !== null && unit.positionId !== positionId) return false;
+        if (employeeId !== null && unit.employeeId !== employeeId) return false;
+        if (activeOnly && unit.endDate !== null) return false;
+        return true;
+      });
+      return ok(route, filtered);
+    }
+    if (method === 'POST' && pathname === '/staff-units') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const positionId = Number(body['positionId'] ?? 0);
+      const startDate = String(body['startDate'] ?? '');
+      const errors: Record<string, string[]> = {};
+      if (!Number.isInteger(positionId) || positionId < 1) errors['positionId'] = ['Position is required.'];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) errors['startDate'] = ['Start date is invalid.'];
+      const rateRaw = body['rate'] == null ? undefined : String(body['rate']);
+      if (rateRaw !== undefined && !/^\d{1,2}(\.\d{1,2})?$/.test(rateRaw.replace(',', '.'))) {
+        errors['rate'] = ['Rate is invalid.'];
+      }
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      const position = mockStaffPositions.find((item) => item.id === positionId);
+      if (!position) {
+        return json(route, 404, { status: 'failed', error_message: 'Staff position not found.' });
+      }
+      const employeeRaw = body['employeeId'];
+      const employeeId =
+        employeeRaw === null || employeeRaw === undefined || employeeRaw === ''
+          ? null
+          : Number(employeeRaw);
+      if (employeeId !== null) {
+        const employee = mockPayrollEmployees.find((item) => item.id === employeeId);
+        if (!employee) {
+          return json(route, 404, { status: 'failed', error_message: `Employee ${employeeId} not found.` });
+        }
+        if (mockStaffUnits.some((unit) => unit.employeeId === employeeId && unit.endDate === null)) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: `Employee ${employeeId} already has an active staff unit.`,
+          });
+        }
+      }
+      const endDateRaw = body['endDate'];
+      const endDate =
+        endDateRaw === null || endDateRaw === undefined || endDateRaw === ''
+          ? null
+          : String(endDateRaw);
+      const created: MockStaffUnitRecord = {
+        id: staffUnitNextId++,
+        positionId,
+        positionName: position.name,
+        departmentId: position.departmentId,
+        employeeId,
+        employeeName:
+          employeeId === null ? null : employeeNameById(employeeId),
+        rate: normalizeMockRate(rateRaw ?? position.rate),
+        salaryKopecks: Number(body['salaryKopecks'] ?? position.salaryMinKopecks),
+        startDate,
+        endDate,
+        isActive: mockUnitIsActive(startDate, endDate),
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockStaffUnits.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const staffUnitReleaseMatch = pathname.match(/^\/staff-units\/(\d+)\/release$/);
+    if (method === 'POST' && staffUnitReleaseMatch) {
+      const id = Number(staffUnitReleaseMatch[1]);
+      const index = mockStaffUnits.findIndex((unit) => unit.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Staff unit ${id} not found.` });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const endDateRaw = body['endDate'];
+      const endDate =
+        endDateRaw === null || endDateRaw === undefined || endDateRaw === ''
+          ? todayApiDate()
+          : String(endDateRaw);
+      const current = mockStaffUnits[index];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < current.startDate) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'endDate must be greater than or equal to startDate.',
+          error_data: { endDate: ['End date is invalid.'] },
+        });
+      }
+      const updated: MockStaffUnitRecord = {
+        ...current,
+        endDate,
+        isActive: mockUnitIsActive(current.startDate, endDate),
+        updatedAt: new Date().toISOString(),
+      };
+      mockStaffUnits[index] = updated;
+      return ok(route, updated);
+    }
+    const staffUnitMatch = pathname.match(/^\/staff-units\/(\d+)$/);
+    if (staffUnitMatch) {
+      const id = Number(staffUnitMatch[1]);
+      const index = mockStaffUnits.findIndex((unit) => unit.id === id);
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: `Staff unit ${id} not found.` });
+      }
+      const current = mockStaffUnits[index];
+      if (method === 'GET') return ok(route, current);
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const next: MockStaffUnitRecord = { ...current, updatedAt: new Date().toISOString() };
+        if (body['positionId'] !== undefined) {
+          const position = mockStaffPositions.find((item) => item.id === Number(body['positionId']));
+          if (!position) {
+            return json(route, 404, { status: 'failed', error_message: 'Staff position not found.' });
+          }
+          next.positionId = position.id;
+          next.positionName = position.name;
+          next.departmentId = position.departmentId;
+        }
+        if (body['employeeId'] !== undefined) {
+          const employeeId =
+            body['employeeId'] === null || body['employeeId'] === ''
+              ? null
+              : Number(body['employeeId']);
+          if (employeeId !== null) {
+            const employee = mockPayrollEmployees.find((item) => item.id === employeeId);
+            if (!employee) {
+              return json(route, 404, { status: 'failed', error_message: `Employee ${employeeId} not found.` });
+            }
+            if (
+              current.endDate === null &&
+              mockStaffUnits.some(
+                (unit) => unit.id !== id && unit.employeeId === employeeId && unit.endDate === null,
+              )
+            ) {
+              return json(route, 409, {
+                status: 'failed',
+                error_message: `Employee ${employeeId} already has an active staff unit.`,
+              });
+            }
+          }
+          next.employeeId = employeeId;
+          next.employeeName = employeeId === null ? null : employeeNameById(employeeId);
+        }
+        if (body['rate'] !== undefined) next.rate = normalizeMockRate(String(body['rate']));
+        if (body['salaryKopecks'] !== undefined) next.salaryKopecks = Number(body['salaryKopecks']);
+        if (body['startDate'] !== undefined) next.startDate = String(body['startDate']);
+        if (body['endDate'] !== undefined) {
+          next.endDate =
+            body['endDate'] === null || body['endDate'] === ''
+              ? null
+              : String(body['endDate']);
+        }
+        next.isActive = mockUnitIsActive(next.startDate, next.endDate);
+        mockStaffUnits[index] = next;
+        return ok(route, next);
+      }
+      if (method === 'DELETE') {
+        mockStaffUnits.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+    if (method === 'GET' && pathname === '/staffing/coverage') {
+      const departmentRaw = url.searchParams.get('departmentId');
+      const departmentId = departmentRaw && /^\d+$/.test(departmentRaw) ? Number(departmentRaw) : null;
+      return ok(route, buildMockCoverage(departmentId));
+    }
+
+    if (method === 'POST' && pathname === '/payroll/sick-leaves/calculate') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body['employeeId'] ?? 0);
+      const certificateNumber = String(body['certificateNumber'] ?? '').trim();
+      const startDate = String(body['startDate'] ?? '');
+      const endDate = String(body['endDate'] ?? '');
+      if (!Number.isInteger(employeeId) || employeeId < 1 || certificateNumber === '' || !startDate || !endDate) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { certificateNumber: ['Заполните обязательные поля больничного.'] },
+        });
+      }
+      return ok(
+        route,
+        buildMockSickLeaveCalculation({
+          employeeId,
+          certificateNumber,
+          issueDate: String(body['issueDate'] ?? startDate),
+          startDate,
+          endDate,
+          cause: String(body['cause'] ?? 'general_illness'),
+          manualEarningsYear1Kopecks:
+            typeof body['manualEarningsYear1Kopecks'] === 'number' ? body['manualEarningsYear1Kopecks'] : null,
+          manualEarningsYear2Kopecks:
+            typeof body['manualEarningsYear2Kopecks'] === 'number' ? body['manualEarningsYear2Kopecks'] : null,
+          insuranceExperienceMonthsOverride:
+            typeof body['insuranceExperienceMonthsOverride'] === 'number'
+              ? body['insuranceExperienceMonthsOverride']
+              : null,
+        }),
+      );
+    }
+    if (method === 'GET' && pathname === '/payroll/sick-leaves') {
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const status = url.searchParams.get('status');
+      const cause = url.searchParams.get('cause');
+      const filtered = [...mockSickLeaves]
+        .filter((item) => {
+          if (employeeId > 0 && item.employeeId !== employeeId) return false;
+          if (status && item.status !== status) return false;
+          if (cause && item.cause !== cause) return false;
+          return true;
+        })
+        .sort((left, right) => left.id - right.id)
+        .map(presentMockSickLeave);
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/payroll/sick-leaves') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body['employeeId'] ?? 0);
+      const certificateNumber = String(body['certificateNumber'] ?? '').trim();
+      if (
+        mockSickLeaves.some(
+          (item) =>
+            item.employeeId === employeeId &&
+            item.certificateNumber === certificateNumber &&
+            item.status !== 'cancelled',
+        )
+      ) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: 'Sick leave certificate with this number already exists for this employee.',
+          error_data: { code: 'sick_leave_certificate_duplicate' },
+        });
+      }
+      const record: MockSickLeaveRecord = {
+        id: nextSickLeaveId++,
+        employeeId,
+        certificateNumber,
+        issueDate: String(body['issueDate'] ?? body['startDate'] ?? ''),
+        startDate: String(body['startDate'] ?? ''),
+        endDate: String(body['endDate'] ?? ''),
+        cause: (body['cause'] as MockSickLeaveRecord['cause']) ?? 'general_illness',
+        status: 'draft',
+        manualEarningsYear1Kopecks:
+          typeof body['manualEarningsYear1Kopecks'] === 'number' ? body['manualEarningsYear1Kopecks'] : null,
+        manualEarningsYear2Kopecks:
+          typeof body['manualEarningsYear2Kopecks'] === 'number' ? body['manualEarningsYear2Kopecks'] : null,
+        insuranceExperienceMonthsOverride:
+          typeof body['insuranceExperienceMonthsOverride'] === 'number'
+            ? body['insuranceExperienceMonthsOverride']
+            : null,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockSickLeaves.push(record);
+      return json(route, 201, { status: 'success', data: presentMockSickLeave(record) });
+    }
+    const sickLeaveById = pathname.match(/^\/payroll\/sick-leaves\/(\d+)(?:\/(approve|cancel))?$/);
+    if (sickLeaveById) {
+      const id = Number(sickLeaveById[1]);
+      const actionName = sickLeaveById[2] ?? '';
+      const record = mockSickLeaves.find((item) => item.id === id);
+      if (!record) {
+        return json(route, 404, { status: 'failed', error_message: 'Sick leave not found.' });
+      }
+      if (actionName === 'approve' && method === 'POST') {
+        if (record.status !== 'draft') {
+          return json(route, 409, { status: 'failed', error_message: 'Sick leave is not a draft.' });
+        }
+        record.status = 'approved';
+        record.updatedAt = new Date().toISOString();
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === 'cancel' && method === 'POST') {
+        if (record.status === 'cancelled') {
+          return json(route, 409, { status: 'failed', error_message: 'Sick leave is already cancelled.' });
+        }
+        record.status = 'cancelled';
+        record.updatedAt = new Date().toISOString();
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === '' && method === 'GET') {
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === '' && method === 'PATCH') {
+        if (record.status !== 'draft') {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Only draft sick leave can be updated.',
+          });
+        }
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (typeof body['employeeId'] === 'number') record.employeeId = body['employeeId'];
+        if (typeof body['certificateNumber'] === 'string') record.certificateNumber = body['certificateNumber'];
+        if (typeof body['issueDate'] === 'string') record.issueDate = body['issueDate'];
+        if (typeof body['startDate'] === 'string') record.startDate = body['startDate'];
+        if (typeof body['endDate'] === 'string') record.endDate = body['endDate'];
+        if (typeof body['cause'] === 'string') record.cause = body['cause'] as MockSickLeaveRecord['cause'];
+        if ('manualEarningsYear1Kopecks' in body) {
+          record.manualEarningsYear1Kopecks =
+            typeof body['manualEarningsYear1Kopecks'] === 'number' ? body['manualEarningsYear1Kopecks'] : null;
+        }
+        if ('manualEarningsYear2Kopecks' in body) {
+          record.manualEarningsYear2Kopecks =
+            typeof body['manualEarningsYear2Kopecks'] === 'number' ? body['manualEarningsYear2Kopecks'] : null;
+        }
+        if ('insuranceExperienceMonthsOverride' in body) {
+          record.insuranceExperienceMonthsOverride =
+            typeof body['insuranceExperienceMonthsOverride'] === 'number'
+              ? body['insuranceExperienceMonthsOverride']
+              : null;
+        }
+        record.updatedAt = new Date().toISOString();
+        return ok(route, presentMockSickLeave(record));
+      }
+      if (actionName === '' && method === 'DELETE') {
+        if (record.status !== 'draft') {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Only draft sick leave can be deleted.',
+          });
+        }
+        const index = mockSickLeaves.findIndex((item) => item.id === id);
+        if (index >= 0) mockSickLeaves.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+    const calendarMatch = pathname.match(/^\/payroll\/calendars\/(\d{4})(?:\/(bulk|reset|sync|source-preview))?$/);
+    if (calendarMatch) {
+      const year = Number(calendarMatch[1]);
+      const actionName = calendarMatch[2] ?? '';
+      const calendarOptions = options.payrollCalendar ?? {};
+      const sourceCal = (): Map<string, MockCalendarDay> => {
+        const base = ensureMockBase(year) ?? buildMockCalendarBase(year);
+        const forecast = calendarOptions.forecast === true;
+        const result = new Map<string, MockCalendarDay>();
+        for (const [date, day] of base) {
+          result.set(date, {
+            ...day,
+            source: forecast ? 'forecast' : 'external',
+            isOverride: false,
+            ...(date === `${year}-01-01`
+              ? { dayType: 'holiday' as const, isWorking: false, hours: 0, note: 'Новогодние каникулы' }
+              : {}),
+          });
+        }
+        return result;
+      };
+      const previewResponse = () => {
+        const days = [...sourceCal().values()];
+        const source = calendarOptions.source ?? 'xmlcalendar.ru';
+        const forecast = calendarOptions.forecast === true;
+        const conflicts = calendarOptions.conflicts ?? [];
+        return {
+          year,
+          source,
+          fromCache: false,
+          fetchedAt: new Date().toISOString(),
+          forecast,
+          totalDays: days.length,
+          workingDays: days.filter((day) => day.isWorking).length,
+          weekendDays: days.filter((day) => day.dayType === 'weekend').length,
+          holidayDays: days.filter((day) => day.dayType === 'holiday').length,
+          shortenedDays: days.filter((day) => day.dayType === 'shortened').length,
+          totalHours: days.reduce((sum, day) => sum + day.hours, 0),
+          conflictsCount: conflicts.length,
+          conflictingDates: conflicts,
+          warnings: forecast
+            ? [`Официальный производственный календарь на ${year} год ещё не опубликован — сформирован прогноз по ТК РФ.`]
+            : [],
+        };
+      };
+      if (actionName === 'source-preview' && method === 'GET') {
+        if (calendarOptions.previewError) {
+          return json(route, 503, {
+            status: 'failed',
+            error_message: 'Production calendar source is unavailable.',
+            error_data: { code: 'calendar_source_unavailable', year },
+          });
+        }
+        return ok(route, previewResponse());
+      }
+      if (actionName === 'sync' && method === 'POST') {
+        if (calendarOptions.previewError) {
+          return json(route, 503, {
+            status: 'failed',
+            error_message: 'Production calendar source is unavailable.',
+            error_data: { code: 'calendar_source_unavailable', year },
+          });
+        }
+        const body = (request.postDataJSON() ?? {}) as { overwriteOverrides?: boolean };
+        const overwrite = body.overwriteOverrides === true;
+        const incoming = sourceCal();
+        const days = ensureMockCalendar(year);
+        let updated = 0;
+        let skippedOverrides = 0;
+        for (const [date, nextDay] of incoming) {
+          const existing = days.get(date);
+          if (existing?.isOverride && !overwrite) {
+            skippedOverrides++;
+            continue;
+          }
+          if (
+            !existing
+            || existing.dayType !== nextDay.dayType
+            || existing.hours !== nextDay.hours
+            || existing.note !== nextDay.note
+            || existing.source !== nextDay.source
+            || existing.isOverride === true
+          ) {
+            days.set(date, nextDay);
+            updated++;
+          }
+        }
+        const source = calendarOptions.source ?? 'xmlcalendar.ru';
+        const forecast = calendarOptions.forecast === true;
+        const fetchedAt = new Date().toISOString();
+        mockCalendarMeta.set(year, { source, fetchedAt, forecast });
+        return ok(route, {
+          ...presentMockCalendar(year),
+          source,
+          fromCache: false,
+          fetchedAt,
+          forecast,
+          updated,
+          skippedOverrides,
+          warnings: forecast
+            ? [`Официальный производственный календарь на ${year} год ещё не опубликован — сформирован прогноз по ТК РФ.`]
+            : [],
+        });
+      }
+      if (actionName === '') {
+        if (method === 'GET') return ok(route, presentMockCalendar(year));
+        if (method === 'PUT') {
+          const body = (request.postDataJSON() ?? {}) as { days?: Array<Record<string, unknown>> };
+          const next = new Map<string, MockCalendarDay>();
+          for (const item of body.days ?? []) {
+            const date = String(item['date'] ?? '');
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+              return json(route, 422, { status: 'failed', error_message: 'days.date: must be a Y-m-d date.' });
+            }
+            const rawType = item['dayType'];
+            const dayType = (rawType === 'working' || rawType === 'weekend' || rawType === 'holiday' || rawType === 'shortened')
+              ? rawType
+              : item['isWorking'] === false
+                ? 'weekend'
+                : 'working';
+            const hours = typeof item['hours'] === 'number' && Number.isFinite(item['hours'])
+              ? item['hours']
+              : calendarTypeDefaults[dayType];
+            next.set(date, {
+              date,
+              isWorking: calendarTypeWorking[dayType],
+              note: typeof item['note'] === 'string' && item['note'].trim() !== '' ? item['note'] : null,
+              dayType,
+              hours,
+              source: 'manual',
+              isOverride: true,
+            });
+          }
+          mockCalendarYears.set(year, next);
+          return ok(route, presentMockCalendar(year));
+        }
+      }
+      if (actionName === 'bulk' && method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as { dates?: string[]; action?: string; note?: unknown };
+        const actionMap: Record<string, MockCalendarDay['dayType']> = {
+          make_working: 'working',
+          make_weekend: 'weekend',
+          make_holiday: 'holiday',
+          make_shortened: 'shortened',
+        };
+        const dayType = actionMap[String(body.action ?? '')];
+        if (!dayType || !Array.isArray(body.dates) || body.dates.length === 0) {
+          return json(route, 422, { status: 'failed', error_message: 'Некорректные параметры массового изменения календаря.' });
+        }
+        const days = ensureMockCalendar(year);
+        for (const date of body.dates) {
+          days.set(date, {
+            date,
+            isWorking: calendarTypeWorking[dayType],
+            note: typeof body.note === 'string' && body.note.trim() !== '' ? body.note : null,
+            dayType,
+            hours: calendarTypeDefaults[dayType],
+            source: 'manual',
+            isOverride: true,
+          });
+        }
+        return ok(route, { ...presentMockCalendar(year), affectedCount: body.dates.length });
+      }
+      if (actionName === 'reset' && method === 'POST') {
+        const base = ensureMockBase(year);
+        if (!base) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Production calendar base is not configured.',
+            error_data: { code: 'calendar_base_missing', year },
+          });
+        }
+        const body = (request.postDataJSON() ?? {}) as { dates?: string[] };
+        const days = ensureMockCalendar(year);
+        const requested = Array.isArray(body.dates) && body.dates.length > 0 ? body.dates : [...base.keys()];
+        for (const date of requested) {
+          const baseDay = base.get(date);
+          if (baseDay) days.set(date, { ...baseDay, source: 'base', isOverride: false });
+        }
+        mockCalendarMeta.set(year, { source: 'base', fetchedAt: null, forecast: false });
+        return ok(route, { ...presentMockCalendar(year), affectedCount: requested.length });
+      }
+    }
+    if (method === 'GET' && pathname === '/payroll/policies') {
+      return ok(route, mockPayrollPolicies);
+    }
+    if (method === 'GET' && pathname === '/payroll/policies/current') {
+      const policy = mockPayrollPolicies[0];
+      return policy
+        ? ok(route, policy)
+        : json(route, 404, { status: 'failed', error_message: 'No active payroll policy.', error_data: { code: 'payroll_policy_missing' } });
+    }
+    if (method === 'POST' && pathname === '/payroll/policies') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const created = {
+        id: Math.max(0, ...mockPayrollPolicies.map((policy) => policy.id)) + 1,
+        effectiveFrom: String(body['effectiveFrom'] ?? `${payrollYearNow}-01-01`),
+        name: String(body['name'] ?? 'Политика ФОТ'),
+        status: String(body['status'] ?? 'active'),
+        config: (body['config'] ?? mockPayrollPolicies[0].config) as Record<string, unknown>,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockPayrollPolicies.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const policyById = pathname.match(/^\/payroll\/policies\/(\d+)$/);
+    if (policyById && method === 'PATCH') {
+      const id = Number(policyById[1]);
+      const index = mockPayrollPolicies.findIndex((policy) => policy.id === id);
+      if (index < 0) return json(route, 404, { status: 'failed', error_message: 'Payroll policy not found.' });
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      mockPayrollPolicies[index] = {
+        ...mockPayrollPolicies[index],
+        ...(body as Partial<(typeof mockPayrollPolicies)[number]>),
+        id,
+        updatedAt: new Date().toISOString(),
+      };
+      return ok(route, mockPayrollPolicies[index]);
+    }
+    const profileMatch = pathname.match(/^\/payroll\/profiles\/(\d+)$/);
+    if (profileMatch) {
+      const employeeId = Number(profileMatch[1]);
+      const existing = mockPayrollProfiles.get(employeeId);
+      if (method === 'GET') {
+        return ok(route, existing ?? defaultProfileFor(employeeId));
+      }
+      if (method === 'PUT') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const base = existing ?? defaultProfileFor(employeeId);
+        const saved = {
+          ...base,
+          ...body,
+          employeeId,
+          employeeName: employeeNameById(employeeId),
+          isDefault: false,
+          createdAt: existing ? base['createdAt'] : new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        mockPayrollProfiles.set(employeeId, saved);
+        return ok(route, saved);
+      }
+    }
+    if (method === 'GET' && pathname === '/payroll/enforcement-documents') {
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const status = url.searchParams.get('status');
+      const filtered = mockEnforcementDocuments.filter((doc) => {
+        if (employeeId > 0 && Number(doc['employeeId']) !== employeeId) return false;
+        if (status && doc['status'] !== status) return false;
+        return true;
+      });
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname === '/payroll/enforcement-documents') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const employeeId = Number(body['employeeId'] ?? 1);
+      const created = {
+        id: nextEnforcementDocumentId++,
+        employeeId,
+        employeeName: employeeNameById(employeeId),
+        kind: body['kind'] ?? 'alimony',
+        kindLabel: body['kind'] === 'writ' ? 'Исполнительный лист' : body['kind'] === 'other' ? 'Иное удержание' : 'Алименты',
+        recipient: String(body['recipient'] ?? ''),
+        basisDocument: String(body['basisDocument'] ?? ''),
+        percentBps: body['percentBps'] ?? null,
+        fixedAmountKopecks: body['fixedAmountKopecks'] ?? null,
+        periodStart: body['periodStart'] ?? `${payrollYearNow}-01-01`,
+        periodEnd: body['periodEnd'] ?? null,
+        maxWithholdingBps: body['maxWithholdingBps'] ?? null,
+        priority: body['priority'] ?? 100,
+        scanAttachmentId: null,
+        status: body['status'] ?? 'active',
+        statusLabel: body['status'] === 'suspended' ? 'Приостановлен' : body['status'] === 'closed' ? 'Закрыт' : body['status'] === 'cancelled' ? 'Отменён' : 'Действует',
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockEnforcementDocuments.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const enforcementDocById = pathname.match(/^\/payroll\/enforcement-documents\/(\d+)$/);
+    if (enforcementDocById && method === 'DELETE') {
+      const id = Number(enforcementDocById[1]);
+      const index = mockEnforcementDocuments.findIndex((doc) => doc['id'] === id);
+      if (index >= 0) mockEnforcementDocuments.splice(index, 1);
+      return ok(route, { deleted: true });
+    }
+    if (method === 'GET' && pathname === '/payroll/enforcement/withholdings') {
+      const status = url.searchParams.get('status');
+      const filtered = mockEnforcementWithholdings.filter((row) => !status || row['status'] === status);
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'POST' && pathname.match(/^\/payroll\/enforcement\/withholdings\/\d+\/(transfer|mark-transferred)$/)) {
+      const id = Number(pathname.split('/')[4]);
+      const row = mockEnforcementWithholdings.find((item) => item['id'] === id);
+      if (!row) return json(route, 404, { status: 'failed', error_message: 'Withholding not found.' });
+      if (row['status'] !== 'withheld') {
+        return json(route, 409, { status: 'failed', error_message: 'Withholding cannot be marked transferred.' });
+      }
+      row['status'] = 'transferred';
+      row['statusLabel'] = 'Перечислено';
+      row['transferredAmountKopecks'] = row['withheldAmountKopecks'];
+      row['transferredAt'] = new Date().toISOString();
+      return ok(route, row);
+    }
+    if (method === 'GET' && pathname === '/payroll/enforcement/register') {
+      const format = url.searchParams.get('format') === 'json' ? 'json' : 'csv';
+      const body = format === 'json'
+        ? JSON.stringify({ items: mockEnforcementWithholdings, totals: { withheldAmount: 0, transferredAmount: 0, arrears: 0 } })
+        : 'id;employee;withheld\n';
+      return route.fulfill({
+        status: 200,
+        contentType: format === 'json' ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8',
+        body,
+        headers: {
+          'Content-Disposition': `attachment; filename="enforcement_register.${format}"`,
+        },
+      });
+    }
+    if (method === 'GET' && pathname === '/payroll/tax-reports/6-ndfl') {
+      const year = Number(url.searchParams.get('year') ?? payrollYearNow);
+      const quarter = Number(url.searchParams.get('quarter') ?? 4);
+      const quarterStartMonth = (quarter - 1) * 3;
+      const fromDate = `${year}-${padCalendar(quarterStartMonth + 1)}-01`;
+      const toDate = `${year}-${padCalendar(quarterStartMonth + 3)}-31`;
+      return ok(route, {
+        year,
+        quarter,
+        periodStart: fromDate,
+        periodEnd: toDate,
+        generatedAt: new Date().toISOString(),
+        section1: [
+          {
+            rateBps: 1300,
+            rateLabel: '13%',
+            line020: 30000000,
+            line030: 0,
+            line040: 3900000,
+            line060: 2,
+            line070: 3900000,
+            taxableBaseKopecks: 30000000,
+          },
+        ],
+        section2: [],
+        totals: {
+          incomeKopecks: 30000000,
+          deductionKopecks: 0,
+          taxableBaseKopecks: 30000000,
+          taxAssessedKopecks: 3900000,
+          taxWithheldKopecks: 3900000,
+        },
+        entries: [],
+        warnings: [],
+      });
+    }
+    if (method === 'GET' && pathname === '/payroll/tax-reports/2-ndfl') {
+      const year = Number(url.searchParams.get('year') ?? payrollYearNow);
+      const employeeId = Number(url.searchParams.get('employeeId') ?? 0);
+      const items = employeeId > 0
+        ? mockReport2Items.filter((item) => item.employeeId === employeeId)
+        : mockReport2Items;
+      return ok(route, {
+        year,
+        employeeId: employeeId > 0 ? employeeId : null,
+        generatedAt: new Date().toISOString(),
+        items,
+        warnings: ['employee_3:employee_required_data_missing:inn,birthDate,address'],
+      });
+    }
+    if (method === 'POST' && pathname === '/payroll/tax-reports/6-ndfl/exports') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const year = Number(body['year'] ?? payrollYearNow);
+      const quarter = Number(body['quarter'] ?? 4);
+      const created = {
+        id: nextNdflExportId++,
+        reportType: '6-ndfl',
+        year,
+        quarter,
+        employeeId: null,
+        params: {},
+        warnings: [],
+        attachmentId: 1,
+        fileName: `6-ndfl_${year}_Q${quarter}.xml`,
+        mimeType: 'application/xml',
+        size: 2048,
+        downloadUrl: '',
+        createdByUserId: 1,
+        createdAt: new Date().toISOString(),
+      };
+      created.downloadUrl = `/payroll/tax-reports/exports/${created.id}/download`;
+      mockNdflExports.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'POST' && pathname === '/payroll/tax-reports/2-ndfl/exports') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const year = Number(body['year'] ?? payrollYearNow);
+      const employeeId = body['employeeId'] == null ? null : Number(body['employeeId']);
+      const created = {
+        id: nextNdflExportId++,
+        reportType: '2-ndfl',
+        year,
+        quarter: null,
+        employeeId,
+        params: {},
+        warnings: [],
+        attachmentId: 1,
+        fileName: `2-ndfl_${year}.xml`,
+        mimeType: 'application/xml',
+        size: 1024,
+        downloadUrl: '',
+        createdByUserId: 1,
+        createdAt: new Date().toISOString(),
+      };
+      created.downloadUrl = `/payroll/tax-reports/exports/${created.id}/download`;
+      mockNdflExports.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'GET' && pathname === '/payroll/tax-reports/exports') {
+      return ok(route, LIST(mockNdflExports));
+    }
+    if (method === 'GET' && pathname.match(/^\/payroll\/tax-reports\/exports\/\d+\/download$/)) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/xml',
+        body: '<?xml version="1.0" encoding="UTF-8"?><Документ/>',
+      });
+    }
+    if (method === 'GET' && pathname === '/reports/payroll') {
+      const from = url.searchParams.get('from') ?? `${payrollYearNow}-01-01`;
+      const to = url.searchParams.get('to') ?? `${payrollYearNow}-12-31`;
+      return ok(route, {
+        from,
+        to,
+        baseCurrency: url.searchParams.get('baseCurrency') ?? 'RUB',
+        paymentsCount: 2,
+        paidCount: 1,
+        calculatedCount: 1,
+        gross: 30000000,
+        ndfl: 3900000,
+        contributions: 9000000,
+        net: 26100000,
+        deduction: 1100000,
+        payable: 25000000,
+        total: 39000000,
+        totalCost: 39000000,
+        byEmployee: [
+          {
+            employeeId: 1,
+            employeeName: 'Смирнова Анна Сергеевна',
+            gross: 20000000,
+            ndfl: 2600000,
+            contributions: 6000000,
+            net: 17400000,
+            deduction: 1000000,
+            payable: 16400000,
+            total: 26000000,
+            payments: 1,
+          },
+          {
+            employeeId: 2,
+            employeeName: 'Кузнецов Дмитрий Игоревич',
+            gross: 10000000,
+            ndfl: 1300000,
+            contributions: 3000000,
+            net: 8700000,
+            deduction: 100000,
+            payable: 8600000,
+            total: 13000000,
+            payments: 1,
+          },
+        ],
+        warnings: [],
+      });
     }
 
     // Отчёты — объектная форма для дашборда

@@ -50,7 +50,8 @@ use const SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
  *
  * Формат: `base64(nonce(24 B) + ciphertext)`, plaintext — JSON-объект.
  * Мастер-ключ — base64 ровно 32 байта из переменной окружения
- * (`APP_MASTER_KEY`, historically `BANK_CREDENTIALS_MASTER_KEY`).
+ * (`CREDENTIALS_MASTER_KEY`; deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY`,
+ * исторический fallback — `APP_MASTER_KEY`).
  * Случайный nonce означает, что два шифра одинаковых данных различаются.
  */
 final class SecretBox
@@ -61,7 +62,7 @@ final class SecretBox
      */
     public function __construct(
         private readonly ?string $masterKey = null,
-        private readonly string $keyName = 'APP_MASTER_KEY',
+        private readonly string $keyName = 'CREDENTIALS_MASTER_KEY',
     ) {
     }
 

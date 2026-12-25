@@ -1,0 +1,352 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.dialog {
+  --app-dialog-side-padding: var(--g-spacing-8);
+  --app-dialog-animation-duration: 180ms;
+
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  margin: auto;
+  padding: 0;
+  width: min(var(--app-dialog-width, 720px), calc(100vw - var(--g-spacing-10)));
+  max-width: var(--app-dialog-max-width, calc(100vw - var(--g-spacing-10)));
+  max-height: calc(100dvh - var(--g-spacing-10));
+  border: 0;
+  border-radius: var(--g-border-radius-xl);
+  background: transparent;
+  color: var(--g-color-text-primary);
+  box-shadow: none;
+  overflow: visible;
+}
+
+.dialog:not([open]) {
+  display: none;
+}
+
+.dialog::backdrop {
+  background: var(--g-color-sfx-veil);
+  backdrop-filter: blur(2px);
+  animation: app-dialog-backdrop-in var(--app-dialog-animation-duration) ease-out;
+}
+
+.dialog[data-size='fullscreen'] {
+  width: 100vw;
+  max-width: 100vw;
+  max-height: 100dvh;
+  height: 100dvh;
+  margin: 0;
+  inset: 0;
+}
+
+.dialog[data-full-width='true'] {
+  width: min(var(--app-dialog-max-width, calc(100vw - var(--g-spacing-10))), calc(100vw - var(--g-spacing-10)));
+}
+
+.surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: calc(100dvh - var(--g-spacing-10));
+  border-radius: var(--g-border-radius-xl);
+  background: var(--g-color-base-background);
+  box-shadow: 0 16px 48px var(--g-color-sfx-shadow);
+  overflow: hidden;
+  animation: app-dialog-surface-in var(--app-dialog-animation-duration) ease-out;
+}
+
+.dialog[data-size='fullscreen'] .surface {
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.closeButton {
+  position: absolute;
+  top: var(--g-spacing-4);
+  inset-inline-end: var(--g-spacing-4);
+  z-index: 2;
+}
+
+.header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-5) calc(var(--app-dialog-side-padding) + var(--g-spacing-6)) var(--g-spacing-3) var(--app-dialog-side-padding);
+}
+
+.title {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font: var(--g-text-subheader-3-font);
+}
+
+.headerText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.headerSubtitle {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-body-2-font);
+}
+
+.body {
+  min-height: 0;
+  padding: var(--g-spacing-3) var(--app-dialog-side-padding);
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.bodyBorders {
+  border-top: 1px solid var(--g-color-line-generic);
+  border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+.divider {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-3);
+  flex-shrink: 0;
+  padding: var(--g-spacing-7) var(--app-dialog-side-padding);
+}
+
+.footerChildren {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+
+.footerButtons {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-3);
+}
+
+.footerButton {
+  position: relative;
+  min-width: 128px;
+}
+
+.footerError {
+  margin-top: var(--g-spacing-2);
+  padding: var(--g-spacing-2);
+  color: var(--g-color-text-danger);
+}
+
+/* Offcanvas / Drawer variant */
+.dialog[data-variant='offcanvas'] {
+  width: min(var(--app-dialog-width, 420px), 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='right'] {
+  inset: 0 0 0 auto;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='left'] {
+  inset: 0 auto 0 0;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='top'] {
+  inset: 0 0 auto 0;
+  height: auto;
+  max-height: 100dvh;
+  width: 100vw;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='bottom'] {
+  inset: auto 0 0 0;
+  height: auto;
+  max-height: 100dvh;
+  width: 100vw;
+}
+
+.dialog[data-variant='offcanvas'] .surface {
+  height: 100%;
+  max-height: 100%;
+  border-radius: 0;
+  box-shadow: 0 12px 36px var(--g-color-sfx-shadow);
+}
+
+.dialog[data-variant='offcanvas'][data-placement='top'] .surface,
+.dialog[data-variant='offcanvas'][data-placement='bottom'] .surface {
+  height: auto;
+  min-height: 0;
+}
+
+.offcanvasScroll {
+  overflow-y: auto;
+}
+
+.dialog[data-overflow='auto'] .body {
+  overflow-y: auto;
+}
+
+@keyframes app-dialog-surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes app-dialog-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.dialog[data-variant='offcanvas'] .surface {
+  animation: app-drawer-in var(--app-dialog-animation-duration) ease-out;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='right'] .surface {
+  animation-name: app-drawer-in-right;
+}
+
+.dialog[data-variant='offcanvas'][data-placement='left'] .surface {
+  animation-name: app-drawer-in-left;
+}
+
+@keyframes app-drawer-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-drawer-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-drawer-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+  }
+
+  .dialog[open] .surface {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .dialog {
+    width: min(var(--app-dialog-width, 720px), calc(100vw - var(--g-spacing-6)));
+    max-width: calc(100vw - var(--g-spacing-6));
+    max-height: calc(100dvh - var(--g-spacing-6));
+  }
+
+  .dialog[data-full-width='true'] {
+    width: calc(100vw - var(--g-spacing-6));
+  }
+
+  .surface {
+    max-height: calc(100dvh - var(--g-spacing-6));
+  }
+
+  .header {
+    padding: var(--g-spacing-4) calc(var(--g-spacing-8) + var(--g-spacing-4)) var(--g-spacing-2) var(--g-spacing-5);
+  }
+
+  .body {
+    padding: var(--g-spacing-2) var(--g-spacing-5);
+  }
+
+  .footer {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--g-spacing-4) var(--g-spacing-5);
+  }
+
+  .footerButtons {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .footerButton {
+    width: 100%;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .dialog[data-variant='offcanvas'] {
+    width: min(var(--app-dialog-width, 520px), 92vw);
+    max-width: 92vw;
+  }
+}
+
+@media (max-width: 767px) {
+  .dialog[data-variant='offcanvas'] {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+
+  .dialog[data-variant='offcanvas'] .surface {
+    height: 100%;
+    max-height: 100%;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog::backdrop,
+  .surface {
+    animation: none !important;
+    transition: none !important;
+  }
+}

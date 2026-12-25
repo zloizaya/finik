@@ -30,7 +30,9 @@ use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select;
 use DateTimeImmutable;
 
+use function array_filter;
 use function array_key_exists;
+use function array_values;
 use function iterator_to_array;
 
 /**
@@ -51,6 +53,21 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
         $movement = $this->repository()->findByPK($id);
 
         return $movement instanceof StockMovement ? $movement : null;
+    }
+
+    public function findByDeal(int $dealId): array
+    {
+        /** @var list<StockMovement> $movements */
+        $movements = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('deal_id', $dealId)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $movements;
     }
 
     public function lockPair(int $productId, int $warehouseId): void
@@ -98,7 +115,9 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
         ?DateTimeImmutable $asOf = null,
         ?int $excludeMovementId = null,
     ): int {
-        $select = $this->criteriaSelect($productId, $warehouseId, null, null, $asOf);
+        // Учитываем и перемещения: склад может быть источником (warehouse_id)
+        // или получателем (to_warehouse_id).
+        $select = $this->criteriaSelect($productId, null, null, null, $asOf);
 
         // Исключение движения нужно для проверки целостности остатка при правке и
         // удалении: считаем остаток «без себя» и сравниваем с новым значением.
@@ -109,7 +128,7 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
         $quantity = 0;
         foreach ($select->fetchAll() as $movement) {
             /** @var StockMovement $movement */
-            $quantity += $movement->getSignedQuantity();
+            $quantity += $movement->signedQuantityForWarehouse($warehouseId);
         }
 
         return $quantity;
@@ -120,21 +139,37 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
         /** @var array<string, array{productId: int, warehouseId: int, quantity: int}> $pairs */
         $pairs = [];
 
-        foreach ($this->criteriaSelect(null, $warehouseId, null, null, $asOf)->fetchAll() as $movement) {
+        foreach ($this->criteriaSelect(null, null, null, null, $asOf)->fetchAll() as $movement) {
             /** @var StockMovement $movement */
             $productId = $movement->getProduct()->getId() ?? 0;
-            $movementWarehouseId = $movement->getWarehouse()->getId() ?? 0;
-            $key = $productId . ':' . $movementWarehouseId;
+            $sourceWarehouseId = $movement->getWarehouse()->getId() ?? 0;
 
-            if (!array_key_exists($key, $pairs)) {
-                $pairs[$key] = [
-                    'productId' => $productId,
-                    'warehouseId' => $movementWarehouseId,
-                    'quantity' => 0,
-                ];
+            /** @var array<int, int> $legs */
+            $legs = [];
+            if ($movement->getTypeEnum() === \App\Module\Inventory\Domain\Enum\StockMovementType::MOVE) {
+                $legs[$sourceWarehouseId] = -$movement->getQuantity();
+                $destinationId = $movement->getToWarehouseId();
+                if ($destinationId !== null) {
+                    $legs[$destinationId] = $movement->getQuantity();
+                }
+            } else {
+                $legs[$sourceWarehouseId] = $movement->getSignedQuantity();
             }
 
-            $pairs[$key]['quantity'] += $movement->getSignedQuantity();
+            foreach ($legs as $movementWarehouseId => $delta) {
+                if ($warehouseId !== null && $movementWarehouseId !== $warehouseId) {
+                    continue;
+                }
+                $key = $productId . ':' . $movementWarehouseId;
+                if (!array_key_exists($key, $pairs)) {
+                    $pairs[$key] = [
+                        'productId' => $productId,
+                        'warehouseId' => $movementWarehouseId,
+                        'quantity' => 0,
+                    ];
+                }
+                $pairs[$key]['quantity'] += $delta;
+            }
         }
 
         $result = [];
@@ -147,16 +182,20 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
 
     public function findSignedQuantities(int $productId, int $warehouseId): array
     {
-        $select = $this->criteriaSelect($productId, $warehouseId, null, null, null);
+        $select = $this->criteriaSelect($productId, null, null, null, null);
         $select->orderBy('date', 'ASC')->orderBy('id', 'ASC');
 
         $rows = [];
         foreach ($select->fetchAll() as $movement) {
             /** @var StockMovement $movement */
+            $signed = $movement->signedQuantityForWarehouse($warehouseId);
+            if ($signed === 0) {
+                continue;
+            }
             $rows[] = [
                 'id' => $movement->getId() ?? 0,
                 'date' => $movement->getDate()->format('Y-m-d'),
-                'signedQuantity' => $movement->getSignedQuantity(),
+                'signedQuantity' => $signed,
             ];
         }
 
@@ -165,11 +204,19 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
 
     public function findForValuation(?int $warehouseId = null, ?DateTimeImmutable $asOf = null): array
     {
-        $select = $this->criteriaSelect(null, $warehouseId, null, null, $asOf);
+        $select = $this->criteriaSelect(null, null, null, null, $asOf);
         $select->orderBy('date', 'ASC')->orderBy('id', 'ASC');
 
         /** @var list<StockMovement> $movements */
         $movements = iterator_to_array($select->fetchAll(), false);
+
+        if ($warehouseId !== null) {
+            $movements = array_values(array_filter(
+                $movements,
+                static fn (StockMovement $movement): bool => ($movement->getWarehouse()->getId() === $warehouseId)
+                    || ($movement->getToWarehouseId() === $warehouseId),
+            ));
+        }
 
         return $movements;
     }
@@ -184,7 +231,16 @@ final class CycleStockMovementRepository extends AbstractCycleRepository impleme
         }
 
         if ($warehouseId !== null) {
-            $select->andWhere('warehouse_id', $warehouseId);
+            foreach ($select->fetchAll() as $movement) {
+                /** @var StockMovement $movement */
+                if ($movement->getWarehouse()->getId() === $warehouseId
+                    || $movement->getToWarehouseId() === $warehouseId
+                ) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         return $select->count() > 0;

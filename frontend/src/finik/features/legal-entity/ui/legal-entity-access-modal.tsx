@@ -19,7 +19,8 @@
  */
 
 import { useState } from 'react';
-import { Button, Dialog, Select, Table, Text } from '@gravity-ui/uikit';
+import { Button, Select, Table, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { TrashBin } from '@gravity-ui/icons';
 import {

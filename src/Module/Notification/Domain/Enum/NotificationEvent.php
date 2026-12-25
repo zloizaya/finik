@@ -50,6 +50,14 @@ enum NotificationEvent: string
     case TAX_OBLIGATION_OVERDUE = 'tax.obligation_overdue';
     case TASK_OVERDUE = 'task.overdue';
     case TASK_DUE_SOON = 'task.due_soon';
+    /** Истекает срок документа сотрудника (employee:scan). */
+    case EMPLOYEE_DOCUMENT_EXPIRING = 'employee.document_expiring';
+    /** Истекает срок трудового договора сотрудника (employee:scan). */
+    case EMPLOYEE_CONTRACT_EXPIRING = 'employee.contract_expiring';
+    /** Завершается испытательный срок сотрудника (employee:scan). */
+    case EMPLOYEE_PROBATION_ENDING = 'employee.probation_ending';
+    /** День рождения сотрудника (employee:scan). */
+    case EMPLOYEE_BIRTHDAY = 'employee.birthday';
 
     /**
      * @return list<string>
@@ -75,6 +83,10 @@ enum NotificationEvent: string
             || $this === self::ANOMALY_DETECTED
             || $this === self::TAX_OBLIGATION_OVERDUE
             || $this === self::TASK_OVERDUE
-            || $this === self::TASK_DUE_SOON;
+            || $this === self::TASK_DUE_SOON
+            || $this === self::EMPLOYEE_DOCUMENT_EXPIRING
+            || $this === self::EMPLOYEE_CONTRACT_EXPIRING
+            || $this === self::EMPLOYEE_PROBATION_ENDING
+            || $this === self::EMPLOYEE_BIRTHDAY;
     }
 }

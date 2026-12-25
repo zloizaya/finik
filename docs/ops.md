@@ -23,7 +23,7 @@
 | `DB_HOST`, `POSTGRES_DB/USER/PASSWORD` | БД |
 | `APP_PORT=8080`, `POSTGRES_PORT=5432`, `FRONTEND_PORT=80` | Порты |
 | `MAX_REQUESTS` | Максимум запросов воркера FrankenPHP |
-| `BANK_CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM) |
+| `CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM, UIS, DaData, Imbox); deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY` |
 | `ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений (дефолт `/data/attachments`) |
 | `IMBOX_ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений Imbox (дефолт `/data/attachments/imbox`) |
 | `IMBOX_ATTACHMENT_MAX_SIZE` | Максимальный размер скачиваемого вложения Imbox в байтах (дефолт 50 МБ) |
@@ -31,10 +31,36 @@
 | `API_TOKEN_TTL_DAYS` | TTL API-токенов (дефолт 30, `0` — бессрочные) |
 | `SWAGGER_PUBLIC` | `1` — показать Swagger в проде (иначе 404) |
 | `TELEGRAM_WEBHOOK_SECRET`, `MAX_BOT_TOKEN` | Секреты webhook-ов |
+| `PRODUCTION_CALENDAR_TOKEN` | Токен платного источника production-calendar.ru (пусто — источник пропускается); альтернатива — настройка `payroll.calendar.production_calendar_token` |
 | `FINIK_API_URL`, `NEXT_PUBLIC_API_URL` | URL бэкенда для фронта |
 
 Генерация master key: `docker compose exec app php yii bank:credentials:generate-key`,
-результат — в `.env`. **Хардкода в коде нет**; тестовый ключ — только в `Makefile` `TEST_ENV`.
+результат — в `CREDENTIALS_MASTER_KEY` в `.env`. **Хардкода в коде нет**; тестовый ключ — только в `Makefile` `TEST_ENV`.
+
+## Внешние источники производственного календаря
+Загрузка календаря (`GET /payroll/calendars/{year}/source-preview`, `POST
+/payroll/calendars/{year}/sync`) идёт по приоритету:
+1. **xmlcalendar.ru** — официальный XML `data/ru/{year}/calendar.xml` (основной);
+2. **isdayoff.ru** — резервный текстовый API (`year`, `pre=1`, `holiday=1`);
+3. **production-calendar.ru** (v2 API) — только если задан токен:
+   `PRODUCTION_CALENDAR_TOKEN` в окружении или настройка
+   `payroll.calendar.production_calendar_token` в таблице `settings`.
+   Без токена источник молча пропускается.
+
+Сбой источника логируется (`LoggerInterface`), оркестратор переходит к
+следующему. Ответы кешируются в `payroll_calendar_external_cache`: прошлые
+годы бессрочно (`expires_at = null`), текущий и будущие годы — 30 дней,
+прогноз — 7 дней; `force=1`/`force: true` обходит кеш. Если официальные
+источники недоступны для будущего года, формируется прогноз по ТК РФ
+(Пн–Пт 8 ч, Сб–Вс выходные, фиксированные праздники, без переносов) с
+`forecast=true` и предупреждением; для не-будущих лет возвращается `503
+calendar_source_unavailable`. Ручные правки при sync сохраняются по
+умолчанию (перезапись — `overwriteOverrides=true`). В `APP_ENV=test`
+адаптеры подменяются управляемой заглушкой `ProductionCalendarSourceStub`
+(файл `tests/_output/production-calendar-stub.json`), реальные сетевые
+запросы в тестах не выполняются. Токен не логируется; в ответах источник
+показывается как `xmlcalendar.ru` / `isdayoff.ru` / `production-calendar.ru` /
+`forecast`.
 
 ## Консоль
 ```bash
@@ -78,6 +104,10 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 ## Миграции
 - **Схема БД управляется только миграциями.** SyncTables убран из
   schema-providers.
+- Базовые production-справочники (например, 19 правил `tax_calendar_rules`
+  из `TaxCalendarRuleDefaults`) заполняются идемпотентной миграцией, а не
+  только dev/test-сидом `db:seed`; иначе свежий production-инстанс получает
+  пустой справочник.
 - Рабочие миграции лежат по модулям:
   - модули основного репозитория — `src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php`;
   - build-time пакеты — `modules/backend/<Module>/migrations/<Ymd.His>_<chunk>_<name>.php`.
@@ -226,22 +256,20 @@ runtime-контейнеры не монтируются: `/opt/finik:/app` и `
 Production backend собирается из `docker/Dockerfile.prod`; `docker/Dockerfile`
 остаётся dev-образом (Debian + Xdebug).
 
-> **Bootstrap-база.** Пока production-образ собирается на публичном FrankenPHP
-> (digest закреплён), а готовые `intl`, `gd`, `pgsql` и `zip` копируются из
-> последнего опубликованного `finikerp-app:latest` — они собраны против того же
-> PHP 8.4 ZTS. Поэтому CI не запускает `install-php-extensions` (этот шаг
-> упирался в 30-минутный таймаут GitVerse), а старые слои приложения из донора
-> в финальный образ не попадают. TODO: вынести расширения в отдельный образ
-> `finikerp-base` и закрепить его по digest.
+Production-образ собирается на публичном FrankenPHP (digest закреплён);
+PHP-расширения `intl`, `gd`, `pgsql`, `zip` и `opcache` компилируются в
+отдельной стадии `php-ext-builder` того же Dockerfile, поэтому внешний
+донорский образ и предварительная публикация `finikerp-app` не требуются.
 
-1. CI `.gitverse/workflows/publish-images.yml` собирает и публикует
-   `gitverse.ru/zloizaya/finikerp-app` и
-   `gitverse.ru/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
-   В настройках репозитория нужен секрет `GV_REGISTRY_TOKEN` с правом записи в
-   packages; имя пользователя берётся из `github.repository_owner`.
-2. Локальная сборка/пуш: `make prod-build`, `make prod-push` (для GitVerse
-   надёжнее CI: Docker Desktop может отправлять blob слишком крупными
-   запросами и получать `413/503` от QRATOR).
+1. CI `.github/workflows/publish-images.yml` собирает и публикует
+   `ghcr.io/zloizaya/finikerp-app` и
+   `ghcr.io/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
+   Workflow запускается на push в `dev` и вручную (`workflow_dispatch`),
+   использует GitHub Actions Buildx и `GITHUB_TOKEN` с правом `packages: write`;
+   отдельных секретов не требуется.
+2. Локальная сборка/пуш: `make prod-build`, `make prod-push`. Для пуша в GHCR
+   нужен `docker login ghcr.io` с GitHub PAT (scope `write:packages`); для
+   скачивания опубликованных публичных образов авторизация не нужна.
 3. Готовый стек для Portainer + NPM — `docker-compose.portainer.yaml`
    (внешняя сеть `npm-net`, без bind-mount исходников).
 4. Прод-compose: `make prod-up` (pull + up) или в Portainer — Update the stack
@@ -259,12 +287,14 @@ runtime-env не перенаправит API.
 `latest` — изменяемый тег. Для воспроизводимого деплоя и отката используйте
 `IMAGE_TAG`/`FRONTEND_IMAGE_TAG` с SHA коммита.
 
-GitVerse Registry ограничен 500 МБ на пакеты, а QRATOR отклоняет слишком
-большие blob-запросы (`413`). Поэтому production backend собирается на
-Alpine-базе: у Debian-варианта слой PHPIZE_DEPS после сжатия превышал лимит
-размера запроса. CI собирает образ Kaniko в tar, а публикует его через crane;
-крупные CJK-шрифты mPDF (`Sun-ExtA/B`) вынесены в отдельные слои, чтобы каждый
-blob укладывался в лимит QRATOR.
+GHCR не имеет ограничений на размер blob-запросов прежнего реестра:
+Buildx пушит образы стандартными слоями без Kaniko и чанкового пушера.
+Пакеты `finikerp-app` и `finikerp-frontend` публикуются как public, чтобы
+production-стенды могли делать `docker pull` без авторизации; при первом
+создании пакета visibility при необходимости переключается в GitHub →
+Packages → Package settings → Change visibility → Public. Крупные CJK-шрифты
+mPDF (`Sun-ExtA/B`) по-прежнему вынесены в отдельные слои для ускорения
+обновлений.
 
 ## ГРАБЛИ окружения
 | Грабля | Решение |
@@ -272,7 +302,7 @@ blob укладывался в лимит QRATOR.
 | `install-php-extensions xdebug` падает | Собирать из исходников GitHub (`ARG XDEBUG_VERSION`) |
 | `.dockerignore` с `*` и новый каталог | Добавить `!<путь>` в whitelist |
 | TLS Russian Trusted Root CA | `docker/ca/*.crt` + whitelist + `make build` |
-| `BANK_CREDENTIALS_MASTER_KEY` в dev | `bank:credentials:generate-key` + `.env` |
+| `CREDENTIALS_MASTER_KEY` в dev | `bank:credentials:generate-key` + `.env` |
 | Docker Desktop 4 vCPU / 3 ГБ RAM | Перед тестами `docker compose stop app frontend` |
 | Долгий прогон через `nohup &` | `docker compose run -d --name <n>` + `docker logs` |
 | Прогресс по логу | `grep -c '✔'`, не `cat -v` (UTF-8) |

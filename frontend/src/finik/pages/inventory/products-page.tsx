@@ -20,6 +20,7 @@ import {
 import { ProductFormModal } from '../../features/inventory/ui/product-form-modal';
 import { formatKopecks } from '../../shared/lib/money';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
+import { navigateToProduct } from '../../app/router';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
@@ -193,6 +194,10 @@ export function ProductsPage() {
 
   const rowActions = (product: Product): DropdownMenuItem[] => [
     {
+      text: 'Открыть',
+      action: () => navigateToProduct(product.id),
+    },
+    {
       text: 'Изменить',
       iconStart: <Pencil />,
       action: () => setEditing(product),
@@ -217,12 +222,27 @@ export function ProductsPage() {
         <SortableHeader label="Наименование / артикул" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
       ),
       width: '38%',
-      template: (product) => <TwoLineCell primary={product.name} secondary={product.sku} />,
+      template: (product) => (
+        <a
+          href={`#/products/${product.id}`}
+          className={styles.productLink}
+          aria-label={`Открыть карточку товара «${product.name}»`}
+        >
+          <TwoLineCell primary={product.name} secondary={product.sku} />
+        </a>
+      ),
     },
     {
       id: 'unit',
       name: 'Ед. изм.',
       width: '8%',
+    },
+    {
+      id: 'quantity',
+      name: 'Количество',
+      align: 'end',
+      width: '11%',
+      template: (product) => <NumberCell value={String(product.quantity ?? 0)} />,
     },
     {
       id: 'costPrice',
@@ -337,7 +357,15 @@ export function ProductsPage() {
         {sortedItems.map((product) => (
           <DataCard
             key={product.id}
-            title={product.name}
+            title={
+              <a
+                href={`#/products/${product.id}`}
+                className={styles.productLink}
+                aria-label={`Открыть карточку товара «${product.name}»`}
+              >
+                {product.name}
+              </a>
+            }
             subtitle={`Артикул: ${product.sku}`}
             badge={
               <StatusLabel theme={product.isActive ? 'success' : 'unknown'}>
@@ -359,6 +387,7 @@ export function ProductsPage() {
             }
           >
             <DataCardRow label="Ед. изм.">{product.unit}</DataCardRow>
+            <DataCardRow label="Количество">{product.quantity ?? 0}</DataCardRow>
             <DataCardRow label="Себестоимость">
               <NumberCell value={formatKopecks(product.costPrice)} />
             </DataCardRow>
@@ -460,11 +489,13 @@ export function ProductsPage() {
       <ProductFormModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
+        variant="offcanvas"
       />
       <ProductFormModal
         open={editing !== null}
         product={editing}
         onClose={() => setEditing(null)}
+        variant="offcanvas"
       />
       <ConfirmDialog
         open={deleting !== null}

@@ -19,7 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Dialog, Text } from '@gravity-ui/uikit';
+import { Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
 import type { BankConnection } from '../../../entities/bank';

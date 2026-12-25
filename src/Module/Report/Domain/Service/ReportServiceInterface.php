@@ -66,8 +66,6 @@ interface ReportServiceInterface
      *     taxes: int,
      *     incomeByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
      *     expenseByCategory: list<array{categoryId: int|null, categoryName: string, amount: int}>,
-     *     incomeByArticle: list<array{articleId: int|null, articleName: string, amount: int}>,
-     *     expenseByArticle: list<array{articleId: int|null, articleName: string, amount: int}>,
      *     methodology: array{
      *         amortizationIncluded: bool,
      *         taxesIncluded: bool,
@@ -416,9 +414,11 @@ interface ReportServiceInterface
     ): array;
 
     /**
-     * Отчёт по ФОТ за период: gross (начислено), НДФЛ, страховые взносы работодателя,
-     * net (к выплате), плюс разбивка по сотрудникам. Начисления в статусе cancelled
-     * исключаются; период начисления пересекается с [from, to].
+     * Отчёт по ФОТ за период: gross (расчётный гросс), net (начислено на руки до удержаний),
+     * НДФЛ, страховые взносы работодателя, deduction (удержания после НДФЛ), payable (к выплате),
+     * total (ИТОГО = net + НДФЛ + взносы), totalCost (полная стоимость ФОТ = gross + взносы)
+     * и разбивка по сотрудникам. Начисления в статусе cancelled исключаются; период
+     * начисления пересекается с [from, to].
      *
      * @param list<int>|null $legalEntityFilter ограничение по юрлицам
      *

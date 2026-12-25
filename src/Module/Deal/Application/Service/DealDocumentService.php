@@ -11,9 +11,11 @@ use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Deal\Domain\Entity\Deal;
+use App\Module\Deal\Domain\Entity\DealItem;
 use App\Module\Deal\Domain\Entity\DealTag;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Exception\DealValidationException;
+use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealPipelineRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealStageRepositoryInterface;
@@ -35,6 +37,7 @@ use DateTimeImmutable;
 
 use function array_filter;
 use function array_key_exists;
+use function count;
 use function array_map;
 use function ctype_digit;
 use function implode;
@@ -73,6 +76,7 @@ final class DealDocumentService implements DealDocumentServiceInterface
         private readonly UserRepositoryInterface $users,
         private readonly LegalEntityRepositoryInterface $legalEntities,
         private readonly CurrencyServiceInterface $currencies,
+        private readonly ?DealItemRepositoryInterface $dealItems = null,
     ) {
     }
 
@@ -204,6 +208,36 @@ final class DealDocumentService implements DealDocumentServiceInterface
         $contractAmount = $contract?->getAmount();
         $contractCurrency = $contract?->getCurrency() ?? $currency;
 
+        $items = $this->dealItems?->findByDeal($dealId) ?? [];
+        $itemRows = [];
+        $itemLines = [];
+        $itemsTotal = 0;
+        $itemsVatTotal = 0;
+        foreach ($items as $index => $item) {
+            $itemsTotal += $item->getAmount();
+            $itemsVatTotal += $item->getVatAmount();
+            $itemRows[] = $this->itemRow($item, $index + 1, $currency);
+            $line = sprintf(
+                '%d. %s — %s %s × %s = %s',
+                $index + 1,
+                $item->getName(),
+                $item->getQuantity(),
+                $item->getUnit(),
+                $this->money($item->getPrice(), $currency),
+                $this->money($item->getAmount(), $currency),
+            );
+            $vatRate = $item->getVatRate();
+            if ($vatRate !== null) {
+                $line .= sprintf(
+                    ' (НДС %d%%: %s)',
+                    $vatRate,
+                    $this->money($item->getVatAmount(), $currency),
+                );
+            }
+            $itemLines[] = $line;
+        }
+        $itemsList = implode("\n", $itemLines);
+
         return new DealDocumentValues([
             'generated_at' => (new DateTimeImmutable())->format('d.m.Y H:i'),
 
@@ -263,7 +297,53 @@ final class DealDocumentService implements DealDocumentServiceInterface
             'company.bank_name' => $legalEntity?->getBankName() ?? '',
             'company.bank_bik' => $legalEntity?->getBankBik() ?? '',
             'company.currency' => $legalEntity?->getCurrency() ?? $currency,
+
+            'items_count' => (string) count($items),
+            'items.count' => (string) count($items),
+            'items_total' => $this->money($itemsTotal, $currency),
+            'items_total_raw' => $this->money($itemsTotal, $currency, false),
+            'items.total' => $this->money($itemsTotal, $currency),
+            'items.total_raw' => $this->money($itemsTotal, $currency, false),
+            'items_vat_total' => $this->money($itemsVatTotal, $currency),
+            'items_vat_total_raw' => $this->money($itemsVatTotal, $currency, false),
+            'items.vat_total' => $this->money($itemsVatTotal, $currency),
+            'items.vat_total_raw' => $this->money($itemsVatTotal, $currency, false),
+            'items_list' => $itemsList,
+            'items.list' => $itemsList,
+            'items_table' => $itemsList,
+            'items' => $itemRows,
         ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function itemRow(DealItem $item, int $index, string $currency): array
+    {
+        $vatRate = $item->getVatRate();
+
+        return [
+            'index' => (string) $index,
+            'number' => (string) $index,
+            'name' => $item->getName(),
+            'productName' => $item->getName(),
+            'productId' => $item->getProductId() === null ? '' : (string) $item->getProductId(),
+            'unit' => $item->getUnit(),
+            'uom' => $item->getUnit(),
+            'quantity' => $item->getQuantity(),
+            'price' => $this->money($item->getPrice(), $currency),
+            'price_raw' => $this->money($item->getPrice(), $currency, false),
+            'priceMinor' => (string) $item->getPrice(),
+            'amount' => $this->money($item->getAmount(), $currency),
+            'amount_raw' => $this->money($item->getAmount(), $currency, false),
+            'amountMinor' => (string) $item->getAmount(),
+            'vatRate' => $vatRate === null ? '' : (string) $vatRate,
+            'vat_rate' => $vatRate === null ? '' : (string) $vatRate,
+            'vatAmount' => $this->money($item->getVatAmount(), $currency),
+            'vat_amount' => $this->money($item->getVatAmount(), $currency),
+            'vatAmount_raw' => $this->money($item->getVatAmount(), $currency, false),
+            'vat_amount_raw' => $this->money($item->getVatAmount(), $currency, false),
+        ];
     }
 
     private function resolveLegalEntityId(Deal $deal): ?int

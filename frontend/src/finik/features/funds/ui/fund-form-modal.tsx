@@ -7,16 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import {
-  Dialog,
-  Flex,
-  Icon,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Flex, Icon, Select, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { CircleInfo } from '@gravity-ui/icons';
 import { kopecksToRubles, parseRublesInput, type Kopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

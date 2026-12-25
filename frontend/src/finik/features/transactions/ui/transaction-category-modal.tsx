@@ -18,19 +18,20 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
-import { Dialog, Select, Text } from '@gravity-ui/uikit';
+import { Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { formatDateRu } from '../../../shared/lib/date';
 import { formatKopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type { Transaction } from '../../../entities/transaction';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { useUpdateTransactionCategoryMutation } from '../api/transaction-api';
 import styles from './transaction-category-modal.module.css';
 
@@ -68,7 +69,6 @@ export function TransactionCategoryModal({
   onClose,
 }: TransactionCategoryModalProps) {
   const categoryType = transaction?.type === 'expense' ? 'expense' : 'income';
-  const categoriesQuery = useCategoriesQuery(categoryType);
   const mutation = useUpdateTransactionCategoryMutation();
 
   const form = useForm<CategoryFormValues>({
@@ -81,17 +81,6 @@ export function TransactionCategoryModal({
     const current = transaction?.categoryId;
     form.reset({ categoryId: current === null || current === undefined ? '' : String(current) });
   }, [open, transaction, form]);
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: '', content: 'Без категории' },
-      ...(categoriesQuery.data?.items ?? []).map((category) => ({
-        value: String(category.id),
-        content: category.name,
-      })),
-    ],
-    [categoriesQuery.data],
-  );
 
   const submit = form.handleSubmit(async (values) => {
     if (!transaction) return;
@@ -121,16 +110,13 @@ export function TransactionCategoryModal({
                 {`#${transaction.id}`} · {formatDateRu(transaction.date)} ·{' '}
                 {formatKopecks(transaction.amount)} · {transaction.description ?? 'без описания'}
               </Text>
-              <Select
+              <CategorySelect
                 label="Категория"
                 placeholder="Выберите категорию"
-                value={[selected]}
-                options={categoryOptions}
-                loading={categoriesQuery.isLoading}
-                onUpdate={(value) => {
-                  const next = value[0] ?? '';
-                  form.setValue('categoryId', next);
-                }}
+                type={categoryType}
+                value={selected === '' ? null : Number(selected)}
+                onChange={(next) => form.setValue('categoryId', next === null ? '' : String(next))}
+                enabled={open}
                 validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
                 errorMessage={form.formState.errors.categoryId?.message}
                 width="max"

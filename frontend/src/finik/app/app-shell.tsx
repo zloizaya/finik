@@ -32,6 +32,7 @@ import {
 } from './nav-config';
 import { useNavGroupsStore } from './nav-groups-store';
 import { MEDIA_MOBILE, useMediaQuery } from '../shared/lib/use-media-query';
+import { AppDrawer } from '../shared/ui/app-dialog';
 import styles from './app.module.css';
 
 /**
@@ -80,26 +81,6 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
     setMobileNavOpen(false);
   }, [isMobile]);
 
-  // Lock the page scroll while the mobile drawer is open.
-  useEffect(() => {
-    if (!isMobile || !mobileNavOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [isMobile, mobileNavOpen]);
-
-  // Close the drawer on Escape.
-  useEffect(() => {
-    if (!mobileNavOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileNavOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileNavOpen]);
-
   const navItems = useMemo(() => visibleNavItems(grants, modules), [grants, modules]);
 
   // Groups without a single visible item are dropped (RBAC), so an accountant
@@ -146,19 +127,17 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
   if (isMobile) {
     return (
       <>
-        {mobileNavOpen ? (
-          <button
-            type="button"
-            className={styles.backdrop}
-            aria-label="Закрыть навигацию"
-            tabIndex={-1}
-            onClick={() => setMobileNavOpen(false)}
-          />
-        ) : null}
-        <div
+        <AppDrawer
+          open={mobileNavOpen}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setMobileNavOpen(false);
+          }}
+          placement="left"
+          size={236}
           id="finik-mobile-nav"
-          className={`${styles.drawer} ${mobileNavOpen ? styles.drawerOpen : ''}`}
-          aria-hidden={!mobileNavOpen}
+          qa="mobile-nav"
+          aria-label="Навигация"
+          hasCloseButton={false}
         >
           <AsideHeader
             logo={{
@@ -178,7 +157,7 @@ export function AppShell({ route, children }: { route: RouteName; children: Reac
             hideCollapseButton
             renderContent={() => null}
           />
-        </div>
+        </AppDrawer>
         <div className={styles.page}>
           <AppNavbar menuOpen={mobileNavOpen} onMenuClick={() => setMobileNavOpen((v) => !v)} />
           <main className={styles.content}>{children}</main>

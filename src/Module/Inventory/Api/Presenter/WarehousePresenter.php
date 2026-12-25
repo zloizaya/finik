@@ -40,6 +40,9 @@ final readonly class WarehousePresenter implements PresenterInterface
             'id' => $value->getId(),
             'name' => $value->getName(),
             'address' => $value->getAddress(),
+            'code' => $value->getCode(),
+            'isActive' => $value->isActive(),
+            'legalEntityId' => $value->getLegalEntityId(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

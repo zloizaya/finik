@@ -27,79 +27,19 @@ import dynamic from 'next/dynamic';
 import { Loader } from '@gravity-ui/uikit';
 import { UNAUTHORIZED_EVENT, FORBIDDEN_EVENT, ApiError } from '../shared/api/http-client';
 import { probeAllSections } from '../shared/lib/rbac';
-import { SectionLoader } from '../shared/ui';
+import { ErrorState, SectionLoader } from '../shared/ui';
 import { useAuthStore, type SectionKey } from '../features/auth/model/auth-store';
 import { isModuleEnabled, type ModuleKey } from '../entities/module';
 import { authApi } from '../features/auth/api/auth-api';
+import { restoreSessionWithRetry } from '../features/auth/model/session-restore';
 import { visibleNavItems } from './nav-config';
 import { navigate, replaceRoute, useHashRoute, type RouteName } from './router';
 import { AppShell } from './app-shell';
 import { LoginPage } from '../pages/login/login-page';
-import { DashboardPage } from '../pages/dashboard/dashboard-page';
-import { WalletsPage } from '../pages/wallets/wallets-page';
-import { WalletDetailPage } from '../pages/wallets/wallet-detail-page';
-import { CategoriesPage } from '../pages/categories/categories-page';
-import { ArticlesPage } from '../pages/articles/articles-page';
-import { DepartmentsPage } from '../pages/departments/departments-page';
-import { TransactionsPage } from '../pages/transactions/transactions-page';
-import { TransactionDetailPage } from '../pages/transactions/transaction-detail-page';
-
-import { BudgetsPage } from '../pages/budgets/budgets-page';
-import { FundsPage } from '../pages/funds/funds-page';
-import { RecurringPage } from '../pages/recurring/recurring-page';
-import { NotificationsPage } from '../pages/notifications/notifications-page';
-import { NotificationRulesPage } from '../pages/notifications/notification-rules-page';
-
-
-
-import { ExportPage } from '../pages/export/export-page';
-import { ImportsPage } from '../pages/imports/imports-page';
-import { SettingsPage } from '../pages/settings/settings-page';
-import { AuditPage } from '../pages/audit/audit-page';
-import { RbacPage } from '../pages/rbac/rbac-page';
-import { UsersPage } from '../pages/users/users-page';
-import { ProfilePage } from '../pages/profile/profile-page';
-import { CounterpartiesPage } from '../pages/counterparties/counterparties-page';
-import { DocumentsPage } from '../pages/documents/documents-page';
-import { TaxPage } from '../pages/tax/tax-page';
-import { TasksPage } from '../pages/tasks/tasks-page';
-import { TaskDetailPage } from '../pages/tasks/task-detail-page';
-import { DocumentDetailPage } from '../pages/documents/document-detail-page';
-import { ContactsPage } from '../pages/contacts/contacts-page';
-import { ContactDetailPage } from '../pages/contacts/contact-detail-page';
-import { CounterpartyDetailPage } from '../pages/counterparties/counterparty-detail-page';
-import { ContractsPage } from '../pages/contracts/contracts-page';
-import { ContractDetailPage } from '../pages/contracts/contract-detail-page';
-import { InvoicesPage } from '../pages/invoices/invoices-page';
-import { InvoiceDetailPage } from '../pages/invoices/invoice-detail-page';
-import { DealsPage } from '../pages/deals/deals-page';
-import { DealDetailPage } from '../pages/deals/deal-detail-page';
-import { AccountingPage } from '../pages/accounting/accounting-page';
-import { ProjectsPage } from '../pages/projects/projects-page';
-import { ProjectDetailPage } from '../pages/projects/project-detail-page';
-import { FixedAssetDetailPage } from '../pages/fixed-assets/fixed-asset-detail-page';
-import { FixedAssetsPage } from '../pages/fixed-assets/fixed-assets-page';
-import { ProductsPage } from '../pages/inventory/products-page';
-import { WarehousesPage } from '../pages/inventory/warehouses-page';
-import { StockPage } from '../pages/inventory/stock-page';
-import { PurchaseRequestsPage } from '../pages/purchase-requests/purchase-requests-page';
-import { PurchaseRequestDetailPage } from '../pages/purchase-requests/purchase-request-detail-page';
-import {
-  PurchaseRequestCreatePage,
-  PurchaseRequestEditPage,
-} from '../pages/purchase-requests/purchase-request-form-page';
-import { ProcurementPage } from '../pages/procurement/procurement-page';
-import { PurchaseBatchDetailPage } from '../pages/procurement/purchase-batch-detail-page';
-import { EmployeesPage } from '../pages/payroll/employees-page';
-import { EmployeeDetailPage } from '../pages/payroll/employee-detail-page';
-import { PayrollPage } from '../pages/payroll/payroll-page';
-import { AbsencesPage } from '../pages/absences/absences-page';
-import { PaymentRequestsPage } from '../pages/payment-requests/payment-requests-page';
-import { ApprovalRoutesPage } from '../pages/approval-routes/approval-routes-page';
-import { LegalEntitiesPage } from '../pages/legal-entities/legal-entities-page';
 import { ForbiddenPage } from '../pages/errors/forbidden-page';
 import { NotFoundPage } from '../pages/errors/not-found-page';
 import { PdfTemplateDialog } from '../features/pdf/ui/pdf-template-dialog';
+import styles from './app-root.module.css';
 
 const TransactionTemplatesPage = dynamic(
   () =>
@@ -130,11 +70,251 @@ const OwnerDashboardPage = dynamic(
   { ssr: false, loading: () => <SectionLoader label="Загрузка дашборда" /> },
 );
 
+const DashboardPage = dynamic(
+  () => import('../pages/dashboard/dashboard-page').then((module) => module.DashboardPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const WalletsPage = dynamic(
+  () => import('../pages/wallets/wallets-page').then((module) => module.WalletsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const WalletDetailPage = dynamic(
+  () => import('../pages/wallets/wallet-detail-page').then((module) => module.WalletDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const CategoriesPage = dynamic(
+  () => import('../pages/categories/categories-page').then((module) => module.CategoriesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const DepartmentsPage = dynamic(
+  () => import('../pages/departments/departments-page').then((module) => module.DepartmentsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const TransactionsPage = dynamic(
+  () => import('../pages/transactions/transactions-page').then((module) => module.TransactionsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const TransactionDetailPage = dynamic(
+  () => import('../pages/transactions/transaction-detail-page').then((module) => module.TransactionDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const BudgetsPage = dynamic(
+  () => import('../pages/budgets/budgets-page').then((module) => module.BudgetsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const FundsPage = dynamic(
+  () => import('../pages/funds/funds-page').then((module) => module.FundsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const RecurringPage = dynamic(
+  () => import('../pages/recurring/recurring-page').then((module) => module.RecurringPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const NotificationsPage = dynamic(
+  () => import('../pages/notifications/notifications-page').then((module) => module.NotificationsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const NotificationRulesPage = dynamic(
+  () => import('../pages/notifications/notification-rules-page').then((module) => module.NotificationRulesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ExportPage = dynamic(
+  () => import('../pages/export/export-page').then((module) => module.ExportPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ImportsPage = dynamic(
+  () => import('../pages/imports/imports-page').then((module) => module.ImportsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const SettingsPage = dynamic(
+  () => import('../pages/settings/settings-page').then((module) => module.SettingsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const AuditPage = dynamic(
+  () => import('../pages/audit/audit-page').then((module) => module.AuditPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const RbacPage = dynamic(
+  () => import('../pages/rbac/rbac-page').then((module) => module.RbacPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const UsersPage = dynamic(
+  () => import('../pages/users/users-page').then((module) => module.UsersPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ProfilePage = dynamic(
+  () => import('../pages/profile/profile-page').then((module) => module.ProfilePage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const CounterpartiesPage = dynamic(
+  () => import('../pages/counterparties/counterparties-page').then((module) => module.CounterpartiesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const DocumentsPage = dynamic(
+  () => import('../pages/documents/documents-page').then((module) => module.DocumentsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const TaxPage = dynamic(
+  () => import('../pages/tax/tax-page').then((module) => module.TaxPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const TasksPage = dynamic(
+  () => import('../pages/tasks/tasks-page').then((module) => module.TasksPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const TaskDetailPage = dynamic(
+  () => import('../pages/tasks/task-detail-page').then((module) => module.TaskDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const DocumentDetailPage = dynamic(
+  () => import('../pages/documents/document-detail-page').then((module) => module.DocumentDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ContactsPage = dynamic(
+  () => import('../pages/contacts/contacts-page').then((module) => module.ContactsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ContactDetailPage = dynamic(
+  () => import('../pages/contacts/contact-detail-page').then((module) => module.ContactDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const CounterpartyDetailPage = dynamic(
+  () => import('../pages/counterparties/counterparty-detail-page').then((module) => module.CounterpartyDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ContractsPage = dynamic(
+  () => import('../pages/contracts/contracts-page').then((module) => module.ContractsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ContractDetailPage = dynamic(
+  () => import('../pages/contracts/contract-detail-page').then((module) => module.ContractDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const InvoicesPage = dynamic(
+  () => import('../pages/invoices/invoices-page').then((module) => module.InvoicesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const InvoiceDetailPage = dynamic(
+  () => import('../pages/invoices/invoice-detail-page').then((module) => module.InvoiceDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const DealsPage = dynamic(
+  () => import('../pages/deals/deals-page').then((module) => module.DealsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const DealDetailPage = dynamic(
+  () => import('../pages/deals/deal-detail-page').then((module) => module.DealDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const AccountingPage = dynamic(
+  () => import('../pages/accounting/accounting-page').then((module) => module.AccountingPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ProjectsPage = dynamic(
+  () => import('../pages/projects/projects-page').then((module) => module.ProjectsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ProjectDetailPage = dynamic(
+  () => import('../pages/projects/project-detail-page').then((module) => module.ProjectDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const FixedAssetDetailPage = dynamic(
+  () => import('../pages/fixed-assets/fixed-asset-detail-page').then((module) => module.FixedAssetDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const FixedAssetsPage = dynamic(
+  () => import('../pages/fixed-assets/fixed-assets-page').then((module) => module.FixedAssetsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ProductsPage = dynamic(
+  () => import('../pages/inventory/products-page').then((module) => module.ProductsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ProductDetailPage = dynamic(
+  () => import('../pages/inventory/product-detail-page').then((module) => module.ProductDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const WarehousesPage = dynamic(
+  () => import('../pages/inventory/warehouses-page').then((module) => module.WarehousesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const StockPage = dynamic(
+  () => import('../pages/inventory/stock-page').then((module) => module.StockPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PurchaseRequestsPage = dynamic(
+  () => import('../pages/purchase-requests/purchase-requests-page').then((module) => module.PurchaseRequestsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PurchaseRequestDetailPage = dynamic(
+  () => import('../pages/purchase-requests/purchase-request-detail-page').then((module) => module.PurchaseRequestDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PurchaseRequestCreatePage = dynamic(
+  () => import('../pages/purchase-requests/purchase-request-form-page').then((module) => module.PurchaseRequestCreatePage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PurchaseRequestEditPage = dynamic(
+  () => import('../pages/purchase-requests/purchase-request-form-page').then((module) => module.PurchaseRequestEditPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ProcurementPage = dynamic(
+  () => import('../pages/procurement/procurement-page').then((module) => module.ProcurementPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PurchaseBatchDetailPage = dynamic(
+  () => import('../pages/procurement/purchase-batch-detail-page').then((module) => module.PurchaseBatchDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const EmployeesPage = dynamic(
+  () => import('../pages/payroll/employees-page').then((module) => module.EmployeesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const EmployeeDetailPage = dynamic(
+  () => import('../pages/payroll/employee-detail-page').then((module) => module.EmployeeDetailPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const EmployeeCalendarPage = dynamic(
+  () => import('../pages/employee-calendar/employee-calendar-page').then((module) => module.EmployeeCalendarPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PayrollPage = dynamic(
+  () => import('../pages/payroll/payroll-page').then((module) => module.PayrollPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const SickLeaveCreatePage = dynamic(
+  () => import('../pages/payroll/sick-leave-form-page').then((module) => module.SickLeaveCreatePage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const SickLeaveEditPage = dynamic(
+  () => import('../pages/payroll/sick-leave-form-page').then((module) => module.SickLeaveEditPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const StaffingPage = dynamic(
+  () => import('../pages/payroll/staffing-page').then((module) => module.StaffingPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const AbsencesPage = dynamic(
+  () => import('../pages/absences/absences-page').then((module) => module.AbsencesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const PaymentRequestsPage = dynamic(
+  () => import('../pages/payment-requests/payment-requests-page').then((module) => module.PaymentRequestsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const ApprovalRoutesPage = dynamic(
+  () => import('../pages/approval-routes/approval-routes-page').then((module) => module.ApprovalRoutesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const LegalEntitiesPage = dynamic(
+  () => import('../pages/legal-entities/legal-entities-page').then((module) => module.LegalEntitiesPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+
 const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   wallets: 'wallet',
   wallet: 'wallet',
   categories: 'category',
-  articles: 'article',
   departments: 'department',
   transactions: 'transaction',
   transaction: 'transaction',
@@ -180,11 +360,16 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',
   'fixed-asset': 'fixed-asset',
-  employees: 'payroll',
-  employee: 'payroll',
+  employees: 'employee',
+  'employee-calendar': 'employee',
+  employee: 'employee',
+  staffing: 'employee',
   payroll: 'payroll',
+  'sick-leave-new': 'payroll',
+  'sick-leave-edit': 'payroll',
   absences: 'absence',
   products: 'inventory',
+  product: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
   'purchase-requests': 'inventory',
@@ -205,7 +390,6 @@ const ROUTE_SECTION: Record<
   wallets: 'wallets',
   wallet: 'wallets',
   categories: 'categories',
-  articles: 'articles',
   departments: 'departments',
   transactions: 'transactions',
   transaction: 'transactions',
@@ -253,10 +437,15 @@ const ROUTE_SECTION: Record<
   'fixed-assets': 'fixed-assets',
   'fixed-asset': 'fixed-assets',
   employees: 'employees',
+  'employee-calendar': 'employee-calendar',
   employee: 'employees',
+  staffing: 'staffing',
   payroll: 'payroll',
+  'sick-leave-new': 'payroll',
+  'sick-leave-edit': 'payroll',
   absences: 'absences',
   products: 'products',
+  product: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
   'purchase-requests': 'purchase-requests',
@@ -278,7 +467,6 @@ const ROUTE_PAGE: Record<
   wallets: () => <WalletsPage />,
   wallet: () => <WalletDetailPage />,
   categories: () => <CategoriesPage />,
-  articles: () => <ArticlesPage />,
   departments: () => <DepartmentsPage />,
   transactions: () => <TransactionsPage />,
   transaction: () => <TransactionDetailPage />,
@@ -338,10 +526,15 @@ const ROUTE_PAGE: Record<
   'fixed-assets': () => <FixedAssetsPage />,
   'fixed-asset': () => <FixedAssetDetailPage />,
   employees: () => <EmployeesPage />,
+  'employee-calendar': () => <EmployeeCalendarPage />,
   employee: () => <EmployeeDetailPage />,
+  staffing: () => <StaffingPage />,
   payroll: () => <PayrollPage />,
+  'sick-leave-new': () => <SickLeaveCreatePage />,
+  'sick-leave-edit': () => <SickLeaveEditPage />,
   absences: () => <AbsencesPage />,
   products: () => <ProductsPage />,
+  product: () => <ProductDetailPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,
   'purchase-requests': () => <PurchaseRequestsPage />,
@@ -400,6 +593,8 @@ export function FinikApp() {
 
   const sessionActive = useAuthStore((s) => s.sessionActive);
   const checking = useAuthStore((s) => s.checking);
+  const sessionError = useAuthStore((s) => s.sessionError);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const route = useHashRoute();
 
   // global 401/403 handling
@@ -426,17 +621,26 @@ export function FinikApp() {
     let cancelled = false;
     void (async () => {
       try {
-        const me = await authApi.me();
+        // Backend после обновления поднимается ~30 c; без повторов /auth/me
+        // падал 500, а роли/права оставались пустыми до перезагрузки страницы.
+        const me = await restoreSessionWithRetry(() => authApi.me());
         if (cancelled) return;
         useAuthStore.getState().setSession(me.userId, me.roles, me.permissions ?? []);
         useAuthStore.getState().setModules(me.modules ?? {});
         await probeAllSections();
       } catch (error) {
-        // 401 already triggers global logout; other errors (backend down, 5xx)
-        // still finish boot so pages can show their own error states
-        if (!(error instanceof ApiError && error.status === 401)) {
-          await probeAllSections();
+        if (cancelled) return;
+        // 401 — глобальный logout; 403 — переход на страницу запрета.
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          return;
         }
+        useAuthStore
+          .getState()
+          .setSessionError(
+            error instanceof ApiError
+              ? error.message
+              : 'Не удалось восстановить сессию. Проверьте подключение и попробуйте снова.',
+          );
       } finally {
         if (!cancelled) useAuthStore.getState().setChecking(false);
       }
@@ -444,7 +648,7 @@ export function FinikApp() {
     return () => {
       cancelled = true;
     };
-  }, [sessionActive]);
+  }, [sessionActive, restoreAttempt]);
 
   // route guards: anonymous -> login; logged-in on login -> dashboard
   useEffect(() => {
@@ -464,6 +668,21 @@ export function FinikApp() {
     return (
       <div aria-busy="true" aria-live="polite">
         <SectionLoader label="Восстановление сессии…" />
+      </div>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <div className={styles.sessionError}>
+        <ErrorState
+          message={sessionError}
+          onRetry={() => {
+            useAuthStore.getState().setSessionError(null);
+            useAuthStore.getState().setChecking(true);
+            setRestoreAttempt((attempt) => attempt + 1);
+          }}
+        />
       </div>
     );
   }

@@ -39,6 +39,12 @@ class TaskWorkspace
     #[Column(type: 'boolean', defaultValue: false)]
     private bool $isDefault = false;
 
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $doneStageId = null;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $cancelledStageId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -51,6 +57,8 @@ class TaskWorkspace
         ?string $color = null,
         int $sortOrder = 0,
         bool $isDefault = false,
+        ?int $doneStageId = null,
+        ?int $cancelledStageId = null,
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Task workspace name must not be empty.');
@@ -64,6 +72,8 @@ class TaskWorkspace
         $this->color = $color;
         $this->sortOrder = $sortOrder;
         $this->isDefault = $isDefault;
+        $this->doneStageId = $doneStageId;
+        $this->cancelledStageId = $cancelledStageId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -95,6 +105,16 @@ class TaskWorkspace
     public function isDefault(): bool
     {
         return $this->isDefault;
+    }
+
+    public function getDoneStageId(): ?int
+    {
+        return $this->doneStageId;
+    }
+
+    public function getCancelledStageId(): ?int
+    {
+        return $this->cancelledStageId;
     }
 
     public function getCreatedAt(): DateTimeImmutable
@@ -136,6 +156,18 @@ class TaskWorkspace
     public function changeSortOrder(int $sortOrder): void
     {
         $this->sortOrder = $sortOrder;
+        $this->touch();
+    }
+
+    public function changeDoneStage(?int $stageId): void
+    {
+        $this->doneStageId = $stageId;
+        $this->touch();
+    }
+
+    public function changeCancelledStage(?int $stageId): void
+    {
+        $this->cancelledStageId = $stageId;
         $this->touch();
     }
 

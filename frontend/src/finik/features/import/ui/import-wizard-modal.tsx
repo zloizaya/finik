@@ -19,7 +19,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Dialog, Label, Select } from '@gravity-ui/uikit';
+import { Label, Select } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type {
@@ -35,7 +36,7 @@ import {
 } from '../../../entities/import';
 import { useImportCommitMutation, useImportPreviewMutation } from '../api/import-api';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import styles from './import-wizard-modal.module.css';
 
 /** Лимит файла — дубль бэкендового `ImportService::MAX_FILE_SIZE` (DoS-граница до отправки). */
@@ -86,7 +87,7 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
   /** field → строковый индекс колонки ('' = не сопоставлено). */
   const [mapping, setMapping] = useState<Partial<Record<ImportMappingField, string>>>({});
   const [walletId, setWalletId] = useState<string[]>([]);
-  const [categoryId, setCategoryId] = useState<string[]>([]);
+  const [categoryId, setCategoryId] = useState<number | null>(null);
 
   const previewMutation = useImportPreviewMutation();
   const commitMutation = useImportCommitMutation();
@@ -94,7 +95,6 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
   // Справочники нужны только на шаге маппинга: закрытая модалка не должна
   // слать запросы (403 у ролей без wallet/* увёл бы со страницы).
   const walletsQuery = useWalletsQuery(undefined, { enabled: open && step === 'mapping' });
-  const categoriesQuery = useCategoriesQuery(undefined);
 
   // Состояние мастера сбрасывается ремаунтом: родитель передаёт другой `key`
   // при каждом открытии (паттерн вместо reset-эффекта вида `if (open)`).
@@ -118,15 +118,6 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
         content: wallet.name,
       })),
     [walletsQuery.data],
-  );
-
-  const categoryOptions = useMemo(
-    () =>
-      (categoriesQuery.data?.items ?? []).map((category) => ({
-        value: String(category.id),
-        content: category.name,
-      })),
-    [categoriesQuery.data],
   );
 
   /** Опции поля: колонки, ещё не занятые другими полями маппинга. */
@@ -204,7 +195,7 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
         mapping: mappingPayload,
         defaults: {
           walletId: selectedWalletId,
-          categoryId: categoryId[0] ? Number(categoryId[0]) : null,
+          categoryId,
         },
       });
       setResult(commitResult);
@@ -342,17 +333,17 @@ export function ImportWizardModal({ open, onClose }: ImportWizardModalProps) {
                 />
               </label>
 
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>Категория по умолчанию</span>
-                <Select
+              <div className={styles.field}>
+                <CategorySelect
+                  label="Категория по умолчанию"
+                  type="any"
                   value={categoryId}
-                  onUpdate={setCategoryId}
-                  options={categoryOptions}
+                  onChange={setCategoryId}
                   placeholder="Без категории"
-                  filterable
+                  enabled={open && step === 'mapping'}
                   qa="import-category-select"
                 />
-              </label>
+              </div>
             </div>
           </div>
         ) : null}

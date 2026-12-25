@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Button, Dialog, Label, Text } from '@gravity-ui/uikit';
+import { Button, Label, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import {
   type AutomationMeta,
   type AutomationTemplate,

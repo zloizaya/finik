@@ -19,7 +19,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Checkbox, Dialog, Link, Text, TextInput } from '@gravity-ui/uikit';
+import { Alert, Button, Checkbox, Link, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { TriangleExclamation } from '@gravity-ui/icons';
 import { ConfirmDialog } from '../../../shared/ui';
 import { notifySuccess } from '../../../shared/lib/toasts';
@@ -33,7 +34,7 @@ import styles from './security-settings-tab.module.css';
 const CONFIRMATION_PHRASE = 'УДАЛИТЬ ВСЕ ДАННЫЕ';
 
 const BACKUP_INSTRUCTIONS_URL =
-  'https://gitverse.ru/zloizaya/finik/src/branch/dev/docs/ops.md';
+  'https://github.com/zloizaya/finik/blob/dev/docs/ops.md';
 
 type DialogStep = 1 | 2 | 3;
 

@@ -42,6 +42,13 @@ interface ProjectMemberRepositoryInterface
      */
     public function findProjectIdsByUser(int $userId): array;
 
+    /**
+     * Id проектов, где пользователь — руководитель (manager), стабильный порядок по projectId.
+     *
+     * @return list<int>
+     */
+    public function findManagerProjectIdsByUser(int $userId): array;
+
     public function save(ProjectMember $member): void;
 
     public function delete(ProjectMember $member): void;

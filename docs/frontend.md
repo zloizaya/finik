@@ -142,6 +142,12 @@ export const MODULE_EXPORTS = {
   → `setSession`. Legacy-ключ `finik.auth.token` удаляется при загрузке.
 - Cross-origin режим (`NEXT_PUBLIC_API_URL`) с cookie-auth требует
   `credentials: 'include'` + CORS `Allow-Credentials` — задокументировано в README.
+- Восстановление сессии (`restoreSessionWithRetry` в
+  `features/auth/model/session-restore.ts`): временные ошибки `/auth/me`
+  (сеть, 5xx прокси во время перезапуска backend после деплоя) повторяются с
+  паузами 0.5–15 с (~30 с суммарно); до успешного `/auth/me` роуты и RBAC-пробы
+  не запускаются, роли/права не остаются пустыми. Если попытки исчерпаны —
+  экран ошибки с кнопкой «Повторить»; 401/403 не повторяются (logout/forbidden).
 
 ## CSP
 Статический CSP в `next.config.ts` **ломает** Next.js 16 App Router
@@ -420,8 +426,60 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - Журнал: фильтры rule/entity/entityId/status/from/to, drawer с
   `actionsResult` (тайминги/ошибки/вложенные branch) и отдельный drawer
   webhook-доставок с замаскированными секретами.
+- Список правил (`crm-automation-page.tsx`, `rules-list.tsx`,
+  `lib/rules-list-view.ts`, `lib/use-automation-list-state.ts`): вкладки
+  «Правила» / «Журнал срабатываний» — ARIA tabs с клавиатурной навигацией,
+  URL `?tab=` (приоритет URL, fallback localStorage для tab/perPage) и
+  горизонтальной прокруткой; фильтры entity/event/status + debounce-поиск
+  300 мс, счётчик активных фильтров и «Сбросить фильтры» синхронизируются с
+  URL через `replaceState` с сохранением посторонних параметров. Сводка —
+  компактные чипы «Всего: N / Активные: M / Выключенные: K» (`aria-pressed`,
+  полный `title`, повторный клик сбрасывает статус; мягкий info-акцент
+  выбранного, высота 32px, 13px/20px, gap 8px, отступ 12px от фильтров) по
+  реальным счётчикам API (`perPage=1`; черновики и ошибки не выдумываются,
+  т.к. в контракте правил таких полей нет, и зарезервированы в view-model).
+  «Активных фильтров: N» и «Сбросить фильтры» (disabled при 0) остаются
+  справа в строке фильтров и аккуратно переносятся на узких экранах.
+  Пагинация — общий `DataPagination` в `.tableFooter` карточки, по стилям и
+  поведению совпадает с `/contacts` («Найдено: N», page/perPage в URL,
+  сброс на page=1 при смене фильтров/поиска/размера страницы, размеры
+  20/50/100/200). Условия/действия — два
+  компактных бейджа «Условий: N» / «Действий: M» («Без условий» с
+  подсказкой), раскрываются отдельной кнопкой-шевроном (`aria-expanded`,
+  `aria-controls`) в человекочитаемый список без технических кодов во всю
+  ширину с переносом. Статус — один переключатель `role=switch` с видимой
+  подписью «Активно/Выключено», `aria-checked`, `aria-label`, `aria-busy`;
+  зарезервированные бейджи draft/error без переключателя не выдумываются.
+  Заголовок очищается от префиксов `CRM:` и `Демо-правило:` с бейджем «Демо»
+  (включая вложенные/комбинированные префиксы), исходник — в tooltip,
+  описание — line-clamp 2 + полный tooltip и полный текст в раскрытой
+  детали; ссылка на редактирование только при праве, иначе текст. Автор/дата
+  подписаны («Автор: …», «Создано/Изменено: dd.mm.yyyy»), полный tooltip;
+  ссылка на профиль — только для реального пользователя из API. Desktop
+  (>=1200px) — таблица с липкой шапкой, hover и `aria-sort` приоритета;
+  планшет (768–1199px) — горизонтальный скролл с липкой первой колонкой
+  «приоритет + название»; мобильный (<768px) — карточки со всеми полями,
+  подписанными действиями/меню и touch-target'ами >=44px. Приоритет —
+  отдельные drag-handle и бейдж числа, тултип «меньшее число — раньше», меню
+  «Переместить выше/ниже» с причинами на границах и клавиатурной/тач-
+  альтернативой. Действия: видимые иконки «Тест (dry-run)», «Запустить»,
+  «Изменить» и overflow «Копировать / Переместить выше / Переместить ниже /
+  Удалить»; для manager недоступные действия задизейблены с причиной RBAC.
+  Перестановка приоритета — DnD или клавиатура (меню/стрелки) с
+  оптимистичным кэшем, откатом, тостом, возвратом фокуса и `aria-live`.
+  Выключение активного правила и удаление — через диалог подтверждения.
+  Dry-run открывается в боковом Drawer (полноэкранном на мобильном) с
+  состояниями загрузки/ошибки/пусто, человекочитаемыми условиями и
+  плановыми действиями (`RuleDryRunDrawer`); `prefers-reduced-motion` и
+  контрастные состояния учтены.
 - E2E: `e2e/crm-automation.spec.ts` (создание правила с condition +
-  branch/delay/run_rule → dry-run → run → log, DnD приоритета, черновик,
+  branch/delay/run_rule → dry-run → run → log, DnD и клавиатурная
+  перестановка приоритета, URL-фильтры/поиск/сводка с повторным сбросом,
+  компактные чипы сводки и паритет пагинации с `/contacts` (стили, порядок,
+  page/perPage в URL, сброс на page=1, адаптивность),
+  раскрытие условий/действий и префиксы «Демо», dry-run drawer, ручной
+  запуск, подтверждение выключения/удаления, пустое/ошибочное состояние,
+  мобильные карточки, адаптивные брейкпоинты 1280/1024/768/375, черновик,
   RBAC, динамические meta/action-types, 422, клавиатурный сценарий);
   `e2e/a11y.spec.ts` проверяет конструктор axe-core.
 
@@ -512,19 +570,23 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   (`finik.tasks.workspace`) и дублируется в hash `#/tasks?workspace=mine|{id}`
   (`navigateToTasks`); удалённое пространство откатывается на `mine`.
 - «Мои задачи» запрашивает доску с `mine=assignee` (строго исполнитель, без
-  `workspaceId`) — все задачи пользователя из всех пространств. Пространство
-  передаёт `workspaceId`. Внутри активного выбора работают поиск, тип, юрлицо,
-  канбан/таблица, drag&drop и экспорт.
+  `workspaceId`) — все задачи пользователя из всех пространств; этот режим
+  всегда показывает таблицу (переключатель вида скрыт), т.к. у пространств
+  свои наборы стадий. Конкретное пространство передаёт `workspaceId` и
+  показывает канбан по его стадиям либо таблицу с колонкой «Стадия».
+  Внутри активного выбора работают поиск, тип, юрлицо и экспорт.
 - Создание: в диалоге поле «Пространство» (`task-create-workspace`),
   предзаполняется активным пространством, в «Моих задачах» — дефолтным;
   payload содержит `workspaceId`. В карточке задачи поле
   `task-workspace-select` меняет пространство через PATCH.
-- Настройки → Задачи (`TaskSettingsTab`, legacy `Tabs`): подвкладки «Типы
-  задач» и «Пространства». `TaskWorkspaceSettingsTab` — CRUD через
-  `TaskWorkspaceFormModal`, колонки «название (с меткой по умолчанию) /
-  описание / порядок / задач», удаление с `ConfirmDialog` и обработкой `409`;
-  дефолтное пространство не имеет кнопки удаления. Мутации скрыты без
-  `task-workspace/create|update|delete`, manager/accountant видят read-only.
+- Настройки → Задачи (`TaskSettingsTab`, `AppTabs` поверх TabProvider/TabList/Tab): подвкладки «Типы
+  задач», «Пространства» и «Стадии». `TaskWorkspaceSettingsTab` — CRUD через
+  `TaskWorkspaceFormModal` (включая селекты «Стадия завершения» и «Стадия
+  отмены» для существующего пространства), колонки «название (с меткой по
+  умолчанию) / описание / порядок / задач», удаление с `ConfirmDialog` и
+  обработкой `409`; дефолтное пространство не имеет кнопки удаления. Мутации
+  скрыты без `task-workspace/create|update|delete`, manager/accountant видят
+  read-only.
 - Инвалидация: `invalidateTaskLists` дополнительно сбрасывает
   `['task-workspaces']` (tasksCount/имена); мутации пространств обновляют
   `['task-workspaces']` и списки задач.
@@ -532,6 +594,41 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   «Мои задачи» только исполнитель, создание с активным/дефолтным
   пространством, CRUD настроек, 409, read-only manager); мок
   `/task-workspaces` — in-memory в `e2e/support/api-mock.ts`.
+
+### Стадии задач
+
+- Стадии принадлежат рабочему пространству: `GET /task-stages?workspaceId=`
+  (`id`, `workspaceId`, `name`, `color`, `sortOrder`, `tasksCount`). У
+  пространства есть `doneStageId`/`cancelledStageId`; базовые стадии
+  «К выполнению / В работе / На проверке / Готово / Отменено» создаются
+  миграцией и при создании нового пространства.
+- `/tasks` при выбранном пространстве грузит стадии и рисует колонки
+  канбана по ним (`TaskColumn` получает `stage`, а не legacy-статус).
+  Колонки завершения/отмены скрыты по умолчанию и включаются чекбоксами
+  `tasks-toggle-done` / `tasks-toggle-cancelled`; drag&drop отправляет
+  `stageId`. В «Моих задачах» — таблица, колонка «Стадия» (`TaskStageBadge`).
+- Диалог создания задачи (`task-create-dialog`) содержит селект «Стадия»
+  (`task-stage`), зависящий от выбранного пространства; по умолчанию первая
+  стадия. В карточке задачи (`pages/tasks/task-detail-page.tsx`) бейдж
+  `task-status-badge` и селект `task-stage-select` меняют стадию через PATCH;
+  смена пространства переносит на первую стадию нового пространства.
+- Настройки → Задачи → «Стадии» (`TaskStageSettingsTab`): секции по
+  пространствам, строки стадий с цветом, метками «завершение/отмена»,
+  количеством задач, кнопками вверх/вниз, редактирования и удаления.
+  `TaskStageFormModal` — название/цвет/порядок; создание/изменение/удаление
+  и reorder доступны только при `task-stage/create|update|delete|reorder`,
+  manager/accountant видят read-only. `409` (дубликат имени, используемая или
+  последняя стадия) показывается через `notifyConflict`/`ConfirmDialog`.
+- `TaskStageBadge` используется также в таблице задач, карточке проекта,
+  ленте контакта, ленте сделки и подзадачах; подписи/цвета берутся из
+  `task.stage`, legacy `TASK_STATUS_LABELS` остаются fallback для старых
+  ответов без стадии.
+- Инвалидация: мутации стадий сбрасывают `['task-stages']`,
+  `['task-workspaces']`, `['task-board']` и списки задач.
+- E2E: `frontend/e2e/task-stages.spec.ts` — CRUD/reorder/409 и read-only
+  настроек, канбан по стадиям пространства, toggles done/cancelled, создание
+  со стадией и смена стадии в карточке; мок `/task-stages` — in-memory в
+  `e2e/support/api-mock.ts`.
 
 ### Композеры задач (PR3)
 
@@ -596,6 +693,17 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   стрелками reorder (`POST /absence-types/reorder`). Используемый тип нельзя
   удалить (`409`): `ConfirmDialog` переключается в режим «Архивировать»
   (`PATCH isActive=false`).
+- `AbsenceFormModal`: сотрудник и тип отсутствия используют общий `FormSelect`
+  (поиск, цветовая метка типа, inline-ошибки). В создании тип по умолчанию не
+  выбирается: без типа/сотрудника показываются `validationState="invalid"` и
+  ошибка, запрос не отправляется. В редактировании подставляется текущий тип,
+  включая неактивный/отсутствующий в активном справочнике. Загрузка/ошибка/
+  пустота типов отображаются в форме: «Нет доступных типов отсутствия» и
+  «Настроить типы» только при `canViewAbsenceSettings` (admin, переход в
+  `#/settings?tab=absences`), при ошибке — «Повторить» (`refetch`). Без прав
+  редактирования контролы заблокированы с `Tooltip`-причиной. Ошибка API не
+  сбрасывает введённые значения. Error типов не блокирует календарь (страница
+  показывает ошибку в модалке, а не вместо всей страницы).
 - Инвалидация: `['absences']` (список + календарь) и `['absence-types']`
   после любой мутации, чтобы `usageCount` и цвета не устаревали.
 
@@ -665,6 +773,73 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   обязательные поля помечены `*`, ошибки — под полями, сохранение блокируется
   на время запроса. Список руководителей ограничен первыми 200 сотрудниками.
 
+## Штатное расписание (`#/staffing`)
+
+- Страница (`pages/payroll/staffing-page.tsx`, `staffing-page.module.css`)
+  собрана из `features/employee/ui/staffing/*`: общие фильтры, три карточки
+  (покрытие на всю ширину, ниже должности и штатные единицы — две колонки на
+  `>=1280px`, одна на меньших экранах), общий статус-бейдж, confirm-диалог и
+  две Drawer-формы (`position-form-drawer.tsx`, `unit-form-drawer.tsx`).
+  Заголовок содержит одну primary CTA: без должностей — «Добавить должность»,
+  иначе — «Добавить единицу»; второе действие вторичной кнопкой. Логика
+  фильтрации/сортировки/пагинации и форматирования (ставки `1,00`, оклады
+  single/range, даты «С dd.mm.yyyy», статусы, 409 `usageCount`) вынесена в
+  `features/employee/lib/staffing-view-model.ts`, RHF+Zod-схемы — в
+  `staffing-form-schemas.ts`.
+- URL-состояние (`q`, `positionId`, `departmentId`, `positionStatus`,
+  `hasVacancy`, `unitStatus`, `unitEmployeeId`, `page`, `perPage`,
+  `coverageSort`, `coverageOrder`) синхронизируется через `useHashFilters` с
+  сохранением посторонних параметров; смена любого фильтра/поиска/размера
+  страницы сбрасывает `page=1`. Поиск — debounce 300 мс. Счётчик активных
+  фильтров и «Сбросить фильтры» (disabled при 0) есть у общих фильтров и у
+  локальных фильтров единиц. Ответы API — полные массивы, поэтому фильтрация,
+  сортировка покрытия и пагинация единиц (`DataPagination`: «Найдено: N»,
+  20/50/100/200) выполняются на клиенте.
+- Покрытие: сортируемая таблица `Должность / Подразделение / Единиц / Занято /
+  Вакантно / Ставка` с `aria-sort`, липкой шапкой/первым столбцом, итоговой
+  строкой (пересчёт по видимым строкам), семантическим бейджем при вакансиях и
+  «Не указано» для пустого подразделения. Клик/Enter по строке (кнопка в
+  первой ячейке) ставит `positionId` в URL, прокручивает к карточке единиц и
+  подсвечивает выбранную строку/карточку; на `<=767px` — мобильные карточки.
+  Пустые состояния различают первый запуск (CTA добавить должность) и пустую
+  выдачу фильтров (сброс).
+- Должности: колонки `Название / Код / Статус / Ставка / Оклад / Действия`,
+  бейдж active/archive, ставка с tooltip, оклад одной суммой или диапазоном.
+  Строка: редактирование, меню «Архивировать/Восстановить/Удалить» (danger);
+  архив и удаление — через подтверждение. Drawer на desktop и fullscreen на
+  mobile: RHF+Zod, название/код (формат `[A-Za-z0-9._-]{0,63}`), подразделение,
+  ставка `0.01–99.99` (default `1.00`), оклад-маска рублей в копейки (новая
+  должность пишет `min=max`, существующий диапазон показывает «от/до»).
+  Ошибки показываются под полями по blur/submit; 409 дубликата кода мапится в
+  поле кода, 422 `error_data` — в поля. При удалении 409 с `usageCount`
+  открывается диалог с человеческим объяснением «N штатных единиц» и CTA
+  «Архивировать» (если есть `staff-position/update`).
+- Штатные единицы: локальные фильтры «Статус единицы» (занятые/вакантные) и
+  сотрудник (debounce `/employees?search=`), меню/кнопки по правам. Строки
+  показывают должность, сотрудника (batch-lookup `useAllEmployeesQuery` даёт
+  ФИО + должность) или бейдж «Вакансия», ставку, оклад, дату «С …», статус
+  «Занята/Вакантна/Освобождена». Действия: вакансия — «Закрыть вакансию»
+  (та же форма редактирования) и «Удалить» с подтверждением; занятая — edit,
+  «Освободить» с confirm и необязательной датой (default сегодня) и disabled
+  «Удалить» с tooltip-объяснением. Форма: активная должность (searchable),
+  сотрудник или опция «Вакансия» (searchable, `ФИО · должность`), дата начала
+  (новая — не в прошлом, редактирование исторических разрешено), ставка по
+  умолчанию из должности и предзаполненный редактируемый оклад; 409
+  `employeeAlreadyAssigned` мапится в поле сотрудника, 422 — в поля;
+  инвалидация units/positions/coverage идёт из мутаций `staffing-api.ts`.
+- RBAC: `staffPositionRead/Create/Update/Delete`,
+  `staffUnitRead/Create/Update/Delete/Release`, `staffingRead`; accountant
+  видит страницу только для чтения (кнопки мутаций не рендерятся), manager и
+  admin — по правам. Ошибки загрузки — отдельно по каждой карточке с повтором,
+  загрузка — skeleton, успех/ошибки мутаций — тосты.
+- Тесты: Vitest (`staffing-view-model.test.ts`,
+  `staffing-form-schemas.test.ts`, `pages/payroll/staffing-page.test.tsx`),
+  Playwright (`e2e/staffing.spec.ts`: покрытие/фильтры/URL, должности и 409,
+  единицы/вакансии/освобождение, read-only бухгалтер, пагинация, мобильные
+  карточки без горизонтальной прокрутки). E2E-моки `/staff-positions`,
+  `/staff-units`, `/staffing/coverage`, `/departments` — в
+  `e2e/support/api-mock.ts` (in-memory CRUD и 409/422).
+
 ## Иконки `@gravity-ui/icons`
 Нет `User`, `Money`, `CalendarDown`, `UserExit`, `Buildings`, `Repeat`.
 Использовать: `Person`, `Briefcase`, `Calendar`, `PersonXmark`, `Cube`,
@@ -678,7 +853,7 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 | `useForm defaultValues` в постоянно смонтированных модалках | `useEffect(() => form.reset(fromEntity(entity)), [open])` |
 | `DatePicker` без `qa` | Оборачивать в `<div data-qa="…">` |
 | Plain `<div>` не принимает `qa` | `data-qa="…"` |
-| `Drawer` без `onClose` в Gravity 7.49 | `Sheet` (`visible`, `onClose`, `title`) |
+| Диалоги и offcanvas | Только `AppDialog`/`ConfirmDialog`/`AppDrawer` из `shared/ui/app-dialog` на нативном `<dialog>`; Gravity `Dialog`/`Drawer`/`Sheet` не использовать |
 | `TableColumnConfig` | Проп `template`, не `render` |
 | `Label theme` | `'normal'`, `'default'` нет |
 | `useQuery` не сужает `data` | `!query.data \|\| query.data.items.length === 0` |
@@ -698,17 +873,41 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 | `useRestoreProjectMutation` | Неиспользуемый экспорт |
 | `Amount` поля через `parseRublesInput` | Тип результата `Kopecks \| null` |
 | `rows.reduce` по копейкам | Начинать с `0`, приводить `asKopecks(total)` |
-| `TabsItemProps.title` legacy | `ReactNode`, для ariaLabel — `typeof === 'string'` |
+| `AppTabItem.title` | `ReactNode`, для ariaLabel — `typeof === 'string'` |
 | `errors.reduce` / `warnings` | При наличии поля с другим значением — `['data' => [...]]` |
 
 ## Vitest
-- `vitest.config.mts`: `css: { postcss: {} }` (проектный Tailwind v4 ломается),
+- `vitest.config.mts`: `css: { postcss: {} }` (CSS-модули в тестах не обрабатываются),
   `test.server.deps.inline: [/@gravity-ui/]` (иначе «Unknown file extension ".css"»).
-  Тесты ищутся и в `src/`, и в `packages/**`.
-- Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer) — `src/test/setup.ts`.
+  Тесты ищутся и в `src/`, и в `packages/**`. Мёртвый Tailwind/Radix scaffold
+  удалён, таблицы вкладок используют `AppTabs` в `shared/ui/app-tabs.tsx`.
+- Полифиллы (matchMedia/ResizeObserver/scrollIntoView/pointer, `HTMLDialogElement.showModal()/close()`) — `src/test/setup.ts`.
 - Обёртка ThemeProvider + QueryClientProvider (ретраи off) — `src/test/render.tsx`.
 - jsdom под Bun в контейнере падает — гонять под Node (`frontend-test` на `node:22-slim`).
 - Флейк transfer-теста автозаполнения курса — оборачивать авто-ассерты в `waitFor`.
+
+## Стили и токены Gravity UI
+- Брендинг задан полным набором `--g-color-base-brand*`, `selection`, `line-brand`,
+  `text-brand*`, `text-link*` в `src/styles/brand.css` для тем `light`, `dark`,
+  `light-hc` и `dark-hc`; не переопределяйте отдельные внутренние классы Gravity
+  глобально в `globals.css`.
+- Переключатель темы в `AppNavbar` (`navbar-theme-toggle`) меняет
+  `ThemeProvider` между `light`/`dark`; выбор хранится в `localStorage`
+  (`finik-theme`, `shared/lib/theme.ts`), поддерживается и `system`.
+- Guardrail `node scripts/check-gravity-usage.mjs` (входит в `bun run lint` и CI)
+  не даёт добавлять новые `:global(.g-*)`-переопределения и `!important` в CSS
+  сверх allowlist `scripts/gravity-usage-baseline.json`; после очистки baseline
+  обновляется через `node scripts/update-gravity-baseline.mjs`.
+- Роуты приложения (`app/app-root.tsx`) лениво подгружаются через `next/dynamic`
+  с `SectionLoader` fallback; статически остаются только login/error-страницы.
+- `PageHeader` использует Gravity `Text`, заглушки ошибок — `Icon data=...`,
+  `TableSkeleton` — `Skeleton`; таблицы стилизуются семантическими селекторами
+  (`table th/td/tr`) вместо внутренних `.g-table__*`.
+- `AppDialog.module.css` использует только семантические токены (`--g-color-sfx-*`,
+  `--g-color-base-*`, `--g-color-line-*`, `--g-spacing-*`, `--g-border-radius-*`),
+  а `AppTabs` построен на публичных `TabProvider/TabList/Tab`.
+- Неиспользуемые shadcn/Radix-компоненты и Tailwind-конфиг удалены; стек UI —
+  только установленные `@gravity-ui/*` и собственная обёртка в `src/finik/shared/ui`.
 
 ## Playwright
 - `playwright.config.ts`: `testDir: './e2e'`, `fullyParallel`, `workers: CI?1:2`,
@@ -744,3 +943,61 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
   иначе прерванная сборка оставляет `.next.stale-rootfiles/` от root и lint даёт 640 errors.
 - `@typescript-eslint/no-require-imports` отключён — `next.config.ts`
   подключает `next-pwa` через `require()` (CJS без типов).
+
+## Отчёты (`#/reports`)
+- Канонический URL вкладки — `#/reports?tab=pnl|cash|balance|trial-balance|receivables|payables|customers`;
+  `useReportsViewState` (`src/finik/features/reports/model/reports-view-state.ts`) читает
+  `tab/from/to/asOf/projectId/departmentId/method`, отдаёт приоритет URL и сохраняет
+  вкладку в `localStorage` (`finik.reports.tab`). Недоступные по модулям/ролям вкладки
+  скрыты; legacy-маршруты `/reports/receivables|payables` открываются через `initialTab`.
+  URL-фильтры метода/подразделения синхронизируются с zustand-сторами, которые читают
+  API-хуки отчётов; `resetFilters` сбрасывает их на базовые значения.
+- Карточка фильтров объединяет проект, подразделение, метод и период (или дату на дату
+  отчёта), показывает счётчик активных фильтров и кнопку «Сбросить фильтры» с причиной
+  недоступности в `Tooltip`; пустые состояния отчётов принимают действие сброса.
+- AR/AP: KPI «Нам должны»/«Мы должны» с семантической подписью и датой, сортируемые
+  таблицы с итоговой строкой, просрочкой и пустыми ячейками `—` с подсказкой, CSV с
+  датой/фильтрами, переход к контрагенту и пагинация только при >1 странице.
+- ОСВ: запрос `useTrialBalanceQuery(to, from, to, true, projectId)`; сортировка и
+  закреплённая шапка, итоговая строка, отрицательное сальдо с пояснением и сноской,
+  сворачиваемая методология, CSV с контекстом, пагинация с компактным счётчиком при
+  одной странице; клик по строке открывает `AccountCardModal` в offcanvas `AppDialog`.
+- `VatRetroModal` — offcanvas-панель: анализ, карточки предложений с чекбоксами,
+  итоги НДС «до/после» (`computeVatRetroTotals`, округление как в бэкенде), липкий
+  футер с причиной недоступности «Применить (N)», подтверждение закрытия при
+  несохранённых изменениях; после применения — тост, инвалидация `['report']` и закрытие.
+- Все модальные окна раздела — только `AppDialog variant="offcanvas"` (desktop 520–560px,
+  на мобильном — на весь экран); offcanvas-диалоги имеют заголовок с подзаголовком-
+  контекстом, прокручиваемое тело и закреплённый футер.
+
+## Диалоговые окна (AppDialog)
+- Единый компонент: `frontend/src/finik/shared/ui/app-dialog/` (`AppDialog`, `ConfirmDialog`, `AppDrawer`, `useDialog`, совместимый `Dialog`).
+- Внутри — нативный `<dialog>`: открытие только `showModal()`, закрытие `close()`; фокус-трап, top-layer, `Esc`, `aria-modal`, возврат фокуса на триггер и блокировка scroll lock — нативные/в компоненте.
+- `AppDialog`: `open`, `onClose`, `title`, `subtitle`, `children`, `footer`, `size` (`s/m/l/sm/md/lg/fullscreen`), `width`, `variant` (`modal | offcanvas`), `placement`, `preventClose`, `disableEscapeKeyDown`, `disableOutsideClick`, `initialFocus`, `returnFocus`, `qa` (→ `data-qa`).
+- `AppDrawer` / `variant="offcanvas"` — боковые панели (бывшие Gravity `Drawer` и мобильное меню `app-shell`).
+- `ConfirmDialog` — замена `window.confirm` и Gravity-подтверждений; `qa` по умолчанию `confirm-dialog`.
+- `useDialog()` — локальное состояние `open/openDialog/closeDialog/toggleDialog`.
+- `AppDialog` оборачивает содержимое в Gravity `PortalProvider` с контейнером
+  `dialogRef`: попапы `Select`/`Tooltip` монтируются прямыми потомками
+  нативного `<dialog>` (top layer) вне `.surface` с `overflow: hidden`.
+  Глобальный перехват `Escape` в `AppDialog` не закрывает диалог, пока внутри
+  открыт попап (`aria-haspopup` + `aria-expanded="true"`): первый `Escape`
+  закрывает список, второй — диалог.
+- `FormSelect` (`shared/ui/form-select.tsx`) — единая обёртка Gravity `Select`
+  для форм: controlled-значение `string | null`, опции с цветовой меткой и
+  `text` для фильтрации, `validationState="invalid"`/`errorMessage`,
+  `feedback`, а для `disabled` с `disabledReason` — `Tooltip` с пояснением.
+- `Dialog.Header/Body/Footer` сохранены как совместимая обёртка для существующих форм; внутри всё равно нативный `<dialog>`.
+- Полный реестр мигрированных окон и правила использования: `docs/dialogs-audit.md` (копия для фронта: `frontend/docs/dialogs-audit.md`).
+- Popover-панели колонок/фильтров остаются немодальными (`Popover`), на `<dialog>` не переводятся.
+- В `frontend/src/finik` и `packages` запрещены `window.confirm/alert/prompt` и Gravity `Dialog/Drawer/Sheet` для модалок; проверяется линтом/ревью и тестами.
+
+
+## Детальная страница товара
+- Маршрут `#/products/{id}` (`product-detail-page.tsx`), переход из списка товаров.
+- Данные: `GET /products/{id}`, `GET /inventory/stock?productId=`, `GET /inventory/movements?productId=`.
+- Редактирование/удаление — через `ProductFormModal variant="offcanvas"` и `ConfirmDialog`.
+- В `ProductFormModal` есть выбор склада и поле «Количество товара»; изменение количества сохраняется движениями `enter`/`inventory`.
+- В форме сделки добавлен выбор склада списания; при переходе в `won` backend списывает товарные позиции, при возврате — `sales_return`.
+
+- Флаг товара «Списывать со склада» (`writeOffStock`) отключает списание при реализации сделки и разрешает дробное количество для цифровых товаров.

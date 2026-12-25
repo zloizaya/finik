@@ -21,7 +21,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';

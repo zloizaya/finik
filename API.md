@@ -720,34 +720,6 @@ Query-параметры:
 
 ---
 
-## 3.1. Article — статьи аналитики
-
-Статья — управленческая аналитика дохода/расхода (отчёт «По статьям»).
-Доступ по умолчанию: **admin** и **manager**; бухгалтер получает `403`.
-
-| Метод | Путь | Назначение |
-|-------|------|------------|
-| GET | `/articles` | список (`page`, `perPage`, `type`, `categoryId`, `search`, `isActive`) |
-| POST | `/articles` | создать (поддерживает `Idempotency-Key`) |
-| GET | `/articles/{id}` | статья по id |
-| PATCH | `/articles/{id}` | изменить |
-| DELETE | `/articles/{id}` | мягкое удаление |
-| POST | `/articles/{id}/restore` | восстановить |
-
-Поля: `name` (до 255), `type` (`income|expense`), `categoryId` (nullable),
-`isActive` (по умолчанию `true`), `description` (nullable). В ответе также
-`categoryName`, `createdAt`, `updatedAt`.
-
-Имя уникально в разрезе типа без учёта регистра: `UNIQUE (lower(name), type)`.
-Если `categoryId` задан, категория должна существовать и совпадать по типу
-со статьёй, иначе `422`. Статья без категории подходит к операциям с любой
-категорией.
-
-**Ошибки:** `404` — статья/категория не найдена; `409` — имя занято;
-`422` — валидация или несовпадение типа категории; `403` — нет доступа.
-
----
-
 ## 4. Transaction — операции
 
 Доступ по умолчанию: **admin** и **manager**.
@@ -874,7 +846,6 @@ Query-параметры (все опциональны):
 | `vatRate` | integer 0–100 \| null | нет | Ставка НДС, % |
 | `vatIncluded` | boolean | нет | НДС включён в `amount` (по умолчанию `true`) |
 | `projectId` | integer > 0 \| null | нет | ID проекта |
-| `articleId` | integer > 0 \| null | нет | ID статьи аналитики |
 | `productId` | integer > 0 \| null | нет | ID товара |
 | `employeeId` | integer > 0 \| null | нет | ID сотрудника |
 
@@ -883,11 +854,8 @@ Query-параметры (все опциональны):
 Результат возвращается в `vatAmount`, `netAmount`, `grossAmount` и
 пересчитывается при каждом изменении `amount`, `vatRate` или `vatIncluded`.
 
-`articleId/productId/employeeId` — необязательная аналитика операции. Статья
-должна совпадать по типу с операцией; если у статьи задана категория, она
-должна совпадать с `categoryId` операции. Статья без категории допустима с
-любой категорией. Нарушение — `422`. В ответе возвращаются `articleName`,
-`productName`, `employeeName`.
+`productId/employeeId` — необязательная аналитика операции. Нарушение — `422`.
+В ответе возвращаются `productName`, `employeeName`.
 
 **Ответ `201`:** созданная операция.
 
@@ -961,10 +929,9 @@ Query-параметры (все опциональны):
 Контрагент и категория через `PATCH` не меняются (см. `/{id}/category`); поля
 НДС обновляются с пересчётом `vatAmount`/`netAmount`/`grossAmount`.
 
-Аналитика `articleId/productId/employeeId` может быть передана в `PATCH`: если
+Аналитика `productId/employeeId` может быть передана в `PATCH`: если
 передан хотя бы один из ключей, сохраняется весь набор (непереданные поля
-сбрасываются в `null`). Правила совместимости статьи и категории те же, что
-при создании.
+сбрасываются в `null`).
 
 **Ответ `200`:** обновлённая операция.
 
@@ -1387,21 +1354,12 @@ Query-параметры (`from`/`to` обязательные):
     "expenseByCategory": [
       { "categoryId": 7, "categoryName": "Рестораны", "amount": 120000 }
     ],
-    "incomeByArticle": [
-      { "articleId": 4, "articleName": "Выручка услуг", "amount": 200000 }
-    ],
-    "expenseByArticle": [
-      { "articleId": null, "articleName": "Без статьи", "amount": 120000 }
-    ],
     "warnings": []
   }
 }
 ```
 
 Для операций без категории `categoryName` = `"Без категории"`, `categoryId` = `null`.
-Разбивки `incomeByArticle`/`expenseByArticle` устроены так же; операции без
-статьи попадают в строку `articleName = "Без статьи"`, `articleId = null`.
-Ключи `incomeByCategory`/`expenseByCategory` сохранены без изменений.
 В режиме `method=accrual` счета попадают в ту же строку «Без категории»
 (`categoryId = null`).
 
@@ -2037,7 +1995,7 @@ disabled."}`.
 Доступ по умолчанию: **admin** (все `bank/*`), кроме `GET /bank/providers` — accountant и manager.
 
 Банковские подключения хранят учётные данные в зашифрованном виде (sodium secretbox, master-key
-из `BANK_CREDENTIALS_MASTER_KEY`). Синхронизация выписки создаёт операции (доходы/расходы) в
+из `CREDENTIALS_MASTER_KEY`). Синхронизация выписки создаёт операции (доходы/расходы) в
 привязанном кошельке и пополняет справочник контрагентов.
 
 ### GET `/bank/providers` — список провайдеров и полей подключения
@@ -3388,6 +3346,10 @@ document_template_ambiguous` со списком `availableTemplates`.
 | `balance.low` | `notification:scan` — остаток кошелька ниже порога | `walletId`, `walletName`, `currency`, `balance` |
 | `scheduled.due` | `ScheduledPaymentService::overdueDetection` (чтение списка платежей) | `paymentId`, `description`, `direction`, `amount`, `outstanding`, `currency`, `dueAt`, `walletId`, `counterpartyId`, `invoiceId`, `overdue` |
 | `contract.expiring` | `notification:scan` — договор скоро истекает | `contractId`, `contractNumber`, `subject`, `status`, `counterpartyId`, `validTo`, `daysLeft`, `amount`, `currency` |
+| `employee.document_expiring` | `employee:scan` — истекает документ сотрудника | `employeeId`, `employeeName`, `date`, `title`, `documentNumber`, `kindName`, `documentId` |
+| `employee.contract_expiring` | `employee:scan` — истекает трудовой договор | `employeeId`, `employeeName`, `date`, `title`, `contractNumber`, `contractTypeLabel`, `contractId` |
+| `employee.probation_ending` | `employee:scan` — завершается испытательный срок | `employeeId`, `employeeName`, `date`, `title`, `probationEndDate` |
+| `employee.birthday` | `employee:scan` — день рождения сотрудника | `employeeId`, `employeeName`, `date`, `title`, `age`, `birthDate` |
 
 События с пометкой `notification:scan` не возникают сами: их порождает ежедневная
 команда сканирования. Остальные события создаются прикладным кодом в момент
@@ -4157,8 +4119,10 @@ Idempotency-Replayed: true
 
 Учёт кадров и фонда оплаты труда: карточки сотрудников, начисления за период
 (НДФЛ и страховые взносы), выплата начисления расходной операцией, отчёт по ФОТ.
-Суммы — целыми числами в копейках. Ставки налогов — управленческие допущения
-(НДФЛ 13 %, взносы работодателя ≈ 30 %), точные значения определяются в 1С.
+Суммы — целыми числами в копейках. Ставки налогов и взносов задаются
+эффективными политиками ФОТ (прогрессивный НДФЛ, тарифы и предельная база
+взносов) и применяются статутным движком; для не-RUB сотрудников сохраняется
+legacy-расчёт 13 %/30 % с предупреждением.
 
 ### 25.1. Сотрудник
 
@@ -4178,7 +4142,7 @@ Idempotency-Replayed: true
 | `address` | string (≤ 255) \| null | адрес |
 | `hireDate` | date `Y-m-d` | дата приёма |
 | `terminationDate` | date \| null | дата увольнения |
-| `salary` | int > 0 | оклад в месяц, копейки |
+| `salary` | int > 0 | оклад в месяц «на руки» (net), копейки; гросс рассчитывается gross-up по политике ФОТ |
 | `currency` | string (3 буквы) | валюта оклада, по умолчанию `currency.default` |
 | `paymentDay` | int 1..31 | день выплаты |
 | `status` | `active`\|`on_leave`\|`terminated` | состояние |
@@ -4234,35 +4198,93 @@ Idempotency-Replayed: true
 | `employeeId` | int | сотрудник |
 | `employeeName` | string | ФИО сотрудника |
 | `periodStart`, `periodEnd` | date `Y-m-d` | период начисления, **в пределах одного календарного месяца** |
-| `grossAmount` | int | начислено (оклад × месяцы), копейки |
-| `ndfl` | int | НДФЛ 13 %, копейки |
-| `contributions` | int | страховые взносы работодателя 30 %, копейки |
-| `netAmount` | int | к выплате: `grossAmount − ndfl`, копейки |
+| `grossAmount` | int | начислено, гросс (расчётный оклад gross-up с районным коэффициентом и пропорцией по рабочим дням, корректировки, больничные работодателя), копейки |
+| `ndfl` | int | НДФЛ (прогрессивный, нарастающим итогом с начала года), копейки |
+| `contributions` | int | страховые взносы работодателя с полного гросса (нарастающим итогом с базовым пределом), копейки |
+| `netAmount` | int | на руки: `grossAmount − ndfl`, копейки; для суммы оклада без корректировок/больничных равен целевому окладу «на руки» |
+| `deductionAmount` | int | удержания по исполнительным документам, копейки |
+| `payableAmount` | int | к выплате после удержаний: `max(0, netAmount − deductionAmount)`, копейки |
 | `currency` | string | валюта начисления (наследуется от сотрудника) |
 | `status` | `calculated`\|`paid`\|`cancelled` | состояние |
 | `paidAt` | date \| null | дата выплаты |
 | `walletId`, `walletName` | int \| null | кошелёк выплаты |
 | `transactionId` | int \| null | созданная расходная операция |
+| `policyId` | int \| null | политика, по которой выполнен расчёт; `null` у legacy-начислений |
+| `breakdown` | object \| null | снимок деталей расчёта; `null` у legacy-начислений |
+| `recalculatedAt` | datetime \| null | время последнего пересчёта/изменения периода |
 
-Расчёт: период должен лежать внутри одного месяца; количество месяцев считается
-по календарным месяцам, пересекающим период работы сотрудника (частичные месяцы
-не применяются — месяц приёма и месяц увольнения засчитываются целиком, если
-период с ними пересекается). Если сотрудник в периоде не работал — `422`.
+Расчёт (RUB) выполняется статутным движком по эффективной политике и
+производственному календарю:
 
-Суммы налогов округляются half-up: `percent(amount, p) = intdiv(amount·p·2 + 100, 200)`.
+- политика выбирается по дате `periodEnd` (последняя активная с
+  `effectiveFrom <= periodEnd`); нет политики — `422` с
+  `error_data.code = payroll_policy_missing`;
+- производственный календарь обязателен для года периода (все дни месяца);
+  нет календаря/дня — `422` с `error_data.code = production_calendar_missing`
+  (неверный календарь не подставляется);
+- оклад «на руки» (net) берётся из активных трудовых договоров сотрудника (сумма
+  активных договоров, пересекающих период), иначе — `Employee.salary`;
+- оклад «на руки» умножается на районный коэффициент (профиль или политика),
+  пропорционально распределяется по рабочим дням производственного календаря:
+  `netTarget = adjustedMonthlyNet × workedWorkingDays / totalWorkingDaysInMonth`;
+  учитываются частичный приём/увольнение внутри месяца и отсутствия сотрудника
+  (рабочие дни отсутствий исключаются);
+- из `netTarget` подбирается минимальный гросс `salaryGross` такой, что
+  `salaryGross − НДФЛ(salaryGross)` с учётом прогрессии, вычета, резидентства и
+  накопленного с начала года НДФЛ равен `netTarget` (gross-up). Затем НДФЛ
+  пересчитывается по общей облагаемой базе с корректировками и больничными
+  работодателя, а взносы — с полного гросса;
+- корректировки (`bonus`/`other` увеличивают, `deduction` уменьшает gross)
+  включаются по флагам `taxable` и `contributionBase`;
+- НДФЛ резидент: ежемесячный вычет из профиля уменьшает облагаемую базу
+  месяца, прогрессивные ставки политики применяются к накопленной базе с
+  начала календарного года, из рассчитанного налога вычитается ранее
+  удержанный по неаннулированным начислениям; нерезидент — плоская ставка
+  `nonResidentNdflBps`;
+- взносы: накопленная база с начала года делится на часть в пределах
+  `contributionBaseLimitKopecks` (ставка тарифа `withinLimitBps`) и сверх
+  лимита (`aboveLimitBps`), из накопленной суммы вычитаются ранее начисленные;
+- все денежные суммы — целые копейки, ставки — базисные пункты (10000 = 100 %),
+  округление half-up через `Rounding`;
+- `netAmount = grossAmount − ndfl` сохраняется всегда; при удержаниях
+  `payableAmount = max(0, netAmount − deductionAmount)`.
+
+Для сотрудников с валютой, отличной от `RUB`, сохраняется legacy-расчёт
+(оклад «на руки» × месяцы, gross-up по плоской ставке 13 %, взносы 30 % от гросса)
+с предупреждением `non_rub_currency_legacy_calculation` в `breakdown.warnings` и
+`breakdown.legacy = true`.
+
+`breakdown` (версия 2, `salarySemantics = 'net'`) содержит: `policy`, `employee`,
+`period`, `days` (рабочие дни, приём/увольнение, отсутствия), `salarySource`
+(contracts/employee.salary, суммы — net), `districtCoefficient` (включая
+`adjustedMonthlyNetKopecks` и `adjustedMonthlyGrossKopecks`), `salary` (включая
+`adjustedMonthlyNetKopecks`, `adjustedMonthlyGrossKopecks`, `proratedNetKopecks`,
+`proratedGrossKopecks`; `proratedKopecks` — гросс), `absences`, `adjustments`,
+`lines`, `bases`, `ndfl` (ставки, брекеты, накопленная база, ранее удержано),
+`contributions` (тариф, лимит, базы, накопленные взносы), `totals`, `warnings`.
 
 ### 25.4. Маршруты начислений
 
 | Метод | Путь | Назначение |
 |--------|------|------------|
 | `GET` | `/payroll` | список (постраничный): фильтры `employeeId`, `status`, `from`, `to` (даты), `page`, `perPage`; сортировка `sort=period\|employee\|gross\|ndfl\|contributions\|net\|status\|createdAt`, `order=asc\|desc` |
-| `POST` | `/payroll` | создать начисление (`201`; повтор за тот же период — `409`) |
+| `POST` | `/payroll` | создать начисление (`201`; повтор за тот же период — `409`, `Idempotency-Key`) |
 | `GET` | `/payroll/{id}` | начисление |
-| `PATCH` | `/payroll/{id}` | изменить период (только `calculated`; `paid`/`cancelled` — `409`) |
+| `PATCH` | `/payroll/{id}` | изменить период и пересчитать (только `calculated`; `paid`/`cancelled` — `409`) |
+| `POST` | `/payroll/{id}/recalculate` | пересчитать `calculated`-начисление по текущей политике/календарю (paid/cancelled — `409`, `Idempotency-Key`) |
 | `DELETE` | `/payroll/{id}` | удалить (`409`, если выплачено) |
-| `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5}`) |
-| `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если выплачено) |
-| `POST` | `/payroll/calculate` | массовый расчёт за период |
+| `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5}`, `Idempotency-Key`) |
+| `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если выплачено, `Idempotency-Key`) |
+| `POST` | `/payroll/calculate` | массовый расчёт за период (`Idempotency-Key`) |
+
+Существующие legacy-начисления (созданные до статутного движка, с
+`policyId = null` и `breakdown = null`) не пересчитываются автоматически;
+`GET` их не меняет, ручной `POST /payroll/{id}/recalculate` или `PATCH` периода
+заполняет снимок расчёта. Выплаченные и аннулированные строки не меняются.
+Миграция `20270103.120000` пересчитывает существующие начисления в статусе
+`calculated` (невыплаченные) по новой трактовке оклада «на руки»; выплаченные и
+аннулированные строки остаются без изменений и учитываются в YTD следующих
+периодов по сохранённым значениям.
 
 Массовый расчёт (`POST /payroll/calculate`, тело `{periodStart, periodEnd}`)
 создаёт начисления всем сотрудникам, работавшим в периоде; у кого начисление
@@ -4281,14 +4303,213 @@ Idempotency-Replayed: true
 
 Выплата (`POST /payroll/{id}/pay`):
 
-- создаёт расходную операцию на `netAmount` в указанном кошельке с датой выплаты
+- создаёт расходную операцию на `payableAmount` (`netAmount − deductionAmount`, если есть удержания) в указанном кошельке с датой выплаты
   (по умолчанию сегодня), `description` = «Выплата ФОТ: ФИО, ММ.ГГГГ»;
 - переводит начисление в `paid`, сохраняет `walletId` и `transactionId`;
 - валюта кошелька должна совпадать с валютой начисления, иначе `422`;
 - повторная выплата — `409`; категория, если указана, должна быть типа `expense`;
 - выплата аннулированного начисления — `409`.
 
-### 25.5. Отчёт по ФОТ
+### 25.5. Политики ФОТ
+
+Эффективные (с даты) политики расчёта: прогрессивные брекеты НДФЛ, тарифы и
+предельная база взносов, МРОТ, районный коэффициент по умолчанию, ставка
+нерезидента; все суммы — копейки, ставки — базисные пункты (int, без float).
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `id` | int | идентификатор |
+| `effectiveFrom` | date `Y-m-d` | дата начала действия, уникальна |
+| `name` | string (≤ 255) | название |
+| `status` | `active`\|`archived` | архивные не выбираются движком |
+| `config` | object | конфигурация (см. ниже) |
+| `createdAt`, `updatedAt` | datetime | |
+
+`config`:
+
+```json
+{
+  "ndflBrackets": [
+    { "upToKopecks": 240000000, "rateBps": 1300 },
+    { "upToKopecks": null, "rateBps": 1500 }
+  ],
+  "contributionBaseLimitKopecks": 222500000,
+  "contributionTariffs": [
+    { "code": "default", "withinLimitBps": 3000, "aboveLimitBps": 1510 }
+  ],
+  "mrotKopecks": 2709300,
+  "districtCoefficientBps": 10000,
+  "nonResidentNdflBps": 3000,
+  "sickLeaveEmployerPaidDays": 3,
+  "sickLeaveMonthlyReferenceLimitKopecks": null,
+  "sickLeaveBaseLimits": [
+    { "year": 2024, "limitKopecks": 222500000 },
+    { "year": 2025, "limitKopecks": 266700000 }
+  ],
+  "sickLeaveExperienceRules": [
+    { "maxExperienceMonths": 59, "rateBps": 6000 },
+    { "maxExperienceMonths": 95, "rateBps": 8000 },
+    { "maxExperienceMonths": null, "rateBps": 10000 }
+  ],
+  "sickLeaveCauseRatesBps": { "work_injury": 10000, "childcare": 10000 }
+}
+```
+
+`contributionTariffs` содержит уникальные коды; тариф `default` используется,
+если код профиля не найден (с предупреждением). Последний брекет НДФЛ обязан
+иметь `upToKopecks: null`.
+
+| Метод | Путь | Назначение |
+|--------|------|------------|
+| `GET` | `/payroll/policies` | список политик (id ASC), admin/accountant |
+| `GET` | `/payroll/policies/current?date=YYYY-MM-DD` | действующая политика на дату (по умолчанию сегодня); нет — `404` с `code = payroll_policy_missing` |
+| `GET` | `/payroll/policies/{id}` | политика |
+| `POST` | `/payroll/policies` | создать (`201`, admin-only; дубль `effectiveFrom` — `409`, `Idempotency-Key`) |
+| `PATCH` | `/payroll/policies/{id}` | изменить (admin-only; `409` при конфликте даты) |
+
+### 25.6. Производственный календарь
+
+Таблица `production_calendar_days` хранит тип дня `day_type`
+(`working`\|`weekend`\|`holiday`\|`shortened`), часы `hours` (numeric,
+0..24), источник `source` (`base`\|`manual`\|`external`\|`forecast`) и
+признак ручной правки `is_override`; `is_working` синхронизирован с типом
+(`working`/`shortened` — true). Эталонная база для сброса —
+`production_calendar_base_days` — заполняется миграцией из уже настроенных
+лет и идемпотентно сидируется для текущего и следующего года. Существующие
+строки после миграции получают `working/8` при `is_working=true` и
+`weekend/0` при `is_working=false`; сравнение с эталонной базой задаёт
+`source=base/is_override=false` для совпадающих дней и
+`source=manual/is_override=true` для отличающихся.
+
+Внешние источники загружаются по приоритету: официальный XML
+`xmlcalendar.ru` → резервный `isdayoff.ru` → `production-calendar.ru`
+(только при настроенном `PRODUCTION_CALENDAR_TOKEN`). Ответ кешируется в
+`payroll_calendar_external_cache` (`year` PK, `source`, `days` JSONB,
+`fetched_at`, `expires_at`, `forecast`, `fetched_by`): прошлые годы — бессрочно
+(`expires_at = null`), текущий и будущие — 30 дней, прогноз — 7 дней.
+`force=1`/`force: true` обходит кеш. Если официальные источники недоступны
+для будущего года, формируется прогноз по ТК РФ (Пн–Пт 8 ч, Сб–Вс выходные,
+праздники 1–8 января, 23 февраля, 8 марта, 1 мая, 9 мая, 12 июня, 4 ноября;
+без переносов) с `forecast=true` и предупреждением. Ручные правки при sync
+сохраняются, если не передан `overwriteOverrides=true`; повторный sync
+идемпотентно обновляет дни по дате без дублей.
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `year` | int | год |
+| `totalDays` | int | число сохранённых дней |
+| `workingDays` | int | число рабочих дней (включая сокращённые) |
+| `weekendDays` | int | число выходных дней |
+| `holidayDays` | int | число праздничных дней |
+| `shortenedDays` | int | число сокращённых рабочих дней |
+| `totalHours` | number | сумма часов за сохранённые дни |
+| `source` | string | источник календаря/последней загрузки (`xmlcalendar.ru`, `isdayoff.ru`, `production-calendar.ru`, `forecast`, `base`, `manual`) |
+| `fetchedAt` | string \| null | время последней загрузки внешнего источника (ISO 8601) |
+| `forecast` | bool | календарь является прогнозным |
+| `overridesCount` | int | число дней с ручными правками (`isOverride=true`) |
+| `days[]` | array | `{date: Y-m-d, isWorking: bool, note: string\|null, dayType: working\|weekend\|holiday\|shortened, hours: number, source: base\|manual\|external\|forecast, isOverride: bool}` (сортировка по дате ASC) |
+
+| Метод | Путь | Имя маршрута | Назначение |
+|--------|------|--------------|------------|
+| `GET` | `/payroll/calendars/{year}` | `payroll-calendar/view` | календарь года, сводка и метаданные источника (пустой `days: []`, если не задан); admin/accountant/manager |
+| `PUT` | `/payroll/calendars/{year}` | `payroll-calendar/update` | заменить календарь года (тело `{"days": [...]}`); admin/manager |
+| `POST` | `/payroll/calendars/{year}/bulk` | `payroll-calendar/bulk` | массово изменить дни (`Idempotency-Key`); admin/manager |
+| `POST` | `/payroll/calendars/{year}/reset` | `payroll-calendar/reset` | сбросить выбранные дни/год к эталонной базе (`Idempotency-Key`); admin/manager |
+| `GET` | `/payroll/calendars/{year}/source-preview?force=0` | `payroll-calendar/source-preview` | предпросмотр внешнего источника (требует право `payroll-calendar/sync`); admin/manager |
+| `POST` | `/payroll/calendars/{year}/sync` | `payroll-calendar/sync` | загрузить внешний календарь (`Idempotency-Key`); admin/manager |
+
+`PUT` поддерживает legacy-формат `{date, isWorking, note}` (нормализуется в
+`working/8` или `weekend/0`) и расширенный `{date, dayType, hours, isWorking,
+note}`. Нормативы часов: `working=8`, `shortened=7`, `weekend`/`holiday=0`;
+явный `hours` (0..24) переопределяет норматив. Флаг `isWorking` всегда
+выводится из типа, `note` нормализуется (пустая строка → `null`). `PUT`
+проверяет, что все даты принадлежат году, уникальны (повтор — `422`);
+отличающиеся от эталонной базы дни получают `source=manual`,
+`isOverride=true`.
+
+`POST .../bulk`: тело `{"dates": ["YYYY-MM-DD", ...], "action":
+"make_working"|"make_weekend"|"make_holiday"|"make_shortened", "note"?}`;
+создаёт отсутствующие дни, помечает затронутые дни ручными правками
+(`source=manual`, `isOverride=true`) и возвращает обновлённый календарь
+вместе с `affectedCount` (число затронутых дат). Непустой `dates` обязателен,
+даты уникальны и принадлежат году.
+
+`POST .../reset`: тело `{"dates": [...]}` сбрасывает выбранные даты к
+эталонной базе, без `dates` (или с пустым массивом) — весь год. Возвращает
+обновлённый календарь и `affectedCount`; затронутые дни очищают ручную
+правку (`source=base`, `isOverride=false`). Если эталонной базы за год (или
+для выбранной даты) нет — `422` с
+`error_data.code = calendar_base_missing` и `year`.
+
+`GET .../source-preview` возвращает `year, source, fromCache, fetchedAt,
+forecast, totalDays, workingDays, weekendDays, holidayDays, shortenedDays,
+totalHours, conflictsCount, conflictingDates[], warnings[]`; при этом
+загруженные данные сохраняются в кеш. Конфликты — ручные правки
+(`isOverride=true`), значения которых отличаются от данных источника.
+Если все официальные источники недоступны для не-будущего года — `503` с
+`error_data.code = calendar_source_unavailable` и `year`; ручное
+редактирование календаря при этом продолжает работать. Для будущего года
+вместо ошибки формируется прогноз (`forecast=true`, `warnings`).
+
+`POST .../sync`: тело `{"force"?: bool, "overwriteOverrides"?: bool}`.
+Возвращает поля календаря года и `source, fromCache, fetchedAt, forecast,
+updated, skippedOverrides, warnings`. Без `overwriteOverrides=true` ручные
+правки сохраняются (учитываются в `skippedOverrides`), с
+`overwriteOverrides=true` перезаписываются данными источника
+(`source=external|forecast`, `isOverride=false`). Ошибки: `422` — год/тело,
+`503 calendar_source_unavailable` — источники недоступны для не-будущего
+года, `409` — конфликт `Idempotency-Key`, `403` — нет права
+`payroll-calendar/sync`. Sync пишется в Audit с действием `sync`
+(`entityType=payroll_calendar`).
+
+Права: `admin` — все маршруты; `manager` получает только календарные
+маршруты `payroll-calendar/view|update|bulk|reset|sync` (остальные
+`payroll/*` для него `403`, а раздел «Зарплата» показывает только вкладку
+«Календарь»); `accountant` — только чтение `payroll-calendar/view`.
+
+Отсутствие календаря за год периода расчёта даёт `422` с
+`error_data.code = production_calendar_missing` (с `year` или `date`).
+
+Поля политики для больничных (все необязательны): `sickLeaveEmployerPaidDays`
+— число первых календарных дней за счёт работодателя (0..30, по умолчанию 3);
+`sickLeaveMonthlyReferenceLimitKopecks` — предельная сумма пособия за
+календарный месяц (null — без лимита, при превышении лимит распределяется
+пропорционально между долями работодателя/СФР); `sickLeaveBaseLimits` — предельные
+базы доходов по расчётным годам (`{year, limitKopecks}`); `sickLeaveExperienceRules`
+— шкала процентов по страховому стажу в месяцах (последнее правило с
+`maxExperienceMonths: null`; по умолчанию 60 % до 59 мес., 80 % до 95 мес., 100 %
+с 96 мес.); `sickLeaveCauseRatesBps` — фиксированный процент по причине
+(`work_injury` и `childcare` по умолчанию 100 %; для `general_illness`/`other`
+процент берётся по стажу).
+
+### 25.7. Профили сотрудников и корректировки
+
+Профиль сотрудника (`GET/PUT /payroll/profiles/{employeeId}`, admin/accountant;
+`GET` возвращает значения по умолчанию с `isDefault: true`, если профиль не
+сохранён; несуществующий сотрудник — `404`):
+
+| Поле | Тип | Описание |
+|------|-----|----------|
+| `employeeId`, `employeeName` | int/string | сотрудник |
+| `isDefault` | bool | профиль не сохранён (значения по умолчанию) |
+| `taxResidency` | `resident`\|`non_resident` | налоговое резидентство |
+| `insuranceExperienceMonths` | int ≥ 0 | страховой стаж, месяцев |
+| `districtCoefficientBps` | int \| null | районный коэффициент (10000 = 1.0), `null` — из политики |
+| `contributionTariffCode` | string | код тарифа взносов (по умолчанию `default`) |
+| `monthlyNdflDeduction` | int ≥ 0 | ежемесячный НДФЛ-вычет, копейки |
+| `regionalMrotKopecks` | int \| null | региональный МРОТ, копейки |
+
+Корректировки (`GET/POST /payroll/adjustments`, `GET/PATCH/DELETE
+/payroll/adjustments/{id}`, admin/accountant; `POST` поддерживает
+`Idempotency-Key`): `employeeId`, `period` (date `Y-m-d`), `kind`
+(`bonus`\|`deduction`\|`other`), `amount` (int > 0, копейки), `taxable` (bool,
+по умолчанию `true`), `contributionBase` (bool, по умолчанию `true`), `comment`
+(nullable), `authorUserId`, timestamps. Списочный `GET` постраничный с
+фильтрами `employeeId`, `kind`, `from`, `to`. Изменение/удаление корректировки
+не пересчитывает ранее созданные начисления автоматически — используйте
+`POST /payroll/{id}/recalculate`.
+
+### 25.8. Отчёт по ФОТ
 
 `GET /reports/payroll?from=2026-09-01&to=2026-09-30` — обязательные даты `Y-m-d`
 (период больше 5 лет — `422`), опционально `baseCurrency`.
@@ -4305,44 +4526,475 @@ Idempotency-Replayed: true
   "ndfl": 325000,
   "contributions": 750000,
   "net": 2175000,
+  "deduction": 125000,
+  "payable": 2050000,
+  "total": 3250000,
   "totalCost": 3250000,
   "byEmployee": [
-    { "employeeId": 7, "employeeName": "…", "position": "…", "gross": 300000, "ndfl": 39000, "contributions": 90000, "net": 261000, "payments": 1 }
+    { "employeeId": 7, "employeeName": "…", "position": "…", "gross": 300000, "ndfl": 39000, "contributions": 90000, "net": 261000, "deduction": 15000, "payable": 246000, "total": 390000, "payments": 1 }
   ],
   "warnings": []
 }
 ```
 
-- в отчёт попадают начисления, период которых пересекается с `[from, to]`;
-  `cancelled` исключаются;
-- `totalCost` = `gross + contributions` — полная нагрузка на ФОТ;
+- в отчёт попадают начисления `payroll_payments`, период которых пересекается с `[from, to]`;
+  `cancelled` исключаются; legacy-начисления (`policyId = null`) учитываются;
+- `net` — начислено сотруднику на руки (оклад, премии и корректировки, доля работодателя по больничному) до удержаний после НДФЛ;
+- `deduction` — удержания после НДФЛ (исполнительные документы); `payable` — итоговая сумма к выплате сотруднику (`net − deduction`, с fallback для legacy-начислений без `payable_amount`);
+- `total` = `net + ndfl + contributions` — ИТОГО (на руки + НДФЛ + взносы);
+- `gross` — расчётный гросс (для совместимости); `totalCost` = `gross + contributions` — полная нагрузка на ФОТ;
 - суммы пересчитываются в базовую валюту по курсу на дату окончания периода
   начисления; при отсутствии курса сумма не попадает в итог, а в `warnings`
   приходит причина (`currency_rate_unavailable`) — по образцу остальных отчётов.
 
-### 25.6. Консоль
+### 25.9. Консоль
 
 | Команда | Назначение |
 |---------|------------|
-| `php ./yii payroll:clear` | жёстко удалить все начисления и карточки сотрудников (тестовая очистка) |
+| `php ./yii payroll:clear` | жёстко удалить все начисления, больничные, отпускные, пособия, расчёты при увольнении, исполнительные документы/удержания (каскадом с сотрудниками), налоговый регистр и карточки сотрудников (тестовая очистка) |
 
-### 25.7. Ошибки
+### 25.10. Ошибки
 
 | Код | Причина |
 |-----|---------|
-| `404` | `Employee not found.`, `Payroll payment not found.`, кошелёк или категория не найдены |
-| `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить или удалить; у сотрудника есть начисления |
-| `422` | период вне одного месяца; сотрудник в периоде не работал; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации |
+| `404` | `Employee not found.`, `Payroll payment not found.`, `Payroll policy ... not found.`, `Payroll adjustment ... not found.`, отпускные/пособие/расчёт при увольнении/исполнительный документ/удержание/выгрузка не найдены, кошелёк или категория не найдены |
+| `409` | начисление за период уже существует; начисление выплачено или аннулировано; выплаченное начисление нельзя отменить, удалить или пересчитать; политика с этой датой уже существует; у сотрудника есть начисления; больничный: дубликат номера (`sick_leave_certificate_duplicate`), пересечение утверждённых (`sick_leave_overlap`), неверный статус перехода, попытка отменить больничный из выплаченного начисления (`sick_leave_in_paid_payroll`); отпускные: пересечение активных отпусков (`vacation_overlap`) и неверный статус перехода; пособие: информационный режим нельзя выплатить (`benefit_informational_mode`) и неверный статус; расчёт при увольнении: неверный статус; удержание уже перечислено/отменено |
+| `422` | период вне одного месяца; сотрудник в периоде не работал; нет политики (`payroll_policy_missing`) или производственного календаря (`production_calendar_missing`); некорректный конфиг политики; валюта кошелька не совпадает с валютой начисления; категория не типа `expense`; ошибки валидации; больничный/отпускные/пособия/увольнение: даты/ручные данные/ссылки вне допустимых значений; 2-НДФЛ: не хватает обязательных данных сотрудника (`ndfl_employee_data_incomplete` с `employees[].missingFields`) |
+
+### 25.11. Документы сотрудников
+
+Справочник видов документов (`employee_document_kinds`) и документы сотрудников
+(`employee_documents`) выделены в модуль `employee`. Вложения хранятся в общем
+`/attachments` с `entityType=employee`, `entityId=<id сотрудника>` и
+`meta.documentId` (необязательно). Восемь базовых видов (`passport`, `snils`,
+`inn`, `military_id`, `driver_license`, `medical_book`, `education_diploma`,
+`other`) создаются миграцией и идемпотентно `db:seed`.
+
+| Метод и путь | Имя маршрута | Доступ | Назначение |
+|--------------|--------------|--------|------------|
+| `GET /employee-document-kinds` | `employee-document-kind/index` | admin, manager, accountant | Список видов (`activeOnly=1`) |
+| `POST /employee-document-kinds` | `employee-document-kind/create` | admin | Создать вид (`code`, `name`, `requiresExpiry`, `sortOrder`, `isActive`) |
+| `PATCH /employee-document-kinds/{id}` | `employee-document-kind/update` | admin | Изменить вид (частичный payload) |
+| `GET /employees/{id}/documents` | `employee/document/index` | admin, manager, accountant | Документы сотрудника (`activeOnly=1`) |
+| `POST /employees/{id}/documents` | `employee/document/create` | admin, manager | Создать документ (`kindId`, `number`, `series`, `issuedAt`, `issuedBy`, `expiresAt`, `fileAttachmentId`, `status`, `comment`) |
+| `PATCH /employees/{id}/documents/{docId}` | `employee/document/update` | admin, manager | Частичное изменение/архивация (`status: archived`) |
+| `DELETE /employees/{id}/documents/{docId}` | `employee/document/delete` | admin, manager | Удалить документ; вложение не удаляется (FK `SET NULL`) |
+| `GET /employees/documents/expiring?days=30` | `employee/document/expiring` | admin, manager, accountant | Активные документы с истекающим сроком (`expiresAt <= today + days`, `days` 1..3650) |
+
+Валидация: `expiresAt` обязателен, если у вида `requiresExpiry=true`; указанная
+дата должна быть строго в будущем. Дубликат `(employeeId, kindId, number)` —
+`409`. `fileAttachmentId` должен существовать; тип вложения — `employee`,
+`entityId` — id сотрудника. Ответ списка документов содержит `kindName`,
+`kindRequiresExpiry`, `employeeName`; просроченные/истекающие документы UI
+подсвечивает бейджем. POST-маршруты поддерживают `Idempotency-Key`.
+
+### 25.12. Кадровые договоры, приказы и история
+
+| Метод | Путь | Имя маршрута | Доступ |
+|---|---|---|---|
+| GET | `/employees/{id}/contracts` | `employee/contract/index` | admin, manager; accountant — чтение |
+| POST | `/employees/{id}/contracts` | `employee/contract/create` | admin, manager (Idempotency-Key) |
+| GET | `/employees/{id}/contracts/{contractId}` | `employee/contract/view` | admin, manager; accountant — чтение |
+| PATCH | `/employees/{id}/contracts/{contractId}` | `employee/contract/update` | admin, manager |
+| DELETE | `/employees/{id}/contracts/{contractId}` | `employee/contract/delete` | admin, manager (черновик) |
+| POST | `/employees/{id}/contracts/{contractId}/activate` | `employee/contract/activate` | admin, manager (Idempotency-Key) |
+| POST | `/employees/{id}/contracts/{contractId}/terminate` | `employee/contract/terminate` | admin, manager (Idempotency-Key) |
+| GET | `/employees/{id}/contracts/{contractId}/amendments` | `employee/contract-amendment/index` | admin, manager; accountant — чтение |
+| POST | `/employees/{id}/contracts/{contractId}/amendments` | `employee/contract-amendment/create` | admin, manager (Idempotency-Key) |
+| PATCH | `/employees/{id}/contracts/{contractId}/amendments/{amendmentId}` | `employee/contract-amendment/update` | admin, manager |
+| DELETE | `/employees/{id}/contracts/{contractId}/amendments/{amendmentId}` | `employee/contract-amendment/delete` | admin, manager |
+| GET | `/hr-orders` | `hr/order/index` | admin, manager; accountant — чтение |
+| POST | `/hr-orders` | `hr/order/create` | admin, manager (Idempotency-Key) |
+| GET | `/hr-orders/{id}` | `hr/order/view` | admin, manager; accountant — чтение |
+| PATCH | `/hr-orders/{id}` | `hr/order/update` | admin, manager |
+| DELETE | `/hr-orders/{id}` | `hr/order/delete` | admin, manager (черновик) |
+| POST | `/hr-orders/{id}/sign` | `hr/order/sign` | admin, manager (Idempotency-Key) |
+| GET | `/hr-orders/{id}/pdf` | `hr/order/pdf` | admin, manager; accountant — чтение |
+| GET | `/employees/{id}/history` | `employee/history/index` | admin, manager; accountant — чтение |
+
+- `employment_contracts`: `number`, `type` (`main`/`part_time`/`contractor`), `signedAt`, `startDate`, `endDate`, `position`, `salaryKopecks`, `probationMonths`, `status` (`draft`/`active`/`terminated`), `terminationDate`, `terminationReason`, `orderId`. Второй активный основной договор у сотрудника — `409`. Расторжение требует приказ типа `termination` того же сотрудника, не отменённый (`409` иначе).
+- Допсоглашения (`employment_contract_amendments`): `number`, `date`, `changes` (JSON-объект), `reason`, `orderId`.
+- `hr_orders`: `type` (`hire`/`transfer`/`promotion`/`termination`/`vacation`), `number`, `date`, `employeeId`, `payload` (JSON), `status` (`draft`/`signed`/`cancelled`), `pdfAttachmentId`, `authorUserId`. Подписанный приказ нельзя редактировать/удалять (`409`).
+- PDF приказа генерируется только по активному загруженному шаблону типа `hr-order-{type}`; без шаблона — `422 document_template_missing`, поддерживается `templateId`. Готовый PDF сохраняется вложением (`entityType=employee`) и привязывается к приказу.
+- `employee_history`: автоматические события `position_change`, `salary_change`, `status_change` при обновлении сотрудника, а также `contract_created`, `contract_activated`, `contract_terminated`, `contract_amended`, `order_created`, `order_signed`. Поля: `eventType`, `eventDate`, `fromValue`, `toValue`, `orderId`, `authorUserId`, `authorName`.
+
+### 25.13. Штатное расписание
+
+| Метод | Путь | Права (route name) | Назначение |
+|---|---|---|---|
+| GET | `/staff-positions?activeOnly=&departmentId=` | `staff-position/index` | Должности штатного расписания |
+| GET | `/staff-positions/{id}` | `staff-position/view` | Должность |
+| POST | `/staff-positions` | `staff-position/create` | Создать должность (`Idempotency-Key`) |
+| PATCH | `/staff-positions/{id}` | `staff-position/update` | Изменить должность |
+| DELETE | `/staff-positions/{id}` | `staff-position/delete` | Удалить неиспользуемую должность; при наличии единиц — `409` с `error_data.usageCount` |
+| GET | `/staff-units?positionId=&employeeId=&activeOnly=` | `staff-unit/index` | Штатные единицы |
+| GET | `/staff-units/{id}` | `staff-unit/view` | Штатная единица |
+| POST | `/staff-units` | `staff-unit/create` | Создать единицу (`Idempotency-Key`), назначить сотрудника |
+| PATCH | `/staff-units/{id}` | `staff-unit/update` | Изменить единицу |
+| DELETE | `/staff-units/{id}` | `staff-unit/delete` | Удалить единицу |
+| POST | `/staff-units/{id}/release` | `staff-unit/release` | Освободить единицу (`endDate`, по умолчанию сегодня; `Idempotency-Key`) |
+| GET | `/staffing/coverage?departmentId=` | `staffing/coverage` | Покрытие: занятые/вакантные единицы и ставки по должностям |
+
+Активная штатная единица у сотрудника может быть только одна: повторное назначение возвращает `409`, в БД действует частичный уникальный индекс. Занятые ставки и вакансии считаются по активным должностям и единицам на текущую дату; ставки возвращаются строкой с двумя знаками. Должности и единицы ведутся `admin`/`manager`; `accountant` имеет доступ только на чтение (GET-маршруты). UI: раздел «Штатное расписание» (`#/staffing`, группа «Персонал», скрыт при отключённом модуле `employee`), блок «Штатная единица» в карточке сотрудника.
+
+### 25.14. Образование, сертификаты, воинский учёт, согласия и контакты
+
+| Метод | Путь | Название | Доступ |
+|---|---|---|---|
+| GET/POST | `/employees/{id}/education` | `employee/education/index`, `employee/education/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/education/{itemId}` | `employee/education/update`, `employee/education/delete` | admin/manager |
+| GET/POST | `/employees/{id}/certifications` | `employee/certification/index`, `employee/certification/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/certifications/{itemId}` | `employee/certification/update`, `employee/certification/delete` | admin/manager |
+| GET/PUT/DELETE | `/employees/{id}/military` | `employee/military/view`, `employee/military/save`, `employee/military/delete` | чтение admin/accountant/manager, изменение admin/manager |
+| GET/POST | `/employees/{id}/consents` | `employee/consent/index`, `employee/consent/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/consents/{itemId}` | `employee/consent/update`, `employee/consent/delete` | admin/manager |
+| POST | `/employees/{id}/consents/{itemId}/revoke` | `employee/consent/revoke` | admin/manager (выставляет `revokedAt`, запись не удаляется) |
+| GET/POST | `/employees/{id}/contacts` | `employee/contact/index`, `employee/contact/create` | чтение admin/accountant/manager, создание admin/manager |
+| PATCH/DELETE | `/employees/{id}/contacts/{itemId}` | `employee/contact/update`, `employee/contact/delete` | admin/manager |
+
+Валидация: `level` ∈ `secondary|vocational|higher|postgraduate`, `graduationYear` не в будущем и ≥1900; `registrationType` ∈ `general|special`; `type` согласия ∈ `personal_data|medical|military`; `type` контакта ∈ `emergency|family`; телефон `^\+7\d{10}$`, email корректен, `expiresAt` сертификата/согласия в будущем. `fileAttachmentId` проверяется на существование в `attachments`. Все списки сортируются по `id ASC`, ответы 200/201/404/409/422.
+
+### 25.15. Календарь кадровых событий и скан уведомлений
+
+`GET /employees/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD&types=...` — имя
+маршрута `employee/calendar/index` (admin, manager, accountant). Даты `from`/`to`
+обязательны, включительно; при `from > to`, неверной дате или неизвестном типе —
+`422`. `types` — необязательный список через запятую (без него возвращаются все
+типы): `birthday`, `work_anniversary`, `probation_end`, `contract_end`,
+`document_expiring`, `certification_expiring`, `consent_expiring`, `absence`.
+
+Ответ (`data`): `{"events": [{"date", "type", "employeeId", "employeeName",
+"title", "meta"}]}`. События отсортированы по `date ASC`, затем `type`, `employeeId`
+и id сущности:
+
+- `birthday` — день рождения сотрудника (`birthDate`) в каждом году диапазона
+  (29.02 в невисокосный год — 28.02), `title`: `День рождения: <ФИО>`,
+  `meta.age` — исполняющийся возраст;
+- `work_anniversary` — годовщина `hireDate` полными годами (год 0 пропускается),
+  `title`: `<N> год/года/лет в компании: <ФИО>`, `meta.years`;
+- `probation_end` — `probationEndDate` в диапазоне;
+- `contract_end` — активный трудовой договор с `endDate` в диапазоне, `title`
+  содержит номер и тип договора, `meta.contractId/contractNumber/contractTypeLabel`;
+- `document_expiring` — активный документ сотрудника с `expiresAt` в диапазоне,
+  `meta.documentId/documentNumber/kindName`;
+- `certification_expiring` — сертификат с `expiresAt` в диапазоне,
+  `meta.certificationId/name/issuer`;
+- `consent_expiring` — неотозванное согласие (`revokedAt = null`) с `expiresAt` в
+  диапазоне, `meta.consentId/consentTypeLabel`;
+- `absence` — отсутствие, пересекающее диапазон (только при включённом модуле
+  `absence`); одна запись на отсутствие с датой первого дня внутри диапазона,
+  `meta.absenceId/typeName/startDate/endDate`.
+
+Консоль: `php yii employee:scan [--days=30] [--as-of=YYYY-MM-DD]` (`days` 1..365).
+Сканирует горизонт дней от `as-of` (включительно) и эмитит бизнес-события
+`employee.document_expiring`, `employee.contract_expiring`,
+`employee.probation_ending`, `employee.birthday` с контекстом `employeeId`,
+`employeeName`, `date`, `title` (и скалярными полями `meta`) и dedupe-суффиксом
+`employee:{employeeId}:{calendarType}:{date}`. Уведомления создаются по
+совпавшим правилам `NotificationEvent`; повторный скан подавляется троттлингом.
+
+UI: раздел «Календарь кадров» (`#/employees/calendar`, группа «Персонал», скрыт
+при отключённом модуле `employee`), месяц/неделя, фильтр типов событий; в
+карточке сотрудника — вкладка «Отсутствия» и ссылка на начисления сотрудника
+(`#/payroll?employeeId={id}`), в дашборде — виджет «Кадровые события (30 дней)».
+
+### 25.16. Больничные листы (пособия)
+
+Учёт больничных листов сотрудников с расчётом пособия по временной
+нетрудоспособности и ручной корректировкой. Маршруты имеют имена
+`payroll/sick-leave/*`, поэтому доступны ролям admin и accountant по префиксу
+`payroll` (manager — `403`). POST-мутации и предварительный расчёт поддерживают
+`Idempotency-Key`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/sick-leaves` | `payroll/sick-leave/index` | список (постранично): фильтры `employeeId`, `status` (`draft\|approved\|cancelled`), `cause`, `from`, `to` (пересечение периода), `page`, `perPage`; сортировка `id ASC` |
+| `POST` | `/payroll/sick-leaves/calculate` | `payroll/sick-leave/calculate` | предварительный расчёт без сохранения (`200`); ошибки валидации/нет политики — `422` |
+| `POST` | `/payroll/sick-leaves` | `payroll/sick-leave/create` | создать черновик с рассчитанным снимком (`201`; дубль номера — `409`) |
+| `GET` | `/payroll/sick-leaves/{id}` | `payroll/sick-leave/view` | карточка с `breakdown` и `warnings` |
+| `PATCH` | `/payroll/sick-leaves/{id}` | `payroll/sick-leave/update` | изменить черновик и пересчитать (не `draft` — `409`) |
+| `POST` | `/payroll/sick-leaves/{id}/approve` | `payroll/sick-leave/approve` | утвердить черновик (пересечение с другим утверждённым — `409` `sick_leave_overlap`; дубль номера — `409`; пересечение с начислением — предупреждение без пересчёта) |
+| `POST` | `/payroll/sick-leaves/{id}/cancel` | `payroll/sick-leave/cancel` | отменить черновик/утверждённый; утверждённый из выплаченного начисления — `409` `sick_leave_in_paid_payroll` |
+| `DELETE` | `/payroll/sick-leaves/{id}` | `payroll/sick-leave/delete` | удалить только черновик (`draft`), иначе `409` |
+
+Тело создания/расчёта (поля `PATCH` — частично, отсутствующие не меняются):
+
+```json
+{
+  "employeeId": 1,
+  "certificateNumber": "ЭЛН-000123",
+  "issueDate": "2026-04-01",
+  "startDate": "2026-04-01",
+  "endDate": "2026-04-10",
+  "cause": "general_illness",
+  "manualEarningsYear1Kopecks": 36500000,
+  "manualEarningsYear2Kopecks": 36500000,
+  "insuranceExperienceMonthsOverride": 120
+}
+```
+
+- `employeeId` обязателен и должен существовать (`404`); `certificateNumber` —
+  1..64 символа, уникален среди неотменённых больничных сотрудника
+  (`409` `sick_leave_certificate_duplicate`; после отмены номер можно
+  использовать повторно);
+- `issueDate` необязателен (по умолчанию `startDate`); `startDate <= endDate`;
+- `cause` — `general_illness | work_injury | childcare | other`;
+- `manualEarningsYear1Kopecks`/`manualEarningsYear2Kopecks` — ручной доход за
+  1-й (`startYear − 2`) и 2-й (`startYear − 1`) расчётные годы, `null` — авто из
+  неотменённых `payroll_payments` сотрудника; `insuranceExperienceMonthsOverride`
+  — ручной страховой стаж в месяцах, `null` — из профиля сотрудника.
+
+Расчёт (чистое доменное ядро, суммы в копейках, `Rounding::halfUp`):
+
+- расчётные годы — два календарных года перед годом начала больничного;
+  доход года — сумма `breakdown.bases.contributionBase` (fallback `grossAmount`)
+  неотменённых начислений сотрудника за этот год, с заменой ручным значением,
+  если оно передано; к каждому году применяется `sickLeaveBaseLimits[year]` (если
+  задан предел); средний дневной заработок = `capped1 + capped2` / 730;
+- МРОТ-минимум: дневной `МРОТ × 24 / 730` берётся из `regionalMrotKopecks`
+  профиля или `mrotKopecks` политики; если он больше среднего дневного
+  заработка — применяется МРОТ (предупреждение `mrot_daily_floor_applied`);
+- процент пособия: для причины из `sickLeaveCauseRatesBps` — фиксированный
+  (по умолчанию `work_injury`/`childcare` — 100 %), иначе по страховому стажу:
+  60 % при стаже ≤ 59 мес., 80 % при 60..95 мес., 100 % при ≥ 96 мес.;
+- дневное пособие = `halfUp(дневная база × rateBps / 10000)`; календарные дни
+  больничного разбиваются по месяцам; первые `sickLeaveEmployerPaidDays` дней
+  (по умолчанию 3) — доля работодателя, остальные — информационная доля СФР;
+  если задан `sickLeaveMonthlyReferenceLimitKopecks`, сумма за каждый месяц
+  ограничивается лимитом с пропорциональным распределением между долями;
+- НДФЛ считается отдельно на долю работодателя и долю СФР по прогрессивным
+  брекетам политики (для нерезидента — `nonResidentNdflBps`), без ежемесячного
+  вычета; `netAmount = employerAmount − ndflEmployer`,
+  `netSfrAmount = sfrAmount − ndflSfr`;
+- страховые взносы начисляются **только на долю работодателя** в пределах
+  `contributionBaseLimitKopecks` и тарифа профиля (нарастающая база по
+  неотменённым начислениям года до даты начала больничного); доля СФР в базу
+  взносов не входит.
+
+Ответ карточки/списка: `id`, `employeeId`, `employeeName`, `certificateNumber`,
+`issueDate`, `startDate`, `endDate`, `cause`, `causeLabel`, `status`,
+`statusLabel`, `manualEarningsYear1Kopecks`, `manualEarningsYear2Kopecks`,
+`insuranceExperienceMonthsOverride`, `referenceYear1`, `referenceYear2`,
+`policyId`, `breakdown`, `employerAmount`, `sfrAmount`, `grossAmount`, `ndfl`,
+`ndflEmployer`, `ndflSfr`, `contributions`, `netAmount`, `netSfrAmount`,
+`totalNetAmount`, `warnings`, `createdByUserId`, `createdAt`, `updatedAt`.
+`breakdown` содержит `reference` (годы, доходы, лимиты, средний дневной),
+`mrot`, `experience`, `daily`, `days`, `months`, `dailyDetail` (по дням:
+`date`, `payer: employer|sfr`, `amountKopecks`), итоги, `ndflDetail`,
+`contributionsDetail`, `approval` / `cancellation` и `warnings`. Ответ
+предварительного расчёта содержит те же суммы и `breakdown`, но без `id`/`status`
+(ничего не сохраняется).
+
+Интеграция с ФОТ: утверждённые больничные (`status = approved`), пересекающие
+месяц начисления, при расчёте/пересчёте `payroll_payments` уменьшают рабочие дни
+оклада (рабочие даты объединяются с отсутствиями по общему множеству — двойного
+вычета нет) и добавляют **долю работодателя** в `grossAmount`, облагаемую базу
+НДФЛ, базу и сумму взносов; `netAmount = grossAmount − ndfl`. Информационная
+доля СФР в `grossAmount`/`netAmount`/взносы не входит и попадает в
+`breakdown.sickLeaves` и `breakdown.sfrInformational` (`includedInGross: false`).
+Выплаченные и отменённые начисления автоматически не пересчитываются: утверждение
+больничного с пересечением выплаченного/рассчитанного начисления возвращает
+предупреждение `overlaps_paid_payroll_payment:<id>` /
+`overlaps_calculated_payroll_payment:<id>` и `breakdown.approval.overlappingPayments`,
+не меняя начисления; для рассчитанного начисления доступен ручной пересчёт, для
+выплаченного — корректировка следующего периода. Отменить утверждённый больничный,
+пересекающий выплаченное начисление, нельзя (`409`).
+
+UI: вкладка «Больничные» на `#/payroll` (список с фильтрами по сотруднику,
+статусу и причине, создание/изменение черновика с предварительным расчётом и
+ручными доходами/стажем, утверждение, отмена, удаление черновика, детали с
+разбивкой работодатель/СФР), а также вкладка «Больничные» в карточке сотрудника
+(видна при праве `payroll/sick-leave/index`).
+
+### 25.17. Отпускные
+
+Таблица `vacation_calculations` (employee, nullable `hr_order_id` типа
+`vacation`, nullable `absence_id`, snapshot `breakdown`, статусы
+`draft|approved|paid|cancelled`, отдельные поля выплаты `paid_at`,
+`wallet_id`, `transaction_id`). Маршруты `payroll/vacation/*`: admin/accountant
+(префикс `payroll`), manager — `403`; POST-мутации и расчёт поддерживают
+`Idempotency-Key`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/vacations` | `payroll/vacation/index` | список (постранично): `employeeId`, `status`, `from`, `to`; `id ASC` |
+| `POST` | `/payroll/vacations/calculate` | `payroll/vacation/calculate` | предварительный расчёт (`200`) |
+| `POST` | `/payroll/vacations` | `payroll/vacation/create` | черновик (`201`; пересечение активных отпусков — `409` `vacation_overlap`) |
+| `GET` | `/payroll/vacations/{id}` | `payroll/vacation/view` | карточка |
+| `PATCH` | `/payroll/vacations/{id}` | `payroll/vacation/update` | изменить/пересчитать только `draft` |
+| `DELETE` | `/payroll/vacations/{id}` | `payroll/vacation/delete` | удалить только `draft` |
+| `POST` | `/payroll/vacations/{id}/approve` | `payroll/vacation/approve` | `draft → approved` (с пересчётом) |
+| `POST` | `/payroll/vacations/{id}/pay` | `payroll/vacation/pay` | `approved → paid`, расходная операция на `payableAmount` (`{walletId, date?, categoryId?}`) |
+| `POST` | `/payroll/vacations/{id}/cancel` | `payroll/vacation/cancel` | отмена (кроме `paid` — `409`) |
+
+Тело расчёта/создания: `employeeId`, `startDate`, `endDate`, `days?`,
+`hrOrderId?`, `absenceId?`, `manualEarningsKopecks?` (алиасы
+`manualAverageEarningsKopecks`/`manualBaseKopecks`),
+`manualAverageDailyKopecks?`. Средний заработок: `vacationAverageMonths`
+(12) предшествующих месяцев, вес полного месяца `vacationAverageDaysTenths`
+(293 = 29,3), неполные месяцы — пропорционально дням, покрытым
+неотменёнными `payroll_payments`; исключения из политики —
+`vacationExcludedLineCodes`, `vacationExcludedPaymentIds`,
+`vacationExcludedPeriods`. `gross = halfUp(avgDaily × days)`, НДФЛ/взносы —
+по `PayrollTaxCalculator` с YTD-базой; `netAmount = gross − ndfl`,
+`deductionAmount`/`payableAmount` — удержания по исполнительным документам.
+Ответ содержит `averageEarningsKopecks`, `averageDailyKopecks`,
+`vacationPayKopecks` (= `grossAmount`), `ndfl`, `contributions`, `netAmount`,
+`deductionAmount`, `payableAmount`, `breakdown`, `warnings`. Утверждённые и
+выплаченные отпуска уменьшают рабочие дни оклада в расчёте ФОТ (дни
+объединяются с отсутствиями без двойного вычета). UI: вкладка «Отпускные» на
+`#/payroll` и в карточке сотрудника.
+
+### 25.18. Пособия
+
+Таблицы `employee_benefits` и `benefit_accruals` (месячный график). Режимы:
+`informational` (по умолчанию; доля СФР, без расходов, НДФЛ/взносов и
+исполнительных удержаний) и `employer_paid` (выплата работодателем, НДФЛ/взносы
+по `benefitEmployerNdflTaxable`/`benefitEmployerContributionBase`).
+Маршруты `payroll/benefit/*`: admin/accountant, manager — `403`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/benefits` | `payroll/benefit/index` | список: `employeeId`, `kind`, `status`, `mode`, `from`, `to` |
+| `POST` | `/payroll/benefits/calculate` | `payroll/benefit/calculate` | предварительный расчёт + `accruals` |
+| `POST` | `/payroll/benefits` | `payroll/benefit/create` | черновик |
+| `GET` | `/payroll/benefits/{id}` | `payroll/benefit/view` | карточка с `accruals` |
+| `PATCH` | `/payroll/benefits/{id}` | `payroll/benefit/update` | изменить только `draft` |
+| `DELETE` | `/payroll/benefits/{id}` | `payroll/benefit/delete` | удалить только `draft` |
+| `POST` | `/payroll/benefits/{id}/approve` | `payroll/benefit/approve` | утвердить черновик |
+| `POST` | `/payroll/benefits/{id}/pay` | `payroll/benefit/pay` | выплатить `employer_paid` (информационный — `409` `benefit_informational_mode`) |
+| `POST` | `/payroll/benefits/{id}/cancel` | `payroll/benefit/cancel` | отменить (кроме `paid`) |
+
+Поля: `employeeId`, `kind` (`maternity|childcare`), `mode`, `startDate`,
+`endDate?`, `maternityCase?` (`normal|complicated|multiple` → 140/156/194 дня
+из `maternityDaysDefault/Complicated/Multiple`), `childOrder?` (1+),
+`manualEarningsYear1Kopecks?`, `manualEarningsYear2Kopecks?`,
+`manualExcludedDays?`, `manualAmountKopecks?`. Беременность и роды: 2 года
+(`benefitBaseLimits`/`sickLeaveBaseLimits`) / `(730 − excludedDays)`, 100 %,
+МРОТ-минимум; уход до 1,5 лет: 40 % среднего месячного заработка
+(`childcareRateBps`), минимумы по порядку ребёнка
+(`childcareMinFirstKopecks`/`childcareMinSecondKopecks`) и максимум
+(`childcareMaxKopecks`), график по месяцам. Ручная сумма распределяется
+пропорционально графику. В ответе есть `isInformational`, `affectsPayroll`,
+`grossAmount`, `informationalAmount`, `employerAmount`, `ndfl`,
+`contributions`, `netAmount`, `deductionAmount`, `payableAmount`, `accruals`,
+`breakdown`, `warnings`. UI: вкладка «Пособия» и маркер
+«Информационно · СФР» / «Выплата работодателем» на `#/payroll` и в карточке
+сотрудника.
+
+### 25.19. Расчёт при увольнении
+
+Таблица `severance_calculations` (nullable `termination_hr_order_id` типа
+`termination`, `contract_id`, `termination_date`, `severance_days`,
+`severance_multiplier_bps`, `unused_vacation_days`, `exempt_amount`,
+`taxable_amount`, статусы/выплата как у отпускных). Маршруты
+`payroll/severance/*`, admin/accountant, manager — `403`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/severance` | `payroll/severance/index` | список: `employeeId`, `status`, `from`, `to` |
+| `POST` | `/payroll/severance/calculate` | `payroll/severance/calculate` | предварительный расчёт |
+| `POST` | `/payroll/severance` | `payroll/severance/create` | черновик |
+| `GET` | `/payroll/severance/{id}` | `payroll/severance/view` | карточка |
+| `PATCH` | `/payroll/severance/{id}` | `payroll/severance/update` | изменить только `draft` |
+| `DELETE` | `/payroll/severance/{id}` | `payroll/severance/delete` | удалить только `draft` |
+| `POST` | `/payroll/severance/{id}/approve` | `payroll/severance/approve` | утвердить |
+| `POST` | `/payroll/severance/{id}/pay` | `payroll/severance/pay` | выплатить (расход на `payableAmount`) |
+| `POST` | `/payroll/severance/{id}/cancel` | `payroll/severance/cancel` | отменить (кроме `paid`) |
+
+Поля: `employeeId`, `terminationDate?` (если не передан, берётся
+`payload.terminationDate` приказа или дата приказа), `terminationHrOrderId?`,
+`contractId?`, `severanceDays?` (`severanceDefaultDays`), `severanceMultiplierBps?`
+(`severanceDefaultMultiplierBps`), `unusedVacationDays?` (если `null` —
+`annualVacationDays − дни утверждённых/выплаченных отпусков за год`).
+Средний дневной заработок за `severanceAverageMonths` месяцев = доход /
+рабочие дни производственного календаря за окно. Выходное пособие =
+`avgDaily × severanceDays × multiplierBps / 10000`; освобождено в пределах
+`severanceExemptLimitKopecks` или `avgDaily × severanceDays ×
+severanceExemptMonths`; превышение и компенсация неиспользованного отпуска
+облагаются НДФЛ/взносами. Ответ: `severanceAmountKopecks`,
+`vacationCompensationKopecks`, `exemptAmountKopecks`, `taxableAmountKopecks`,
+`grossAmount`, `ndfl`, `contributions`, `netAmount`, `deductionAmount`,
+`payableAmount`, `breakdown`, `warnings`. UI: вкладка «Увольнение» в
+`#/payroll` и карточке сотрудника; при наличии приказа об увольнении поля
+заполняются из него.
+
+### 25.20. Исполнительные документы и удержания
+
+Таблицы `enforcement_documents` и `enforcement_withholdings`. Маршруты
+`payroll/enforcement-document/*`, `payroll/enforcement/*`; admin/accountant,
+manager — `403`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/enforcement-documents` | `payroll/enforcement-document/index` | список: `employeeId`, `status`, `kind` |
+| `POST` | `/payroll/enforcement-documents` | `payroll/enforcement-document/create` | создать (ровно один из `percentBps`/`fixedAmountKopecks`) |
+| `GET/PATCH/DELETE` | `/payroll/enforcement-documents/{id}` | `payroll/enforcement-document/view\|update\|delete` | карточка/изменение/удаление |
+| `GET` | `/payroll/enforcement/withholdings` | `payroll/enforcement/withholding/index` | журнал: `employeeId`, `documentId`, `status`, `sourceType`, `from`, `to` |
+| `POST` | `/payroll/enforcement/withholdings/{id}/transfer` | `payroll/enforcement/withholding/transfer` | отметить перечисленным (`status=transferred`) |
+| `POST` | `/payroll/enforcement/withholdings/{id}/mark-transferred` | `payroll/enforcement/withholding/mark-transferred` | алиас предыдущего |
+| `GET` | `/payroll/enforcement/register?from=&to=&format=csv\|json` | `payroll/enforcement/register` | локальный реестр удержаний за период |
+
+Документ: `employeeId`, `kind` (`alimony|writ|other`), `recipient`,
+`basisDocument`, `percentBps` (1..10000) или `fixedAmountKopecks` (>0),
+`periodStart`, `periodEnd?`, `maxWithholdingBps?`, `priority` (меньше — выше),
+`scanAttachmentId?` (вложение `payroll-report`/общего хранилища),
+`status` (`active|suspended|closed|cancelled`). Движок удержаний применяется к
+post-NDFL базе зарплаты, отпускных, расчёта при увольнении и пособий
+`employer_paid`: `claimed = due + arrearsBefore`, общий кап
+`enforcementMaxWithholdingBps` (50 %) или
+`enforcementMaxWithholdingArrearsBps` (70 %) при наличии долга, ограничение
+документа `maxWithholdingBps`, распределение по приоритетам и пропорционально
+внутри приоритета, остаток переносится в `arrearsAfter`. Для начислений
+сохраняется `netAmount = gross − НДФЛ`, добавляются `deductionAmount` и
+`payableAmount = netAmount − deductionAmount`; выплата создаёт расход именно на
+`payableAmount`. При выплате удержания становятся `transferred`, при отмене
+начисления — `cancelled`. Реестр CSV/JSON — только локальная выгрузка, без
+интеграции с банками и автоматической отправки.
+
+### 25.21. Налоговый регистр и отчётность НДФЛ
+
+Таблица `payroll_income_entries` — унифицированный регистр доходов по
+зарплате, отпускным, расчёту при увольнении и пособиям `employer_paid`
+(информационные пособия не попадают). Коды доходов настраиваются политикой
+(`ndflIncomeCodes`, по умолчанию 2000/2012/2300). Legacy-начисления не
+пересчитываются: записи регистра выводятся из сохранённых `grossAmount`,
+`ndfl`, `paidAt` с признаком `legacy=true` и предупреждением
+`legacy_payroll_payment_derived:<source>:<id>`. Сохранённые XML-выгрузки
+хранятся через общее вложение (`entityType=payroll-report`) и реестр
+`payroll_report_exports`.
+
+| Метод | Путь | Имя маршрута | Назначение |
+|-------|------|--------------|------------|
+| `GET` | `/payroll/tax-reports/6-ndfl?year=&quarter=` | `payroll/tax-report/6-ndfl` | предпросмотр 6-НДФЛ (разделы 1/2, итоги, `warnings`) |
+| `GET` | `/payroll/tax-reports/2-ndfl?year=&employeeId=` | `payroll/tax-report/2-ndfl` | список 2-НДФЛ с проверкой обязательных данных (`missingFields`, `ready`) |
+| `POST` | `/payroll/tax-reports/6-ndfl/exports` | `payroll/tax-report/6-ndfl-export` | сформировать XML 6-НДФЛ и сохранить (`201`) |
+| `POST` | `/payroll/tax-reports/2-ndfl/exports` | `payroll/tax-report/2-ndfl-export` | сформировать XML 2-НДФЛ (`201`; неполные данные — `422` `ndfl_employee_data_incomplete`) |
+| `GET` | `/payroll/tax-reports/exports` | `payroll/tax-report/export/index` | реестр сохранённых выгрузок |
+| `GET` | `/payroll/tax-reports/exports/{id}` | `payroll/tax-report/export/view` | метаданные выгрузки |
+| `GET` | `/payroll/tax-reports/exports/{id}/download` | `payroll/tax-report/export/download` | повторное скачивание XML |
+
+Обязательные данные 2-НДФЛ: ИНН из активного документа сотрудника вида `inn`
+(10/12 цифр), `birthDate`, `address`, валидный статус и коды доходов; при
+критическом пропуске экспорт возвращает `422` со списком сотрудников и
+`missingFields`. Никакой автоматической отправки в ФНС/СФР/банки/EDO нет: только
+предпросмотр, XML/CSV/JSON и локальные выгрузки. UI: вкладка «Отчётность НДФЛ»
+на `#/payroll` (6-НДФЛ, 2-НДФЛ, предупреждения, скачивание XML, реестр
+выгрузок; кнопки отправки отсутствуют).
 
 ---
 
 ## 26. Inventory — товары, склады, движения и закупки
 
-Складской учёт: справочник номенклатуры, склады, складские движения (приход,
-расход, инвентаризация), остатки по парам «товар + склад», оценка запасов по
-скользящей средней, заявки на закупку и партии закупок. Остаток **не хранится** —
-он всегда вычисляется из движений, поэтому правка или удаление движения обязаны
-оставлять его неотрицательным на любую дату. Суммы — целыми числами в копейках.
+Складской учёт: расширенный справочник номенклатуры (артикул, коды, штрихкоды,
+маркировка, НДС, весовой/серийный учёт, папки, минимальный остаток), склады,
+складские движения (приход, расход, инвентаризация, поставка, отгрузка,
+перемещение, списание, ввод остатков, возвраты поставщику/от покупателя),
+постоянные остатки и резервы по парам «товар + склад», оценка запасов по
+скользящей средней, обороты, заявки на закупку и партии закупок. Остаток
+хранится в `stocks` и изменяется **только** транзакционно вместе с движением;
+историческая целостность по датам также проверяется по движениям. Суммы — целыми
+числами в копейках.
 
 ### 26.1. Товар
 
@@ -4352,6 +5004,22 @@ Idempotency-Replayed: true
 | `sku` | string (≤ 64) | артикул, уникален глобально; пробелы по краям обрезаются |
 | `name` | string (≤ 255) | наименование |
 | `unit` | string (≤ 16) | единица измерения, по умолчанию `шт` |
+| `uom` | string (≤ 16) | алиас единицы измерения (`unit`); при создании/правке можно передать `uom` |
+| `article` | string (≤ 255) \| null | артикул поставщика |
+| `code` | string (≤ 64) \| null | код товара |
+| `barcodes` | string[] | штрихкоды, по умолчанию `[]` |
+| `isWeighted` | bool | весовой товар, по умолчанию `false` |
+| `isSerialTrackable` | bool | учёт по сериям, по умолчанию `false` |
+| `trackingType` | string \| null | тип маркировки: `NOT_TRACKED`, `FOOD_SUPPLEMENT`, `MEDICAL_DEVICES`, `PET_FOOD`, `AUTO_FLUIDS`, `GROCERY`, `CHEMISTRY` |
+| `vatEnabled` | bool | учитывать ли НДС, по умолчанию `true` |
+| `folderId` | int \| null | папка товаров (`product_folders`) |
+| `salePrices` | array | цены по типам: `[{"priceTypeId": int\|null, "value": int}]` (копейки) |
+| `description` | string \| null | описание |
+| `minStock` | int ≥ 0 \| null | минимальный остаток |
+| `quantity` | int | суммарный остаток по всем складам (вычисляемое, только чтение) |
+| `reserveQuantity` | int | суммарный резерв по всем складам (вычисляемое) |
+| `availableQuantity` | int | суммарно доступно (`quantity - reserveQuantity`, вычисляемое) |
+| `writeOffStock` | bool | списывать ли товар со склада при реализации сделки; по умолчанию `true`; `false` для цифровых товаров |
 | `costPrice` | int ≥ 0 | себестоимость (используется как входная цена прихода без `unitCost` и для оценки первой поставки) |
 | `salePrice` | int ≥ 0 | цена продажи (для справки, в P&L не участвует) |
 | `vatRate` | int 0..100 \| null | ставка НДС, `null` — не облагается |
@@ -4360,6 +5028,12 @@ Idempotency-Replayed: true
 
 `vatRate: null` снимает ставку; **отсутствие** поля в `PATCH` ставку не трогает
 (значение читается через `array_key_exists`, а не `isset`).
+
+При создании/правке товара можно передать `warehouseId` и `quantity`
+(целое ≥ 0): при создании положительное количество проводится движением `enter`,
+при правке разница с текущим остатком выбранного склада — движением `inventory`
+(с комментарием «Корректировка из карточки товара»). Без `warehouseId`
+количество не меняется; отрицательное значение — `422`.
 
 ### 26.2. Маршруты товаров
 
@@ -4370,6 +5044,11 @@ Idempotency-Replayed: true
 | `GET` | `/products/{id}` | карточка |
 | `PATCH` | `/products/{id}` | изменить (хотя бы одно поле) |
 | `DELETE` | `/products/{id}` | удалить (`409`, если есть движения) |
+| `GET` | `/product-folders` | список папок товаров, фильтр `parentId` |
+| `POST` | `/product-folders` | создать папку (`201`): `name`, `parentId?`, `externalId?` |
+| `GET` | `/product-folders/{id}` | карточка папки |
+| `PATCH` | `/product-folders/{id}` | изменить папку |
+| `DELETE` | `/product-folders/{id}` | удалить папку (с вложенными — `422`) |
 
 ### 26.3. Склад
 
@@ -4378,6 +5057,9 @@ Idempotency-Replayed: true
 | `id` | int | идентификатор |
 | `name` | string (≤ 255) | наименование, уникально; пробелы по краям обрезаются |
 | `address` | string (≤ 500) \| null | адрес; пустая строка в `PATCH` очищает |
+| `code` | string (≤ 64) \| null | код склада |
+| `isActive` | bool | активность склада, по умолчанию `true` |
+| `legalEntityId` | int \| null | юрлицо склада |
 | `createdAt`, `updatedAt` | datetime | |
 
 | Метод | Путь | Назначение |
@@ -4393,14 +5075,18 @@ Idempotency-Replayed: true
 | Поле | Тип | Описание |
 |------|-----|----------|
 | `id` | int | идентификатор |
-| `productId`, `warehouseId` | int | товар и склад |
-| `type` | `in`\|`out`\|`adjustment` | приход / расход / инвентаризация |
-| `quantity` | int | количество; `in`/`out` — строго положительные, `adjustment` — знаковая разница «факт − учёт» |
-| `signedQuantity` | int | количество со знаком: `in` +, `out` −, `adjustment` — как задано |
-| `unitCost` | int > 0 \| null | входная цена единицы; для `in` обязательна — иначе берётся `costPrice` товара, и если он `0`, приход отклоняется (`422`) |
+| `productId`, `warehouseId` | int | товар и склад-источник |
+| `toWarehouseId` | int \| null | склад-получатель; обязателен для `move` |
+| `type` | string | `in` / `out` / `adjustment` (совместимость) + `supply`, `demand`, `move`, `loss`, `enter`, `inventory`, `purchase_return`, `sales_return` |
+| `quantity` | int | количество; приходные/расходные типы — положительные, `adjustment`/`inventory` допускают знак |
+| `signedQuantity` | int | количество со знаком: приходные типы +, расходные −, `adjustment`/`inventory` — как задано |
+| `unitCost` | int ≥ 0 \| null | себестоимость единицы (алиас `cost`); для старого `in` обязательна и > 0, иначе берётся `costPrice` товара |
 | `totalCost` | int | `signedQuantity × unitCost` |
 | `date` | date `Y-m-d` | дата движения (по умолчанию сегодня) |
 | `transactionId` | int \| null | связь с операцией |
+| `documentId`, `documentNumber` | int \| null, string (≤ 64) \| null | связанный документ и его номер |
+| `comment` | string \| null | комментарий |
+| `dealId` | int \| null | сделка, по которой создано движение (списание/возврат реализации) |
 | `createdAt` | datetime | |
 
 | Метод | Путь | Назначение |
@@ -4411,6 +5097,20 @@ Idempotency-Replayed: true
 | `PATCH` | `/stock-movements/{id}` | изменить; `adjustment` не редактируется (`409`) |
 | `DELETE` | `/stock-movements/{id}` | удалить (`409`), если без него остаток уходит в минус |
 | `GET` | `/stock/balances` | остатки: фильтры `warehouseId`, `asOf` (по дням, до `asOf` включительно) |
+| `GET` | `/inventory/stock` | постоянные остатки (`stocks`), фильтры `warehouseId`, `productId` |
+| `GET` | `/inventory/stock/{productId}/{warehouseId}` | остаток одной пары товар+склад |
+| `GET` | `/inventory/movements` | список движений (постраничный): фильтры `productId`, `warehouseId`, `type`, `from`, `to` |
+| `POST` | `/inventory/movements` | создать движение любого типа (`201`); нехватка остатка/валидация — `422` |
+| `GET` | `/inventory/movements/{id}` | карточка движения |
+| `POST` | `/inventory/reserve` | зарезервировать `{productId, warehouseId, quantity}` (`reserve + quantity ≤ quantity остатка`) |
+| `POST` | `/inventory/unreserve` | снять резерв `{productId, warehouseId, quantity}` |
+| `GET` | `/inventory/turnover` | обороты по товарам/складам: фильтры `productId`, `warehouseId`, `from`, `to` |
+
+Новые `/inventory/*` методы возвращают `422` при нехватке остатка (в отличие от
+старого `/stock-movements`, сохраняющего `409`). `POST /inventory/movements`
+поддерживает `Idempotency-Key`. `demand` списывает остаток и одновременно
+уменьшает резерв (не более списанного количества); `move` уменьшает остаток
+склада-источника и увеличивает остаток `toWarehouseId`.
 
 **Правила целостности остатка:**
 
@@ -4423,6 +5123,42 @@ Idempotency-Replayed: true
 - отрицательное изменение (`adjustment`) считается от остатка на дату
   операции; положительное — по текущей средней цене, а при нулевом остатке по
   `costPrice` товара.
+
+### 26.4.1. Постоянные остатки, резервы и обороты
+
+Таблица `stocks` хранит по одной строке на пару `(productId, warehouseId)`:
+`quantity` (общий остаток), `reserve` (резерв), вычисляемый `available =
+quantity - reserve`, и `minStock` (минимальный остаток). `quantity` меняется
+только вместе с движением в одной транзакции; резерв — операциями
+`/inventory/reserve` и `/inventory/unreserve`. Нельзя зарезервировать больше
+свободного остатка или снять больше зарезервированного — `422`.
+
+`GET /inventory/turnover` возвращает строки по парам товар+склад:
+`openingQuantity` (остаток на начало периода), `incomingQuantity`,
+`outgoingQuantity`, `closingQuantity` (остаток на конец периода). Период
+включительный, `from`/`to` в формате `Y-m-d`; если `from > to` — `422`.
+
+RBAC: manager/admin имеют полный доступ к `/inventory/*` и `/product`/`/warehouse`;
+accountant имеет только чтение новых `/inventory/stock`, `/inventory/movements`,
+`/inventory/turnover`. Старые справочники `/products` и `/warehouses` для
+accountant по-прежнему закрыты.
+
+### Реализация сделок и списание со склада
+
+Сделка может иметь `warehouseId` (склад списания) и вычисляемое `stockWrittenOffAt`.
+При переходе сделки в стадию с группой `won` (создание сразу в `won`, `PATCH /deals/{id}`
+со сменой стадии, `moveToStage`, автоматизация):
+- позиции с `productId` требуют целого положительного количества (`quantity`), иначе `422`;
+- требуется `warehouseId` (если есть товарные позиции), иначе `422`;
+- по каждой товарной позиции создаётся движение `demand` с `dealId` и `documentNumber=DEAL-{id}`;
+- при нехватке остатка операция откатывается, сделка остаётся в прежней стадии (`422`);
+- повторный `won` не создаёт дублей.
+
+При возврате из `won` в `open`/`lost` создаются обратные движения `sales_return`
+на ранее списанные количества, `stockWrittenOffAt` очищается; при повторной
+реализации остаток списывается снова. Пока сделка реализована, изменение её
+складских позиций и склада запрещено (`422`) — сначала верните сделку из `won`.
+При удалении реализованной сделки остаток возвращается.
 
 ### 26.5. Оценка запасов
 
@@ -4727,9 +5463,10 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 ### Налоговый календарь
 
 Поддерживаются 4 режима: `usn_income`, `usn_income_expense`, `patent`, `osno`.
-Правила (`tax_calendar_rules`) заполняются сидами; при пустых правилах
-`dueDates` и `obligations` пусты, ошибки нет. Без активного профиля
-используется дефолт `usn_income`/6%.
+Правила (`tax_calendar_rules`) заполняются идемпотентной миграцией базовыми
+правилами (19, `TaxCalendarRuleDefaults`; `db:seed` использует тот же
+справочник). При пустых правилах `dueDates` и `obligations` пусты, ошибки нет.
+Без активного профиля используется дефолт `usn_income`/6%.
 
 `GET /tax/calendar?year=&status=&upcoming=` — постраничный список; сохранены
 старые ключи `year`/`dueDates`, добавлены `obligations`, `total`, `upcoming`.
@@ -4737,8 +5474,9 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 использует виджет дашборда «Ближайшие налоги (30 дней)».
 
 `POST /tax/calendar/generate` (`Idempotency-Key`) — идемпотентная генерация по
-активным профилям; тело `{year, profile_id?}`. Сумма берётся из
-`TaxService::calculate` за период; `0` → `null`, копейки.
+активным профилям; тело `{year, profile_id?}`; ответ
+`{year, created, skipped}` (повторный запуск возвращает `created: 0`).
+Сумма берётся из `TaxService::calculate` за период; `0` → `null`, копейки.
 
 `POST /tax/obligations` (`Idempotency-Key`), `GET/PATCH/DELETE
 /tax/obligations/{id}`, `POST /tax/obligations/{id}/pay` (транзакция должна быть
@@ -6615,7 +7353,7 @@ Update без сообщения (подписка, реакция) → `{ok: tr
 |---|---|---|
 | `provider` | string | Какого мессенджера касаются `botToken`/`enabled` |
 | `enabled` | integer | `1` — включить, `0` — выключить |
-| `botToken` | string | Токен бота; `""` — удалить. Хранится зашифрованным (`SecretBox`, мастер-ключ `BANK_CREDENTIALS_MASTER_KEY`) |
+| `botToken` | string | Токен бота; `""` — удалить. Хранится зашифрованным (`SecretBox`, мастер-ключ `CREDENTIALS_MASTER_KEY`) |
 | `defaultWalletId` | integer\|null | Кошелёк по умолчанию; несуществующий → `422` |
 | `defaultDirection` | string | `expense` \| `income` |
 | `allowedChatIds` | array\<string\> | Разрешённые чаты; пустой массив снимает ограничение |
@@ -7329,14 +8067,14 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 При миграции старые описания вида `Тип: Звонок · Время: 10:00` переносятся в
 `tasks.type_id`, текст `description` не меняется; неизвестные метки дают `null`.
 
-Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
+`assignees` (`[{id, name}]` в порядке назначения), а legacy-поля `assigneeId`/`assigneeName` — первый исполнитель; `assigneeId` остаётся основным исполнителем и синхронизируется с первым элементом списка. Поля задачи: `id`, `title`, `description`, `status` (`todo|in_progress|review|done|cancelled` — legacy-поле, синхронизируется со стадией), `stageId`, `stage` (`{id, workspaceId, name, color, sortOrder}|null`), `priority` (`low|normal|high|urgent`), `dueDate`, `completedAt`, `assigneeId`, `assigneeName`, `assignees`, `authorId`, `projectId`, `counterpartyId`, `documentId`, `legalEntityId`, `typeId`, `taskTypeId`, `taskType` (`{id, name, color, isActive}|null`), `workspaceId`, `workspaceName`, `boardPosition`, timestamps.
 
 ### Рабочие пространства задач
 
 Пространства общие для всей компании (`task_workspaces`): `id`, `name`
 (до 128, уникально без учёта регистра), `description` (до 500), `color`
-(`#RRGGBB`), `sortOrder`, `isDefault`, `tasksCount` (активные задачи),
-`createdAt`, `updatedAt`. Миграция создаёт дефолтное пространство «Общие
+(`#RRGGBB`), `sortOrder`, `isDefault`, `doneStageId`, `cancelledStageId`,
+`tasksCount` (активные задачи), `createdAt`, `updatedAt`. Миграция создаёт дефолтное пространство «Общие
 задачи» и переносит в него существующие задачи; `db:seed` идемпотентно
 восстанавливает дефолтное. Ровно одно пространство дефолтное: его нельзя
 удалить (`409`), а удаление пространства с активными задачами — `409` с
@@ -7344,9 +8082,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 Пространство задачи меняется через `PATCH /tasks/{id}` (`workspaceId`,
 алиас `workspace_id`); при создании без пространства задача попадает в
 дефолтное. `GET /tasks` и `GET /tasks/board` принимают фильтр `workspaceId`.
-`mine=assignee` — задачи, где текущий пользователь строго исполнитель (не
-автор), без фильтра по пространству; прежний `mine=1` (исполнитель или автор)
-сохранён для проектной вкладки.
+`mine=assignee` — задачи, где текущий пользователь является исполнителем (включая `task_assignees` и legacy `assignee_id`), либо участником проекта-владельца задачи в любой проектной роли (`manager`, `member`, `viewer`), без фильтра по пространству. Прежний `mine=1` (исполнитель или автор) также включает задачи проектов, где пользователь состоит в команде. Видимость задач синхронизирована с этим правилом: участник проекта может открыть задачу и видеть её вне фильтра. Руководитель проекта (проектная роль `manager`) может редактировать его задачи наряду с автором, исполнителем, admin и manager; `member` и `viewer` — только читать. `GET /tasks` и `GET /tasks/board` возвращают для задач всех пространств одинаковый набор полей, включая `assignees` и legacy `assigneeId`/`assigneeName`.
 
 | Метод | Путь | Право |
 |-------|------|-------|
@@ -7355,10 +8091,44 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | PATCH | `/task-workspaces/{id}` | `task-workspace/update` (admin) |
 | DELETE | `/task-workspaces/{id}` | `task-workspace/delete` (admin) |
 
+### Стадии задач
+
+У каждого рабочего пространства свой набор стадий канбана (`task_stages`):
+`id`, `workspaceId`, `name` (до 128, уникально без учёта регистра в пределах
+пространства), `color` (`#RRGGBB`), `sortOrder`, `tasksCount`, timestamps.
+Миграция создаёт в каждом существующем пространстве базовые стадии
+«К выполнению», «В работе», «На проверке», «Готово», «Отменено» и переносит
+задачи по старому `tasks.status`; новое пространство автоматически получает
+тот же набор. `doneStageId`/`cancelledStageId` пространства указывают, какая
+стадия означает завершение/отмену (аналог auto-won/auto-lost воронки CRM).
+
 | Метод | Путь | Право |
 |-------|------|-------|
-| GET | `/tasks` (фильтры, в т.ч. `typeId`, `workspaceId`, `mine=assignee`) | `task/index` |
-| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`, `workspaceId`) | `task/create` |
+| GET | `/task-stages?workspaceId={id}` | `task-stage/index` (admin, manager, accountant) |
+| POST | `/task-stages/reorder` (`workspaceId`, `stageIds`) | `task-stage/reorder` (admin, `Idempotency-Key`) |
+| POST | `/task-stages` (201, `Idempotency-Key`) | `task-stage/create` (admin) |
+| PATCH | `/task-stages/{id}` | `task-stage/update` (admin) |
+| DELETE | `/task-stages/{id}` | `task-stage/delete` (admin) |
+
+Дубликат имени в пространстве — `409`; удаление используемой задачи стадии
+или последней стадии пространства — `409`; `reorder` требует полный список id
+стадий пространства, иначе `422`. При удалении стадии указатели
+`doneStageId`/`cancelledStageId`, ссылавшиеся на неё, обнуляются.
+`POST /tasks` принимает `stageId` (по умолчанию первая стадия пространства);
+`PATCH /tasks/{id}` — `stageId`; при смене `workspaceId` без `stageId` задача
+переезжает на первую стадию нового пространства. `POST /tasks/{id}/move` и
+`POST /tasks/bulk-status` принимают `stageId` (а также legacy `status` для
+обратной совместимости). `complete` переводит в `doneStageId` и ставит
+`completedAt`, `reopen` — на первую стадию пространства; повторный
+`complete`/`reopen` вне ожидаемого состояния — `409`. Legacy-поле `status`
+синхронизируется: стадия завершения → `done`, отмены → `cancelled`, первая
+стадия → `todo`, остальные → `in_progress` (для фильтров старого API и
+контрольных виджетов).
+
+| Метод | Путь | Право |
+|-------|------|-------|
+| GET | `/tasks` (фильтры, в т.ч. `typeId`, `workspaceId`, `stageId`, `mine=assignee`) | `task/index` |
+| POST | `/tasks` (201, `Idempotency-Key`, опционально `typeId`, `workspaceId`, `stageId`) | `task/create` |
 | POST | `/tasks/bulk-status` (до 200, `Idempotency-Key`) | `task/bulk-status` |
 | GET | `/tasks/board` | `task/board` |
 | GET | `/tasks/controls/overdue|stale|due-soon` | `task/controls/*` |
@@ -7366,8 +8136,16 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | POST | `/tasks/{id}/restore|move|complete|reopen|assign` | `task/restore|move|complete|reopen|assign` |
 
 `POST/PATCH /tasks` принимает опциональный `typeId` (для обратной совместимости
-без типа задача создаётся с `null`). Доска, контроли и лента сделки отдают
-`taskTypeId`/`taskType`; в ленте ключ `type` остаётся признаком элемента (`task`).
+без типа задача создаётся с `null`). Несколько исполнителей задаются массивом
+`assigneeIds` (приоритет над legacy `assignee_id`/`assigneeId`); дубликаты
+дедуплицируются с сохранением порядка, несуществующий пользователь даёт `422`.
+Пустой `assigneeIds: []` допустим и очищает исполнителей; отсутствие полей
+исполнителей в `PATCH` оставляет список без изменений. `POST /tasks/{id}/assign`
+также принимает `assigneeIds` или legacy `assignee_id`. Все изменения синхронизируют
+`tasks.assignee_id` с первым исполнителем (или `null`) в одной транзакции с
+`task_assignees`; миграция `20270110.120000_0_default_add_task_assignees`
+бэкфилит прежние `assignee_id`. Доска, контроли и лента сделки отдают
+`taskTypeId`/`taskType` и `assignees`; в ленте ключ `type` остаётся признаком элемента (`task`).
 Композеры задач в сделке, проекте, контакте и подзадачах отправляют `typeId`;
 лента сделки показывает `taskType`, а для старых задач без `type_id` —
 legacy-метку `Тип: …` из описания (текст описания не перезаписывается).
@@ -7377,7 +8155,7 @@ legacy-метку `Тип: …` из описания (текст описани
 `GET /task-types`, не открывает другие вкладки и не даёт прав на
 `task-type/create|update|delete`.
 
-Доска группирует `todo → in_progress → review → done → cancelled`, внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{status, boardPosition?}`; без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` ставит `status=done` и `completed_at=today`; повторный — `409`. `reopen` — только из `done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
+Доска группирует задачи по стадиям пространства (`columns` — объект с ключами-`stageId`), внутри — явный `board_position ASC, id ASC`. `POST /tasks/{id}/move` принимает `{stageId, boardPosition?}` (и legacy `status`); без `boardPosition` задача встаёт в конец целевой колонки, позиции пересчитываются в одной транзакции (`SELECT ... FOR UPDATE`). `complete` переводит задачу в `doneStageId`, ставит `completedAt` (legacy `status=done`); повторный — `409`. `reopen` — только из завершённой стадии/`done`, иначе `409`. `task:scan [--as-of=] [--due-days=3]` публикует `task.overdue`/`task.due_soon`.
 
 На дашборде отображается виджет «Просроченные задачи (N)» с дополнительными счётчиками «Без движения» и «Скоро срок» (источники — `/tasks/controls/overdue|stale|due-soon`).
 
@@ -7727,7 +8505,8 @@ GET /deals?pipelineId=1&stageId=2&page=1&perPage=50&legalEntityId=&fresh=1&mine=
 | Контрагенты | полный | чтение | чтение + сверка |
 | Договоры, счета, плановые платежи | полный | полный | чтение, PDF, платежи по счетам |
 | Отчёты (`report/*`) | полный | рабочие (P&L/EBITDA, ОСВ, карточка, прогноз, аномалии, клиенты) | полный |
-| Экспорт в 1С, валюты, НДС, зарплата, налоги | полный | — | полный |
+| Экспорт в 1С, валюты, НДС, зарплата, налоги | полный | только производственный календарь (`payroll-calendar/*`) | полный |
+| Производственный календарь (`payroll-calendar/*`) | полный | `view`, `update`, `bulk`, `reset`, `sync` (+ `source-preview` по праву `sync`) | чтение (`view`) |
 | Настройки, RBAC, очередь задач | полный | — | — |
 | Банковские подключения | полный | — | чтение провайдеров |
 | Вложения и печатные формы | полный | полный | чтение |
@@ -7913,10 +8692,10 @@ decimal-строка (`"2.5"`), `price`/`amount`/`vatAmount` — копейки.
 исходящие звонки с внутреннего номера.
 
 - `GET /uis/settings` — настройки интеграции (admin). Содержит
-  `webhookConfigured` и `webhookError`; если `APP_MASTER_KEY` не задан,
+  `webhookConfigured` и `webhookError`; если `CREDENTIALS_MASTER_KEY` не задан,
   webhook-URL не генерируется, но настройки открываются без 500;
 - `PATCH /uis/settings` — `{accessToken?, apiEndpoint?, isEnabled?, employeeMap?}`
-  (admin, `accessToken` write-only). Без `APP_MASTER_KEY` сохранение токена
+  (admin, `accessToken` write-only). Без `CREDENTIALS_MASTER_KEY` сохранение токена
   возвращает 422 с пояснением;
 - `POST /uis/settings/test` — проверка подключения через `get.employees`
   (admin, без звонка);

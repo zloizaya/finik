@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { today } from '../../../shared/lib/date';
 import { triggerBlobDownload } from '../../../shared/lib/download';
 import { errorToMessage } from '../../../shared/lib/form';

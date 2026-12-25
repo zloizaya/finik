@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../../test/render';
 import type { Employee } from '../../entities/employee';
 import { asKopecks } from '../../shared/lib/money';
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
   useEmployeeQuery: vi.fn(),
   useAuditLogsQuery: vi.fn(),
+  useAbsencesQuery: vi.fn(),
 }));
 
 vi.mock('../../features/auth/model/auth-store', () => ({
@@ -31,6 +32,16 @@ vi.mock('../../features/payroll/api/payroll-api', () => ({
 
 vi.mock('../../features/audit/api/audit-api', () => ({
   useAuditLogsQuery: mocks.useAuditLogsQuery,
+}));
+
+vi.mock('../../features/payroll/ui/sick-leaves-panel', () => ({
+  SickLeavesPanel: ({ employeeId }: { employeeId: number }) => (
+    <div data-qa="employee-sick-leaves-panel">Больничные сотрудника #{employeeId}</div>
+  ),
+}));
+
+vi.mock('../../features/absences/api/absences-api', () => ({
+  useAbsencesQuery: mocks.useAbsencesQuery,
 }));
 
 vi.mock('../../features/payroll/ui/employee-form-modal', () => ({
@@ -99,8 +110,17 @@ describe('EmployeeDetailPage', () => {
     window.location.hash = '#/employees/7';
     mocks.useEmployeeQuery.mockReset();
     mocks.useAuditLogsQuery.mockReset();
+    mocks.useAbsencesQuery.mockReset();
     mocks.useEmployeeQuery.mockReturnValue(employeeQuery(EMPLOYEE));
     mocks.useAuditLogsQuery.mockReturnValue(auditQuery());
+    mocks.useAbsencesQuery.mockReturnValue({
+      data: [],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    });
   });
 
   it('shows personal, work and payroll sections and sets the page title', async () => {
@@ -179,6 +199,60 @@ describe('EmployeeDetailPage', () => {
       { entityType: 'employee', entityId: '7', perPage: 10 },
       true,
     );
+  });
+
+  it('links to payroll filtered by employee and shows absences tab on demand', () => {
+    mocks.useAbsencesQuery.mockReturnValue({
+      data: [
+        {
+          id: 3,
+          employeeId: 7,
+          employeeName: 'Иванов Иван Иванович',
+          typeId: 1,
+          typeName: 'Отпуск',
+          color: '#4CAF50',
+          startDate: '2026-12-01',
+          endDate: '2026-12-05',
+          comment: 'Плановый',
+          createdByUserId: null,
+          createdByName: null,
+          createdAt: '2026-11-01 10:00:00',
+          updatedAt: null,
+          deletedAt: null,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+
+    renderWithProviders(<EmployeeDetailPage />);
+
+    const payrollLink = screen.getByRole('link', { name: 'Начисления сотрудника' });
+    expect(payrollLink).toHaveAttribute('href', '#/payroll?employeeId=7');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Отсутствия' }));
+
+    expect(mocks.useAbsencesQuery).toHaveBeenCalledWith({ employeeId: 7 }, true);
+    expect(screen.getByText('Отпуск')).toBeInTheDocument();
+    expect(screen.getByText(/01\.12\.2026 — 05\.12\.2026/)).toBeInTheDocument();
+    expect(screen.getByText('Плановый')).toBeInTheDocument();
+  });
+
+  it('shows the sick leaves tab only with payroll/sick-leave read permission', () => {
+    mocks.roles = ['accountant'];
+    mocks.permissions = [];
+
+    const { unmount } = renderWithProviders(<EmployeeDetailPage />);
+    expect(screen.queryByRole('tab', { name: 'Больничные' })).toBeNull();
+    unmount();
+
+    mocks.permissions = ['payroll/sick-leave/index'];
+    renderWithProviders(<EmployeeDetailPage />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Больничные' }));
+    expect(screen.getByText('Больничные сотрудника #7')).toBeInTheDocument();
   });
 
   it('renders audit records for admin', () => {

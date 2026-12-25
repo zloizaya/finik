@@ -177,7 +177,7 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
   `GET_STATEMENT_ACCOUNT` и `PAY_DOC_RU` запрашиваются при получении
   `refresh_token` в ссылке авторизации.
 - Учётные данные шифруются sodium secretbox, master key —
-  `BANK_CREDENTIALS_MASTER_KEY` (общий `App\Shared\Security\SecretBox`).
+  `CREDENTIALS_MASTER_KEY` (общий `App\Shared\Security\SecretBox`).
 - Дедупликация операций — **только** по unique `(bank_connection_id,
   external_operation_id)` в `bank_statement_imports`. Контентной («день+сумма+описание»)
   проверки **нет сознательно** — пропускала бы легитимные одинаковые платежи.

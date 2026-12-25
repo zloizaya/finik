@@ -25,17 +25,6 @@
   padding: 16px;
 }
 
-.filterField {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.filterLabel {
-  font-size: 12px;
-  color: var(--g-color-text-secondary);
-}
-
 .cardTitle {
   margin: 0 0 4px;
   font-size: 15px;
@@ -124,5 +113,194 @@
 
   .tableCard {
     overflow-x: auto;
+  }
+}
+
+/* Reports redesign: unified filters, KPI, tables, methodology. */
+.tabsScroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.tabsScroll .tabs {
+  min-width: max-content;
+}
+
+.filterCard {
+  padding: var(--g-spacing-4);
+}
+
+.filterHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  margin-bottom: var(--g-spacing-3);
+}
+
+.filterTitleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.resetAnchor {
+  display: inline-flex;
+}
+
+.filterGrid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--g-spacing-3);
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.filterLabel {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.blockHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4) var(--g-spacing-4) var(--g-spacing-2);
+}
+
+.blockHeader .cardTitle {
+  margin-bottom: var(--g-spacing-1);
+}
+
+.blockHeader .cardCaption {
+  margin-bottom: 0;
+}
+
+.tableScroll {
+  overflow: auto;
+  max-height: 70vh;
+}
+
+.tableScroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--g-color-base-background);
+}
+
+.totalRow {
+  font-weight: 600;
+}
+
+.totalRow td {
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.emptyCell {
+  color: var(--g-color-text-secondary);
+}
+
+.hintText {
+  display: inline-block;
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+  cursor: help;
+  border-bottom: 1px dotted var(--g-color-line-generic);
+}
+
+.footnote {
+  display: block;
+  padding: var(--g-spacing-2) var(--g-spacing-4);
+}
+
+.methodology {
+  margin: 0 var(--g-spacing-4) var(--g-spacing-4);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.methodologySummary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--g-color-text-primary);
+}
+
+.methodologyList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin: var(--g-spacing-2) 0 0;
+  padding-inline-start: var(--g-spacing-4);
+}
+
+.kpiCard {
+  padding: var(--g-spacing-4);
+}
+
+.kpiHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.kpiTitleBlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.kpiAmount {
+  margin-top: var(--g-spacing-2);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 32px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.kpiAmountSuccess {
+  color: var(--g-color-text-positive);
+}
+
+.kpiAmountDanger {
+  color: var(--g-color-text-danger);
+}
+
+.kpiMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  margin-top: var(--g-spacing-2);
+}
+
+@media (max-width: 767px) {
+  .filterGrid {
+    flex-direction: column;
+  }
+
+  .filterField {
+    max-width: none;
+    width: 100%;
+  }
+
+  .kpiAmount {
+    font-size: 26px;
   }
 }

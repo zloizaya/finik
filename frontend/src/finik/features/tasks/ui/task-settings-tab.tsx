@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import { Button, Label, Table, Text } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { CirclePause, CirclePlay, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';
@@ -23,11 +23,12 @@ import {
   useTaskTypesQuery,
   useUpdateTaskTypeMutation,
 } from '../api/tasks-api';
+import { TaskStageSettingsTab } from './task-stage-settings-tab';
 import { TaskTypeFormModal } from './task-type-form-modal';
 import { TaskWorkspaceSettingsTab } from './task-workspace-settings-tab';
 import styles from './task-types-settings.module.css';
 
-type TaskSettingsSubtab = 'types' | 'workspaces';
+type TaskSettingsSubtab = 'types' | 'workspaces' | 'stages';
 
 /** Настройки → Задачи: типы задач и рабочие пространства. */
 export function TaskSettingsTab() {
@@ -41,11 +42,18 @@ export function TaskSettingsTab() {
         items={[
           { id: 'types', title: 'Типы задач' },
           { id: 'workspaces', title: 'Пространства' },
+          { id: 'stages', title: 'Стадии' },
         ]}
         onSelectTab={(tabId) => setSubtab(tabId as TaskSettingsSubtab)}
         qa="task-settings-subtabs"
       />
-      {subtab === 'types' ? <TaskTypesSettings /> : <TaskWorkspaceSettingsTab />}
+      {subtab === 'types' ? (
+        <TaskTypesSettings />
+      ) : subtab === 'workspaces' ? (
+        <TaskWorkspaceSettingsTab />
+      ) : (
+        <TaskStageSettingsTab />
+      )}
     </div>
   );
 }

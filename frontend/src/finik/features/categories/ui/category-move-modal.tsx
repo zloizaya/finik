@@ -22,13 +22,14 @@ import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, Loader, Select, Text } from '@gravity-ui/uikit';
-import type { SelectOption } from '@gravity-ui/uikit';
+import { Loader, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import type { Category, CategoryNode } from '../../../entities/category';
+import type { Category } from '../../../entities/category';
 import { buildCategoryTree, collectDescendantIds } from '../../../entities/category';
 import { useAllCategoriesQuery, useMoveCategoryMutation } from '../api/category-api';
+import { CategorySelect } from './category-select';
 import styles from './category-move-modal.module.css';
 
 const moveSchema = z.object({
@@ -67,23 +68,10 @@ function MoveCategoryForm({ category, onClose }: { category: Category; onClose: 
     defaultValues: { parentId: String(category.parentId ?? '') },
   });
 
-  const parentOptions = useMemo<SelectOption[]>(() => {
+  const forbiddenIds = useMemo(() => {
     const tree = buildCategoryTree(allQuery.data ?? []);
-    // Own subtree is forbidden: moving into it would create a cycle (API 422).
-    const forbiddenSubtree = collectDescendantIds(tree, category.id);
-    const options: SelectOption[] = [{ value: '', content: 'В корень' }];
-    const walk = (nodes: CategoryNode[], depth: number): void => {
-      for (const node of nodes) {
-        if (node.type !== category.type) continue;
-        if (node.id === category.id || forbiddenSubtree.has(node.id)) continue;
-        const prefix = depth > 0 ? '\u2014\u00A0'.repeat(depth) : '';
-        options.push({ value: String(node.id), content: `${prefix}${node.name}` });
-        walk(node.children, depth + 1);
-      }
-    };
-    walk(tree, 0);
-    return options;
-  }, [allQuery.data, category]);
+    return new Set([category.id, ...collectDescendantIds(tree, category.id)]);
+  }, [allQuery.data, category.id]);
 
   const currentParentName = useMemo(() => {
     if (category.parentId === null) return 'корень';
@@ -134,12 +122,15 @@ function MoveCategoryForm({ category, onClose }: { category: Category; onClose: 
             <Text variant="body-2" color="secondary">
               Категория «{category.name}», текущий родитель: {currentParentName}
             </Text>
-            <Select
+            <CategorySelect
               label="Новая родительская категория"
-              options={parentOptions}
-              value={[form.watch('parentId')] /* eslint-disable-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately. */}
-              onUpdate={([value]) => form.setValue('parentId', value ?? '')}
-              className={styles.selectField}
+              placeholder="В корень"
+              type={category.type}
+              value={form.watch('parentId') === '' ? null : Number(form.watch('parentId'))}
+              onChange={(next) =>
+                form.setValue('parentId', next === null ? '' : String(next))
+              }
+              excludeIds={forbiddenIds}
               validationState={form.formState.errors.parentId ? 'invalid' : undefined}
               errorMessage={form.formState.errors.parentId?.message}
               qa="category-move-select"

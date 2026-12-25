@@ -19,20 +19,8 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Divider,
-  Flex,
-  Icon,
-  Label,
-  SegmentedRadioGroup,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Divider, Flex, Icon, Label, SegmentedRadioGroup, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ArrowDownToLine, Magnifier, Plus } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import type { DateTime } from '@gravity-ui/date-utils';
@@ -53,27 +41,32 @@ import { useLegalEntityScopeStore } from '../../features/legal-entity/model/lega
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
+  taskAssigneesOf,
   type TaskPriority,
-  type TaskStatus,
 } from '../../entities/task';
 import type { TaskWorkspace } from '../../entities/task-workspace';
 import {
   useCreateTaskMutation,
   useMoveTaskMutation,
   useTaskBoardQuery,
+  useTaskStagesQuery,
   useTaskWorkspacesQuery,
 } from '../../features/tasks/api/tasks-api';
 import {
   useTasksWorkspaceStore,
   type TasksWorkspaceSelection,
 } from '../../features/tasks/model/tasks-workspace-store';
+import { TaskAssigneesSelect, type TaskAssigneeOption } from '../../features/tasks/ui/task-assignees-select';
 import { TaskColumn } from '../../features/tasks/ui/task-column';
 import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
 import styles from './tasks-page.module.css';
 
-const COLUMNS: TaskStatus[] = ['todo', 'in_progress', 'review', 'done', 'cancelled'];
 type TasksView = 'kanban' | 'table';
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Не удалось загрузить стадии';
+}
 
 function taskCountLabel(count: number): string {
   const mod10 = count % 10;
@@ -98,7 +91,7 @@ export function TasksPage() {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [createOpen, setCreateOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<number | null>(null);
-  const [dragOverStatus, setDragOverStatus] = useState<TaskStatus | null>(null);
+  const [dragOverStageId, setDragOverStageId] = useState<number | null>(null);
   const legalEntityId = useLegalEntityScopeStore((s) => s.legalEntityId);
   const selectedWorkspace = useTasksWorkspaceStore((s) => s.selected);
   const setSelectedWorkspace = useTasksWorkspaceStore((s) => s.setSelected);
@@ -155,6 +148,12 @@ export function TasksPage() {
     navigateToTasks({ workspace: id });
   };
 
+  const stagesQuery = useTaskStagesQuery(isMyTasks ? null : currentWorkspace?.id ?? null, {
+    enabled: !isMyTasks && currentWorkspace !== null,
+  });
+  const stages = stagesQuery.data ?? [];
+  const effectiveView: TasksView = isMyTasks ? 'table' : view;
+
   const query = useTaskBoardQuery({
     q: search,
     typeId: typeFilter,
@@ -188,8 +187,17 @@ export function TasksPage() {
     return map;
   }, [meQuery.data, usersQuery.data]);
 
+  const assigneeOptions = useMemo<TaskAssigneeOption[]>(
+    () =>
+      Array.from(assigneeNames.entries()).map(([value, label]) => ({
+        value,
+        label,
+      })),
+    [assigneeNames],
+  );
+
   const allTasks = useMemo(
-    () => COLUMNS.flatMap((status) => board?.columns[status] ?? []),
+    () => Object.values(board?.columns ?? {}).flat(),
     [board],
   );
 
@@ -207,27 +215,28 @@ export function TasksPage() {
       .filter((id): id is number => id !== null),
   );
 
-  const visibleColumns = COLUMNS.filter(
-    (status) =>
-      (status !== 'done' || showDone) && (status !== 'cancelled' || showCancelled),
-  );
+  const visibleColumns = stages.filter((stage) => {
+    if (currentWorkspace?.doneStageId === stage.id && !showDone) return false;
+    if (currentWorkspace?.cancelledStageId === stage.id && !showCancelled) return false;
+    return true;
+  });
 
   const resetDrag = () => {
     setDraggingId(null);
-    setDragOverStatus(null);
+    setDragOverStageId(null);
   };
 
-  const handleDrop = (status: TaskStatus, id: number) => {
+  const handleDrop = (stageId: number, id: number) => {
     resetDrag();
     if (!board) return;
 
-    const sourceStatus = COLUMNS.find((column) =>
+    const sourceStageId = Object.keys(board.columns).find((column) =>
       (board.columns[column] ?? []).some((task) => task.id === id),
     );
-    if (sourceStatus === status) return;
+    if (sourceStageId === undefined || Number(sourceStageId) === stageId) return;
 
     move.mutate(
-      { id, status },
+      { id, stageId },
       {
         onSuccess: () => notifySuccess('Задача перемещена'),
         onError: (error) => notifyError('Не удалось переместить задачу', error.message),
@@ -253,10 +262,12 @@ export function TasksPage() {
     const rows = allTasks.map((task) => [
       String(task.id),
       task.title,
-      TASK_STATUS_LABELS[task.status],
+      task.stage?.name ?? TASK_STATUS_LABELS[task.status],
       TASK_PRIORITY_LABELS[task.priority],
       task.dueDate ?? '',
-      (task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined) ?? '',
+      taskAssigneesOf(task, assigneeNames)
+        .map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`)
+        .join(', '),
     ]);
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n');
     triggerBlobDownload(
@@ -317,17 +328,19 @@ export function TasksPage() {
           />
         </div>
 
-        <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
-          <SegmentedRadioGroup
-            size="m"
-            value={view}
-            onUpdate={(value) => setView(value as TasksView)}
-            qa="tasks-view-switch"
-          >
-            <SegmentedRadioGroup.Option value="kanban" content="Канбан" />
-            <SegmentedRadioGroup.Option value="table" content="Таблица" />
-          </SegmentedRadioGroup>
-        </div>
+        {!isMyTasks ? (
+          <div className={styles.toolbarGroup} role="group" aria-label="Режим отображения">
+            <SegmentedRadioGroup
+              size="m"
+              value={view}
+              onUpdate={(value) => setView(value as TasksView)}
+              qa="tasks-view-switch"
+            >
+              <SegmentedRadioGroup.Option value="kanban" content="Канбан" />
+              <SegmentedRadioGroup.Option value="table" content="Таблица" />
+            </SegmentedRadioGroup>
+          </div>
+        ) : null}
 
         <div className={styles.search}>
           <TextInput
@@ -354,20 +367,24 @@ export function TasksPage() {
           />
         </div>
 
-        {view === 'kanban' ? (
+        {effectiveView === 'kanban' ? (
           <div className={styles.toolbarGroup} role="group" aria-label="Видимость колонок">
-            <Checkbox
-              checked={showDone}
-              onUpdate={setShowDone}
-              content="Показывать завершённые"
-              qa="tasks-toggle-done"
-            />
-            <Checkbox
-              checked={showCancelled}
-              onUpdate={setShowCancelled}
-              content="Показывать отменённые"
-              qa="tasks-toggle-cancelled"
-            />
+            {currentWorkspace?.doneStageId ? (
+              <Checkbox
+                checked={showDone}
+                onUpdate={setShowDone}
+                content="Показывать завершённые"
+                qa="tasks-toggle-done"
+              />
+            ) : null}
+            {currentWorkspace?.cancelledStageId ? (
+              <Checkbox
+                checked={showCancelled}
+                onUpdate={setShowCancelled}
+                content="Показывать отменённые"
+                qa="tasks-toggle-cancelled"
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -377,38 +394,48 @@ export function TasksPage() {
         </Label>
       </div>
 
-      {query.isLoading ? (
+      {query.isLoading || (!isMyTasks && stagesQuery.isLoading) ? (
         <div className={styles.state}>
           <SectionLoader />
         </div>
-      ) : query.isError ? (
+      ) : query.isError || (!isMyTasks && stagesQuery.isError) ? (
         <div className={styles.state}>
-          <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
+          <ErrorState
+            message={
+              query.isError
+                ? query.error.message
+                : errorMessage(stagesQuery.error)
+            }
+            onRetry={() => {
+              if (query.isError) void query.refetch();
+              if (!isMyTasks && stagesQuery.isError) void stagesQuery.refetch();
+            }}
+          />
         </div>
-      ) : view === 'kanban' ? (
+      ) : effectiveView === 'kanban' ? (
         <BoardScroll
           qaPrefix="tasks"
           step={316}
-          refreshKey={`${activeWorkspace}-${showDone}-${showCancelled}-${visibleColumns.length}-${typeFilter ?? 0}-${board?.total ?? 0}`}
+          refreshKey={`${activeWorkspace}-${showDone}-${showCancelled}-${visibleColumns.map((stage) => stage.id).join('-')}-${typeFilter ?? 0}-${board?.total ?? 0}`}
         >
           <div className={styles.board} data-qa="tasks-board">
-            {visibleColumns.map((status) => (
+            {visibleColumns.map((stage) => (
               <TaskColumn
-                key={status}
-                status={status}
-                tasks={board?.columns[status] ?? []}
+                key={stage.id}
+                stage={stage}
+                tasks={board?.columns[String(stage.id)] ?? []}
                 assigneeNames={assigneeNames}
                 draggingId={draggingId}
-                isDragOver={draggingId !== null && dragOverStatus === status}
+                isDragOver={draggingId !== null && dragOverStageId === stage.id}
                 onDragStart={(id) => {
                   setDraggingId(id);
-                  setDragOverStatus(null);
+                  setDragOverStageId(null);
                 }}
                 onDragEnd={resetDrag}
                 onDragOver={() => {
-                  if (dragOverStatus !== status) setDragOverStatus(status);
+                  if (dragOverStageId !== stage.id) setDragOverStageId(stage.id);
                 }}
-                onDrop={(id) => handleDrop(status, id)}
+                onDrop={(id) => handleDrop(stage.id, id)}
                 onEmptyClick={() => setCreateOpen(true)}
               />
             ))}
@@ -450,6 +477,8 @@ export function TasksPage() {
         creating={create.isPending}
         workspaces={workspaces}
         defaultWorkspaceId={defaultWorkspaceId}
+        assigneeOptions={assigneeOptions}
+        canPickAssignees={canListUsers}
         onClose={() => setCreateOpen(false)}
         onCreate={(payload) =>
           create.mutate(payload, {
@@ -491,6 +520,8 @@ function CreateTaskDialog({
   creating,
   workspaces,
   defaultWorkspaceId,
+  assigneeOptions,
+  canPickAssignees,
   onClose,
   onCreate,
 }: {
@@ -498,6 +529,8 @@ function CreateTaskDialog({
   creating?: boolean;
   workspaces: TaskWorkspace[];
   defaultWorkspaceId: number | null;
+  assigneeOptions: TaskAssigneeOption[];
+  canPickAssignees: boolean;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -506,6 +539,8 @@ function CreateTaskDialog({
     due_date?: string | null;
     typeId?: number | null;
     workspaceId?: number | null;
+    stageId?: number | null;
+    assigneeIds?: number[];
   }) => void;
 }) {
   const [title, setTitle] = useState('');
@@ -513,12 +548,22 @@ function CreateTaskDialog({
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [typeId, setTypeId] = useState<number | null>(null);
   const [workspaceId, setWorkspaceId] = useState<number | null>(defaultWorkspaceId);
+  const [stageId, setStageId] = useState<number | null>(null);
   const [dueDate, setDueDate] = useState<DateTime | null>(null);
+  const [assigneeIds, setAssigneeIds] = useState<number[]>([]);
   // Справочник пространств может догрузиться уже после открытия диалога.
   const effectiveWorkspaceId =
     workspaceId !== null && workspaces.some((workspace) => workspace.id === workspaceId)
       ? workspaceId
       : defaultWorkspaceId;
+  const stagesQuery = useTaskStagesQuery(effectiveWorkspaceId, {
+    enabled: open && effectiveWorkspaceId !== null,
+  });
+  const stages = stagesQuery.data ?? [];
+  const effectiveStageId =
+    stageId !== null && stages.some((stage) => stage.id === stageId)
+      ? stageId
+      : (stages[0]?.id ?? null);
 
   const close = () => {
     setTitle('');
@@ -526,7 +571,9 @@ function CreateTaskDialog({
     setPriority('normal');
     setTypeId(null);
     setWorkspaceId(defaultWorkspaceId);
+    setStageId(null);
     setDueDate(null);
+    setAssigneeIds([]);
     onClose();
   };
 
@@ -539,7 +586,9 @@ function CreateTaskDialog({
       priority,
       typeId,
       workspaceId: effectiveWorkspaceId,
+      stageId: effectiveStageId,
       due_date: dueDate ? toApiDate(dueDate) : null,
+      assigneeIds,
     });
   };
 
@@ -611,6 +660,19 @@ function CreateTaskDialog({
                 qa="task-type"
               />
             </div>
+            {canPickAssignees ? (
+              <div className={styles.createField}>
+                <Text variant="caption-2" color="secondary">
+                  Исполнители
+                </Text>
+                <TaskAssigneesSelect
+                  value={assigneeIds}
+                  onChange={setAssigneeIds}
+                  options={assigneeOptions}
+                  qa="task-create-assignees"
+                />
+              </div>
+            ) : null}
             <div className={styles.createField}>
               <Text variant="caption-2" color="secondary">
                 Пространство
@@ -619,15 +681,38 @@ function CreateTaskDialog({
                 size="m"
                 width="max"
                 value={effectiveWorkspaceId === null ? [] : [String(effectiveWorkspaceId)]}
-                onUpdate={(values) =>
-                  setWorkspaceId(values[0] ? Number(values[0]) : null)
-                }
+                onUpdate={(values) => {
+                  setWorkspaceId(values[0] ? Number(values[0]) : null);
+                  setStageId(null);
+                }}
                 placeholder="По умолчанию"
                 qa="task-create-workspace"
               >
                 {workspaces.map((workspace) => (
                   <Select.Option key={workspace.id} value={String(workspace.id)}>
                     {workspace.name}
+                  </Select.Option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.createField}>
+              <Text variant="caption-2" color="secondary">
+                Стадия
+              </Text>
+              <Select
+                size="m"
+                width="max"
+                value={effectiveStageId === null ? [] : [String(effectiveStageId)]}
+                onUpdate={(values) =>
+                  setStageId(values[0] ? Number(values[0]) : null)
+                }
+                placeholder={stages.length === 0 ? 'Нет стадий' : 'Выберите стадию'}
+                disabled={stagesQuery.isLoading || stages.length === 0}
+                qa="task-stage"
+              >
+                {stages.map((stage) => (
+                  <Select.Option key={stage.id} value={String(stage.id)}>
+                    {stage.name}
                   </Select.Option>
                 ))}
               </Select>

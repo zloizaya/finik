@@ -105,8 +105,6 @@ final class ReportService implements ReportServiceInterface
         $expense = 0;
         $incomeByCategory = [];
         $expenseByCategory = [];
-        $incomeByArticle = [];
-        $expenseByArticle = [];
 
         foreach ($totals as $row) {
             // Переводы между своими кошельками в расчёт не входят — конвертировать
@@ -124,11 +122,9 @@ final class ReportService implements ReportServiceInterface
             if ($row->type === Transaction::TYPE_INCOME) {
                 $income += $amount;
                 $this->addToCategoryTotals($incomeByCategory, $row->categoryId, $row->categoryName, $amount);
-                $this->addToArticleTotals($incomeByArticle, $row->articleId, $row->articleName, $amount);
             } else {
                 $expense += $amount;
                 $this->addToCategoryTotals($expenseByCategory, $row->categoryId, $row->categoryName, $amount);
-                $this->addToArticleTotals($expenseByArticle, $row->articleId, $row->articleName, $amount);
             }
         }
 
@@ -150,11 +146,9 @@ final class ReportService implements ReportServiceInterface
                 if ($row->kind === 'receivable') {
                     $income += $amount;
                     $this->addToCategoryTotals($incomeByCategory, null, null, $amount);
-                    $this->addToArticleTotals($incomeByArticle, null, null, $amount);
                 } else {
                     $expense += $amount;
                     $this->addToCategoryTotals($expenseByCategory, null, null, $amount);
-                    $this->addToArticleTotals($expenseByArticle, null, null, $amount);
                 }
             }
         }
@@ -179,8 +173,6 @@ final class ReportService implements ReportServiceInterface
             'taxes' => $ebitda['taxes'],
             'incomeByCategory' => array_values($incomeByCategory),
             'expenseByCategory' => array_values($expenseByCategory),
-            'incomeByArticle' => array_values($incomeByArticle),
-            'expenseByArticle' => array_values($expenseByArticle),
             'methodology' => [
                 'amortizationIncluded' => true,
                 'taxesIncluded' => true,
@@ -697,28 +689,6 @@ final class ReportService implements ReportServiceInterface
         $totals[$key]['amount'] += $amount;
     }
 
-    /**
-     * @param array<int, array{articleId: int|null, articleName: string, amount: int}> $totals
-     */
-    private function addToArticleTotals(
-        array &$totals,
-        ?int $articleId,
-        ?string $articleName,
-        int $amount,
-    ): void {
-        $key = $articleId ?? 0;
-
-        if (!isset($totals[$key])) {
-            $totals[$key] = [
-                'articleId' => $articleId,
-                'articleName' => $articleName ?? 'Без статьи',
-                'amount' => 0,
-            ];
-        }
-
-        $totals[$key]['amount'] += $amount;
-    }
-
     public function receivables(
         DateTimeImmutable $asOf,
         ?string $baseCurrency = null,
@@ -1146,7 +1116,9 @@ final class ReportService implements ReportServiceInterface
 
 
     /**
-     * Отчёт по ФОТ за период: начислено (gross), НДФЛ, страховые взносы, к выплате (net).
+     * Отчёт по ФОТ за период: расчётный гросс (gross), начислено на руки (net),
+     * НДФЛ, страховые взносы, удержания после НДФЛ (deduction), к выплате (payable),
+     * ИТОГО (total = net + НДФЛ + взносы) и полная стоимость ФОТ (totalCost = gross + взносы).
      *
      * В расчёт попадают начисления, период которых пересекается с [from, to] (статус
      * cancelled исключается). Суммы приводятся к базовой валюте по курсу на дату
@@ -1168,6 +1140,9 @@ final class ReportService implements ReportServiceInterface
         $ndfl = 0;
         $contributions = 0;
         $net = 0;
+        $deduction = 0;
+        $payable = 0;
+        $total = 0;
         $paid = 0;
         $calculated = 0;
         $byEmployee = [];
@@ -1181,11 +1156,17 @@ final class ReportService implements ReportServiceInterface
             $ndflBase = $this->toBase($row->ndfl, $currency, $baseCurrency, $date, $rateResolver, $warnings, 0);
             $contributionsBase = $this->toBase($row->contributions, $currency, $baseCurrency, $date, $rateResolver, $warnings, 0);
             $netBase = $this->toBase($row->net, $currency, $baseCurrency, $date, $rateResolver, $warnings, 0);
+            $deductionBase = $this->toBase($row->deduction, $currency, $baseCurrency, $date, $rateResolver, $warnings, 0);
+            $payableBase = $this->toBase($row->payable, $currency, $baseCurrency, $date, $rateResolver, $warnings, 0);
+            $totalBase = $netBase + $ndflBase + $contributionsBase;
 
             $gross += $grossBase;
             $ndfl += $ndflBase;
             $contributions += $contributionsBase;
             $net += $netBase;
+            $deduction += $deductionBase;
+            $payable += $payableBase;
+            $total += $totalBase;
 
             $paid += $row->paidCount;
             $calculated += $row->calculatedCount;
@@ -1199,6 +1180,9 @@ final class ReportService implements ReportServiceInterface
                     'ndfl' => 0,
                     'contributions' => 0,
                     'net' => 0,
+                    'deduction' => 0,
+                    'payable' => 0,
+                    'total' => 0,
                     'payments' => 0,
                 ];
             }
@@ -1207,6 +1191,9 @@ final class ReportService implements ReportServiceInterface
             $byEmployee[$employeeId]['ndfl'] += $ndflBase;
             $byEmployee[$employeeId]['contributions'] += $contributionsBase;
             $byEmployee[$employeeId]['net'] += $netBase;
+            $byEmployee[$employeeId]['deduction'] += $deductionBase;
+            $byEmployee[$employeeId]['payable'] += $payableBase;
+            $byEmployee[$employeeId]['total'] += $totalBase;
             $byEmployee[$employeeId]['payments'] += $row->count;
         }
 
@@ -1226,7 +1213,10 @@ final class ReportService implements ReportServiceInterface
             'ndfl' => $ndfl,
             'contributions' => $contributions,
             'net' => $net,
-            'totalCost' => $net + $contributions,
+            'deduction' => $deduction,
+            'payable' => $payable,
+            'total' => $total,
+            'totalCost' => $gross + $contributions,
             'byEmployee' => array_values($byEmployee),
             'warnings' => $warnings->toArray(),
         ];

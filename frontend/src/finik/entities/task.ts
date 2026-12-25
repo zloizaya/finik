@@ -4,20 +4,31 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
+import { taskStageRefFromApi, type TaskStageRef } from './task-stage';
 import type { TaskTypeRef } from './task-type';
 
 export type TaskStatus = 'todo' | 'in_progress' | 'review' | 'done' | 'cancelled';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export interface TaskAssignee {
+  id: number;
+  name: string | null;
+}
 
 export interface Task {
   id: number;
   title: string;
   description: string | null;
   status: TaskStatus;
+  /** Стадия пространства (аддитивное поле API). */
+  stageId?: number | null;
+  stage?: TaskStageRef | null;
   priority: TaskPriority;
   dueDate: string | null;
   completedAt: string | null;
   assigneeId: number | null;
+  /** Полный список исполнителей (аддитивное поле API). */
+  assignees?: TaskAssignee[];
   authorId: number | null;
   projectId: number | null;
   counterpartyId: number | null;
@@ -43,7 +54,7 @@ export interface Task {
 }
 
 export interface TaskBoard {
-  columns: Record<TaskStatus, Task[]>;
+  columns: Record<string, Task[]>;
   total: number;
 }
 
@@ -65,15 +76,52 @@ export function taskFromApi(raw: Task): Task {
     ...raw,
     dueDate: raw.dueDate === null ? null : raw.dueDate.slice(0, 10),
     assigneeName: raw.assigneeName ?? null,
+    assignees: normalizeTaskAssignees(raw),
     authorName: raw.authorName ?? null,
     entityType: raw.entityType ?? null,
     entityId: raw.entityId ?? null,
+    stageId: raw.stageId ?? null,
+    stage: taskStageRefFromApi(raw.stage),
     typeId,
     taskTypeId: raw.taskTypeId ?? typeId,
     taskType: raw.taskType ?? null,
     workspaceId: raw.workspaceId ?? null,
     workspaceName: raw.workspaceName ?? null,
   };
+}
+
+function normalizeTaskAssignees(raw: {
+  assignees?: TaskAssignee[];
+  assigneeId?: number | null;
+  assigneeName?: string | null;
+}): TaskAssignee[] {
+  if (Array.isArray(raw.assignees)) {
+    return raw.assignees
+      .filter((item): item is TaskAssignee => typeof item?.id === 'number' && item.id > 0)
+      .map((item) => ({ id: item.id, name: item.name ?? null }));
+  }
+  if (raw.assigneeId !== null && raw.assigneeId !== undefined) {
+    return [{ id: raw.assigneeId, name: raw.assigneeName ?? null }];
+  }
+  return [];
+}
+
+/** Список исполнителей с fallback на legacy assigneeId/assigneeName и карту имён. */
+export function taskAssigneesOf(
+  task: Pick<Task, 'assignees' | 'assigneeId' | 'assigneeName'>,
+  assigneeNames?: ReadonlyMap<number, string>,
+): TaskAssignee[] {
+  const list =
+    task.assignees && task.assignees.length > 0
+      ? task.assignees
+      : normalizeTaskAssignees(task);
+  return list.map((assignee) => ({
+    id: assignee.id,
+    name:
+      assignee.name ??
+      assigneeNames?.get(assignee.id) ??
+      (task.assigneeId === assignee.id ? task.assigneeName ?? null : null),
+  }));
 }
 
 /** Идентификатор типа задачи независимо от имени поля в старом ответе. */

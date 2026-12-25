@@ -7,7 +7,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button, Dialog, Label, Loader, Radio, Select, Text, Tooltip } from '@gravity-ui/uikit';
+import { Button, Label, Loader, Radio, Select, Text, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { CreditCard } from '@gravity-ui/icons';
 import { formatKopecks, minorUnitsToInput, parseRublesInput } from '../../../shared/lib/money';
 import { errorToMessage } from '../../../shared/lib/form';

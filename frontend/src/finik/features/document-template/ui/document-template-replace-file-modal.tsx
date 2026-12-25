@@ -19,7 +19,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Dialog, Text } from '@gravity-ui/uikit';
+import { Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { errorToMessage } from '../../../shared/lib/form';
 import { formatFileSize } from '../../../shared/lib/download';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

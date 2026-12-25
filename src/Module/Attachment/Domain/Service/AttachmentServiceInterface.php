@@ -42,6 +42,7 @@ interface AttachmentServiceInterface
         string $entityType,
         string $entityId,
         string $uploadedBy,
+        ?array $meta = null,
     ): Attachment;
 
     /**

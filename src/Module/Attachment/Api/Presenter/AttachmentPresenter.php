@@ -46,6 +46,7 @@ final readonly class AttachmentPresenter implements PresenterInterface
             'mimeType' => $attachment->getMimeType(),
             'size' => $attachment->getSize(),
             'uploadedBy' => $attachment->getUploadedBy(),
+            'meta' => $attachment->getMeta(),
             'createdAt' => $attachment->getCreatedAt()->format(DATE_ATOM),
             'downloadUrl' => '/attachments/' . ($attachment->getId() ?? 0),
         ];

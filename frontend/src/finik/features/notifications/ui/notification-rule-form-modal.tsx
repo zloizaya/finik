@@ -20,7 +20,8 @@ import { useEffect, useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Button, Checkbox, Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors, errorToMessage } from '../../../shared/lib/form';
@@ -45,6 +46,10 @@ const EVENT_LABEL: Record<NotificationEvent, string> = {
   'balance.low': 'Кошелёк: низкий остаток',
   'scheduled.due': 'Плановый платёж: просрочен',
   'contract.expiring': 'Договор: скоро истекает',
+  'employee.document_expiring': 'Сотрудник: истекает документ',
+  'employee.contract_expiring': 'Сотрудник: истекает договор',
+  'employee.probation_ending': 'Сотрудник: конец испытательного срока',
+  'employee.birthday': 'Сотрудник: день рождения',
 };
 
 /** Подстановки, доступные в шаблоне темы (`{key}` из контекста события). */
@@ -64,6 +69,10 @@ const EVENT_PLACEHOLDERS: Record<NotificationEvent, string[]> = {
   'balance.low': ['walletName', 'walletId', 'balance', 'currency'],
   'scheduled.due': ['description', 'paymentId', 'direction', 'amount', 'outstanding', 'dueAt', 'currency'],
   'contract.expiring': ['contractNumber', 'contractId', 'subject', 'validTo', 'daysLeft', 'amount', 'currency'],
+  'employee.document_expiring': ['employeeName', 'employeeId', 'date', 'title', 'documentNumber', 'kindName'],
+  'employee.contract_expiring': ['employeeName', 'employeeId', 'date', 'title', 'contractNumber', 'contractTypeLabel'],
+  'employee.probation_ending': ['employeeName', 'employeeId', 'date', 'title'],
+  'employee.birthday': ['employeeName', 'employeeId', 'date', 'title', 'age'],
 };
 
 /** Порог, который уместен для события (числом, а не точным совпадением). */
@@ -118,6 +127,10 @@ const schema = z.object({
     'balance.low',
     'scheduled.due',
     'contract.expiring',
+    'employee.document_expiring',
+    'employee.contract_expiring',
+    'employee.probation_ending',
+    'employee.birthday',
   ]),
   channel: z.enum(['in_app', 'email', 'telegram', 'webhook']),
   threshold: z.string(),

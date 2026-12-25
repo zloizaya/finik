@@ -33,7 +33,8 @@ use App\Shared\Security\SecretBoxCorruptedException;
  *
  * Криптография вынесена в {@see SecretBox} (Shared) — её же использует модуль
  * Bot для токенов мессенджеров. Здесь только маппинг исключений Bank'а и
- * обратная совместимость по env (`BANK_CREDENTIALS_MASTER_KEY`).
+ * обратная совместимость по env (`CREDENTIALS_MASTER_KEY`, deprecated fallback
+ * `BANK_CREDENTIALS_MASTER_KEY`, исторический fallback `APP_MASTER_KEY`).
  */
 final class BankCredentialService
 {
@@ -41,7 +42,7 @@ final class BankCredentialService
 
     public function __construct(?string $masterKey = null)
     {
-        $this->secretBox = new SecretBox($masterKey, 'BANK_CREDENTIALS_MASTER_KEY');
+        $this->secretBox = new SecretBox($masterKey, 'CREDENTIALS_MASTER_KEY');
     }
 
     /**

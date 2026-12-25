@@ -144,7 +144,7 @@
 
 .card:hover {
   border-color: var(--g-color-line-generic-hover);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+  box-shadow: 0 4px 16px var(--g-color-sfx-shadow);
 }
 
 .card:focus-visible {

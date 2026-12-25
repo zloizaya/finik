@@ -164,7 +164,7 @@
 | `Form` + `Dialog.Footer` | Кнопка вне `<form>` — `formRef.current?.requestSubmit()` |
 | `Amount` поля через `parseRublesInput` | Тип результата объявлять `Kopecks \| null` |
 | `rows.reduce` по копейкам | Начинать с `0`, приводить на выходе `asKopecks(total)` |
-| `TabsItemProps.title` legacy | `ReactNode`, для ariaLabel — `typeof === 'string'` |
+| `AppTabItem.title` | `ReactNode`, для ariaLabel — `typeof === 'string'` |
 | DatePicker в CDP-пробе | Не открывается по клику на input — кнопка `button[aria-label="Календарь"]`, настоящие события мыши через CDP |
 
 ## Docker / инфраструктура
@@ -173,7 +173,7 @@
 | `install-php-extensions xdebug` | PECL-зеркало недоступно — собирать из исходников GitHub (`ARG XDEBUG_VERSION`) |
 | `.dockerignore` с `*` | Новый каталог под `docker/` требует `!<путь>` в whitelist |
 | TLS Russian Trusted Root CA | Корень в `docker/ca/`, whitelist в `.dockerignore`, `make build` после правки |
-| `BANK_CREDENTIALS_MASTER_KEY` в dev | `docker compose exec app php yii bank:credentials:generate-key` → `.env` |
+| `CREDENTIALS_MASTER_KEY` в dev | `docker compose exec app php yii bank:credentials:generate-key` → `.env` |
 | `SWAGGER_PUBLIC` в prod | `@if !env(SWAGGER_PUBLIC)` `{ respond /swagger* 404 }` в Caddyfile |
 | Проброс 5432 в dev | Комментарий «не для прода»; в prod-compose порт не пробрасывается |
 | FrankenPHP воркер (stale ORM) | Точечный `refreshHeap()` в местах, где проявлялось |

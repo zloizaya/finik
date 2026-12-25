@@ -1,20 +1,28 @@
 # Production image for Finik.
 #
-# Собирается отдельно от dev-образа: Kaniko строит все стадии Dockerfile,
-# поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в production
-# pipeline. Все слои Alpine укладываются в лимит QRATOR/GitVerse Registry.
+# Собирается отдельно от dev-образа: GitHub Actions Buildx строит все стадии
+# Dockerfile, поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в
+# production pipeline.
 #
-# BOOTSTRAP: PHP-расширения intl/gd/pgsql/zip берутся из последнего
-# опубликованного finikerp-app:latest (они собраны против того же PHP 8.4 ZTS).
-# Финальный образ строится на публичном FrankenPHP, поэтому старый код и слои
-# приложения из донора в него не попадают. TODO: отдельный finikerp-base.
+# PHP-расширения intl/gd/pgsql/zip/opcache собираются в отдельной стадии
+# из того же публичного FrankenPHP 8.4 ZTS. Это делает production-сборку
+# самодостаточной: не требуется предварительно опубликованный донор образа.
 
 FROM composer/composer:2-bin AS composer
 
 FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS frankenphp-base
 
-# Донор скомпилированных расширений. Копируются только .so и ini.
-FROM gitverse.ru/zloizaya/finikerp-app:latest AS php-ext-donor
+# Сборка расширений; в финальную стадию копируются только .so и ini.
+FROM frankenphp-base AS php-ext-builder
+
+USER root
+RUN install-php-extensions \
+    gd \
+    intl \
+    opcache \
+    pdo_pgsql \
+    pgsql \
+    zip
 
 FROM frankenphp-base AS alpine-base
 
@@ -34,7 +42,7 @@ RUN apk add --no-cache \
     libzip \
     unzip
 
-COPY --from=php-ext-donor \
+COPY --from=php-ext-builder \
     /usr/local/lib/php/extensions/no-debug-zts-20240924/gd.so \
     /usr/local/lib/php/extensions/no-debug-zts-20240924/intl.so \
     /usr/local/lib/php/extensions/no-debug-zts-20240924/opcache.so \
@@ -43,7 +51,7 @@ COPY --from=php-ext-donor \
     /usr/local/lib/php/extensions/no-debug-zts-20240924/zip.so \
     /usr/local/lib/php/extensions/no-debug-zts-20240924/
 
-COPY --from=php-ext-donor \
+COPY --from=php-ext-builder \
     /usr/local/etc/php/conf.d/docker-php-ext-gd.ini \
     /usr/local/etc/php/conf.d/docker-php-ext-intl.ini \
     /usr/local/etc/php/conf.d/docker-php-ext-opcache.ini \

@@ -52,6 +52,34 @@ export function buildCategoryTree(flat: Category[]): CategoryNode[] {
   return roots;
 }
 
+/**
+ * Фильтрует плоский список категорий по поисковой строке, сохраняя всех
+ * предков найденных узлов (чтобы дерево не теряло корни).
+ */
+export function filterCategoriesForSearch(
+  flat: Category[],
+  search: string,
+): Category[] {
+  const query = search.trim().toLowerCase();
+  if (query === '') return flat;
+
+  const byId = new Map(flat.map((category) => [category.id, category]));
+  const visible = new Set<number>();
+  const addWithAncestors = (category: Category) => {
+    let current: Category | undefined = category;
+    while (current) {
+      visible.add(current.id);
+      current = current.parentId === null ? undefined : byId.get(current.parentId);
+    }
+  };
+
+  for (const category of flat) {
+    if (category.name.toLowerCase().includes(query)) addWithAncestors(category);
+  }
+
+  return flat.filter((category) => visible.has(category.id));
+}
+
 /** Flat list of descendants (excluding the node itself) — used to prevent moving into own subtree. */
 export function collectDescendantIds(nodes: CategoryNode[], rootId: number): Set<number> {
   const result = new Set<number>();

@@ -26,11 +26,15 @@ use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Task\Domain\Entity\Task;
+use App\Module\Task\Domain\Entity\TaskStage;
 use App\Module\Task\Domain\Entity\TaskType;
+use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
+use App\Module\Task\Domain\Repository\TaskStageRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface;
 
 use function array_filter;
+use function array_key_exists;
 use function implode;
 use function trim;
 
@@ -48,12 +52,43 @@ final class TaskPresenter implements PresenterInterface
     private ?array $taskTypes = null;
     /** @var array<int, string>|null */
     private ?array $workspaceNames = null;
+    /** @var array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}>|null */
+    private ?array $taskStages = null;
+    /** @var array<int, list<int>> */
+    private array $taskAssigneeIds = [];
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly TaskTypeRepositoryInterface $types,
         private readonly TaskWorkspaceRepositoryInterface $workspaces,
-    ) {
+        private readonly TaskStageRepositoryInterface $stages,
+        private readonly TaskAssigneeRepositoryInterface $taskAssignees,
+    ) {}
+
+    /**
+     * Предзагрузка исполнителей для списка задач (без N+1).
+     *
+     * @param iterable<Task> $tasks
+     */
+    public function preload(iterable $tasks): void
+    {
+        $missing = [];
+        foreach ($tasks as $task) {
+            $taskId = $task->getId();
+            if ($taskId !== null && !array_key_exists($taskId, $this->taskAssigneeIds)) {
+                $missing[$taskId] = $taskId;
+            }
+        }
+        if ($missing === []) {
+            return;
+        }
+        $map = $this->taskAssignees->findByTaskIds(array_values($missing));
+        foreach ($missing as $taskId) {
+            $this->taskAssigneeIds[$taskId] = [];
+            foreach ($map[$taskId] ?? [] as $assignee) {
+                $this->taskAssigneeIds[$taskId][] = $assignee->getUserId();
+            }
+        }
     }
 
     public function present(mixed $value): array
@@ -61,17 +96,27 @@ final class TaskPresenter implements PresenterInterface
         if (!$value instanceof Task) {
             return [];
         }
+        $assigneeIds = $this->assigneeIds($value);
+        $assignees = [];
+        foreach ($assigneeIds as $assigneeId) {
+            $assignees[] = ['id' => $assigneeId, 'name' => $this->userName($assigneeId)];
+        }
+        $primaryAssigneeId = $assigneeIds[0] ?? $value->getAssigneeId();
+        $primaryAssigneeName = $assignees[0]['name'] ?? $this->userName($value->getAssigneeId());
 
         return [
             'id' => $value->getId(),
             'title' => $value->getTitle(),
             'description' => $value->getDescription(),
             'status' => $value->getStatus()->value,
+            'stageId' => $value->getStageId(),
+            'stage' => $this->stage($value->getStageId()),
             'priority' => $value->getPriority()->value,
             'dueDate' => $value->getDueDate()?->format('Y-m-d'),
             'completedAt' => $value->getCompletedAt()?->format(DATE_ATOM),
-            'assigneeId' => $value->getAssigneeId(),
-            'assigneeName' => $this->userName($value->getAssigneeId()),
+            'assigneeId' => $primaryAssigneeId,
+            'assigneeName' => $primaryAssigneeName,
+            'assignees' => $assignees,
             'authorId' => $value->getAuthorId(),
             'authorName' => $this->userName($value->getAuthorId()),
             'projectId' => $value->getProjectId(),
@@ -90,6 +135,22 @@ final class TaskPresenter implements PresenterInterface
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
             'deletedAt' => $value->getDeletedAt()?->format(DATE_ATOM),
         ];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function assigneeIds(Task $task): array
+    {
+        $taskId = $task->getId();
+        if ($taskId === null) {
+            return [];
+        }
+        if (!array_key_exists($taskId, $this->taskAssigneeIds)) {
+            $this->preload([$task]);
+        }
+
+        return $this->taskAssigneeIds[$taskId] ?? [];
     }
 
     private function userName(?int $userId): ?string
@@ -115,6 +176,51 @@ final class TaskPresenter implements PresenterInterface
         $types = $this->taskTypes ?? $this->loadTaskTypes();
 
         return $types[$typeId] ?? null;
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}|null
+     */
+    private function stage(?int $stageId): ?array
+    {
+        if ($stageId === null) {
+            return null;
+        }
+
+        $stages = $this->taskStages ?? $this->loadTaskStages();
+
+        return $stages[$stageId] ?? null;
+    }
+
+    /**
+     * @return array<int, array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}>
+     */
+    private function loadTaskStages(): array
+    {
+        $stages = [];
+        foreach ($this->stages->findAll() as $stage) {
+            $id = $stage->getId();
+            if ($id !== null) {
+                $stages[$id] = $this->presentStage($stage);
+            }
+        }
+        $this->taskStages = $stages;
+
+        return $stages;
+    }
+
+    /**
+     * @return array{id: int|null, workspaceId: int, name: string, color: string|null, sortOrder: int}
+     */
+    private function presentStage(TaskStage $stage): array
+    {
+        return [
+            'id' => $stage->getId(),
+            'workspaceId' => $stage->getWorkspaceId(),
+            'name' => $stage->getName(),
+            'color' => $stage->getColor(),
+            'sortOrder' => $stage->getSortOrder(),
+        ];
     }
 
     private function workspaceName(?int $workspaceId): ?string

@@ -288,7 +288,7 @@ Work Log:
 Stage Summary:
 - Итог: **95 tests / 398 assertions OK**, psalm чисто, typecheck 0, lint 0 errors (12 известных RHF `watch()` warnings).
 - Редкие правки после: (1) `useUpdateProfileMutation` стал инвалидировать также `qk.users` — иначе таблица юзеров показывала устаревшее ФИО после правки профиля; (2) таблица `#/users` на всю ширину — `width="max"` у Gravity Table (иначе колонки поджимались к контенту).
-- Репозиторий очищен (single initial-commit), remote — https://gitverse.ru/zloizaya/finik.
+- Репозиторий очищен (single initial-commit), remote — https://github.com/zloizaya/finik.
 
 ---
 Task ID: 23

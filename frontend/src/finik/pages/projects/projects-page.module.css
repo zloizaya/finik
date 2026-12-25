@@ -79,7 +79,7 @@
   overflow-wrap: anywhere;
 }
 
-.metaRow :global(.g-icon) {
+.metaRow svg {
   flex: none;
   color: var(--g-color-text-hint);
 }

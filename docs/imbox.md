@@ -54,7 +54,7 @@ https://<host>/imbox/amocrm/oauth/callback
 права маршрутов: `make yii CLI_ARGS='migrate:up --no-interaction'` и
 `make yii CLI_ARGS='admin:sync'`.
 
-Access и refresh токены шифруются общим `SecretBox` (`APP_MASTER_KEY`).
+Access и refresh токены шифруются общим `SecretBox` (`CREDENTIALS_MASTER_KEY`).
 Refresh выполняется автоматически, если access token истёк и refresh token
 ещё действителен. Refresh token одноразовый: после обновления сохраняется
 новая пара.
@@ -72,7 +72,8 @@ scope (`external_chat_history crm files notifications`) сами по себе �
 
 Если OAuth-приложение не настроено, `GET /imbox/amocrm/oauth/status` вернёт
 `configured: false` и список незаполненных полей карточки подключения, а
-страница Imbox покажет администратору понятную ошибку.
+карточка «Подключение amoCRM» в «Настройки → CRM → Интеграция» покажет
+администратору понятное предупреждение.
 
 Если `POST /imbox/sync` получает от amoCRM **401/403** или в фактических
 scope нет `external_chat_history`, API возвращает **403** с
@@ -198,8 +199,9 @@ external_message_id)`.
   подтверждением и привязка к беседе, если у неё ещё нет сделки;
 - закрытие обращения и создание сделки требуют подтверждения; вкладки
   доступны с клавиатуры, а на мобильных действия имеют touch-target ≥ 44px;
-- для admin — компактный баннер OAuth внутри области диалога с кнопкой
-  авторизации; остальные пользователи видят только текстовое пояснение.
+- предупреждение и кнопка повторной авторизации OAuth amoCRM показываются
+  только в «Настройки → CRM → Интеграция» (карточка «Подключение amoCRM»);
+  на странице Imbox баннера OAuth нет.
 
 ## Импорт исторических чатов из CSV
 

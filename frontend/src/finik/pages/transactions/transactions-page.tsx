@@ -272,11 +272,6 @@ export function TransactionsPage() {
           : '—',
     },
     {
-      id: 'article',
-      name: 'Статья',
-      template: (transaction) => transaction.articleName ?? '—',
-    },
-    {
       id: 'product',
       name: 'Товар',
       template: (transaction) => transaction.productName ?? '—',
@@ -333,7 +328,7 @@ export function TransactionsPage() {
     },
   ];
 
-  const secondaryColumnIds = new Set(['project', 'article', 'product', 'employee', 'department', 'vat', 'transferGroup']);
+  const secondaryColumnIds = new Set(['project', 'product', 'employee', 'department', 'vat', 'transferGroup']);
   const columns = allColumns.filter((column) => {
     if (!projectEnabled && column.id === 'project') {
       return false;

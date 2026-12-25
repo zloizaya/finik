@@ -23,9 +23,11 @@ declare(strict_types=1);
 namespace App\Module\Inventory\Domain\Service;
 
 use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Exception\InsufficientStockException;
 use App\Module\Inventory\Domain\Exception\ProductHasMovementsException;
 use App\Module\Inventory\Domain\Exception\ProductNotFoundException;
 use App\Module\Inventory\Domain\Exception\ProductSkuAlreadyExistsException;
+use App\Module\Inventory\Domain\Exception\WarehouseNotFoundException;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 
@@ -54,6 +56,8 @@ interface ProductServiceInterface
 
     /**
      * @throws ProductSkuAlreadyExistsException артикул уже занят (409)
+     * @throws WarehouseNotFoundException склад не найден (404)
+     * @throws InsufficientStockException нехватка остатка (422)
      * @throws \InvalidArgumentException некорректные значения полей (422)
      */
     public function create(
@@ -63,12 +67,28 @@ interface ProductServiceInterface
         int $costPrice,
         int $salePrice,
         ?int $vatRate,
+        ?string $article = null,
+        ?string $code = null,
+        array $barcodes = [],
+        bool $isWeighted = false,
+        bool $isSerialTrackable = false,
+        ?string $trackingType = null,
+        bool $vatEnabled = true,
+        ?int $folderId = null,
+        array $salePrices = [],
+        ?string $description = null,
+        ?int $minStock = null,
+        ?int $warehouseId = null,
+        ?int $quantity = null,
+        bool $writeOffStock = true,
     ): Product;
 
     /**
      * @param array<string, mixed> $fields
      * @throws ProductNotFoundException товар не найден (404)
      * @throws ProductSkuAlreadyExistsException артикул уже занят (409)
+     * @throws WarehouseNotFoundException склад не найден (404)
+     * @throws InsufficientStockException нехватка остатка (422)
      * @throws \InvalidArgumentException некорректные значения полей (422)
      */
     public function update(int $id, array $fields): Product;

@@ -39,10 +39,11 @@ export function useCategoriesQuery(type?: CategoryType, params?: PageParams) {
 }
 
 /** GET /categories — все страницы сразу (дерево категорий требует полного набора). */
-export function useAllCategoriesQuery(type?: CategoryType) {
+export function useAllCategoriesQuery(type?: CategoryType, enabled = true) {
   return useQuery({
     queryKey: [...qk.categories, type ?? 'all', 'all-pages'],
     queryFn: () => fetchAllPages<Category>('/categories', { type }),
+    enabled,
   });
 }
 

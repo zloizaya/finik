@@ -32,7 +32,7 @@ use DateTimeImmutable;
  * Подключение кошелька к счёту банковского провайдера.
  *
  * Учётные данные хранятся только в зашифрованном виде (sodium secretbox,
- * мастер-ключ — BANK_CREDENTIALS_MASTER_KEY).
+ * мастер-ключ — CREDENTIALS_MASTER_KEY).
  */
 #[Entity(table: 'bank_connections')]
 #[CreatedAt(field: 'createdAt', column: 'created_at')]

@@ -1,0 +1,260 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--g-spacing-3);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+}
+
+.table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table th,
+.table td {
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  color: var(--g-color-text-secondary);
+  font-weight: 500;
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.table tbody tr:hover {
+  background: var(--g-color-base-generic-hover);
+}
+
+.table tbody tr:focus-within {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.table th:first-child,
+.table td:first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--g-color-base-float);
+}
+
+.table thead th:first-child {
+  z-index: 3;
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.right {
+  text-align: end !important;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--g-spacing-1);
+}
+
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.label {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.error {
+  margin: 0;
+  color: var(--g-color-text-danger);
+  font-size: 14px;
+}
+
+.hint {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.dateControl {
+  width: 100%;
+}
+
+.button:focus-visible,
+.table button:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+  min-width: 0;
+}
+
+.metricValue {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.metricAccent {
+  color: var(--g-color-text-brand);
+}
+
+.metricMuted {
+  color: var(--g-color-text-secondary);
+}
+
+.note {
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+}
+
+.detailsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-2) var(--g-spacing-4);
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.monthsTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.monthsTable th,
+.monthsTable td {
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  text-align: left;
+}
+
+.monthsTable th {
+  color: var(--g-color-text-secondary);
+  font-weight: 500;
+}
+
+.warnings {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--g-color-text-warning);
+  font-size: 14px;
+}
+
+.modalSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+@media (max-width: 1023px) {
+  .summaryGrid,
+  .modalSummary {
+    grid-template-columns: 1fr;
+  }
+
+  .grid,
+  .grid3,
+  .detailsGrid {
+    grid-template-columns: 1fr;
+  }
+}

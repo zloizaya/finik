@@ -29,12 +29,6 @@ export interface CategorySplit {
   amount: Kopecks;
 }
 
-export interface ArticleSplit {
-  articleId: number | null;
-  articleName: string;
-  amount: Kopecks;
-}
-
 /**
  * Непересчитанная сумма: курс пары на нужную дату в базе отсутствует, поэтому
  * сумма не вошла в итог отчёта (отчёт считается по доступным курсам).
@@ -128,8 +122,6 @@ export interface IncomeStatement {
   methodology?: IncomeStatementMethodology;
   incomeByCategory: CategorySplit[];
   expenseByCategory: CategorySplit[];
-  incomeByArticle: ArticleSplit[];
-  expenseByArticle: ArticleSplit[];
   warnings: ReportWarning[];
 }
 
@@ -252,8 +244,6 @@ export function incomeStatementFromApi(raw: {
   methodology?: IncomeStatementMethodology;
   incomeByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
   expenseByCategory: { categoryId: number | null; categoryName: string; amount: number }[];
-  incomeByArticle?: { articleId: number | null; articleName: string; amount: number }[];
-  expenseByArticle?: { articleId: number | null; articleName: string; amount: number }[];
   warnings?: ReportWarningRaw[];
 }): IncomeStatement {
   return {
@@ -268,16 +258,6 @@ export function incomeStatementFromApi(raw: {
     methodology: raw.methodology,
     incomeByCategory: raw.incomeByCategory.map(splitFromApi),
     expenseByCategory: raw.expenseByCategory.map(splitFromApi),
-    incomeByArticle: (raw.incomeByArticle ?? []).map((split) => ({
-      articleId: split.articleId,
-      articleName: split.articleName,
-      amount: asKopecks(split.amount),
-    })),
-    expenseByArticle: (raw.expenseByArticle ?? []).map((split) => ({
-      articleId: split.articleId,
-      articleName: split.articleName,
-      amount: asKopecks(split.amount),
-    })),
     warnings: warningsFromApi(raw.warnings),
   };
 }
@@ -334,7 +314,14 @@ export interface PayrollReportRow {
   gross: Kopecks;
   ndfl: Kopecks;
   contributions: Kopecks;
+  /** Начислено на руки (до удержаний после НДФЛ). */
   net: Kopecks;
+  /** Удержания после НДФЛ (исполнительные документы). */
+  deduction: Kopecks;
+  /** Итоговая сумма к выплате сотруднику. */
+  payable: Kopecks;
+  /** ИТОГО = на руки + НДФЛ + взносы. */
+  total: Kopecks;
   payments: number;
 }
 
@@ -351,6 +338,9 @@ export interface PayrollReport {
   ndfl: Kopecks;
   contributions: Kopecks;
   net: Kopecks;
+  deduction: Kopecks;
+  payable: Kopecks;
+  total: Kopecks;
   totalCost: Kopecks;
   byEmployee: PayrollReportRow[];
   warnings: ReportWarning[];
@@ -367,6 +357,9 @@ export function payrollReportFromApi(raw: {
   ndfl: number;
   contributions: number;
   net: number;
+  deduction?: number;
+  payable?: number;
+  total?: number;
   totalCost: number;
   byEmployee: {
     employeeId: number;
@@ -375,24 +368,37 @@ export function payrollReportFromApi(raw: {
     ndfl: number;
     contributions: number;
     net: number;
+    deduction?: number;
+    payable?: number;
+    total?: number;
     payments: number;
   }[];
   warnings?: ReportWarningRaw[];
 }): PayrollReport {
+  const deduction = raw.deduction ?? 0;
   return {
     ...raw,
     gross: asKopecks(raw.gross),
     ndfl: asKopecks(raw.ndfl),
     contributions: asKopecks(raw.contributions),
     net: asKopecks(raw.net),
+    deduction: asKopecks(deduction),
+    payable: asKopecks(raw.payable ?? Math.max(0, raw.net - deduction)),
+    total: asKopecks(raw.total ?? raw.net + raw.ndfl + raw.contributions),
     totalCost: asKopecks(raw.totalCost),
-    byEmployee: raw.byEmployee.map((row) => ({
-      ...row,
-      gross: asKopecks(row.gross),
-      ndfl: asKopecks(row.ndfl),
-      contributions: asKopecks(row.contributions),
-      net: asKopecks(row.net),
-    })),
+    byEmployee: raw.byEmployee.map((row) => {
+      const rowDeduction = row.deduction ?? 0;
+      return {
+        ...row,
+        gross: asKopecks(row.gross),
+        ndfl: asKopecks(row.ndfl),
+        contributions: asKopecks(row.contributions),
+        net: asKopecks(row.net),
+        deduction: asKopecks(rowDeduction),
+        payable: asKopecks(row.payable ?? Math.max(0, row.net - rowDeduction)),
+        total: asKopecks(row.total ?? row.net + row.ndfl + row.contributions),
+      };
+    }),
     warnings: warningsFromApi(raw.warnings),
   };
 }

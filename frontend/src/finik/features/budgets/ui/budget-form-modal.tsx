@@ -23,7 +23,8 @@ import { useForm } from 'react-hook-form';
 import type { UseFormSetError } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, NumberInput, Select, Text } from '@gravity-ui/uikit';
+import { NumberInput, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { RangeDatePicker } from '@gravity-ui/date-components';
 import type { RangeValue } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
@@ -35,7 +36,7 @@ import { ApiError } from '../../../shared/api/http-client';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import type { Budget } from '../../../entities/budget';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useCreateBudgetMutation, useUpdateBudgetMutation } from '../api/budget-api';
@@ -144,7 +145,6 @@ export interface BudgetFormModalProps {
 export function BudgetFormModal({ open, mode, budget, initialProjectId = null, onClose }: BudgetFormModalProps) {
   const isEdit = mode === 'edit' && budget !== null && budget !== undefined;
 
-  const categoriesQuery = useCategoriesQuery('expense');
   const createMutation = useCreateBudgetMutation();
   const updateMutation = useUpdateBudgetMutation();
 
@@ -182,17 +182,6 @@ export function BudgetFormModal({ open, mode, budget, initialProjectId = null, o
       });
     }
   }, [open, isEdit, budget, initialProjectId, form]);
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: '', content: 'Все расходы' },
-      ...(categoriesQuery.data?.items ?? []).map((category) => ({
-        value: String(category.id),
-        content: category.name,
-      })),
-    ],
-    [categoriesQuery.data],
-  );
 
   // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const categoryId = form.watch('categoryId');
@@ -259,27 +248,22 @@ export function BudgetFormModal({ open, mode, budget, initialProjectId = null, o
           aria-label={isEdit ? 'Форма редактирования бюджета' : 'Форма создания бюджета'}
         >
           <div className={styles.stack}>
-            <Select
+            <CategorySelect
               label="Категория расходов"
-              placeholder="Выберите категорию"
-              value={[categoryId]}
-              options={categoryOptions}
-              loading={categoriesQuery.isLoading}
-              onUpdate={(value) => {
-                const next = value[0] ?? '';
-                form.setValue('categoryId', next, { shouldValidate: shouldRevalidate });
-              }}
+              placeholder="Все расходы"
+              type="expense"
+              value={categoryId === '' ? null : Number(categoryId)}
+              onChange={(next) =>
+                form.setValue('categoryId', next === null ? '' : String(next), {
+                  shouldValidate: shouldRevalidate,
+                })
+              }
+              enabled={open}
               validationState={form.formState.errors.categoryId ? 'invalid' : undefined}
               errorMessage={form.formState.errors.categoryId?.message}
               width="max"
               qa="budget-category-select"
             />
-
-            {categoriesQuery.isError ? (
-              <Text variant="body-1" color="danger">
-                Не удалось загрузить категории: {categoriesQuery.error.message}
-              </Text>
-            ) : null}
 
             <ProjectSelect
               label="Проект"

@@ -62,6 +62,10 @@ const EVENT_LABEL: Record<NotificationEvent, string> = {
   'balance.low': 'Кошелёк: низкий остаток',
   'scheduled.due': 'Плановый платёж: просрочен',
   'contract.expiring': 'Договор: истекает',
+  'employee.document_expiring': 'Сотрудник: истекает документ',
+  'employee.contract_expiring': 'Сотрудник: истекает договор',
+  'employee.probation_ending': 'Сотрудник: конец испытательного срока',
+  'employee.birthday': 'Сотрудник: день рождения',
 };
 
 /** Значения, которые есть в контексте события, — для компактных подсказок в строке. */
@@ -96,6 +100,12 @@ const CONTEXT_LABEL: Record<string, string> = {
   daysLeft: 'Дней осталось',
   invoiceIdRef: 'Счёт #',
   overdue: 'Просрочка',
+  employeeId: 'Сотрудник #',
+  employeeName: 'Сотрудник',
+  date: 'Дата',
+  title: 'Событие',
+  age: 'Возраст',
+  years: 'Стаж',
 };
 
 function contextSummary(notification: Notification): string {

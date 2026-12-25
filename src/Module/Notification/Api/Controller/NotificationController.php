@@ -79,7 +79,7 @@ final readonly class NotificationController
             new OA\Parameter(name: 'unread', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Только непрочитанные'),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
-            new OA\Parameter(name: 'event', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['budget.threshold', 'invoice.overdue', 'balance.low', 'scheduled.due', 'contract.expiring']), description: 'Фильтр по событию'),
+            new OA\Parameter(name: 'event', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['budget.threshold', 'invoice.overdue', 'balance.low', 'scheduled.due', 'contract.expiring', 'employee.document_expiring', 'employee.contract_expiring', 'employee.probation_ending', 'employee.birthday']), description: 'Фильтр по событию'),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Страница уведомлений', content: new OA\JsonContent(ref: '#/components/schemas/PaginatedResponse')),

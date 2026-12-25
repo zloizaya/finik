@@ -7,19 +7,11 @@
  */
 
 import { useState } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Label,
-  Select,
-  Table,
-  Text,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   ACCOUNTING_EVENT_TYPE_LABELS,

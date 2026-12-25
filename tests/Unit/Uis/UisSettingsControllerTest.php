@@ -38,7 +38,7 @@ final class UisSettingsControllerTest extends Unit
     {
         $settings = $this->createMock(UisSettingsServiceInterface::class);
         $settings->method('ensureWebhookSecret')
-            ->willThrowException(MissingSecretBoxKeyException::forKeyName('APP_MASTER_KEY'));
+            ->willThrowException(MissingSecretBoxKeyException::forKeyName('CREDENTIALS_MASTER_KEY'));
         $settings->method('isEnabled')->willReturn(false);
         $settings->method('getApiEndpoint')->willReturn('');
         $settings->method('hasToken')->willReturn(false);
@@ -60,7 +60,7 @@ final class UisSettingsControllerTest extends Unit
         $this->assertFalse($data['data']['webhookConfigured']);
         $this->assertNull($data['data']['webhookPath']);
         $this->assertNull($data['data']['webhookUrl']);
-        $this->assertStringContainsString('APP_MASTER_KEY', $data['data']['webhookError']);
+        $this->assertStringContainsString('CREDENTIALS_MASTER_KEY', $data['data']['webhookError']);
     }
 
     private function createResponseFactory(): ResponseFactory

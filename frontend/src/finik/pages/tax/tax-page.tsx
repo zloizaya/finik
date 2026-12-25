@@ -8,13 +8,15 @@
 
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, Select, Text } from '@gravity-ui/uikit';
+import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
 import type { SelectOption } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { Calendar, Pencil } from '@gravity-ui/icons';
 import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { AppDialog } from '../../shared/ui/app-dialog';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { taxCalendarGenerateNotification } from '../../features/tax/model/tax-calendar-generate-message';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { TAX_STATUS_LABELS, type TaxCalendarRule, type TaxObligation, type TaxObligationStatus } from '../../entities/tax-obligation';
 import {
@@ -54,6 +56,10 @@ export function TaxPage() {
   const [year, setYear] = useState(CURRENT_YEAR);
   const [status, setStatus] = useState<TaxObligationStatus | ''>('');
   const [tab, setTab] = useState<TaxTab>('obligations');
+  const [payTarget, setPayTarget] = useState<TaxObligation | null>(null);
+  const [payTransactionId, setPayTransactionId] = useState('');
+  const [ruleTarget, setRuleTarget] = useState<TaxCalendarRule | null>(null);
+  const [ruleDueDay, setRuleDueDay] = useState('');
 
   const query = useTaxCalendarQuery(year, status);
   const generate = useGenerateTaxCalendarMutation();
@@ -64,13 +70,19 @@ export function TaxPage() {
   const updateRule = useUpdateTaxRuleMutation();
 
   const handlePay = (item: TaxObligation) => {
-    const raw = window.prompt('ID расходной операции в RUB для оплаты');
-    if (raw === null) return;
-    const transactionId = Number(raw);
+    setPayTransactionId('');
+    setPayTarget(item);
+  };
+
+  const submitPay = () => {
+    if (!payTarget) return;
+    const transactionId = Number(payTransactionId.trim());
     if (!Number.isInteger(transactionId) || transactionId <= 0) {
       notifyError('Некорректный ID операции', 'Введите целое положительное число.');
       return;
     }
+    const item = payTarget;
+    setPayTarget(null);
     pay.mutate({ id: item.id, transactionId }, {
       onSuccess: () => notifySuccess('Налог отмечен оплаченным'),
       onError: (error) => notifyError('Не удалось оплатить налог', error.message),
@@ -85,13 +97,19 @@ export function TaxPage() {
   };
 
   const handleEditRule = (rule: TaxCalendarRule) => {
-    const raw = window.prompt('День уплаты (1..31)', String(rule.dueDay));
-    if (raw === null) return;
-    const dueDay = Number(raw);
+    setRuleDueDay(String(rule.dueDay));
+    setRuleTarget(rule);
+  };
+
+  const submitRule = () => {
+    if (!ruleTarget) return;
+    const dueDay = Number(ruleDueDay.trim());
     if (!Number.isInteger(dueDay) || dueDay < 1 || dueDay > 31) {
       notifyError('Некорректный день уплаты', 'Введите число от 1 до 31.');
       return;
     }
+    const rule = ruleTarget;
+    setRuleTarget(null);
     updateRule.mutate({ id: rule.id, dueDay }, {
       onSuccess: () => notifySuccess('Правило обновлено'),
       onError: (error) => notifyError('Не удалось обновить правило', error.message),
@@ -176,7 +194,14 @@ export function TaxPage() {
               view="action"
               loading={generate.isPending}
               onClick={() => generate.mutate(year, {
-                onSuccess: (result) => notifySuccess('Календарь сгенерирован', `Создано: ${result.created}`),
+                onSuccess: (result) => {
+                  const notification = taxCalendarGenerateNotification(result);
+                  if (notification.tone === 'error') {
+                    notifyError(notification.title, notification.content);
+                  } else {
+                    notifySuccess(notification.title, notification.content);
+                  }
+                },
                 onError: (error) => notifyError('Не удалось сгенерировать календарь', error.message),
               })}
               qa="tax-generate"
@@ -206,6 +231,58 @@ export function TaxPage() {
           {rulesContent}
         </ContentCard>
       )}
+
+      <AppDialog
+        open={payTarget !== null}
+        onClose={() => setPayTarget(null)}
+        title="Оплата налога"
+        size="s"
+        qa="tax-pay-dialog"
+        footer={
+          <>
+            <Button type="button" view="normal" size="l" width="max" onClick={() => setPayTarget(null)}>
+              Отмена
+            </Button>
+            <Button type="button" view="action" size="l" width="max" onClick={submitPay}>
+              Оплатить
+            </Button>
+          </>
+        }
+      >
+        <TextInput
+          label="ID расходной операции в RUB для оплаты"
+          value={payTransactionId}
+          onUpdate={setPayTransactionId}
+          qa="tax-pay-transaction-id"
+          autoFocus
+        />
+      </AppDialog>
+
+      <AppDialog
+        open={ruleTarget !== null}
+        onClose={() => setRuleTarget(null)}
+        title="День уплаты"
+        size="s"
+        qa="tax-rule-dialog"
+        footer={
+          <>
+            <Button type="button" view="normal" size="l" width="max" onClick={() => setRuleTarget(null)}>
+              Отмена
+            </Button>
+            <Button type="button" view="action" size="l" width="max" onClick={submitRule}>
+              Сохранить
+            </Button>
+          </>
+        }
+      >
+        <TextInput
+          label="День уплаты (1..31)"
+          value={ruleDueDay}
+          onUpdate={setRuleDueDay}
+          qa="tax-rule-due-day"
+          autoFocus
+        />
+      </AppDialog>
     </div>
   );
 }

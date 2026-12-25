@@ -19,7 +19,8 @@
  */
 
 import { useState } from 'react';
-import { Button, Card, Dialog, DropdownMenu, Label, Progress, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Card, DropdownMenu, Label, Progress, Text, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem, ProgressTheme } from '@gravity-ui/uikit';
 import { ArrowRight, Pencil, Plus, TrashBin, TriangleExclamation } from '@gravity-ui/icons';
 import { dateTime } from '@gravity-ui/date-utils';

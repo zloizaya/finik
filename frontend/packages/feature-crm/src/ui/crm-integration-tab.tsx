@@ -20,21 +20,8 @@
 
 import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Disclosure,
-  DropdownMenu,
-  Label,
-  Link,
-  Select,
-  Skeleton,
-  Table,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Button, Checkbox, Disclosure, DropdownMenu, Label, Link, Select, Skeleton, Table, Text, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import {
   ArrowDownToLine,
@@ -96,6 +83,7 @@ import { usePageState } from '@/finik/shared/lib/use-pagination';
 import { notifyError, notifySuccess } from '@/finik/shared/lib/toasts';
 import { useWalletsQuery } from '@/finik/features/wallets/api/wallet-api';
 import { useModuleEnabled } from '@/finik/features/modules/ui/module-gate';
+import { AmoImboxOAuthStatus } from './amo-imbox-oauth-status';
 import {
   useAmoConnectionQuery,
   useAmoExtractMutation,
@@ -671,6 +659,8 @@ function AmoConnectionForm({ state }: { state: AmoConnection }) {
           {operation.text}
         </Text>
       ) : null}
+
+      <AmoImboxOAuthStatus />
 
       <Disclosure
         size="m"

@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { Dialog, Table, Text } from '@gravity-ui/uikit';
+import { Table, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import type { DealAutomationPreviewItem } from '@/finik/entities/deal';
 import { formatMinorUnits } from '@/finik/shared/lib/money';

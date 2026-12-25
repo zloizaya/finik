@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "585f9403db859536f8c28767bf91c243",
+    "content-hash": "dad3c7745266b55fe5a8e20c01cf0918",
     "packages": [
         {
             "name": "alexkart/curl-builder",
@@ -1431,7 +1431,7 @@
             "dist": {
                 "type": "path",
                 "url": "modules/backend/bizon365",
-                "reference": "598f89fdd6df07226b6ee0d5b403bd1d241c88a5"
+                "reference": "6e4aa20ea8ca558712de854f15338b6fedf2946a"
             },
             "require": {
                 "cycle/annotated": "^4.2",
@@ -1464,6 +1464,7 @@
                     "core": false,
                     "backendModule": "Bizon365",
                     "frontendPackage": "@finik/feature-bizon365",
+                    "frontendPath": "packages/feature-bizon365",
                     "frontendFeatures": [
                         "bizon365"
                     ],
@@ -1507,7 +1508,7 @@
             "dist": {
                 "type": "path",
                 "url": "modules/backend/crm",
-                "reference": "1db43a5609fe724feddf70967585d6b0f9a486eb"
+                "reference": "1eb233213aadeefc6668e96ef649f66afb461a1d"
             },
             "require": {
                 "cycle/annotated": "^4.2",
@@ -1543,6 +1544,7 @@
                     "core": false,
                     "backendModule": "Crm",
                     "frontendPackage": "@finik/feature-crm",
+                    "frontendPath": "packages/feature-crm",
                     "frontendFeatures": [
                         "crm"
                     ],
@@ -1758,7 +1760,7 @@
             "dist": {
                 "type": "path",
                 "url": "modules/backend/salebot",
-                "reference": "9ca3e47be0e5151058b445af51de67edcdfb20e3"
+                "reference": "5e8f53dd1910a99979ccf7e87f8c2ff25460bc25"
             },
             "require": {
                 "cycle/annotated": "^4.2",
@@ -1795,6 +1797,7 @@
                     "core": false,
                     "backendModule": "Salebot",
                     "frontendPackage": "@finik/feature-salebot",
+                    "frontendPath": "packages/feature-salebot",
                     "frontendFeatures": [
                         "salebot"
                     ],
@@ -1841,7 +1844,7 @@
             "dist": {
                 "type": "path",
                 "url": "modules/backend/uis",
-                "reference": "090ce06a621dd6f40c781e48048fd4f9b664a08e"
+                "reference": "385a6fe3625b889d7a78d3f62b3a01e6cc298ccd"
             },
             "require": {
                 "cycle/annotated": "^4.2",
@@ -1875,6 +1878,7 @@
                     "core": false,
                     "backendModule": "Uis",
                     "frontendPackage": "@finik/feature-uis",
+                    "frontendPath": "packages/feature-uis",
                     "frontendFeatures": [
                         "uis"
                     ],
@@ -6648,6 +6652,78 @@
             "time": "2026-08-07T13:08:13+00:00"
         },
         {
+            "name": "symfony/process",
+            "version": "v8.2.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/symfony/process.git",
+                "reference": "c21d3df8c98c303cfe0dc215979fd79a5ebda99d"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/symfony/process/zipball/c21d3df8c98c303cfe0dc215979fd79a5ebda99d",
+                "reference": "c21d3df8c98c303cfe0dc215979fd79a5ebda99d",
+                "shasum": ""
+            },
+            "require": {
+                "php": ">=8.4.1"
+            },
+            "conflict": {
+                "symfony/dependency-injection": "<8.1"
+            },
+            "require-dev": {
+                "symfony/config": "^7.4|^8.0",
+                "symfony/dependency-injection": "^8.1"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Symfony\\Component\\Process\\": ""
+                },
+                "exclude-from-classmap": [
+                    "/Tests/"
+                ]
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Fabien Potencier",
+                    "email": "fabien@symfony.com"
+                },
+                {
+                    "name": "Symfony Community",
+                    "homepage": "https://symfony.com/contributors"
+                }
+            ],
+            "description": "Executes commands in sub-processes",
+            "homepage": "https://symfony.com",
+            "support": {
+                "source": "https://github.com/symfony/process/tree/v8.2.2"
+            },
+            "funding": [
+                {
+                    "url": "https://symfony.com/sponsor",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/fabpot",
+                    "type": "github"
+                },
+                {
+                    "url": "https://github.com/nicolas-grekas",
+                    "type": "github"
+                },
+                {
+                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
+                    "type": "tidelift"
+                }
+            ],
+            "time": "2026-12-15T16:58:10+00:00"
+        },
+        {
             "name": "symfony/service-contracts",
             "version": "v3.7.3",
             "source": {
@@ -10358,10 +10434,10 @@
             "require-dev": {
                 "cycle/entity-behavior": "^1.0",
                 "friendsofphp/php-cs-fixer": "^3.64",
+                "infection/infection": "^0.29.8 || ^0.35.8",
                 "jetbrains/phpstorm-attributes": "^1.0",
                 "phpunit/phpunit": "^10.5",
                 "rector/rector": "^2.0.15",
-                "roave/infection-static-analysis-plugin": "^1.25",
                 "shipmonk/composer-dependency-analyser": "^1.8",
                 "spatie/phpunit-watcher": "^1.23",
                 "vimeo/psalm": "^5.26.1 || ^6.8.9",
@@ -18532,71 +18608,6 @@
             "time": "2026-07-01T12:47:55+00:00"
         },
         {
-            "name": "symfony/process",
-            "version": "v8.1.7",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/symfony/process.git",
-                "reference": "10823b09358e690df4ff943e24e8492bb1019fc3"
-            },
-            "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/symfony/process/zipball/10823b09358e690df4ff943e24e8492bb1019fc3",
-                "reference": "10823b09358e690df4ff943e24e8492bb1019fc3",
-                "shasum": ""
-            },
-            "require": {
-                "php": ">=8.4.1"
-            },
-            "type": "library",
-            "autoload": {
-                "psr-4": {
-                    "Symfony\\Component\\Process\\": ""
-                },
-                "exclude-from-classmap": [
-                    "/Tests/"
-                ]
-            },
-            "notification-url": "https://packagist.org/downloads/",
-            "license": [
-                "MIT"
-            ],
-            "authors": [
-                {
-                    "name": "Fabien Potencier",
-                    "email": "fabien@symfony.com"
-                },
-                {
-                    "name": "Symfony Community",
-                    "homepage": "https://symfony.com/contributors"
-                }
-            ],
-            "description": "Executes commands in sub-processes",
-            "homepage": "https://symfony.com",
-            "support": {
-                "source": "https://github.com/symfony/process/tree/v8.1.7"
-            },
-            "funding": [
-                {
-                    "url": "https://symfony.com/sponsor",
-                    "type": "custom"
-                },
-                {
-                    "url": "https://github.com/fabpot",
-                    "type": "github"
-                },
-                {
-                    "url": "https://github.com/nicolas-grekas",
-                    "type": "github"
-                },
-                {
-                    "url": "https://tidelift.com/funding/github/packagist/symfony/symfony",
-                    "type": "tidelift"
-                }
-            ],
-            "time": "2026-09-02T12:40:29+00:00"
-        },
-        {
             "name": "symfony/stopwatch",
             "version": "v8.1.0",
             "source": {
@@ -19065,12 +19076,12 @@
             "version": "v5.7.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/vlucas/phpdotenv.git",
+                "url": "https://github.com/phpdotenv/phpdotenv.git",
                 "reference": "301c07936b16d88628b126b01d082ba153cf4c40"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/vlucas/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
+                "url": "https://api.github.com/repos/phpdotenv/phpdotenv/zipball/301c07936b16d88628b126b01d082ba153cf4c40",
                 "reference": "301c07936b16d88628b126b01d082ba153cf4c40",
                 "shasum": ""
             },
@@ -19219,7 +19230,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": "8.2 - 8.5",
+        "php": ">=8.4 <8.6",
         "ext-ctype": "*",
         "ext-curl": "*",
         "ext-dom": "*",
@@ -19229,10 +19240,11 @@
         "ext-mbstring": "*",
         "ext-simplexml": "*",
         "ext-sodium": "*",
-        "ext-zip": "*"
+        "ext-zip": "*",
+        "ext-zlib": "*"
     },
     "platform-dev": {
-        "ext-zlib": "*"
+        "ext-pdo": "*"
     },
     "plugin-api-version": "2.6.0"
 }

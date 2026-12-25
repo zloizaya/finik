@@ -48,6 +48,7 @@ use function array_values;
 use function basename;
 use function bin2hex;
 use function date;
+use function is_array;
 use function is_bool;
 use function preg_replace;
 use function random_bytes;
@@ -242,14 +243,24 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         }
 
         $stringValues = $this->stringValues($values);
-        $unknown = array_values(array_diff($info->keys, array_keys($stringValues)));
+        $rows = $this->structuredRows($values);
+        $knownKeys = array_keys($stringValues);
+        if ($rows !== null) {
+            $knownKeys = [...$knownKeys, ...OfficeTemplateRenderer::rowPlaceholderKeys()];
+        }
+        $unknown = array_values(array_diff($info->keys, $knownKeys));
 
         if ($unknown !== []) {
             throw DocumentTemplateUnknownPlaceholderException::forKeys($unknown);
         }
 
+        $renderValues = $stringValues;
+        if ($rows !== null) {
+            $renderValues['items'] = $rows;
+        }
+
         return new RenderedDocument(
-            $this->renderer->renderToDocx($contents, $info->mimeType, $stringValues),
+            $this->renderer->renderToDocx($contents, $info->mimeType, $renderValues),
             $info->mimeType,
             $this->resolveFileName($fileName, $template),
         );
@@ -345,7 +356,7 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
     /**
      * Приводит значения к строковому виду: рендерер подставляет только строки.
      *
-     * @param array<string, scalar|null> $values
+     * @param array<string, mixed> $values
      * @return array<string, string>
      */
     private function stringValues(array $values): array
@@ -353,7 +364,7 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         $result = [];
 
         foreach ($values as $key => $value) {
-            if ($key === '') {
+            if ($key === '' || is_array($value)) {
                 continue;
             }
 
@@ -371,6 +382,34 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
         }
 
         return $result;
+    }
+
+    /**
+     * Строки табличной части (позиции) для повторяющихся плейсхолдеров.
+     *
+     * @param array<string, mixed> $values
+     * @return list<array<string, string>>|null
+     */
+    private function structuredRows(array $values): ?array
+    {
+        $raw = $values['items'] ?? null;
+        if (!is_array($raw)) {
+            return null;
+        }
+
+        $rows = [];
+        foreach ($raw as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $stringRow = [];
+            foreach ($row as $field => $value) {
+                $stringRow[(string) $field] = $value === null ? '' : (string) $value;
+            }
+            $rows[] = $stringRow;
+        }
+
+        return $rows;
     }
 
     /**

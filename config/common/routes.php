@@ -28,8 +28,17 @@ use App\Module\Auth\Api\Controller\AuthController;
 use App\Module\Auth\Api\Middleware\LoginRateLimitMiddleware;
 use App\Module\Auth\Api\Controller\UserController;
 use App\Module\Department\Api\Controller\DepartmentController;
+use App\Module\Employee\Api\Controller\EmployeeCalendarController;
+use App\Module\Employee\Api\Controller\EmployeeDocumentController;
+use App\Module\Employee\Api\Controller\EmployeeHistoryController;
+use App\Module\Employee\Api\Controller\EmployeeProfileController;
+use App\Module\Employee\Api\Controller\EmploymentContractController;
+use App\Module\Employee\Api\Controller\HrOrderController;
+use App\Module\Employee\Api\Controller\StaffPositionController;
+use App\Module\Employee\Api\Controller\StaffUnitController;
+use App\Module\Employee\Api\Controller\StaffingController;
+use App\Module\Employee\Api\Controller\EmployeeDocumentKindController;
 use App\Module\Fund\Api\Controller\FundController;
-use App\Module\Article\Api\Controller\ArticleController;
 use App\Module\Audit\Api\Controller\AuditController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
 use App\Module\Bot\Api\Controller\BotLinkController;
@@ -81,19 +90,32 @@ use App\Module\Health\Api\Controller\HealthController;
 use App\Module\Import\Api\Controller\ImportController;
 use App\Module\Job\OneC\Api\Controller\OneCController;
 use App\Module\FixedAsset\Api\Controller\FixedAssetController;
+use App\Module\Inventory\Api\Controller\InventoryController;
 use App\Module\Inventory\Api\Controller\InventoryReportController;
 use App\Module\Inventory\Api\Controller\ProductController;
+use App\Module\Inventory\Api\Controller\ProductFolderController;
 use App\Module\Inventory\Api\Controller\PurchaseBatchController;
 use App\Module\Inventory\Api\Controller\PurchaseRequestController;
 use App\Module\Inventory\Api\Controller\StockController;
 use App\Module\Inventory\Api\Controller\WarehouseController;
 use App\Module\Approval\Api\Controller\ApprovalController;
 use App\Module\Payroll\Api\Controller\EmployeeController;
+use App\Module\Payroll\Api\Controller\BenefitController;
+use App\Module\Payroll\Api\Controller\EnforcementController;
+use App\Module\Payroll\Api\Controller\NdflReportController;
+use App\Module\Payroll\Api\Controller\PayrollAdjustmentController;
 use App\Module\Payroll\Api\Controller\PayrollController;
+use App\Module\Payroll\Api\Controller\PayrollPolicyController;
+use App\Module\Payroll\Api\Controller\PayrollProfileController;
+use App\Module\Payroll\Api\Controller\ProductionCalendarController;
+use App\Module\Payroll\Api\Controller\SeveranceController;
+use App\Module\Payroll\Api\Controller\SickLeaveController;
+use App\Module\Payroll\Api\Controller\VacationController;
 use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Task\Api\Controller\TaskController;
+use App\Module\Task\Api\Controller\TaskStageController;
 use App\Module\Task\Api\Controller\TaskTypeController;
 use App\Module\Task\Api\Controller\TaskWorkspaceController;
 use App\Module\TransactionTemplate\Api\Controller\TransactionTemplateController;
@@ -339,27 +361,6 @@ return [
         ->action([DepartmentController::class, 'restore'])
         ->name('department/restore'),
 
-    Route::get('/articles')
-        ->action([ArticleController::class, 'index'])
-        ->name('article/index'),
-    Route::post('/articles')
-        ->middleware(IdempotencyMiddleware::class)
-        ->action([ArticleController::class, 'create'])
-        ->name('article/create'),
-    Route::get('/articles/{id}')
-        ->action([ArticleController::class, 'view'])
-        ->name('article/view'),
-    Route::patch('/articles/{id}')
-        ->action([ArticleController::class, 'update'])
-        ->name('article/update'),
-    Route::delete('/articles/{id}')
-        ->action([ArticleController::class, 'delete'])
-        ->name('article/delete'),
-    Route::post('/articles/{id}/restore')
-        ->middleware(IdempotencyMiddleware::class)
-        ->action([ArticleController::class, 'restore'])
-        ->name('article/restore'),
-
     // Литералы /funds/balances и /funds/free-cash — до /funds/{id}.
     Route::get('/funds')
         ->action([FundController::class, 'index'])
@@ -569,6 +570,24 @@ return [
     Route::delete('/absence-types/{id}')
         ->action([AbsenceTypeController::class, 'delete'])
         ->name('absence-type/delete'),
+
+    Route::get('/task-stages')
+        ->action([TaskStageController::class, 'index'])
+        ->name('task-stage/index'),
+    Route::post('/task-stages/reorder')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskStageController::class, 'reorder'])
+        ->name('task-stage/reorder'),
+    Route::post('/task-stages')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([TaskStageController::class, 'create'])
+        ->name('task-stage/create'),
+    Route::patch('/task-stages/{id}')
+        ->action([TaskStageController::class, 'update'])
+        ->name('task-stage/update'),
+    Route::delete('/task-stages/{id}')
+        ->action([TaskStageController::class, 'delete'])
+        ->name('task-stage/delete'),
 
     Route::get('/task-workspaces')
         ->action([TaskWorkspaceController::class, 'index'])
@@ -1447,6 +1466,211 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([EmployeeController::class, 'create'])
         ->name('employee/create'),
+    Route::get('/employees/documents/expiring')
+        ->action([EmployeeDocumentController::class, 'expiring'])
+        ->name('employee/document/expiring'),
+    Route::get('/employees/calendar')
+        ->action([EmployeeCalendarController::class, 'index'])
+        ->name('employee/calendar/index'),
+    Route::get('/employee-document-kinds')
+        ->action([EmployeeDocumentKindController::class, 'index'])
+        ->name('employee-document-kind/index'),
+    Route::post('/employee-document-kinds')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeDocumentKindController::class, 'create'])
+        ->name('employee-document-kind/create'),
+    Route::patch('/employee-document-kinds/{id}')
+        ->action([EmployeeDocumentKindController::class, 'update'])
+        ->name('employee-document-kind/update'),
+
+    Route::get('/employees/{id}/documents')
+        ->action([EmployeeDocumentController::class, 'index'])
+        ->name('employee/document/index'),
+    Route::post('/employees/{id}/documents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeDocumentController::class, 'create'])
+        ->name('employee/document/create'),
+    Route::patch('/employees/{id}/documents/{docId}')
+        ->action([EmployeeDocumentController::class, 'update'])
+        ->name('employee/document/update'),
+    Route::delete('/employees/{id}/documents/{docId}')
+        ->action([EmployeeDocumentController::class, 'delete'])
+        ->name('employee/document/delete'),
+
+
+    Route::get('/employees/{id}/contracts')
+        ->action([EmploymentContractController::class, 'index'])
+        ->name('employee/contract/index'),
+    Route::post('/employees/{id}/contracts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'create'])
+        ->name('employee/contract/create'),
+    Route::get('/employees/{id}/contracts/{contractId}')
+        ->action([EmploymentContractController::class, 'view'])
+        ->name('employee/contract/view'),
+    Route::patch('/employees/{id}/contracts/{contractId}')
+        ->action([EmploymentContractController::class, 'update'])
+        ->name('employee/contract/update'),
+    Route::delete('/employees/{id}/contracts/{contractId}')
+        ->action([EmploymentContractController::class, 'delete'])
+        ->name('employee/contract/delete'),
+    Route::post('/employees/{id}/contracts/{contractId}/activate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'activate'])
+        ->name('employee/contract/activate'),
+    Route::post('/employees/{id}/contracts/{contractId}/terminate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'terminate'])
+        ->name('employee/contract/terminate'),
+    Route::get('/employees/{id}/contracts/{contractId}/amendments')
+        ->action([EmploymentContractController::class, 'amendments'])
+        ->name('employee/contract-amendment/index'),
+    Route::post('/employees/{id}/contracts/{contractId}/amendments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmploymentContractController::class, 'createAmendment'])
+        ->name('employee/contract-amendment/create'),
+    Route::patch('/employees/{id}/contracts/{contractId}/amendments/{amendmentId}')
+        ->action([EmploymentContractController::class, 'updateAmendment'])
+        ->name('employee/contract-amendment/update'),
+    Route::delete('/employees/{id}/contracts/{contractId}/amendments/{amendmentId}')
+        ->action([EmploymentContractController::class, 'deleteAmendment'])
+        ->name('employee/contract-amendment/delete'),
+    Route::get('/employees/{id}/history')
+        ->action([EmployeeHistoryController::class, 'index'])
+        ->name('employee/history/index'),
+
+
+    Route::get('/staff-positions')
+        ->action([StaffPositionController::class, 'index'])
+        ->name('staff-position/index'),
+    Route::post('/staff-positions')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StaffPositionController::class, 'create'])
+        ->name('staff-position/create'),
+    Route::get('/staff-positions/{id}')
+        ->action([StaffPositionController::class, 'view'])
+        ->name('staff-position/view'),
+    Route::patch('/staff-positions/{id}')
+        ->action([StaffPositionController::class, 'update'])
+        ->name('staff-position/update'),
+    Route::delete('/staff-positions/{id}')
+        ->action([StaffPositionController::class, 'delete'])
+        ->name('staff-position/delete'),
+    Route::get('/staff-units')
+        ->action([StaffUnitController::class, 'index'])
+        ->name('staff-unit/index'),
+    Route::post('/staff-units')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StaffUnitController::class, 'create'])
+        ->name('staff-unit/create'),
+    Route::get('/staff-units/{id}')
+        ->action([StaffUnitController::class, 'view'])
+        ->name('staff-unit/view'),
+    Route::patch('/staff-units/{id}')
+        ->action([StaffUnitController::class, 'update'])
+        ->name('staff-unit/update'),
+    Route::delete('/staff-units/{id}')
+        ->action([StaffUnitController::class, 'delete'])
+        ->name('staff-unit/delete'),
+    Route::post('/staff-units/{id}/release')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StaffUnitController::class, 'release'])
+        ->name('staff-unit/release'),
+    Route::get('/staffing/coverage')
+        ->action([StaffingController::class, 'coverage'])
+        ->name('staffing/coverage'),
+
+    Route::get('/hr-orders')
+        ->action([HrOrderController::class, 'index'])
+        ->name('hr/order/index'),
+    Route::post('/hr-orders')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([HrOrderController::class, 'create'])
+        ->name('hr/order/create'),
+    Route::get('/hr-orders/{id}')
+        ->action([HrOrderController::class, 'view'])
+        ->name('hr/order/view'),
+    Route::patch('/hr-orders/{id}')
+        ->action([HrOrderController::class, 'update'])
+        ->name('hr/order/update'),
+    Route::delete('/hr-orders/{id}')
+        ->action([HrOrderController::class, 'delete'])
+        ->name('hr/order/delete'),
+    Route::post('/hr-orders/{id}/sign')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([HrOrderController::class, 'sign'])
+        ->name('hr/order/sign'),
+    Route::get('/hr-orders/{id}/pdf')
+        ->action([HrOrderController::class, 'pdf'])
+        ->name('hr/order/pdf'),
+
+
+    Route::get('/employees/{id}/education')
+        ->action([EmployeeProfileController::class, 'education'])
+        ->name('employee/education/index'),
+    Route::post('/employees/{id}/education')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createEducation'])
+        ->name('employee/education/create'),
+    Route::patch('/employees/{id}/education/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateEducation'])
+        ->name('employee/education/update'),
+    Route::delete('/employees/{id}/education/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteEducation'])
+        ->name('employee/education/delete'),
+    Route::get('/employees/{id}/certifications')
+        ->action([EmployeeProfileController::class, 'certifications'])
+        ->name('employee/certification/index'),
+    Route::post('/employees/{id}/certifications')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createCertification'])
+        ->name('employee/certification/create'),
+    Route::patch('/employees/{id}/certifications/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateCertification'])
+        ->name('employee/certification/update'),
+    Route::delete('/employees/{id}/certifications/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteCertification'])
+        ->name('employee/certification/delete'),
+    Route::get('/employees/{id}/military')
+        ->action([EmployeeProfileController::class, 'military'])
+        ->name('employee/military/view'),
+    Route::put('/employees/{id}/military')
+        ->action([EmployeeProfileController::class, 'saveMilitary'])
+        ->name('employee/military/save'),
+    Route::delete('/employees/{id}/military')
+        ->action([EmployeeProfileController::class, 'deleteMilitary'])
+        ->name('employee/military/delete'),
+    Route::get('/employees/{id}/consents')
+        ->action([EmployeeProfileController::class, 'consents'])
+        ->name('employee/consent/index'),
+    Route::post('/employees/{id}/consents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createConsent'])
+        ->name('employee/consent/create'),
+    Route::post('/employees/{id}/consents/{itemId}/revoke')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'revokeConsent'])
+        ->name('employee/consent/revoke'),
+    Route::patch('/employees/{id}/consents/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateConsent'])
+        ->name('employee/consent/update'),
+    Route::delete('/employees/{id}/consents/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteConsent'])
+        ->name('employee/consent/delete'),
+    Route::get('/employees/{id}/contacts')
+        ->action([EmployeeProfileController::class, 'contacts'])
+        ->name('employee/contact/index'),
+    Route::post('/employees/{id}/contacts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EmployeeProfileController::class, 'createContact'])
+        ->name('employee/contact/create'),
+    Route::patch('/employees/{id}/contacts/{itemId}')
+        ->action([EmployeeProfileController::class, 'updateContact'])
+        ->name('employee/contact/update'),
+    Route::delete('/employees/{id}/contacts/{itemId}')
+        ->action([EmployeeProfileController::class, 'deleteContact'])
+        ->name('employee/contact/delete'),
+
     Route::put('/employees/{id}/user')
         ->action([EmployeeController::class, 'updateUser'])
         ->name('employee-user/update'),
@@ -1464,6 +1688,249 @@ return [
         ->action([EmployeeController::class, 'terminate'])
         ->name('employee/terminate'),
 
+    Route::get('/payroll/policies/current')
+        ->action([PayrollPolicyController::class, 'current'])
+        ->name('payroll-policy/current'),
+    Route::get('/payroll/policies')
+        ->action([PayrollPolicyController::class, 'index'])
+        ->name('payroll-policy/index'),
+    Route::post('/payroll/policies')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PayrollPolicyController::class, 'create'])
+        ->name('payroll-policy/create'),
+    Route::get('/payroll/policies/{id}')
+        ->action([PayrollPolicyController::class, 'view'])
+        ->name('payroll-policy/view'),
+    Route::patch('/payroll/policies/{id}')
+        ->action([PayrollPolicyController::class, 'update'])
+        ->name('payroll-policy/update'),
+    Route::get('/payroll/calendars/{year}/source-preview')
+        ->action([ProductionCalendarController::class, 'sourcePreview'])
+        ->name('payroll-calendar/source-preview'),
+    Route::post('/payroll/calendars/{year}/sync')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductionCalendarController::class, 'sync'])
+        ->name('payroll-calendar/sync'),
+    Route::get('/payroll/calendars/{year}')
+        ->action([ProductionCalendarController::class, 'view'])
+        ->name('payroll-calendar/view'),
+    Route::put('/payroll/calendars/{year}')
+        ->action([ProductionCalendarController::class, 'update'])
+        ->name('payroll-calendar/update'),
+    Route::post('/payroll/calendars/{year}/bulk')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductionCalendarController::class, 'bulk'])
+        ->name('payroll-calendar/bulk'),
+    Route::post('/payroll/calendars/{year}/reset')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductionCalendarController::class, 'reset'])
+        ->name('payroll-calendar/reset'),
+    Route::get('/payroll/profiles/{employeeId}')
+        ->action([PayrollProfileController::class, 'view'])
+        ->name('payroll/profile/view'),
+    Route::put('/payroll/profiles/{employeeId}')
+        ->action([PayrollProfileController::class, 'update'])
+        ->name('payroll/profile/update'),
+    Route::get('/payroll/adjustments')
+        ->action([PayrollAdjustmentController::class, 'index'])
+        ->name('payroll/adjustment/index'),
+    Route::post('/payroll/adjustments')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PayrollAdjustmentController::class, 'create'])
+        ->name('payroll/adjustment/create'),
+    Route::get('/payroll/adjustments/{id}')
+        ->action([PayrollAdjustmentController::class, 'view'])
+        ->name('payroll/adjustment/view'),
+    Route::patch('/payroll/adjustments/{id}')
+        ->action([PayrollAdjustmentController::class, 'update'])
+        ->name('payroll/adjustment/update'),
+    Route::delete('/payroll/adjustments/{id}')
+        ->action([PayrollAdjustmentController::class, 'delete'])
+        ->name('payroll/adjustment/delete'),
+
+    Route::get('/payroll/sick-leaves')
+        ->action([SickLeaveController::class, 'index'])
+        ->name('payroll/sick-leave/index'),
+    Route::post('/payroll/sick-leaves')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'create'])
+        ->name('payroll/sick-leave/create'),
+    Route::post('/payroll/sick-leaves/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'calculate'])
+        ->name('payroll/sick-leave/calculate'),
+    Route::get('/payroll/sick-leaves/{id}')
+        ->action([SickLeaveController::class, 'view'])
+        ->name('payroll/sick-leave/view'),
+    Route::patch('/payroll/sick-leaves/{id}')
+        ->action([SickLeaveController::class, 'update'])
+        ->name('payroll/sick-leave/update'),
+    Route::delete('/payroll/sick-leaves/{id}')
+        ->action([SickLeaveController::class, 'delete'])
+        ->name('payroll/sick-leave/delete'),
+    Route::post('/payroll/sick-leaves/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'approve'])
+        ->name('payroll/sick-leave/approve'),
+    Route::post('/payroll/sick-leaves/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SickLeaveController::class, 'cancel'])
+        ->name('payroll/sick-leave/cancel'),
+
+    Route::get('/payroll/vacations')
+        ->action([VacationController::class, 'index'])
+        ->name('payroll/vacation/index'),
+    Route::post('/payroll/vacations/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'calculate'])
+        ->name('payroll/vacation/calculate'),
+    Route::post('/payroll/vacations')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'create'])
+        ->name('payroll/vacation/create'),
+    Route::get('/payroll/vacations/{id}')
+        ->action([VacationController::class, 'view'])
+        ->name('payroll/vacation/view'),
+    Route::patch('/payroll/vacations/{id}')
+        ->action([VacationController::class, 'update'])
+        ->name('payroll/vacation/update'),
+    Route::delete('/payroll/vacations/{id}')
+        ->action([VacationController::class, 'delete'])
+        ->name('payroll/vacation/delete'),
+    Route::post('/payroll/vacations/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'approve'])
+        ->name('payroll/vacation/approve'),
+    Route::post('/payroll/vacations/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'pay'])
+        ->name('payroll/vacation/pay'),
+    Route::post('/payroll/vacations/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([VacationController::class, 'cancel'])
+        ->name('payroll/vacation/cancel'),
+
+    Route::get('/payroll/benefits')
+        ->action([BenefitController::class, 'index'])
+        ->name('payroll/benefit/index'),
+    Route::post('/payroll/benefits/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'calculate'])
+        ->name('payroll/benefit/calculate'),
+    Route::post('/payroll/benefits')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'create'])
+        ->name('payroll/benefit/create'),
+    Route::get('/payroll/benefits/{id}')
+        ->action([BenefitController::class, 'view'])
+        ->name('payroll/benefit/view'),
+    Route::patch('/payroll/benefits/{id}')
+        ->action([BenefitController::class, 'update'])
+        ->name('payroll/benefit/update'),
+    Route::delete('/payroll/benefits/{id}')
+        ->action([BenefitController::class, 'delete'])
+        ->name('payroll/benefit/delete'),
+    Route::post('/payroll/benefits/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'approve'])
+        ->name('payroll/benefit/approve'),
+    Route::post('/payroll/benefits/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'pay'])
+        ->name('payroll/benefit/pay'),
+    Route::post('/payroll/benefits/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([BenefitController::class, 'cancel'])
+        ->name('payroll/benefit/cancel'),
+
+    Route::get('/payroll/severance')
+        ->action([SeveranceController::class, 'index'])
+        ->name('payroll/severance/index'),
+    Route::post('/payroll/severance/calculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'calculate'])
+        ->name('payroll/severance/calculate'),
+    Route::post('/payroll/severance')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'create'])
+        ->name('payroll/severance/create'),
+    Route::get('/payroll/severance/{id}')
+        ->action([SeveranceController::class, 'view'])
+        ->name('payroll/severance/view'),
+    Route::patch('/payroll/severance/{id}')
+        ->action([SeveranceController::class, 'update'])
+        ->name('payroll/severance/update'),
+    Route::delete('/payroll/severance/{id}')
+        ->action([SeveranceController::class, 'delete'])
+        ->name('payroll/severance/delete'),
+    Route::post('/payroll/severance/{id}/approve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'approve'])
+        ->name('payroll/severance/approve'),
+    Route::post('/payroll/severance/{id}/pay')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'pay'])
+        ->name('payroll/severance/pay'),
+    Route::post('/payroll/severance/{id}/cancel')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([SeveranceController::class, 'cancel'])
+        ->name('payroll/severance/cancel'),
+
+    Route::get('/payroll/enforcement-documents')
+        ->action([EnforcementController::class, 'index'])
+        ->name('payroll/enforcement-document/index'),
+    Route::post('/payroll/enforcement-documents')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EnforcementController::class, 'create'])
+        ->name('payroll/enforcement-document/create'),
+    Route::get('/payroll/enforcement-documents/{id}')
+        ->action([EnforcementController::class, 'view'])
+        ->name('payroll/enforcement-document/view'),
+    Route::patch('/payroll/enforcement-documents/{id}')
+        ->action([EnforcementController::class, 'update'])
+        ->name('payroll/enforcement-document/update'),
+    Route::delete('/payroll/enforcement-documents/{id}')
+        ->action([EnforcementController::class, 'delete'])
+        ->name('payroll/enforcement-document/delete'),
+    Route::get('/payroll/enforcement/withholdings')
+        ->action([EnforcementController::class, 'withholdings'])
+        ->name('payroll/enforcement/withholding/index'),
+    Route::post('/payroll/enforcement/withholdings/{id}/transfer')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EnforcementController::class, 'transfer'])
+        ->name('payroll/enforcement/withholding/transfer'),
+    Route::post('/payroll/enforcement/withholdings/{id}/mark-transferred')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([EnforcementController::class, 'markTransferred'])
+        ->name('payroll/enforcement/withholding/mark-transferred'),
+    Route::get('/payroll/enforcement/register')
+        ->action([EnforcementController::class, 'register'])
+        ->name('payroll/enforcement/register'),
+
+    Route::get('/payroll/tax-reports/6-ndfl')
+        ->action([NdflReportController::class, 'report6Ndfl'])
+        ->name('payroll/tax-report/6-ndfl'),
+    Route::get('/payroll/tax-reports/2-ndfl')
+        ->action([NdflReportController::class, 'report2Ndfl'])
+        ->name('payroll/tax-report/2-ndfl'),
+    Route::post('/payroll/tax-reports/6-ndfl/exports')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([NdflReportController::class, 'export6Ndfl'])
+        ->name('payroll/tax-report/6-ndfl-export'),
+    Route::post('/payroll/tax-reports/2-ndfl/exports')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([NdflReportController::class, 'export2Ndfl'])
+        ->name('payroll/tax-report/2-ndfl-export'),
+    Route::get('/payroll/tax-reports/exports')
+        ->action([NdflReportController::class, 'exports'])
+        ->name('payroll/tax-report/export/index'),
+    Route::get('/payroll/tax-reports/exports/{id}/download')
+        ->action([NdflReportController::class, 'download'])
+        ->name('payroll/tax-report/export/download'),
+    Route::get('/payroll/tax-reports/exports/{id}')
+        ->action([NdflReportController::class, 'exportView'])
+        ->name('payroll/tax-report/export/view'),
+
     Route::post('/payroll/calculate')
         ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'calculate'])
@@ -1475,6 +1942,10 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([PayrollController::class, 'create'])
         ->name('payroll/create'),
+    Route::post('/payroll/{id}/recalculate')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([PayrollController::class, 'recalculate'])
+        ->name('payroll/recalculate'),
     Route::get('/payroll/{id}')
         ->action([PayrollController::class, 'view'])
         ->name('payroll/view'),
@@ -1510,7 +1981,24 @@ return [
         ->action([ProductController::class, 'delete'])
         ->name('product/delete'),
 
-    Route::get('/warehouses')
+    Route::get('/product-folders')
+        ->action([ProductFolderController::class, 'index'])
+        ->name('product/folder-index'),
+    Route::post('/product-folders')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([ProductFolderController::class, 'create'])
+        ->name('product/folder-create'),
+    Route::get('/product-folders/{id}')
+        ->action([ProductFolderController::class, 'view'])
+        ->name('product/folder-view'),
+    Route::patch('/product-folders/{id}')
+        ->action([ProductFolderController::class, 'update'])
+        ->name('product/folder-update'),
+    Route::delete('/product-folders/{id}')
+        ->action([ProductFolderController::class, 'delete'])
+        ->name('product/folder-delete'),
+
+        Route::get('/warehouses')
         ->action([WarehouseController::class, 'index'])
         ->name('warehouse/index'),
     Route::post('/warehouses')
@@ -1549,6 +2037,34 @@ return [
     Route::get('/reports/inventory-valuation')
         ->action([InventoryReportController::class, 'valuation'])
         ->name('stock/inventory-valuation'),
+
+    Route::get('/inventory/stock')
+        ->action([InventoryController::class, 'stock'])
+        ->name('inventory/stock'),
+    Route::get('/inventory/stock/{productId}/{warehouseId}')
+        ->action([InventoryController::class, 'stockView'])
+        ->name('inventory/stock-view'),
+    Route::get('/inventory/movements')
+        ->action([InventoryController::class, 'movements'])
+        ->name('inventory/movements'),
+    Route::post('/inventory/movements')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InventoryController::class, 'createMovement'])
+        ->name('inventory/movement-create'),
+    Route::get('/inventory/movements/{id}')
+        ->action([InventoryController::class, 'movementView'])
+        ->name('inventory/movement-view'),
+    Route::get('/inventory/turnover')
+        ->action([InventoryController::class, 'turnover'])
+        ->name('inventory/turnover'),
+    Route::post('/inventory/reserve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InventoryController::class, 'reserve'])
+        ->name('inventory/reserve'),
+    Route::post('/inventory/unreserve')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([InventoryController::class, 'unreserve'])
+        ->name('inventory/unreserve'),
 
     Route::get('/purchase-requests')
         ->action([PurchaseRequestController::class, 'index'])

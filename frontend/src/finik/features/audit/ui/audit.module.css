@@ -123,7 +123,8 @@
   min-width: 860px;
 }
 
-.table :global(.g-table__cell) {
+.table table th {
+.table table td {
   height: 52px;
   padding: var(--g-spacing-2) var(--g-spacing-4);
   border-block-end: 1px solid var(--g-color-line-generic);
@@ -131,7 +132,7 @@
   box-sizing: border-box;
 }
 
-.table :global(.g-table__head .g-table__cell) {
+.table table thead th {
   color: var(--g-color-text-secondary);
   background: var(--g-color-base-generic-ultralight);
   font-size: var(--g-text-caption-1-font-size);
@@ -139,11 +140,11 @@
   line-height: var(--g-text-caption-1-line-height);
 }
 
-.table :global(.g-table__body .g-table__row:hover) {
+.table table tbody tr:hover {
   background: var(--g-color-base-generic-hover);
 }
 
-.table :global(.g-table__body .g-table__row:focus-within) {
+.table table tbody tr:focus-within {
   outline: 2px solid var(--g-color-line-focus);
   outline-offset: -2px;
 }

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Module\Task\Infrastructure\Repository;
 
+use App\Module\Project\Domain\Repository\ProjectMemberRepositoryInterface;
 use App\Module\Task\Domain\Entity\Task;
 use App\Module\Task\Domain\Enum\TaskPriority;
+use App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface;
 use App\Module\Task\Domain\Repository\TaskRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -30,6 +32,8 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
         ORMInterface $orm,
         EntityManagerInterface $entityManager,
         private readonly DatabaseInterface $database,
+        private readonly TaskAssigneeRepositoryInterface $taskAssignees,
+        private readonly ProjectMemberRepositoryInterface $projectMembers,
     ) {
         parent::__construct($orm, $entityManager);
     }
@@ -123,16 +127,51 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
             ->count();
     }
 
+    public function countByStage(int $stageId): int
+    {
+        return $this->repository()
+            ->select()
+            ->where('stage_id', $stageId)
+            ->where('deletedAt', null)
+            ->count();
+    }
+
+    public function findByWorkspace(int $workspaceId): array
+    {
+        /** @var list<Task> $items */
+        $items = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('workspace_id', $workspaceId)
+                ->where('deletedAt', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $items;
+    }
+
     public function findAll(array $filters = [], bool $includeDeleted = false): array
     {
         $select = $this->repository()->select();
         if (!$includeDeleted) {
             $select = $select->where('deletedAt', null);
         }
-        foreach (['status', 'priority', 'assigneeId', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId', 'workspaceId'] as $field) {
+        foreach (['status', 'stageId', 'priority', 'projectId', 'counterpartyId', 'documentId', 'entityType', 'entityId', 'typeId', 'workspaceId'] as $field) {
             if (isset($filters[$field]) && $filters[$field] !== '') {
                 $select = $select->where($field, $filters[$field]);
             }
+        }
+        if (isset($filters['assigneeId']) && $filters['assigneeId'] !== '') {
+            $assigneeId = (int) $filters['assigneeId'];
+            $assignedTaskIds = $this->taskAssignees->findTaskIdsByUserId($assigneeId);
+            $select = $select->where(static function (QueryBuilder $query) use ($assigneeId, $assignedTaskIds): void {
+                $query->where('assigneeId', $assigneeId);
+                if ($assignedTaskIds !== []) {
+                    $query->orWhere('id', 'in', $assignedTaskIds);
+                }
+            });
         }
         if (isset($filters['legalEntityId']) && $filters['legalEntityId'] !== '') {
             $legalEntityId = (int) $filters['legalEntityId'];
@@ -145,12 +184,31 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
                 continue;
             }
             $userId = (int) $filters[$visibilityFilter];
-            $select = $select->where(static function (QueryBuilder $query) use ($userId): void {
+            $projectIds = $this->projectMembers->findProjectIdsByUser($userId);
+            $assignedTaskIds = $this->taskAssignees->findTaskIdsByUserId($userId);
+            $select = $select->where(static function (QueryBuilder $query) use ($userId, $projectIds, $assignedTaskIds): void {
                 $query->where('assigneeId', $userId)->orWhere('authorId', $userId);
+                if ($projectIds !== []) {
+                    $query->orWhere('projectId', 'in', $projectIds);
+                }
+                if ($assignedTaskIds !== []) {
+                    $query->orWhere('id', 'in', $assignedTaskIds);
+                }
             });
         }
         if (isset($filters['assigneeUserId']) && $filters['assigneeUserId'] !== '') {
-            $select = $select->where('assigneeId', (int) $filters['assigneeUserId']);
+            $userId = (int) $filters['assigneeUserId'];
+            $projectIds = $this->projectMembers->findProjectIdsByUser($userId);
+            $assignedTaskIds = $this->taskAssignees->findTaskIdsByUserId($userId);
+            $select = $select->where(static function (QueryBuilder $query) use ($userId, $projectIds, $assignedTaskIds): void {
+                $query->where('assigneeId', $userId);
+                if ($projectIds !== []) {
+                    $query->orWhere('projectId', 'in', $projectIds);
+                }
+                if ($assignedTaskIds !== []) {
+                    $query->orWhere('id', 'in', $assignedTaskIds);
+                }
+            });
         }
         if (isset($filters['dueFrom'])) {
             $select = $select->where('dueDate', '>=', $filters['dueFrom']);
@@ -230,19 +288,19 @@ final class CycleTaskRepository extends AbstractCycleRepository implements TaskR
         return new PaginatedResult($slice, $total, $page, $params->perPage);
     }
 
-    public function maxBoardPosition(string $status): int
+    public function maxBoardPosition(int $stageId): int
     {
         /** @var Task|null $task */
-        $task = $this->repository()->select()->where('status', $status)->orderBy('boardPosition', 'DESC')->limit(1)->fetchOne();
+        $task = $this->repository()->select()->where('stage_id', $stageId)->orderBy('boardPosition', 'DESC')->limit(1)->fetchOne();
 
         return $task?->getBoardPosition() ?? -1;
     }
 
-    public function findByStatusForUpdate(string $status): array
+    public function findByStageForUpdate(int $stageId): array
     {
         /** @var list<Task> $items */
         $items = iterator_to_array(
-            $this->repository()->select()->where('status', $status)->orderBy('boardPosition', 'ASC')->orderBy('id', 'ASC')->forUpdate()->fetchAll(),
+            $this->repository()->select()->where('stage_id', $stageId)->orderBy('boardPosition', 'ASC')->orderBy('id', 'ASC')->forUpdate()->fetchAll(),
             false,
         );
 

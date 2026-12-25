@@ -7,7 +7,8 @@
 /* eslint-disable react-hooks/set-state-in-effect -- форма сбрасывается при открытии модалки/смене типа */
 
 import { useEffect, useState } from 'react';
-import { Checkbox, Dialog, NumberInput, TextInput } from '@gravity-ui/uikit';
+import { Checkbox, NumberInput, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TaskType } from '../../../entities/task-type';
 import { ApiError } from '../../../shared/api/http-client';
 import { errorToMessage } from '../../../shared/lib/form';

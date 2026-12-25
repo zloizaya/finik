@@ -19,7 +19,32 @@
 
 import { asKopecks, type Kopecks } from '../shared/lib/money';
 
-export type StockMovementType = 'in' | 'out' | 'adjustment';
+export type StockMovementType =
+  | 'in'
+  | 'out'
+  | 'adjustment'
+  | 'supply'
+  | 'demand'
+  | 'move'
+  | 'loss'
+  | 'enter'
+  | 'inventory'
+  | 'purchase_return'
+  | 'sales_return';
+
+export type ProductTrackingType =
+  | 'NOT_TRACKED'
+  | 'FOOD_SUPPLEMENT'
+  | 'MEDICAL_DEVICES'
+  | 'PET_FOOD'
+  | 'AUTO_FLUIDS'
+  | 'GROCERY'
+  | 'CHEMISTRY';
+
+export interface ProductSalePrice {
+  priceTypeId: number | null;
+  value: number;
+}
 
 /** Product entity (GET /products). */
 export interface Product {
@@ -27,9 +52,25 @@ export interface Product {
   sku: string;
   name: string;
   unit: string;
+  uom?: string;
+  article?: string | null;
+  code?: string | null;
+  barcodes?: string[];
+  isWeighted?: boolean;
+  isSerialTrackable?: boolean;
+  trackingType?: ProductTrackingType | null;
+  vatRate: number | null;
+  vatEnabled?: boolean;
+  folderId?: number | null;
+  salePrices?: ProductSalePrice[];
+  description?: string | null;
+  minStock?: number | null;
+  quantity?: number;
+  reserveQuantity?: number;
+  availableQuantity?: number;
+  writeOffStock?: boolean;
   costPrice: Kopecks;
   salePrice: Kopecks;
-  vatRate: number | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string | null;
@@ -40,9 +81,25 @@ interface RawProduct {
   sku: string;
   name: string;
   unit: string;
+  uom?: string;
+  article?: string | null;
+  code?: string | null;
+  barcodes?: string[];
+  isWeighted?: boolean;
+  isSerialTrackable?: boolean;
+  trackingType?: ProductTrackingType | null;
   costPrice: number;
   salePrice: number;
   vatRate: number | null;
+  vatEnabled?: boolean;
+  folderId?: number | null;
+  salePrices?: ProductSalePrice[];
+  description?: string | null;
+  minStock?: number | null;
+  quantity?: number;
+  reserveQuantity?: number;
+  availableQuantity?: number;
+  writeOffStock?: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string | null;
@@ -70,6 +127,20 @@ export interface CreateProductPayload {
   salePrice?: number;
   vatRate?: number | null;
   isActive?: boolean;
+  article?: string | null;
+  code?: string | null;
+  barcodes?: string[];
+  isWeighted?: boolean;
+  isSerialTrackable?: boolean;
+  trackingType?: ProductTrackingType | null;
+  vatEnabled?: boolean;
+  folderId?: number | null;
+  salePrices?: ProductSalePrice[];
+  description?: string | null;
+  minStock?: number | null;
+  warehouseId?: number | null;
+  quantity?: number;
+  writeOffStock?: boolean;
 }
 
 /** Warehouse entity (GET /warehouses). */
@@ -77,6 +148,9 @@ export interface Warehouse {
   id: number;
   name: string;
   address: string | null;
+  code?: string | null;
+  isActive?: boolean;
+  legalEntityId?: number | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -89,6 +163,9 @@ export interface WarehouseFilters {
 export interface CreateWarehousePayload {
   name: string;
   address?: string | null;
+  code?: string | null;
+  isActive?: boolean;
+  legalEntityId?: number | null;
 }
 
 /** StockMovement entity (GET /stock-movements). */
@@ -109,6 +186,11 @@ export interface StockMovement {
   /** Y-m-d */
   date: string;
   transactionId: number | null;
+  toWarehouseId?: number | null;
+  documentId?: number | null;
+  documentNumber?: string | null;
+  comment?: string | null;
+  dealId?: number | null;
   createdAt: string;
 }
 
@@ -127,6 +209,11 @@ interface RawStockMovement {
   totalCost: number;
   date: string;
   transactionId: number | null;
+  toWarehouseId?: number | null;
+  documentId?: number | null;
+  documentNumber?: string | null;
+  comment?: string | null;
+  dealId?: number | null;
   createdAt: string;
 }
 
@@ -158,6 +245,11 @@ export interface CreateStockMovementPayload {
   /** Y-m-d */
   date?: string;
   transactionId?: number | null;
+  toWarehouseId?: number | null;
+  documentId?: number | null;
+  documentNumber?: string | null;
+  comment?: string | null;
+  cost?: number | null;
 }
 
 /** Остаток по паре «товар + склад» (GET /stock/balances). */
@@ -169,6 +261,23 @@ export interface StockBalance {
   warehouseId: number;
   warehouseName: string;
   quantity: number;
+  reserve?: number;
+  available?: number;
+  minStock?: number | null;
+}
+
+export interface StockTurnoverItem {
+  productId: number;
+  productSku: string;
+  productName: string;
+  unit: string;
+  warehouseId: number;
+  warehouseName: string;
+  openingQuantity: number;
+  incomingQuantity: number;
+  outgoingQuantity: number;
+  closingQuantity: number;
+  turnoverQuantity?: number;
 }
 
 export interface InventoryValuationItem {

@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Inventory\Application\Service;
 
 use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Entity\Stock;
 use App\Module\Inventory\Domain\Entity\StockMovement;
 use App\Module\Inventory\Domain\Entity\Warehouse;
 use App\Module\Inventory\Domain\Enum\StockMovementType;
@@ -34,6 +35,7 @@ use App\Module\Inventory\Domain\Exception\StockMovementOutOfStockOnDateException
 use App\Module\Inventory\Domain\Exception\WarehouseNotFoundException;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
 use App\Module\Inventory\Domain\Service\InventoryValuationCalculator;
 use App\Module\Inventory\Domain\Service\StockServiceInterface;
@@ -62,6 +64,7 @@ final class StockService implements StockServiceInterface
         private readonly TransactionRepositoryInterface $transactionRepository,
         private readonly InventoryValuationCalculator $valuationCalculator,
         private readonly DatabaseInterface $database,
+        private readonly StockRepositoryInterface $stockRepository,
     ) {
     }
 
@@ -203,24 +206,58 @@ final class StockService implements StockServiceInterface
         ?int $unitCost,
         DateTimeImmutable $date,
         ?int $transactionId = null,
+        ?int $toWarehouseId = null,
+        ?int $documentId = null,
+        ?string $documentNumber = null,
+        ?string $comment = null,
+        ?int $dealId = null,
     ): StockMovement {
         // FOR UPDATE по последнему движению пары сериализует параллельные
         // создания: проверка «остаток не уходит в минус» видит чужую запись.
-        return $this->database->transaction(function () use ($productId, $warehouseId, $type, $quantity, $unitCost, $date, $transactionId): StockMovement {
+        return $this->database->transaction(function () use ($productId, $warehouseId, $type, $quantity, $unitCost, $date, $transactionId, $toWarehouseId, $documentId, $documentNumber, $comment, $dealId): StockMovement {
             $this->movementRepository->lockPair($productId, $warehouseId);
+
+            if ($type === StockMovementType::MOVE) {
+                if ($toWarehouseId === null || $toWarehouseId <= 0) {
+                    throw new InvalidArgumentException('Destination warehouse is required for move movement.');
+                }
+                if ($toWarehouseId === $warehouseId) {
+                    throw new InvalidArgumentException('Source and destination warehouses must differ.');
+                }
+                $this->movementRepository->lockPair($productId, $toWarehouseId);
+            } elseif ($toWarehouseId !== null) {
+                throw new InvalidArgumentException('Destination warehouse is only allowed for move movement.');
+            }
 
             $product = $this->findProduct($productId);
             $warehouse = $this->findWarehouse($warehouseId);
+            $destinationWarehouse = $toWarehouseId !== null ? $this->findWarehouse($toWarehouseId) : null;
 
             if ($unitCost !== null && $unitCost < 0) {
                 throw new InvalidArgumentException('Unit cost must not be negative.');
             }
+            if ($documentId !== null && $documentId <= 0) {
+                throw new InvalidArgumentException('Document ID must be positive.');
+            }
+
+            $movement = new StockMovement(
+                product: $product,
+                warehouse: $warehouse,
+                type: $type,
+                quantity: $quantity,
+                date: $date,
+                unitCost: $unitCost,
+                transactionId: $transactionId,
+                toWarehouseId: $toWarehouseId,
+                documentId: $documentId,
+                documentNumber: $documentNumber,
+                comment: $comment,
+                dealId: $dealId,
+            );
 
             // Нехватка остатка проверяется по остатку на дату движения: списание
             // задним числом не должно уводить остаток «на тот день» в минус.
-            // Проверяются оба уменьшающих типа — расход и инвентаризация
-            // (уменьшение факта тоже может выйти за пределы остатка).
-            $signed = $type === StockMovementType::OUT ? -$quantity : $quantity;
+            $signed = self::sourceEffect($type, $quantity);
 
             if ($signed < 0) {
                 $available = $this->movementRepository->findQuantity($productId, $warehouseId, $date);
@@ -234,17 +271,27 @@ final class StockService implements StockServiceInterface
                 $this->findTransaction($transactionId);
             }
 
-            $movement = new StockMovement(
-                product: $product,
-                warehouse: $warehouse,
-                type: $type,
-                quantity: $quantity,
-                date: $date,
-                unitCost: $unitCost,
-                transactionId: $transactionId,
+            // Постоянные остатки обновляются в той же транзакции, что и движение.
+            $sourceStock = $this->getOrCreateStock($product, $warehouse);
+            $destinationStock = $destinationWarehouse !== null
+                ? $this->getOrCreateStock($product, $destinationWarehouse)
+                : null;
+
+            $this->applyStockDelta(
+                $sourceStock,
+                $signed,
+                $type === StockMovementType::DEMAND ? $quantity : 0,
+                $product,
             );
+            if ($destinationStock !== null) {
+                $this->applyStockDelta($destinationStock, $quantity, 0, $product);
+            }
 
             $this->movementRepository->save($movement);
+            $this->stockRepository->save($sourceStock);
+            if ($destinationStock !== null) {
+                $this->stockRepository->save($destinationStock);
+            }
 
             return $movement;
         });
@@ -254,16 +301,27 @@ final class StockService implements StockServiceInterface
     {
         return $this->database->transaction(function () use ($id, $fields): StockMovement {
             $movement = $this->findOrFail($id);
-            $this->movementRepository->lockPair(
-                $movement->getProduct()->getId() ?? 0,
-                $movement->getWarehouse()->getId() ?? 0,
-            );
+            $productId = $movement->getProduct()->getId() ?? 0;
+            $oldSourceId = $movement->getWarehouse()->getId() ?? 0;
+            $this->movementRepository->lockPair($productId, $oldSourceId);
+            $toWarehouseId = $movement->getToWarehouseId();
+            if ($toWarehouseId !== null) {
+                $this->movementRepository->lockPair($productId, $toWarehouseId);
+            }
 
+            $type = $movement->getTypeEnum();
             // Движение инвентаризации задано разницей: менять его нельзя — иначе
             // «фактический» остаток перестал бы сходиться с остатком по движениям.
-            if ($movement->getTypeEnum() === StockMovementType::ADJUSTMENT) {
+            if ($type === StockMovementType::ADJUSTMENT || $type === StockMovementType::INVENTORY) {
                 throw new StockMovementNotEditableException();
             }
+
+            $oldEffects = self::effectMap(
+                $type,
+                $oldSourceId,
+                $movement->getToWarehouseId(),
+                $movement->getQuantity(),
+            );
 
             $newDate = array_key_exists('date', $fields)
                 ? new DateTimeImmutable((string) $fields['date'], new DateTimeZone('UTC'))
@@ -272,27 +330,37 @@ final class StockService implements StockServiceInterface
             $warehouse = array_key_exists('warehouseId', $fields)
                 ? $this->findWarehouse((int) $fields['warehouseId'])
                 : $movement->getWarehouse();
+            $newSourceId = $warehouse->getId() ?? 0;
 
             $quantity = array_key_exists('quantity', $fields)
                 ? (int) $fields['quantity']
                 : $movement->getQuantity();
 
+            $movement->changeQuantity($quantity);
+            $newEffects = self::effectMap(
+                $type,
+                $newSourceId,
+                $movement->getToWarehouseId(),
+                $quantity,
+            );
+
             // Проверка нехватки: остаток на новую дату считается БЕЗ самого движения
             // (иначе оно учитывалось бы дважды), и к нему прибавляется новое значение.
             $movementId = $movement->getId() ?? 0;
+            $newSourceEffect = $newEffects[$newSourceId] ?? 0;
 
-            if ($movement->getTypeEnum() === StockMovementType::OUT) {
+            if ($newSourceEffect < 0) {
                 $available = $this->movementRepository->findQuantity(
-                    $movement->getProduct()->getId() ?? 0,
-                    $warehouse->getId() ?? 0,
+                    $productId,
+                    $newSourceId,
                     $newDate,
                     $movementId,
                 );
 
-                if ($available < $quantity) {
+                if ($available < -$newSourceEffect) {
                     throw InsufficientStockException::forProduct(
                         $movement->getProduct()->getName(),
-                        $quantity,
+                        -$newSourceEffect,
                         $available,
                     );
                 }
@@ -303,10 +371,41 @@ final class StockService implements StockServiceInterface
             // могут увести остаток в минус на последующих датах.
             $this->assertBalanceStaysNonNegative(
                 $movement,
-                $warehouse->getId() ?? 0,
-                $movement->signedQuantityFor($quantity),
+                $newSourceId,
+                $newSourceEffect,
                 $newDate,
             );
+
+            // Если движение перенесено с другого склада, старый склад теряет его
+            // прежний положительный вклад — проверяем и его.
+            if ($oldSourceId !== $newSourceId && ($oldEffects[$oldSourceId] ?? 0) > 0) {
+                $this->assertBalanceStaysNonNegative($movement, $oldSourceId, null, $newDate);
+            }
+
+            // Постоянные остатки: применяем разницу нового и старого эффекта.
+            $warehouseEntities = [$oldSourceId => $movement->getWarehouse(), $newSourceId => $warehouse];
+            foreach ($oldEffects as $warehouseId => $effect) {
+                if ($warehouseId !== $oldSourceId && $warehouseId !== $newSourceId) {
+                    $warehouseEntities[$warehouseId] = $this->findWarehouse($warehouseId);
+                }
+            }
+            foreach ($newEffects as $warehouseId => $effect) {
+                if (!isset($warehouseEntities[$warehouseId])) {
+                    $warehouseEntities[$warehouseId] = $this->findWarehouse($warehouseId);
+                }
+            }
+
+            $stocks = [];
+            foreach ($warehouseEntities as $warehouseId => $warehouseEntity) {
+                $oldEffect = $oldEffects[$warehouseId] ?? 0;
+                $newEffect = $newEffects[$warehouseId] ?? 0;
+                if ($oldEffect === $newEffect) {
+                    continue;
+                }
+                $stock = $this->getOrCreateStock($movement->getProduct(), $warehouseEntity);
+                $this->applyStockDelta($stock, $newEffect - $oldEffect, 0, $movement->getProduct());
+                $stocks[] = $stock;
+            }
 
             $movement->changeDate($newDate);
             $movement->changeWarehouse($warehouse);
@@ -326,7 +425,27 @@ final class StockService implements StockServiceInterface
                 $movement->changeTransaction($transactionId);
             }
 
+            if (array_key_exists('documentId', $fields)) {
+                $documentId = $fields['documentId'] === null ? null : (int) $fields['documentId'];
+                $documentNumber = array_key_exists('documentNumber', $fields)
+                    ? ($fields['documentNumber'] === null ? null : (string) $fields['documentNumber'])
+                    : $movement->getDocumentNumber();
+                $movement->changeDocument($documentId, $documentNumber);
+            } elseif (array_key_exists('documentNumber', $fields)) {
+                $movement->changeDocument(
+                    $movement->getDocumentId(),
+                    $fields['documentNumber'] === null ? null : (string) $fields['documentNumber'],
+                );
+            }
+
+            if (array_key_exists('comment', $fields)) {
+                $movement->changeComment($fields['comment'] === null ? null : (string) $fields['comment']);
+            }
+
             $this->movementRepository->save($movement);
+            foreach ($stocks as $stock) {
+                $this->stockRepository->save($stock);
+            }
 
             return $movement;
         });
@@ -336,17 +455,53 @@ final class StockService implements StockServiceInterface
     {
         $this->database->transaction(function () use ($id): void {
             $movement = $this->findOrFail($id);
-            $this->movementRepository->lockPair(
-                $movement->getProduct()->getId() ?? 0,
-                $movement->getWarehouse()->getId() ?? 0,
+            $product = $movement->getProduct();
+            $productId = $product->getId() ?? 0;
+            $sourceId = $movement->getWarehouse()->getId() ?? 0;
+            $this->movementRepository->lockPair($productId, $sourceId);
+            $toWarehouseId = $movement->getToWarehouseId();
+            if ($toWarehouseId !== null) {
+                $this->movementRepository->lockPair($productId, $toWarehouseId);
+            }
+
+            $effects = self::effectMap(
+                $movement->getTypeEnum(),
+                $sourceId,
+                $movement->getToWarehouseId(),
+                $movement->getQuantity(),
             );
 
             // Удаление прихода обнуляет остаток на его дату, и расход, который его
             // покрывал, оказывается проведённым «в минус» — ищем нарушение по всем
             // датам, а не только по дате удаляемого движения.
-            $this->assertBalanceStaysNonNegative($movement, $movement->getWarehouse()->getId() ?? 0, null);
+            foreach ($effects as $warehouseId => $_effect) {
+                $this->assertBalanceStaysNonNegative($movement, $warehouseId, null);
+            }
+
+            $stocks = [];
+            foreach ($effects as $warehouseId => $effect) {
+                $warehouse = $warehouseId === $sourceId
+                    ? $movement->getWarehouse()
+                    : $this->findWarehouse($warehouseId);
+                $stock = $this->getOrCreateStock($product, $warehouse);
+                $newQuantity = $stock->getQuantity() - $effect;
+
+                if ($newQuantity < 0 || $newQuantity < $stock->getReserve()) {
+                    throw StockMovementOutOfStockOnDateException::forDate(
+                        $product->getName(),
+                        $newQuantity,
+                        (new DateTimeImmutable('today', new DateTimeZone('UTC')))->format('Y-m-d'),
+                    );
+                }
+
+                $stock->changeQuantity($newQuantity);
+                $stocks[] = $stock;
+            }
 
             $this->movementRepository->delete($movement);
+            foreach ($stocks as $stock) {
+                $this->stockRepository->save($stock);
+            }
         });
     }
 
@@ -357,11 +512,18 @@ final class StockService implements StockServiceInterface
     ): StockBalance {
         $product = $this->findProduct($productId);
         $warehouse = $this->findWarehouse($warehouseId);
+        $stock = $this->stockRepository->findByProductWarehouse($productId, $warehouseId);
+
+        $quantity = $asOf === null && $stock !== null
+            ? $stock->getQuantity()
+            : $this->movementRepository->findQuantity($productId, $warehouseId, $asOf);
 
         return new StockBalance(
             product: $product,
             warehouse: $warehouse,
-            quantity: $this->movementRepository->findQuantity($productId, $warehouseId, $asOf),
+            quantity: $quantity,
+            reserve: $asOf === null && $stock !== null ? $stock->getReserve() : 0,
+            minStock: $stock?->getMinStock() ?? $product->getMinStock(),
         );
     }
 
@@ -388,6 +550,11 @@ final class StockService implements StockServiceInterface
             $warehouseMap[$warehouse->getId() ?? 0] = $warehouse;
         }
 
+        $balanceStocks = [];
+        foreach ($this->stockRepository->findAll() as $stock) {
+            $balanceStocks[$stock->getProductId() . ':' . $stock->getWarehouseId()] = $stock;
+        }
+
         $balances = [];
         foreach ($pairs as $pair) {
             // Движения ссылаются на товары и склады по FK, так что обе карточки
@@ -396,10 +563,15 @@ final class StockService implements StockServiceInterface
                 continue;
             }
 
+            $stock = $asOf === null ? ($balanceStocks[$pair['productId'] . ':' . $pair['warehouseId']] ?? null) : null;
+            $quantity = $stock !== null ? $stock->getQuantity() : $pair['quantity'];
+
             $balances[] = new StockBalance(
                 product: $productMap[$pair['productId']],
                 warehouse: $warehouseMap[$pair['warehouseId']],
-                quantity: $pair['quantity'],
+                quantity: $quantity,
+                reserve: $stock?->getReserve() ?? 0,
+                minStock: $stock?->getMinStock() ?? $productMap[$pair['productId']]->getMinStock(),
             );
         }
 
@@ -411,10 +583,19 @@ final class StockService implements StockServiceInterface
         $warehouse = $warehouseId === null ? null : $this->findWarehouse($warehouseId);
         $movements = $this->movementRepository->findForValuation($warehouseId, $asOf);
 
+        $warehousesById = [];
+        foreach ($this->warehouseRepository->findAll() as $item) {
+            $id = $item->getId();
+            if ($id !== null) {
+                $warehousesById[$id] = $item;
+            }
+        }
+
         return $this->valuationCalculator->calculate(
             $movements,
             $warehouse,
             $asOf?->format('Y-m-d'),
+            $warehousesById,
         );
     }
 
@@ -466,6 +647,113 @@ final class StockService implements StockServiceInterface
                 );
             }
         }
+    }
+
+    private static function sourceEffect(StockMovementType $type, int $quantity): int
+    {
+        if ($type === StockMovementType::MOVE) {
+            return -$quantity;
+        }
+
+        return self::signedEffect($type, $quantity);
+    }
+
+    private static function signedEffect(StockMovementType $type, int $quantity): int
+    {
+        if ($type->allowsNegativeQuantity()) {
+            return $quantity;
+        }
+
+        return $type->sign() * $quantity;
+    }
+
+    /**
+     * @return array<int, int> склад => изменение остатка
+     */
+    private static function effectMap(
+        StockMovementType $type,
+        int $sourceWarehouseId,
+        ?int $toWarehouseId,
+        int $quantity,
+    ): array {
+        if ($type === StockMovementType::MOVE) {
+            $effects = [$sourceWarehouseId => -$quantity];
+            if ($toWarehouseId !== null) {
+                $effects[$toWarehouseId] = $quantity;
+            }
+
+            return $effects;
+        }
+
+        return [$sourceWarehouseId => self::signedEffect($type, $quantity)];
+    }
+
+    private function getOrCreateStock(Product $product, Warehouse $warehouse): Stock
+    {
+        $productId = $product->getId() ?? 0;
+        $warehouseId = $warehouse->getId() ?? 0;
+
+        $stock = $this->stockRepository->lockByProductWarehouse($productId, $warehouseId);
+        if ($stock !== null) {
+            return $stock;
+        }
+
+        $quantity = $this->movementRepository->findQuantity($productId, $warehouseId);
+        $stock = new Stock(
+            productId: $productId,
+            warehouseId: $warehouseId,
+            quantity: $quantity,
+            reserve: 0,
+            minStock: $product->getMinStock(),
+        );
+        $this->stockRepository->save($stock);
+
+        return $stock;
+    }
+
+    private function applyStockDelta(
+        Stock $stock,
+        int $delta,
+        int $releaseReserve = 0,
+        ?Product $product = null,
+    ): void {
+        if ($delta === 0 && $releaseReserve === 0) {
+            return;
+        }
+
+        $currentQuantity = $stock->getQuantity();
+        $currentReserve = $stock->getReserve();
+        $newQuantity = $currentQuantity + $delta;
+
+        if ($newQuantity < 0) {
+            throw InsufficientStockException::forProduct(
+                $product?->getName() ?? 'product',
+                -$delta,
+                $currentQuantity,
+            );
+        }
+
+        if ($delta < 0 && $releaseReserve <= 0 && $newQuantity < $currentReserve) {
+            throw InsufficientStockException::forProduct(
+                $product?->getName() ?? 'product',
+                -$delta,
+                $currentQuantity - $currentReserve,
+            );
+        }
+
+        if ($releaseReserve > 0) {
+            $newReserve = max(0, $currentReserve - min($currentReserve, $releaseReserve));
+            if ($newReserve > $newQuantity) {
+                throw InsufficientStockException::forProduct(
+                    $product?->getName() ?? 'product',
+                    -$delta,
+                    $currentQuantity - $currentReserve,
+                );
+            }
+            $stock->changeReserve($newReserve);
+        }
+
+        $stock->changeQuantity($newQuantity);
     }
 
     private function findProduct(int $id): Product

@@ -68,6 +68,7 @@ import {
   useOverdueTasksQuery,
   useStaleTasksQuery,
 } from '../../features/tasks/api/tasks-api';
+import { useEmployeeCalendarQuery } from '../../features/employee/api/employee-calendar-api';
 import {
   useIncompleteDocumentsQuery,
   useStaleDraftsQuery,
@@ -791,14 +792,25 @@ function OperationsWidgetsSection({ className }: { className?: string }) {
   const tasksGrant = useSectionGrant('tasks');
   const taxGrant = useSectionGrant('tax');
   const documentsGrant = useSectionGrant('documents');
+  const employeeCalendarGrant = useSectionGrant('employee-calendar');
   const overdue = useOverdueTasksQuery(tasksGrant);
   const stale = useStaleTasksQuery(tasksGrant);
   const dueSoon = useDueSoonTasksQuery(tasksGrant);
   const upcomingTaxes = useUpcomingTaxesQuery(taxGrant);
   const incomplete = useIncompleteDocumentsQuery(documentsGrant);
   const staleDrafts = useStaleDraftsQuery(documentsGrant);
+  const calendarFrom = today();
+  const calendarTo = dateTime({ input: calendarFrom, format: API_DATE_FORMAT })
+    .add(30, 'day')
+    .format(API_DATE_FORMAT);
+  const employeeCalendar = useEmployeeCalendarQuery(
+    calendarFrom,
+    calendarTo,
+    undefined,
+    employeeCalendarGrant,
+  );
 
-  if (!tasksGrant && !taxGrant && !documentsGrant) return null;
+  if (!tasksGrant && !taxGrant && !documentsGrant && !employeeCalendarGrant) return null;
 
   const nextTax = upcomingTaxes.data?.obligations[0] ?? null;
   const overdueTotal = overdue.data?.total;
@@ -807,6 +819,14 @@ function OperationsWidgetsSection({ className }: { className?: string }) {
   const taxTotal = upcomingTaxes.data?.obligations.length;
   const incompleteTotal = incomplete.data?.total;
   const staleDraftsTotal = staleDrafts.data?.total;
+  const calendarEvents = employeeCalendar.data ?? [];
+  const nextCalendarEvent = calendarEvents[0] ?? null;
+  const calendarTotal = employeeCalendarGrant ? calendarEvents.length : undefined;
+  const calendarCaption = employeeCalendar.isError
+    ? 'Не удалось загрузить события'
+    : nextCalendarEvent
+      ? `${formatDateRu(nextCalendarEvent.date)} · ${nextCalendarEvent.title}`
+      : 'Нет событий в горизонте 30 дней';
   const taxCaption = nextTax
     ? `${formatDateRu(nextTax.dueDate)}${nextTax.amount === null ? '' : ` · ${formatKopecks(asKopecks(nextTax.amount))}`}`
     : 'Нет обязательств в горизонте 30 дней';
@@ -862,6 +882,24 @@ function OperationsWidgetsSection({ className }: { className?: string }) {
               actionLabel="Открыть реестр"
               onAction={() => navigate('documents')}
               muted={isZeroCount(staleDrafts.isLoading, staleDrafts.isError, staleDraftsTotal)}
+            />
+          ) : null}
+          {employeeCalendarGrant ? (
+            <ControlCard
+              qa="dashboard-employee-calendar"
+              title="Кадровые события (30 дней)"
+              value={widgetCount(
+                employeeCalendar.isLoading,
+                employeeCalendar.isError,
+                calendarTotal,
+              )}
+              caption={calendarCaption}
+              actionLabel="Календарь кадров"
+              onAction={() => navigate('employee-calendar')}
+              muted={
+                isZeroCount(employeeCalendar.isLoading, employeeCalendar.isError, calendarTotal)
+                && !employeeCalendar.isError
+              }
             />
           ) : null}
         </div>

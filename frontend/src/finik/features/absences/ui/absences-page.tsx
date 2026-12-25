@@ -13,7 +13,8 @@ import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, Section
 import { errorToMessage } from '../../../shared/lib/form';
 import { MEDIA_MOBILE, useMediaQuery } from '../../../shared/lib/use-media-query';
 import { formatDateRu, today } from '../../../shared/lib/date';
-import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
+import { canViewAbsenceSettings, PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
+import { useAuthStore } from '../../auth/model/auth-store';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type { Absence } from '../../../entities/absence';
 import {
@@ -66,6 +67,9 @@ export function AbsencesPage() {
   const canCreate = usePermission(PERMISSIONS.absenceCreate);
   const canEdit = usePermission(PERMISSIONS.absenceUpdate);
   const canDelete = usePermission(PERMISSIONS.absenceDelete);
+  const roles = useAuthStore((state) => state.roles);
+  const permissions = useAuthStore((state) => state.permissions);
+  const canConfigureTypes = canViewAbsenceSettings({ roles, permissions });
 
   const types = useMemo(() => typesQuery.data ?? [], [typesQuery.data]);
   const employees = useMemo(() => employeesQuery.data ?? [], [employeesQuery.data]);
@@ -116,8 +120,8 @@ export function AbsencesPage() {
     }
   };
 
-  const loading = typesQuery.isLoading || employeesQuery.isLoading || calendarQuery.isLoading || absencesQuery.isLoading;
-  const error = calendarQuery.error ?? absencesQuery.error ?? typesQuery.error ?? employeesQuery.error;
+  const loading = employeesQuery.isLoading || calendarQuery.isLoading || absencesQuery.isLoading;
+  const error = calendarQuery.error ?? absencesQuery.error ?? employeesQuery.error;
 
   let content: ReactNode;
   if (loading) {
@@ -274,6 +278,14 @@ export function AbsencesPage() {
         defaults={modal.defaults}
         employees={employees}
         types={types}
+        typesLoading={typesQuery.isLoading}
+        typesError={typesQuery.error ? errorToMessage(typesQuery.error) : null}
+        onRetryTypes={() => void typesQuery.refetch()}
+        canConfigureTypes={canConfigureTypes}
+        onConfigureTypes={() => {
+          setModal(CLOSED_MODAL);
+          window.location.hash = '#/settings?tab=absences';
+        }}
         canEdit={canEdit}
         canDelete={canDelete}
         onClose={() => setModal(CLOSED_MODAL)}

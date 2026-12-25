@@ -42,8 +42,8 @@ use function trim;
  *
  * Ключи динамические: отсутствие строки означает дефолт. Секреты (API-ключ и
  * secret) хранятся в SecretBox и никогда не отдаются в API — только признак
- * наличия. Мастер-ключ — общий APP_MASTER_KEY с fallback на
- * BANK_CREDENTIALS_MASTER_KEY (см. DI SecretBox).
+ * наличия. Мастер-ключ — общий CREDENTIALS_MASTER_KEY (deprecated fallback
+ * BANK_CREDENTIALS_MASTER_KEY, исторический fallback APP_MASTER_KEY; см. DI SecretBox).
  */
 final readonly class DaDataSettingsService implements DaDataSettingsServiceInterface
 {

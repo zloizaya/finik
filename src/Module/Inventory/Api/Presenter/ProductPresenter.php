@@ -30,11 +30,21 @@ use App\Module\Inventory\Domain\Entity\Product;
  */
 final readonly class ProductPresenter implements PresenterInterface
 {
+    /**
+     * @param array<int, array{quantity: int, reserve: int, available: int}> $stockByProduct
+     */
+    public function __construct(private array $stockByProduct = [])
+    {
+    }
+
     public function present(mixed $value): array
     {
         if (!$value instanceof Product) {
             return [];
         }
+
+        $productId = $value->getId() ?? 0;
+        $stock = $this->stockByProduct[$productId] ?? ['quantity' => 0, 'reserve' => 0, 'available' => 0];
 
         return [
             'id' => $value->getId(),
@@ -45,6 +55,22 @@ final readonly class ProductPresenter implements PresenterInterface
             'salePrice' => $value->getSalePrice(),
             'vatRate' => $value->getVatRate(),
             'isActive' => $value->isActive(),
+            'article' => $value->getArticle(),
+            'code' => $value->getCode(),
+            'barcodes' => $value->getBarcodes(),
+            'isWeighted' => $value->isWeighted(),
+            'isSerialTrackable' => $value->isSerialTrackable(),
+            'trackingType' => $value->getTrackingType(),
+            'vatEnabled' => $value->isVatEnabled(),
+            'folderId' => $value->getFolderId(),
+            'salePrices' => $value->getSalePrices(),
+            'description' => $value->getDescription(),
+            'minStock' => $value->getMinStock(),
+            'quantity' => $stock['quantity'],
+            'reserveQuantity' => $stock['reserve'],
+            'availableQuantity' => $stock['available'],
+            'writeOffStock' => $value->isWriteOffStock(),
+            'uom' => $value->getUom(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

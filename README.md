@@ -89,7 +89,7 @@ Finik — это open-source платформа для контроля дене
 ### Запуск через Docker
 
 ```bash
-git clone git@gitverse.ru:zloizaya/finik.git
+git clone git@github.com:zloizaya/finik.git
 cd finik
 cp .env.example .env
 make up
@@ -167,7 +167,7 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `FINIK_API_URL` | адрес бэкенда для серверного прокси фронтенда (в Docker — `http://app:80`) |
 | `NEXT_PUBLIC_API_URL` | прямой адрес API из браузера; если задан, прокси не используется. **Внимание:** с cookie-аутентификацией SPA этот режим требует `credentials: 'include'` и CORS с `Access-Control-Allow-Credentials` — в таком режиме токен придётся передавать вручную через `Authorization` |
 | `API_TOKEN_TTL_DAYS` | срок жизни API-токена в днях (по умолчанию 30; `0` — бессрочные токены и session-cookie) |
-| `BANK_CREDENTIALS_MASTER_KEY` | master-ключ (32 байта, base64) для шифрования учётных данных банков; генерация — `yii bank:credentials:generate-key` |
+| `CREDENTIALS_MASTER_KEY` | master-ключ (32 байта, base64) для `SecretBox` (учётные данные банков, токены ботов/CRM/UIS/DaData/Imbox); генерация — `yii bank:credentials:generate-key`; deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY` |
 | `ATTACHMENT_STORAGE_PATH` | каталог хранения загруженных вложений (по умолчанию `/data/attachments`; в Docker — именованный volume `attachment_data`) |
 | `DOCUMENT_TEMPLATE_STORAGE_PATH` | каталог хранения Office-шаблонов печатных форм (по умолчанию `/data/document-templates`; в Docker — именованный volume `document_template_data`) |
 | `MAILER_DSN` | DSN Symfony Mailer для email-канала уведомлений (пусто/`null://null` — отправка не выполняется) |
@@ -191,7 +191,7 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make test-frontend` | Фронтенд: юнит-тесты Vitest + Testing Library (сервис `frontend-test`, node) |
 | `make test-e2e` | Фронтенд: E2E-тесты Playwright (сервис `e2e`; API мокается, требуется запущенный `frontend`) |
 | `make shell` | Оболочка внутри контейнера `app` |
-| `make yii bank:credentials:generate-key` | Сгенерировать мастер-ключ шифрования учётных данных банков (вставить в `BANK_CREDENTIALS_MASTER_KEY`) |
+| `make yii bank:credentials:generate-key` | Сгенерировать мастер-ключ шифрования секретов (вставить в `CREDENTIALS_MASTER_KEY`) |
 | `make yii bank:connections:list` | Список банковских подключений |
 | `make yii bank:statement:sync <connectionId> <from> <to>` | Синхронизация выписки подключения за период |
 | `make yii bank:correspondent:sync <connectionId>` | Синхронизация контрагентов подключения |
@@ -338,8 +338,8 @@ bunx playwright test    # то же через локальный бинарь P
 ```
 
 - **Юнит-тесты** (`src/**/*.test.ts(x)`): jsdom-окружение через `vitest.config.mts`
-  (обязательные флаги: `css: { postcss: {} }` — проектный Tailwind-l4 PostCSS
-  ломается в Vite; `test.server.deps.inline: [/@gravity-ui/]` — иначе «Unknown file
+  (`css: { postcss: {} }` — CSS-модули в тестах не обрабатываются;
+  `test.server.deps.inline: [/@gravity-ui/]` — иначе «Unknown file
   extension ".css"»). Рендер: обёртка `src/test/render.tsx`
   (ThemeProvider + QueryClientProvider с выключенными ретраями), полифиллы
   `src/test/setup.ts` (matchMedia, ResizeObserver, scrollIntoView, pointer-методы).

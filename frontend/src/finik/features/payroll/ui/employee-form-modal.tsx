@@ -21,7 +21,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { Button, Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { AppDialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
@@ -258,9 +259,41 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
 
   return (
     <>
-      <Dialog open={open} onClose={onClose} qa="employee-form-dialog" size="l">
-      <Dialog.Header caption={isEdit && employee ? employee.fullName : 'Новый сотрудник'} />
-      <Dialog.Body>
+      <AppDialog
+        open={open}
+        onClose={onClose}
+        qa="employee-form-dialog"
+        title={isEdit && employee ? employee.fullName : 'Новый сотрудник'}
+        variant="offcanvas"
+        placement="right"
+        size={640}
+        footer={
+          <>
+            <Button
+              type="button"
+              view="flat"
+              size="l"
+              width="max"
+              onClick={onClose}
+              disabled={saving}
+            >
+              Отмена
+            </Button>
+            <Button
+              type="button"
+              view="action"
+              size="l"
+              width="max"
+              onClick={() => void submit()}
+              loading={saving}
+              disabled={saving}
+              qa="employee-submit"
+            >
+              {isEdit ? 'Сохранить' : 'Добавить'}
+            </Button>
+          </>
+        }
+      >
         <form onSubmit={submit} noValidate aria-label="Форма сотрудника">
           <div className={styles.stack}>
             <TextInput
@@ -405,7 +438,7 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
 
             <div className={styles.grid}>
               <div className={styles.field}>
-                <span className={styles.label}>Оклад *</span>
+                <span className={styles.label}>Оклад (на руки) *</span>
                 <MoneyInput
                   value={form.watch('salary')}
                   onUpdate={(value) => form.setValue('salary', value, { shouldValidate: true })}
@@ -561,20 +594,12 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
             ) : null}
           </div>
         </form>
-      </Dialog.Body>
-      <Dialog.Footer
-        onClickButtonCancel={onClose}
-        onClickButtonApply={() => void submit()}
-        textButtonCancel="Отмена"
-        textButtonApply={isEdit ? 'Сохранить' : 'Добавить'}
-        loading={saving}
-        propsButtonApply={{ view: 'action', qa: 'employee-submit', disabled: saving }}
-      />
-      </Dialog>
+      </AppDialog>
       <UserViewModal
         open={viewingUser !== null}
         user={viewingUser}
         onClose={() => setViewingUser(null)}
+        variant="offcanvas"
       />
     </>
   );

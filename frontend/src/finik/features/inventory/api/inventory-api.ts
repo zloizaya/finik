@@ -35,6 +35,7 @@ import {
   type StockBalance,
   type StockMovement,
   type StockMovementFilters,
+  type StockTurnoverItem,
   type Warehouse,
   type WarehouseFilters,
 } from '../../../entities/inventory';
@@ -59,6 +60,18 @@ export function useProductsQuery(
       };
     },
     enabled,
+  });
+}
+
+/** GET /products/{id} */
+export function useProductQuery(id: number | null, enabled = true) {
+  return useQuery({
+    queryKey: qk.product(id ?? 0),
+    queryFn: async () =>
+      productFromApi(
+        await apiRequest<Parameters<typeof productFromApi>[0]>(`/products/${id}`),
+      ),
+    enabled: enabled && id !== null && id > 0,
   });
 }
 
@@ -166,6 +179,98 @@ export function useDeleteWarehouseMutation() {
   });
 }
 
+
+/** GET /inventory/stock?warehouseId=&productId= */
+export function useInventoryStockQuery(
+  filters: { warehouseId?: number | null; productId?: number | null } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['inventory-stock', filters],
+    queryFn: () =>
+      apiRequest<StockBalance[]>('/inventory/stock', {
+        params: cleanFilters({
+          warehouseId: filters.warehouseId ?? undefined,
+          productId: filters.productId ?? undefined,
+        }),
+      }),
+    enabled,
+  });
+}
+
+/** GET /inventory/turnover?warehouseId=&productId=&from=&to= */
+export function useInventoryTurnoverQuery(
+  filters: { warehouseId?: number | null; productId?: number | null; from?: string; to?: string } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['inventory-turnover', filters],
+    queryFn: () =>
+      apiRequest<StockTurnoverItem[]>('/inventory/turnover', {
+        params: cleanFilters({
+          warehouseId: filters.warehouseId ?? undefined,
+          productId: filters.productId ?? undefined,
+          from: filters.from,
+          to: filters.to,
+        }),
+      }),
+    enabled,
+  });
+}
+
+/** GET /inventory/movements?productId=&warehouseId=&type=&from=&to= */
+export function useInventoryMovementsQuery(
+  filters: StockMovementFilters = {},
+  page?: number,
+  perPage?: number,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['inventory-movements', { ...filters, page, perPage }],
+    queryFn: async () => {
+      const raw = await apiRequest<PaginatedResponse<Parameters<typeof stockMovementFromApi>[0]>>(
+        '/inventory/movements',
+        { params: withPagination(cleanFilters(filters), page, perPage) },
+      );
+      return {
+        ...raw,
+        items: raw.items.map(stockMovementFromApi),
+      };
+    },
+    enabled,
+  });
+}
+
+/** POST /inventory/movements */
+export function useCreateInventoryMovementMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateStockMovementPayload) =>
+      apiRequest<StockMovement>('/inventory/movements', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** POST /inventory/reserve */
+export function useReserveStockMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { productId: number; warehouseId: number; quantity: number }) =>
+      apiRequest<StockBalance>('/inventory/reserve', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
+/** POST /inventory/unreserve */
+export function useUnreserveStockMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { productId: number; warehouseId: number; quantity: number }) =>
+      apiRequest<StockBalance>('/inventory/unreserve', { method: 'POST', body: payload }),
+    onSuccess: () => invalidateInventory(queryClient),
+  });
+}
+
 /** GET /stock-movements?productId=&warehouseId=&type=&from=&to= */
 export function useStockMovementsQuery(
   filters: StockMovementFilters = {},
@@ -259,8 +364,12 @@ function cleanFilters(filters: object): Record<string, string | number | boolean
 
 function invalidateInventory(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.products });
+  void queryClient.invalidateQueries({ queryKey: ['product'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-movements'] });
   void queryClient.invalidateQueries({ queryKey: qk.warehouses });
   void queryClient.invalidateQueries({ queryKey: qk.stockMovements });
   void queryClient.invalidateQueries({ queryKey: ['stock-balances'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory-valuation'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-stock'] });
+  void queryClient.invalidateQueries({ queryKey: ['inventory-turnover'] });
 }

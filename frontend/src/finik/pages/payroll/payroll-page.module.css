@@ -1,7 +1,10 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
   min-width: 0;
 }
 
@@ -10,137 +13,8 @@
   overflow: hidden;
 }
 
-.net {
-  font-weight: 600;
-}
-
-.muted {
-  color: var(--g-color-text-secondary);
-}
-
-.rangeHint {
-  padding-block-end: var(--g-spacing-2);
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-  white-space: nowrap;
-}
-
-.reportToolbar {
-  margin-block-end: var(--g-spacing-4);
-}
-
-.reportSummary {
-  display: flex;
-  flex-direction: column;
-  gap: var(--g-spacing-4);
-  margin-block-end: var(--g-spacing-4);
-  padding: var(--g-spacing-4);
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: var(--g-border-radius-l);
-  background: var(--g-color-base-generic-ultralight);
-}
-
-.summaryPrimary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--g-spacing-4);
-}
-
-.summaryMetric {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--g-spacing-1);
-  min-width: 0;
-  text-align: end;
-}
-
-.summaryLabel {
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-}
-
-.summaryValue {
-  font-size: var(--g-text-header-2-font-size);
-  font-weight: 600;
-  line-height: var(--g-text-header-2-line-height);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.summaryAccent {
-  font-weight: 700;
-}
-
-.summarySecondary {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--g-spacing-3) var(--g-spacing-4);
-  padding-block-start: var(--g-spacing-3);
-  border-block-start: 1px solid var(--g-color-line-generic);
-}
-
-.summarySmall {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--g-spacing-2);
-  min-width: 0;
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-}
-
-.summarySmall > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--g-spacing-3);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--g-spacing-1);
-}
-
-.label {
-  font-size: 13px;
-  color: var(--g-color-text-secondary);
-}
-
-.dateControl {
-  width: 150px;
-}
-
-.negative {
-  margin: var(--g-spacing-2) 0 0;
-  color: var(--g-color-text-danger);
-  font-size: 13px;
-}
-
-@media (max-width: 1023px) {
-  .summaryPrimary {
-    grid-template-columns: 1fr;
-    gap: var(--g-spacing-3);
-  }
-
-  .summaryMetric {
-    flex-direction: row;
-    align-items: baseline;
-    justify-content: space-between;
-    text-align: start;
-  }
-
-  .summarySecondary {
-    grid-template-columns: 1fr;
-  }
-
-  .rangeHint {
-    padding-block-end: 0;
+@media (max-width: 767px) {
+  .tableCard {
+    padding: var(--g-spacing-3);
   }
 }

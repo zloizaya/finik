@@ -8,7 +8,8 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Dialog, Icon, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Icon, Select, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { CircleInfo } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { apiRequest } from '../../../shared/api/http-client';

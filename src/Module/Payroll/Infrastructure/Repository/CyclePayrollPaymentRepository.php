@@ -35,6 +35,7 @@ use Cycle\ORM\Select;
 use DateTimeImmutable;
 
 use function iterator_to_array;
+use function sprintf;
 
 final class CyclePayrollPaymentRepository extends AbstractCycleRepository implements PayrollPaymentRepositoryInterface
 {
@@ -149,6 +150,27 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
         return $count > 0;
     }
 
+    public function findYearForEmployee(int $employeeId, int $year, ?int $excludeId = null): array
+    {
+        $select = $this->repository()
+            ->select()
+            ->where('employee_id', $employeeId)
+            ->andWhere('status', '!=', 'cancelled')
+            ->andWhere('period_end', '>=', sprintf('%04d-01-01', $year))
+            ->andWhere('period_end', '<=', sprintf('%04d-12-31', $year))
+            ->orderBy('period_end', 'ASC')
+            ->orderBy('id', 'ASC');
+
+        if ($excludeId !== null) {
+            $select->andWhere('id', '!=', $excludeId);
+        }
+
+        /** @var list<PayrollPayment> $payments */
+        $payments = iterator_to_array($select->fetchAll(), false);
+
+        return $payments;
+    }
+
     public function hasPayments(int $employeeId): bool
     {
         return $this->repository()
@@ -231,7 +253,9 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
                    SUM(p.gross_amount)::bigint AS gross,
                    SUM(p.ndfl)::bigint AS ndfl,
                    SUM(p.contributions)::bigint AS contributions,
-                   SUM(p.net_amount)::bigint AS net
+                   SUM(p.net_amount)::bigint AS net,
+                   SUM(COALESCE(p.deduction_amount, 0))::bigint AS deduction,
+                   SUM(COALESCE(p.payable_amount, GREATEST(p.net_amount - COALESCE(p.deduction_amount, 0), 0)))::bigint AS payable
             FROM payroll_payments p
             JOIN employees e ON e.id = p.employee_id
             WHERE p.status <> 'cancelled'
@@ -283,6 +307,8 @@ final class CyclePayrollPaymentRepository extends AbstractCycleRepository implem
                 (int) $row['ndfl'],
                 (int) $row['contributions'],
                 (int) $row['net'],
+                (int) $row['deduction'],
+                (int) $row['payable'],
             );
         }
 

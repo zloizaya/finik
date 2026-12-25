@@ -113,10 +113,6 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $departmentId = null;
 
-    /** Управленческая статья (сквозной reference). */
-    #[Column(type: 'bigInteger', nullable: true)]
-    private ?int $articleId = null;
-
     /** Товар/номенклатура (сквозной reference). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $productId = null;
@@ -263,11 +259,6 @@ class Transaction
         return $this->walletId;
     }
 
-    public function getArticleId(): ?int
-    {
-        return $this->articleId;
-    }
-
     public function getProductId(): ?int
     {
         return $this->productId;
@@ -278,10 +269,9 @@ class Transaction
         return $this->employeeId;
     }
 
-    /** Присваивает аналитику; null очищает все три ссылки. */
+    /** Присваивает аналитику; null очищает обе ссылки. */
     public function assignAnalytics(?TransactionAnalytics $analytics): void
     {
-        $this->articleId = $analytics?->articleId;
         $this->productId = $analytics?->productId;
         $this->employeeId = $analytics?->employeeId;
     }

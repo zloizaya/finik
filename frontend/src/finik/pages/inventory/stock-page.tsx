@@ -9,18 +9,20 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, DropdownMenu, Select, Table } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { Tabs } from '@gravity-ui/uikit/legacy';
-import type { TabsItemProps } from '@gravity-ui/uikit/legacy';
+import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
+import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { DatePicker } from '@gravity-ui/date-components';
 import { EllipsisVertical, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import type {
   InventoryValuationItem,
   StockBalance,
   StockMovement,
+  StockTurnoverItem,
 } from '../../entities/inventory';
 import {
   useAllWarehousesQuery,
   useDeleteStockMovementMutation,
+  useInventoryTurnoverQuery,
   useInventoryValuationQuery,
   useStockBalancesQuery,
   useStockMovementsQuery,
@@ -54,7 +56,7 @@ import {
 import tableStyles from '../../shared/ui/data-table.module.css';
 import styles from './stock-page.module.css';
 
-type StockTab = 'movements' | 'balances' | 'valuation';
+type StockTab = 'movements' | 'balances' | 'valuation' | 'turnover';
 type TypeFilter = 'all' | 'in' | 'out' | 'adjustment';
 
 interface StockFilters {
@@ -62,6 +64,7 @@ interface StockFilters {
   warehouse: string;
   type: TypeFilter;
   asOf: string;
+  from: string;
   sort: string;
   order: SortOrder;
   page: number;
@@ -73,16 +76,19 @@ const DEFAULT_SORT: Record<StockTab, string> = {
   movements: 'date',
   balances: 'name',
   valuation: 'totalValue',
+  turnover: 'name',
 };
 const DEFAULT_ORDER: Record<StockTab, SortOrder> = {
   movements: 'desc',
   balances: 'asc',
   valuation: 'desc',
+  turnover: 'asc',
 };
 const SORT_FIELDS: Record<StockTab, string[]> = {
   movements: ['date', 'type', 'name', 'quantity', 'totalCost'],
   balances: ['name', 'warehouse', 'quantity'],
   valuation: ['name', 'warehouse', 'quantity', 'averageUnitCost', 'totalValue'],
+  turnover: ['name', 'warehouse', 'incomingQuantity', 'outgoingQuantity', 'closingQuantity'],
 };
 
 const DEFAULT_FILTERS: StockFilters = {
@@ -90,6 +96,7 @@ const DEFAULT_FILTERS: StockFilters = {
   warehouse: 'all',
   type: 'all',
   asOf: today(),
+  from: '',
   sort: DEFAULT_SORT[DEFAULT_TAB],
   order: DEFAULT_ORDER[DEFAULT_TAB],
   page: 1,
@@ -100,24 +107,41 @@ const TAB_ITEMS: TabsItemProps[] = [
   { id: 'movements', title: 'Движения' },
   { id: 'balances', title: 'Остатки' },
   { id: 'valuation', title: 'Оценка запасов' },
+  { id: 'turnover', title: 'Обороты' },
 ];
 
 const TYPE_LABELS: Record<string, string> = {
   in: 'Приход',
   out: 'Расход',
   adjustment: 'Инвентаризация',
+  supply: 'Поставка',
+  demand: 'Отгрузка',
+  move: 'Перемещение',
+  loss: 'Списание',
+  enter: 'Ввод остатков',
+  inventory: 'Инвентаризация',
+  purchase_return: 'Возврат поставщику',
+  sales_return: 'Возврат от покупателя',
 };
 
 const TYPE_THEMES: Record<string, 'success' | 'warning' | 'info'> = {
   in: 'success',
   out: 'warning',
   adjustment: 'info',
+  supply: 'success',
+  demand: 'warning',
+  move: 'info',
+  loss: 'warning',
+  enter: 'success',
+  inventory: 'info',
+  purchase_return: 'warning',
+  sales_return: 'success',
 };
 
 function parseFilters(params: URLSearchParams): StockFilters {
   const tabRaw = params.get('tab');
   const tab: StockTab =
-    tabRaw === 'balances' || tabRaw === 'valuation' ? tabRaw : DEFAULT_TAB;
+    tabRaw === 'balances' || tabRaw === 'valuation' || tabRaw === 'turnover' ? tabRaw : DEFAULT_TAB;
   const typeRaw = params.get('type');
   const sortRaw = params.get('sort') ?? DEFAULT_SORT[tab];
   const sort = SORT_FIELDS[tab].includes(sortRaw) ? sortRaw : DEFAULT_SORT[tab];
@@ -129,6 +153,7 @@ function parseFilters(params: URLSearchParams): StockFilters {
     warehouse: params.get('warehouse') ?? 'all',
     type: typeRaw === 'in' || typeRaw === 'out' || typeRaw === 'adjustment' ? typeRaw : 'all',
     asOf: /^\d{4}-\d{2}-\d{2}$/.test(asOfRaw) ? asOfRaw : today(),
+    from: /^\d{4}-\d{2}-\d{2}$/.test(params.get('from') ?? '') ? (params.get('from') ?? '') : '',
     sort,
     order:
       params.get('order') === 'asc'
@@ -188,6 +213,34 @@ function sortBalances(items: StockBalance[], sort: string, order: SortOrder): St
         break;
       case 'quantity':
         result = a.quantity - b.quantity;
+        break;
+      default:
+        result = compareText(a.productName, b.productName);
+    }
+    return result === 0 ? a.productId - b.productId : result * factor;
+  });
+}
+
+function sortTurnover(
+  items: StockTurnoverItem[],
+  sort: string,
+  order: SortOrder,
+): StockTurnoverItem[] {
+  const factor = order === 'asc' ? 1 : -1;
+  return [...items].sort((a, b) => {
+    let result = 0;
+    switch (sort) {
+      case 'warehouse':
+        result = compareText(a.warehouseName, b.warehouseName);
+        break;
+      case 'incomingQuantity':
+        result = a.incomingQuantity - b.incomingQuantity;
+        break;
+      case 'outgoingQuantity':
+        result = a.outgoingQuantity - b.outgoingQuantity;
+        break;
+      case 'closingQuantity':
+        result = a.closingQuantity - b.closingQuantity;
         break;
       default:
         result = compareText(a.productName, b.productName);
@@ -264,6 +317,14 @@ export function StockPage() {
     warehouseId,
     filters.tab === 'valuation',
   );
+  const turnoverQuery = useInventoryTurnoverQuery(
+    {
+      warehouseId,
+      from: filters.from || undefined,
+      to: filters.asOf || undefined,
+    },
+    filters.tab === 'turnover',
+  );
   const deleteMutation = useDeleteStockMovementMutation();
 
   const warehouseOptions = [
@@ -298,6 +359,7 @@ export function StockPage() {
       warehouse: 'all',
       type: 'all',
       asOf: today(),
+      from: '',
       sort: DEFAULT_SORT[filters.tab],
       order: DEFAULT_ORDER[filters.tab],
       page: 1,
@@ -320,6 +382,14 @@ export function StockPage() {
   const sortedValuation = useMemo(
     () => sortValuation(valuationQuery.data?.items ?? [], filters.sort, filters.order),
     [valuationQuery.data?.items, filters.sort, filters.order],
+  );
+  const sortedTurnover = useMemo(
+    () => sortTurnover(turnoverQuery.data ?? [], filters.sort, filters.order),
+    [turnoverQuery.data, filters.sort, filters.order],
+  );
+  const turnoverPage = useMemo(
+    () => clientPage(sortedTurnover, filters.page, filters.perPage),
+    [sortedTurnover, filters.page, filters.perPage],
   );
   const balancePage = useMemo(
     () => clientPage(sortedBalances, filters.page, filters.perPage),
@@ -452,7 +522,12 @@ export function StockPage() {
         <SortableHeader label="Товар" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
       ),
       width: '52%',
-      template: (balance) => <TwoLineCell primary={balance.productName} secondary={balance.productSku} />,
+      template: (balance) => (
+        <TwoLineCell
+          primary={balance.productName}
+          secondary={`${balance.productSku} · резерв ${balance.reserve ?? 0} · доступно ${balance.available ?? balance.quantity}`}
+        />
+      ),
     },
     {
       id: 'warehouse',
@@ -519,6 +594,37 @@ export function StockPage() {
       align: 'end',
       width: '22%',
       template: (item) => <NumberCell value={formatKopecks(item.totalValue)} />,
+    },
+  ];
+
+  const turnoverColumns: TableColumnConfig<StockTurnoverItem>[] = [
+    {
+      id: 'name',
+      name: 'Товар',
+      width: '32%',
+      template: (item) => <TwoLineCell primary={item.productName} secondary={item.productSku} />,
+    },
+    { id: 'warehouse', name: 'Склад', width: '20%', template: (item) => item.warehouseName },
+    {
+      id: 'incomingQuantity',
+      name: 'Приход',
+      align: 'end',
+      width: '12%',
+      template: (item) => `${formatQuantity(item.incomingQuantity)} ${item.unit}`,
+    },
+    {
+      id: 'outgoingQuantity',
+      name: 'Расход',
+      align: 'end',
+      width: '12%',
+      template: (item) => `${formatQuantity(item.outgoingQuantity)} ${item.unit}`,
+    },
+    {
+      id: 'closingQuantity',
+      name: 'Остаток на конец',
+      align: 'end',
+      width: '16%',
+      template: (item) => `${formatQuantity(item.closingQuantity)} ${item.unit}`,
     },
   ];
 
@@ -677,6 +783,64 @@ export function StockPage() {
           </DataCardList>
           <DataPagination
             page={balancePage}
+            onPageChange={(page, perPage) => update({ page, perPage })}
+          />
+        </ContentCard>
+      );
+    }
+  } else if (filters.tab === 'turnover') {
+    if (turnoverQuery.isLoading) {
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Обороты товаров">
+          <TableSkeleton rows={8} columns={5} label="Загрузка оборотов" />
+        </ContentCard>
+      );
+    } else if (turnoverQuery.isError) {
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Обороты товаров">
+          <ErrorState
+            message="Не удалось загрузить обороты. Проверьте соединение и повторите попытку."
+            onRetry={() => void turnoverQuery.refetch()}
+          />
+        </ContentCard>
+      );
+    } else if (sortedTurnover.length === 0) {
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Обороты товаров">
+          <EmptyState
+            title="Оборотов нет"
+            description="За выбранный период движений товаров не найдено"
+          />
+        </ContentCard>
+      );
+    } else {
+      content = (
+        <ContentCard className={styles.tableCard} ariaLabel="Обороты товаров">
+          <div className={tableStyles.tableOnly}>
+            <Table
+              columns={turnoverColumns}
+              data={turnoverPage.items}
+              getRowId={(item) => `${item.productId}-${item.warehouseId}`}
+              width="max"
+              qa="inventory-turnover-table"
+              aria-label="Обороты товаров"
+            />
+          </div>
+          <DataCardList label="Обороты товаров" busy={turnoverQuery.isFetching}>
+            {turnoverPage.items.map((item) => (
+              <DataCard
+                key={`${item.productId}-${item.warehouseId}`}
+                title={item.productName}
+                subtitle={`${item.productSku} · ${item.warehouseName}`}
+              >
+                <DataCardRow label="Приход">{formatQuantity(item.incomingQuantity)} {item.unit}</DataCardRow>
+                <DataCardRow label="Расход">{formatQuantity(item.outgoingQuantity)} {item.unit}</DataCardRow>
+                <DataCardRow label="Остаток на конец">{formatQuantity(item.closingQuantity)} {item.unit}</DataCardRow>
+              </DataCard>
+            ))}
+          </DataCardList>
+          <DataPagination
+            page={turnoverPage}
             onPageChange={(page, perPage) => update({ page, perPage })}
           />
         </ContentCard>

@@ -619,6 +619,7 @@ final class FakePayrollPaymentRepository implements \App\Module\Payroll\Domain\R
     public function findPage(\App\Shared\Api\Pagination\PaginationParams $params, ?int $employeeId = null, ?string $status = null, ?DateTimeImmutable $from = null, ?DateTimeImmutable $to = null, ?string $sort = null, string $order = 'asc'): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(1, 50); }
     public function findOverlapping(DateTimeImmutable $from, DateTimeImmutable $to): array { return []; }
     public function existsForEmployeeAndPeriod(int $employeeId, DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): bool { return false; }
+    public function findYearForEmployee(int $employeeId, int $year, ?int $excludeId = null): array { return []; }
     public function hasPayments(int $employeeId): bool { return false; }
     public function save(\App\Module\Payroll\Domain\Entity\PayrollPayment $payment): void {}
     public function delete(\App\Module\Payroll\Domain\Entity\PayrollPayment $payment): void {}

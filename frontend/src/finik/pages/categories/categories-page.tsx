@@ -37,7 +37,7 @@ import {
   SectionLoader,
 } from '../../shared/ui';
 import type { Category, CategoryNode, CategoryType } from '../../entities/category';
-import { buildCategoryTree } from '../../entities/category';
+import { buildCategoryTree, filterCategoriesForSearch } from '../../entities/category';
 import {
   useAllCategoriesQuery,
   useCreateCategoryMutation,
@@ -144,23 +144,10 @@ export function CategoriesPage() {
   const updateMutation = useUpdateCategoryMutation();
   const deleteMutation = useDeleteCategoryMutation();
 
-  const filteredCategories = useMemo(() => {
-    const all = categoriesQuery.data ?? [];
-    const query = search.trim().toLowerCase();
-    if (query === '') return all;
-
-    const byId = new Map(all.map((category) => [category.id, category]));
-    const visible = new Set<number>();
-    for (const category of all) {
-      if (!category.name.toLowerCase().includes(query)) continue;
-      let current: Category | undefined = category;
-      while (current) {
-        visible.add(current.id);
-        current = current.parentId === null ? undefined : byId.get(current.parentId);
-      }
-    }
-    return all.filter((category) => visible.has(category.id));
-  }, [categoriesQuery.data, search]);
+  const filteredCategories = useMemo(
+    () => filterCategoriesForSearch(categoriesQuery.data ?? [], search),
+    [categoriesQuery.data, search],
+  );
 
   const tree = useMemo(() => buildCategoryTree(filteredCategories), [filteredCategories]);
 

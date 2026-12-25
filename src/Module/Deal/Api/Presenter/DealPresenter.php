@@ -75,6 +75,8 @@ final readonly class DealPresenter implements PresenterInterface
             'contractId' => $value->getContractId(),
             'contactId' => $value->getContactId(),
             'legalEntityId' => $value->getLegalEntityId(),
+            'warehouseId' => $value->getWarehouseId(),
+            'stockWrittenOffAt' => $value->getStockWrittenOffAt()?->format(DATE_ATOM),
             'status' => $value->getStatus()->value,
             'closedAt' => $value->getClosedAt()?->format(DATE_ATOM),
             'automationPaused' => $value->isAutomationPaused(),

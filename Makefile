@@ -24,8 +24,8 @@ endif
 
 include docker/.env
 
-IMAGE ?= gitverse.ru/zloizaya/finikerp-app
-FRONTEND_IMAGE ?= gitverse.ru/zloizaya/finikerp-frontend
+IMAGE ?= ghcr.io/zloizaya/finikerp-app
+FRONTEND_IMAGE ?= ghcr.io/zloizaya/finikerp-frontend
 IMAGE_TAG ?= latest
 FRONTEND_IMAGE_TAG ?= $(IMAGE_TAG)
 
@@ -47,7 +47,7 @@ DOCKER_COMPOSE_TEST := docker compose -f docker-compose.yaml
 # чистом клоне (или при пустых значениях) webhook-эндпоинты отключены (503),
 # а тесты требуют и 503-ветку, и проверку неверного секрета (403).
 # -e имеет приоритет над env_file.
-TEST_ENV := -e APP_ENV=test -e APP_DEBUG=false -e APP_C3=true -e TELEGRAM_WEBHOOK_SECRET=finik-telegram-secret -e MAX_BOT_TOKEN=finik-max-secret -e BANK_CREDENTIALS_MASTER_KEY=kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=
+TEST_ENV := -e APP_ENV=test -e APP_DEBUG=false -e APP_C3=true -e TELEGRAM_WEBHOOK_SECRET=finik-telegram-secret -e MAX_BOT_TOKEN=finik-max-secret -e CREDENTIALS_MASTER_KEY=kZLc9uXZzvIfFQlgcIdezWDYZgcco1L9a0JDPR+LNqU=
 # Тесты гоняются на отдельной БД: общая с dev-БД база копит остатки прошлых
 # прогонов (сироты от упавших сценариев) и ломает агрегаты отчётов.
 TEST_DB ?= finance_test

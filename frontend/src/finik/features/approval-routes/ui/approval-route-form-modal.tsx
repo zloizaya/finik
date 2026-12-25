@@ -19,14 +19,15 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Plus, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '../../../shared/api/http-client';
 import { asKopecks } from '../../../shared/lib/money';
 import { MoneyInput } from '../../../shared/ui';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { ProjectSelect } from '../../projects/ui/project-select';
-import { useCategoriesQuery } from '../../categories/api/category-api';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { useRolesQuery } from '../../rbac/api/rbac-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import {
@@ -116,19 +117,8 @@ export function ApprovalRouteFormModal({
   );
   const [stepsError, setStepsError] = useState<string | null>(null);
 
-  const categoriesQuery = useCategoriesQuery('expense');
   const rolesQuery = useRolesQuery();
   const usersQuery = useUsersQuery();
-
-  const categoryOptions = useMemo(
-    () => [
-      { value: '', content: 'Любая категория' },
-      ...(categoriesQuery.data?.items ?? [])
-        .filter((category) => category.type === 'expense')
-        .map((category) => ({ value: String(category.id), content: category.name })),
-    ],
-    [categoriesQuery.data],
-  );
 
   const roleOptions = useMemo(
     () =>
@@ -267,13 +257,13 @@ export function ApprovalRouteFormModal({
               onChange={(value) => setProjectId(value === null ? '' : String(value))}
               qa="approval-route-project-select"
             />
-            <Select
+            <CategorySelect
               label="Категория расхода"
+              placeholder="Любая категория"
+              type="expense"
+              value={categoryId === '' ? null : Number(categoryId)}
+              onChange={(next) => setCategoryId(next === null ? '' : String(next))}
               width="max"
-              value={categoryId === '' ? [] : [categoryId]}
-              options={categoryOptions}
-              loading={categoriesQuery.isLoading}
-              onUpdate={(value) => setCategoryId(value[0] ?? '')}
               qa="approval-route-category-select"
             />
           </div>

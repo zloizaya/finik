@@ -44,17 +44,21 @@ test('категории фильтруются по типу операции',
   // расходная форма (кнопка создания расхода фиксирует тип expense)
   await page.goto('/#/transactions');
   await page.locator('[data-qa="transaction-create-expense"]').click();
-  await expectGravityOptions(page, 'transaction-category-select', ['Аренда', 'Зарплата'], ['Продажи', 'Проценты'], page.locator('.g-dialog'));
+  await expectGravityOptions(page, 'transaction-category-select', ['Аренда', 'Зарплата'], ['Продажи', 'Проценты'], page.getByRole('dialog'));
   // Escape внутри Gravity Select закрывает только listbox; форму закрываем явно.
-  await page.locator('.g-dialog').getByRole('button', { name: 'Отмена' }).click();
-  await expect(page.locator('.g-dialog')).toHaveCount(0);
+  await page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // доходная форма — категории перечитываются с типом income
   await page.locator('[data-qa="transaction-create-income"]').click();
-  await expectGravityOptions(page, 'transaction-category-select', ['Продажи', 'Проценты'], ['Аренда', 'Зарплата'], page.locator('.g-dialog'));
+  await expectGravityOptions(page, 'transaction-category-select', ['Продажи', 'Проценты'], ['Аренда', 'Зарплата'], page.getByRole('dialog'));
 
-  expect(requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=income'))).toBe(true);
-  expect(requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=expense'))).toBe(true);
+  // Классификация по типу операции — на клиенте из общего дерева категорий,
+  // поэтому запрос справочника не зависит от типа операции.
+  expect(requestLog.some((line) => line.startsWith('GET /categories?'))).toBe(true);
+  expect(
+    requestLog.some((line) => line.startsWith('GET /categories?') && line.includes('type=')),
+  ).toBe(false);
 });
 
 test('проект ищется на сервере и выбранное значение восстанавливается по id', async ({ page }) => {
@@ -68,7 +72,7 @@ test('проект ищется на сервере и выбранное зна
 
   await page.goto('/#/transactions');
   await page.locator('[data-qa="transaction-create-expense"]').click();
-  const dialog = page.locator('.g-dialog');
+  const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'Показать ещё' }).click();
   const trigger = dialog.locator('[data-qa="transaction-project-select"]');
   await trigger.click();
@@ -99,7 +103,7 @@ test('создание расходной операции через форму
 
   await page.goto('/#/transactions');
   await page.locator('[data-qa="transaction-create-expense"]').click();
-  const dialog = page.locator('.g-dialog');
+  const dialog = page.getByRole('dialog');
 
   await selectGravityOption(page, 'transaction-wallet-select', 'Основной · RUB', dialog);
   await selectGravityOption(page, 'transaction-category-select', 'Аренда', dialog);

@@ -65,6 +65,29 @@ class PayrollPayment
     #[Column(type: 'bigInteger')]
     private int $netAmount;
 
+    /** Удержания по исполнительным документам (post-NDFL). */
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $deductionAmount = 0;
+
+    /** К фактической выплате: netAmount − deductionAmount (nullable у legacy). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $payableAmount = null;
+
+    /** Политика, по которой рассчитано начисление (null у legacy-строк). */
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $policyId = null;
+
+    /**
+     * Снимок деталей расчёта (null у legacy-строк).
+     *
+     * @var array<array-key, mixed>|null
+     */
+    #[Column(type: 'jsonb', typecast: 'json', nullable: true)]
+    private ?array $breakdown = null;
+
+    #[Column(type: 'datetime', nullable: true)]
+    private ?DateTimeImmutable $recalculatedAt = null;
+
     /** ISO 4217 — валюта начисления (валюта сотрудника на момент расчёта). */
     #[Column(type: 'string(3)')]
     private string $currency;
@@ -88,14 +111,25 @@ class PayrollPayment
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
-    public function __construct(Employee $employee, DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd, PayrollAmount $amount)
-    {
+    /**
+     * @param array<array-key, mixed>|null $breakdown
+     */
+    public function __construct(
+        Employee $employee,
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        PayrollAmount $amount,
+        ?int $policyId = null,
+        ?array $breakdown = null,
+    ) {
         self::assertPeriod($periodStart, $periodEnd);
 
         $this->employee = $employee;
         $this->periodStart = $periodStart;
         $this->periodEnd = $periodEnd;
         $this->currency = $amount->currency;
+        $this->policyId = $policyId;
+        $this->breakdown = $breakdown;
         $this->createdAt = new DateTimeImmutable();
         $this->applyAmount($amount);
     }
@@ -151,9 +185,46 @@ class PayrollPayment
         return $this->netAmount;
     }
 
+    public function getDeductionAmount(): int
+    {
+        return $this->deductionAmount;
+    }
+
+    public function getPayableAmount(): int
+    {
+        return $this->payableAmount ?? max(0, $this->netAmount - $this->deductionAmount);
+    }
+
+    public function applyEnforcement(int $deductionAmount): void
+    {
+        if ($deductionAmount < 0 || $deductionAmount > $this->netAmount) {
+            throw new InvalidArgumentException('Payroll deduction must be between zero and net amount.');
+        }
+        $this->deductionAmount = $deductionAmount;
+        $this->payableAmount = $this->netAmount - $deductionAmount;
+    }
+
     public function getCurrency(): string
     {
         return $this->currency;
+    }
+
+    public function getPolicyId(): ?int
+    {
+        return $this->policyId;
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    public function getBreakdown(): ?array
+    {
+        return $this->breakdown;
+    }
+
+    public function getRecalculatedAt(): ?DateTimeImmutable
+    {
+        return $this->recalculatedAt;
     }
 
     public function getStatus(): string
@@ -203,9 +274,16 @@ class PayrollPayment
 
     /**
      * Пересчитать начисление за другой период (только для невыплаченного начисления).
+     *
+     * @param array<array-key, mixed>|null $breakdown
      */
-    public function changePeriod(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd, PayrollAmount $amount): void
-    {
+    public function changePeriod(
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        PayrollAmount $amount,
+        ?int $policyId = null,
+        ?array $breakdown = null,
+    ): void {
         if ($this->isPaid() || $this->isCancelled()) {
             throw new InvalidArgumentException('Only calculated payroll can be changed.');
         }
@@ -214,7 +292,25 @@ class PayrollPayment
 
         $this->periodStart = $periodStart;
         $this->periodEnd = $periodEnd;
+        $this->recalculate($amount, $policyId, $breakdown);
+    }
+
+    /**
+     * Пересчитать суммы/снимок расчёта для calculated-начисления.
+     *
+     * @param array<array-key, mixed>|null $breakdown
+     */
+    public function recalculate(PayrollAmount $amount, ?int $policyId, ?array $breakdown): void
+    {
+        if ($this->isPaid() || $this->isCancelled()) {
+            throw new InvalidArgumentException('Only calculated payroll can be recalculated.');
+        }
+
         $this->applyAmount($amount);
+        $this->currency = $amount->currency;
+        $this->policyId = $policyId;
+        $this->breakdown = $breakdown;
+        $this->recalculatedAt = new DateTimeImmutable();
     }
 
     public function markPaid(DateTimeImmutable $paidAt, int $walletId, int $transactionId): void
@@ -252,5 +348,6 @@ class PayrollPayment
         $this->ndfl = $amount->ndfl;
         $this->contributions = $amount->contributions;
         $this->netAmount = $amount->net;
+        $this->currency = $amount->currency;
     }
 }

@@ -28,7 +28,11 @@ export type NotificationEvent =
   | 'invoice.overdue'
   | 'balance.low'
   | 'scheduled.due'
-  | 'contract.expiring';
+  | 'contract.expiring'
+  | 'employee.document_expiring'
+  | 'employee.contract_expiring'
+  | 'employee.probation_ending'
+  | 'employee.birthday';
 
 /** Скалярное значение условия правила. */
 export type NotificationConditionValue = string | number | boolean | null;
@@ -127,6 +131,10 @@ export const NOTIFICATION_EVENTS: NotificationEvent[] = [
   'balance.low',
   'scheduled.due',
   'contract.expiring',
+  'employee.document_expiring',
+  'employee.contract_expiring',
+  'employee.probation_ending',
+  'employee.birthday',
 ];
 
 /**

@@ -123,7 +123,7 @@ export interface EmployeeFilters {
   order?: 'asc' | 'desc' | null;
 }
 
-/** Тело POST /employees. Оклад — в копейках. */
+/** Тело POST /employees. Оклад (на руки) — в копейках. */
 export interface CreateEmployeePayload {
   fullName: string;
   position: string;
@@ -146,6 +146,147 @@ export interface CreateEmployeePayload {
   address?: string | null;
 }
 
+export interface PayrollBreakdownLine {
+  code: string;
+  title: string;
+  amount: number;
+  taxable?: boolean;
+  contributionBase?: boolean;
+  adjustmentId?: number | null;
+  kind?: string;
+  comment?: string | null;
+}
+
+export interface PayrollBreakdownBracket {
+  upToKopecks: number | null;
+  rateBps: number;
+  taxableInBracket: number;
+  tax: number;
+}
+
+/** Детальный снимок статутного расчёта начисления (GET /payroll). */
+export interface PayrollBreakdown {
+  version?: number;
+  /** Семантика оклада: 'net' — оклад задан суммой «на руки». */
+  salarySemantics?: string;
+  legacy?: boolean;
+  calculatedAt?: string;
+  policy?: { id: number | null; name: string; effectiveFrom: string } | null;
+  days?: {
+    totalWorkingDaysInMonth?: number;
+    employmentStart?: string;
+    employmentEnd?: string;
+    workingDaysInEmploymentPeriod?: number;
+    absentWorkingDays?: number;
+    sickLeaveWorkingDays?: number;
+    sickLeaveDedupedWorkingDays?: number;
+    workedWorkingDays?: number;
+  };
+  salarySource?: {
+    type?: string;
+    baseMonthlyKopecks?: number;
+    contracts?: {
+      number: string;
+      type: string;
+      salaryKopecks: number;
+      startDate: string;
+      endDate: string | null;
+    }[];
+  };
+  districtCoefficient?: {
+    bps?: number;
+    source?: string;
+    adjustedMonthlyKopecks?: number;
+    adjustedMonthlyNetKopecks?: number;
+    adjustedMonthlyGrossKopecks?: number;
+  };
+  salary?: {
+    baseMonthlyKopecks?: number;
+    adjustedMonthlyKopecks?: number;
+    proratedKopecks?: number;
+    totalWorkingDays?: number;
+    workedWorkingDays?: number;
+    baseMonthlyNetKopecks?: number;
+    adjustedMonthlyNetKopecks?: number;
+    adjustedMonthlyGrossKopecks?: number;
+    proratedNetKopecks?: number;
+    proratedGrossKopecks?: number;
+  };
+  absences?: {
+    typeCode?: string;
+    typeName?: string;
+    startDate?: string;
+    endDate?: string;
+    calendarDays?: number;
+    workingDays?: number;
+  }[];
+  adjustments?: {
+    id?: number | null;
+    period?: string;
+    kind?: string;
+    amount?: number;
+    signedAmount?: number;
+    taxable?: boolean;
+    contributionBase?: boolean;
+    comment?: string | null;
+  }[];
+  sickLeaves?: {
+    sickLeaveId?: number;
+    certificateNumber?: string;
+    startDate?: string;
+    endDate?: string;
+    cause?: string;
+    employerDays?: number;
+    sfrDays?: number;
+    workingDays?: number;
+    dedupedWithAbsencesWorkingDays?: number;
+    employerAmount?: number;
+    sfrAmount?: number;
+  }[];
+  sfrInformational?: {
+    amount?: number;
+    includedInGross?: boolean;
+    note?: string;
+  };
+  lines?: PayrollBreakdownLine[];
+  bases?: {
+    gross?: number;
+    taxableIncome?: number;
+    contributionBase?: number;
+    sickLeaveEmployer?: number;
+    sfrInformational?: number;
+  };
+  ndfl?: {
+    mode?: string;
+    taxResidency?: string;
+    monthlyDeductionKopecks?: number;
+    taxableIncome?: number;
+    monthlyTaxableIncome?: number;
+    priorTaxableBase?: number;
+    cumulativeTaxableBase?: number;
+    taxCumulative?: number;
+    priorWithheld?: number;
+    withheld?: number;
+    brackets?: PayrollBreakdownBracket[];
+  };
+  contributions?: {
+    tariffCode?: string;
+    withinLimitBps?: number;
+    aboveLimitBps?: number;
+    limitKopecks?: number | null;
+    withinLimitBase?: number;
+    aboveLimitBase?: number;
+    base?: number;
+    baseYtd?: number;
+    cumulativeContributions?: number;
+    priorContributions?: number;
+    withheld?: number;
+  };
+  totals?: { gross?: number; ndfl?: number; contributions?: number; net?: number };
+  warnings?: string[];
+  [key: string]: unknown;
+}
+
 /** PayrollPayment entity (GET /payroll). */
 export interface PayrollPayment {
   id: number;
@@ -159,6 +300,8 @@ export interface PayrollPayment {
   ndfl: Kopecks;
   contributions: Kopecks;
   netAmount: Kopecks;
+  deductionAmount?: Kopecks;
+  payableAmount?: Kopecks;
   currency: string;
   status: PayrollPaymentStatus;
   /** Y-m-d, null — не выплачено */
@@ -166,6 +309,9 @@ export interface PayrollPayment {
   walletId: number | null;
   walletName: string | null;
   transactionId: number | null;
+  policyId: number | null;
+  breakdown: PayrollBreakdown | null;
+  recalculatedAt: string | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -180,12 +326,17 @@ interface RawPayrollPayment {
   ndfl: number;
   contributions: number;
   netAmount: number;
+  deductionAmount?: number;
+  payableAmount?: number;
   currency: string;
   status: string;
   paidAt: string | null;
   walletId: number | null;
   walletName: string | null;
   transactionId: number | null;
+  policyId?: number | null;
+  breakdown?: PayrollBreakdown | null;
+  recalculatedAt?: string | null;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -197,7 +348,14 @@ export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
     ndfl: asKopecks(raw.ndfl),
     contributions: asKopecks(raw.contributions),
     netAmount: asKopecks(raw.netAmount),
+    deductionAmount: asKopecks(raw.deductionAmount ?? 0),
+    payableAmount: asKopecks(
+      raw.payableAmount ?? Math.max(0, raw.netAmount - (raw.deductionAmount ?? 0)),
+    ),
     status: raw.status as PayrollPaymentStatus,
+    policyId: raw.policyId ?? null,
+    breakdown: raw.breakdown ?? null,
+    recalculatedAt: raw.recalculatedAt ?? null,
   };
 }
 
@@ -281,15 +439,4 @@ export function payrollRunFromApi(raw: RawPayrollRunResult): PayrollRunResult {
       net: asKopecks(payment.net),
     })),
   };
-}
-
-/** Раздел отчёта по ФОТ (GET /reports/payroll → byEmployee). */
-export interface PayrollReportRow {
-  employeeId: number;
-  employeeName: string;
-  gross: number;
-  ndfl: number;
-  contributions: number;
-  net: number;
-  payments: number;
 }

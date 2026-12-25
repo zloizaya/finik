@@ -38,12 +38,21 @@ export async function login(page: Page, role: DemoRole, options: ApiMockOptions 
   await expect(page.locator('[data-qa="navbar-profile"]')).toContainText(ROLE_DISPLAY[role]);
 }
 
+/** Триггер Gravity Select/TreeSelect: data-qa на кнопке или на корневой обёртке. */
+function gravityTrigger(root: Page | Locator, qa: string): Locator {
+  return root
+    .locator(
+      `[data-qa="${qa}"][role="combobox"], [data-qa="${qa}"] [role="combobox"]`,
+    )
+    .first();
+}
+
 /** Выбрать значение в Gravity Select по data-qa триггера и подписи пункта. */
 export async function selectGravityOption(page: Page, qa: string, label: string, scope?: Locator): Promise<void> {
   const root = scope ?? page;
-  const trigger = root.locator(`[data-qa="${qa}"]`);
+  const trigger = gravityTrigger(root, qa);
   await expect(trigger).toBeVisible();
-  const listbox = page.locator('[role="listbox"]');
+  const listbox = page.locator('[role="listbox"]').filter({ visible: true });
   for (let attempt = 0; attempt < 3; attempt++) {
     await trigger.click();
     await expect(listbox).toBeVisible();
@@ -73,9 +82,9 @@ export async function expectGravityOptions(
   scope?: Locator,
 ): Promise<void> {
   const root = scope ?? page;
-  const trigger = root.locator(`[data-qa="${qa}"]`);
+  const trigger = gravityTrigger(root, qa);
   await trigger.click();
-  const listbox = page.locator('[role="listbox"]');
+  const listbox = page.locator('[role="listbox"]').filter({ visible: true });
   await expect(listbox).toBeVisible();
   for (const label of expected) {
     await expect(listbox.locator('[role="option"]', { hasText: label }).first()).toBeVisible();

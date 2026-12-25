@@ -15,6 +15,7 @@ import {
   type TaskPriority,
 } from '../../../entities/task';
 import { TaskTypeBadge } from './task-type-badge';
+import { TaskAssignees } from './task-assignees';
 import styles from './task-card.module.css';
 
 const PRIORITY_THEME: Record<TaskPriority, 'normal' | 'info' | 'warning' | 'danger'> = {
@@ -53,16 +54,6 @@ function dueTone(task: Task, days: number | null): 'danger' | 'warning' | 'muted
   return 'muted';
 }
 
-function initials(name: string | undefined): string {
-  if (!name) return '—';
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
-}
-
 export function TaskCard({
   task,
   assigneeNames,
@@ -83,7 +74,6 @@ export function TaskCard({
     tone === 'danger' ? styles.dueDanger : tone === 'warning' ? styles.dueWarning : styles.dueMuted;
   const link = task as TaskWithLink;
   const linkMeta = link.entityType ? LINK_META[link.entityType] : undefined;
-  const assigneeName = task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined;
 
   const openTask = () => {
     navigateToTask(task.id);
@@ -156,9 +146,7 @@ export function TaskCard({
 
       <div className={styles.cardFooter}>
         <span className={styles.cardId}>#{task.id}</span>
-        <span className={styles.avatar} title={assigneeName ?? 'Без исполнителя'}>
-          {initials(assigneeName)}
-        </span>
+        <TaskAssignees task={task} assigneeNames={assigneeNames} />
       </div>
     </div>
   );

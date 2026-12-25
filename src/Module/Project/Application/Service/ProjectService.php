@@ -372,6 +372,15 @@ final class ProjectService implements ProjectServiceInterface, ProjectAccessServ
         return $this->memberRepository->findProjectIdsByUser((int) $userId);
     }
 
+    public function managerProjectIds(string $userId): array
+    {
+        if (!ctype_digit($userId)) {
+            return [];
+        }
+
+        return $this->memberRepository->findManagerProjectIdsByUser((int) $userId);
+    }
+
     /**
      * @return array{limit: int, periodStart: DateTimeImmutable, periodEnd: DateTimeImmutable, categoryId: int|null, categoryName: string|null}
      */

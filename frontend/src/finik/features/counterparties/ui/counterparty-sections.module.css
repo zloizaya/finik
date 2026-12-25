@@ -265,16 +265,19 @@
   width: 100%;
 }
 
-.detailsTable :global(.g-table__cell) {
+.detailsTable table th {
+.detailsTable table td {
   padding: 10px var(--g-spacing-4);
 }
 
-.detailsTable :global(.g-table__cell:first-child) {
+.detailsTable table th:first-child {
+.detailsTable table td:first-child {
   padding-inline-start: 0;
   color: var(--g-color-text-secondary);
 }
 
-.detailsTable :global(.g-table__cell:last-child) {
+.detailsTable table th:last-child {
+.detailsTable table td:last-child {
   padding-inline-end: 0;
   font-variant-numeric: tabular-nums;
 }

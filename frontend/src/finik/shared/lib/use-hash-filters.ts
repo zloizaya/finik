@@ -18,6 +18,7 @@ export type SortOrder = 'asc' | 'desc';
  *
  * `defaults` и `parse` должны быть стабильными (модульными константами),
  * иначе подписка на `hashchange` будет пересоздаваться на каждом рендере.
+ * Параметры, не входящие в `defaults`, сохраняются при обновлении.
  */
 export function useHashFilters<T extends object>(
   defaults: T,
@@ -41,7 +42,13 @@ export function useHashFilters<T extends object>(
       if (typeof window === 'undefined') return;
       const defaultsRecord = defaults as Record<string, HashFilterValue>;
       const next = { ...read(), ...patch };
-      const params = new URLSearchParams();
+      // Сохраняем посторонние query-параметры hash-адреса (например,
+      // employeeId/фильтры отчётов других вкладок), заменяя только ключи,
+      // которыми управляет этот набор фильтров.
+      const params = new URLSearchParams(hashSearchParams(window.location.hash).toString());
+      for (const key of Object.keys(defaultsRecord)) {
+        params.delete(key);
+      }
       for (const [key, value] of Object.entries(next)) {
         if (value === undefined || value === null || value === '') continue;
         if (value === defaultsRecord[key]) continue;

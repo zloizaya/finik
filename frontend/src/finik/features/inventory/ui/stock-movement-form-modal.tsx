@@ -22,7 +22,8 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, Select, TextInput } from '@gravity-ui/uikit';
+import { Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
@@ -75,7 +76,13 @@ const schema = z
     }
   });
 
-type MovementFormValues = z.infer<typeof schema>;
+type MovementFormValues = Omit<z.infer<typeof schema>, 'type'> & {
+  type: 'in' | 'out' | 'adjustment';
+};
+
+function movementFormType(type: StockMovementType | undefined): 'in' | 'out' | 'adjustment' {
+  return type === 'out' || type === 'adjustment' ? type : 'in';
+}
 
 function fromMovement(
   movement?: StockMovement | null,
@@ -95,7 +102,7 @@ function fromMovement(
         : defaultWarehouseId
           ? String(defaultWarehouseId)
           : '',
-    type: movement?.type ?? 'in',
+    type: movementFormType(movement?.type),
     quantity: movement ? formatQuantity(movement.quantity) : '',
     unitCost: movement?.unitCost ? kopecksToRubles(movement.unitCost).toFixed(2).replace('.', ',') : '',
     date: movement?.date ?? today(),
@@ -282,7 +289,7 @@ export function StockMovementFormModal({
                   value={[type]}
                   options={TYPE_OPTIONS}
                   onUpdate={(value) =>
-                    form.setValue('type', (value[0] ?? 'in') as StockMovementType, {
+                    form.setValue('type', (value[0] ?? 'in') as 'in' | 'out' | 'adjustment', {
                       shouldValidate: true,
                     })
                   }

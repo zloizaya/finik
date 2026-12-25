@@ -7,7 +7,8 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, Dialog, Label, Table, Text } from '@gravity-ui/uikit';
+import { Button, Label, Table, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { formatDateRu } from '../../../shared/lib/date';
 import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

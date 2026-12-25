@@ -19,21 +19,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Dialog,
-  DropdownMenu,
-  Label,
-  Pagination,
-  Popover,
-  Select,
-  Switch,
-  Table,
-  Text,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Alert, Button, DropdownMenu, Label, Pagination, Popover, Select, Switch, Table, Text, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import {
   ArrowDown,

@@ -7,20 +7,8 @@
  */
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Dialog,
-  Disclosure,
-  Icon,
-  Label,
-  SegmentedRadioGroup,
-  Select,
-  Text,
-  TextArea,
-  TextInput,
-} from '@gravity-ui/uikit';
+import { Alert, Button, Checkbox, Disclosure, Icon, Label, SegmentedRadioGroup, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ArrowLeft, ArrowRotateLeft, CircleInfo, Copy, TrashBin } from '@gravity-ui/icons';
 import { ApiError } from '@/finik/shared/api/http-client';
 import {

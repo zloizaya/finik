@@ -31,23 +31,24 @@
   overflow-x: auto;
 }
 
-.tableWrap :global(.g-table__cell) {
+.tableWrap table th {
+.tableWrap table td {
   padding: 12px var(--g-spacing-4);
   border-block-end: 1px solid var(--g-color-line-generic);
 }
 
-.tableWrap :global(.g-table__head .g-table__cell) {
+.tableWrap table thead th {
   color: var(--g-color-text-secondary);
   font-size: var(--g-text-caption-1-font-size);
   font-weight: 500;
   line-height: var(--g-text-caption-1-line-height);
 }
 
-.tableWrap :global(.g-table__body .g-table__row_interactive:hover) {
+.tableWrap table tbody tr:hover {
   background: var(--g-color-base-generic-hover);
 }
 
-.tableWrap :global(.g-table__row) {
+.tableWrap table tbody tr {
   cursor: pointer;
 }
 

@@ -7,7 +7,8 @@
  */
 
 import { useState } from 'react';
-import { Checkbox, Dialog, Text } from '@gravity-ui/uikit';
+import { Checkbox, Text } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { DealImportResult } from '../../../entities/deal';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';

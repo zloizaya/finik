@@ -1,12 +1,12 @@
 import { Icon, Label, Text } from '@gravity-ui/uikit';
 import { ListCheck } from '@gravity-ui/icons';
-import type { Task, TaskStatus } from '../../../entities/task';
+import { TASK_STAGE_DEFAULT_COLOR, type TaskStage } from '../../../entities/task-stage';
+import type { Task } from '../../../entities/task';
 import { TaskCard } from './task-card';
-import { TASK_STATUS_META } from './task-status-meta';
 import styles from './task-column.module.css';
 
 export function TaskColumn({
-  status,
+  stage,
   tasks,
   assigneeNames,
   draggingId,
@@ -17,7 +17,7 @@ export function TaskColumn({
   onDrop,
   onEmptyClick,
 }: {
-  status: TaskStatus;
+  stage: TaskStage;
   tasks: Task[];
   assigneeNames: ReadonlyMap<number, string>;
   draggingId: number | null;
@@ -28,20 +28,25 @@ export function TaskColumn({
   onDrop: (id: number) => void;
   onEmptyClick: () => void;
 }) {
-  const meta = TASK_STATUS_META[status];
+  const stageKey = String(stage.id);
 
   return (
     <section
       className={[styles.column, isDragOver ? styles.dragOver : ''].filter(Boolean).join(' ')}
-      aria-labelledby={`task-column-title-${status}`}
-      data-qa={`task-column-${status}`}
+      aria-labelledby={`task-column-title-${stageKey}`}
+      data-qa={`task-column-${stageKey}`}
+      data-stage-name={stage.name}
     >
       <header className={styles.header}>
-        <span className={styles.dot} style={{ backgroundColor: meta.dotColor }} aria-hidden />
-        <Text id={`task-column-title-${status}`} variant="subheader-2" className={styles.title}>
-          {meta.label}
+        <span
+          className={styles.dot}
+          style={{ backgroundColor: stage.color ?? TASK_STAGE_DEFAULT_COLOR }}
+          aria-hidden
+        />
+        <Text id={`task-column-title-${stageKey}`} variant="subheader-2" className={styles.title}>
+          {stage.name}
         </Text>
-        <Label size="s" theme="normal" className={styles.count} qa={`task-column-count-${status}`}>
+        <Label size="s" theme="normal" className={styles.count} qa={`task-column-count-${stageKey}`}>
           {tasks.length}
         </Label>
       </header>
@@ -63,7 +68,7 @@ export function TaskColumn({
             type="button"
             className={styles.empty}
             onClick={onEmptyClick}
-            data-qa={`task-column-empty-${status}`}
+            data-qa={`task-column-empty-${stageKey}`}
           >
             <span className={styles.emptyIcon}>
               <Icon data={ListCheck} size={24} />

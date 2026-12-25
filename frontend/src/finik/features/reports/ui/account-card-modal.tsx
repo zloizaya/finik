@@ -18,11 +18,13 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { Dialog, Table, Text } from '@gravity-ui/uikit';
+import { Button, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { AppDialog } from '@/finik/shared/ui/app-dialog';
 import { formatDateRu } from '../../../shared/lib/date';
 import { formatKopecks } from '../../../shared/lib/money';
-import { EmptyState, ErrorState, ReportWarnings, SectionLoader } from '../../../shared/ui';
+import { EmptyState, ErrorState, ReportWarnings } from '../../../shared/ui';
+import { TableSkeleton } from '../../../shared/ui/data-table';
 import type { AccountCardEntry } from '../../../entities/trial-balance';
 import { useAccountCardQuery } from '../api/trial-balance-api';
 import styles from './account-card-modal.module.css';
@@ -51,18 +53,41 @@ export function AccountCardModal({
   onClose,
 }: AccountCardModalProps) {
   const query = useAccountCardQuery(categoryId, from, to, open);
+  const data = query.data;
 
   const columns: TableColumnConfig<AccountCardEntry>[] = [
-    { id: 'date', name: 'Дата', template: (entry) => formatDateRu(entry.date) },
+    {
+      id: 'date',
+      name: 'Дата',
+      template: (entry) => <span className={styles.nowrap}>{formatDateRu(entry.date)}</span>,
+    },
     {
       id: 'description',
       name: 'Операция',
-      template: (entry) => entry.description ?? 'без описания',
+      template: (entry) =>
+        entry.description ? (
+          <span>{entry.description}</span>
+        ) : (
+          <Tooltip content="Нет данных">
+            <span className={styles.emptyCell} tabIndex={0} aria-label="Нет данных">
+              —
+            </span>
+          </Tooltip>
+        ),
     },
     {
       id: 'counterparty',
       name: 'Контрагент',
-      template: (entry) => entry.counterpartyName ?? '—',
+      template: (entry) =>
+        entry.counterpartyName ? (
+          <span>{entry.counterpartyName}</span>
+        ) : (
+          <Tooltip content="Нет данных">
+            <span className={styles.emptyCell} tabIndex={0} aria-label="Нет данных">
+              —
+            </span>
+          </Tooltip>
+        ),
     },
     {
       id: 'type',
@@ -73,61 +98,113 @@ export function AccountCardModal({
       id: 'amount',
       name: 'Сумма',
       align: 'end',
-      template: (entry) => formatKopecks(entry.amount),
+      template: (entry) => <span className={styles.amount}>{formatKopecks(entry.amount)}</span>,
     },
     {
       id: 'runningBalance',
       name: 'Остаток',
       align: 'end',
-      template: (entry) => formatKopecks(entry.runningBalance),
+      template: (entry) => (
+        <span
+          className={
+            entry.runningBalance < 0 ? styles.amountDanger : styles.amount
+          }
+        >
+          {formatKopecks(entry.runningBalance)}
+        </span>
+      ),
     },
   ];
 
   let body: React.ReactNode;
   if (query.isLoading) {
-    body = <SectionLoader />;
+    body = <TableSkeleton rows={6} columns={5} label="Загрузка карточки счёта" />;
   } else if (query.isError) {
     body = <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-  } else if (!query.data) {
-    body = <EmptyState title="Нет данных" description="По категории не найдено операций" />;
+  } else if (!data) {
+    body = (
+      <EmptyState
+        title="Нет данных"
+        description="По категории не найдено операций"
+      />
+    );
   } else {
-    const data = query.data;
     body = (
       <div className={styles.stack}>
-        <div className={styles.summary}>
-          <Text variant="body-2" color="secondary">
-            Период: {formatDateRu(from)} — {formatDateRu(to)}
-          </Text>
-          <Text variant="body-2">
-            Входящий остаток: <span className={styles.amount}>{formatKopecks(data.openingBalance)}</span>
-          </Text>
-          <Text variant="body-2">
-            Исходящий остаток: <span className={styles.amount}>{formatKopecks(data.closingBalance)}</span>
-          </Text>
+        <div className={styles.summaryGrid}>
+          <div className={styles.summaryItem}>
+            <Text variant="caption-2" color="secondary">
+              Входящий остаток
+            </Text>
+            <span
+              className={
+                data.openingBalance < 0 ? styles.amountDanger : styles.amount
+              }
+            >
+              {formatKopecks(data.openingBalance)}
+            </span>
+          </div>
+          <div className={styles.summaryItem}>
+            <Text variant="caption-2" color="secondary">
+              Исходящий остаток
+            </Text>
+            <span
+              className={
+                data.closingBalance < 0 ? styles.amountDanger : styles.amount
+              }
+            >
+              {formatKopecks(data.closingBalance)}
+            </span>
+          </div>
+          <div className={styles.summaryItem}>
+            <Text variant="caption-2" color="secondary">
+              Операций
+            </Text>
+            <span className={styles.amount}>{data.entries.length}</span>
+          </div>
         </div>
 
         <ReportWarnings warnings={data.warnings} qa="account-card-warnings" />
 
         {data.entries.length === 0 ? (
-          <EmptyState title="Операций нет" description="За выбранный период движений по категории не было" />
-        ) : (
-          <Table
-            columns={columns}
-            data={data.entries}
-            getRowId={(entry) => String(entry.transactionId)}
-            width="max"
-            qa="account-card-entries"
+          <EmptyState
+            title="Операций нет"
+            description="За выбранный период движений по категории не было"
           />
+        ) : (
+          <div className={styles.tableScroll} data-qa="account-card-entries-scroll">
+            <Table
+              columns={columns}
+              data={data.entries}
+              getRowId={(entry) => String(entry.transactionId)}
+              width="max"
+              qa="account-card-entries"
+            />
+          </div>
         )}
       </div>
     );
   }
 
   return (
-    <Dialog open={open} onClose={onClose} aria-labelledby="account-card-title" qa="account-card-modal">
-      <Dialog.Header id="account-card-title" caption={`Карточка счёта: ${categoryName}`} />
-      <Dialog.Body>{body}</Dialog.Body>
-      <Dialog.Footer onClickButtonCancel={onClose} textButtonCancel="Закрыть" />
-    </Dialog>
+    <AppDialog
+      open={open}
+      onClose={onClose}
+      title="Карточка счёта"
+      subtitle={`${categoryName} · ${formatDateRu(from)} — ${formatDateRu(to)}`}
+      variant="offcanvas"
+      placement="right"
+      width={560}
+      titleId="account-card-title"
+      qa="account-card-modal"
+      closeLabel="Закрыть карточку счёта"
+      footer={
+        <Button view="normal" onClick={onClose} qa="account-card-close">
+          Закрыть
+        </Button>
+      }
+    >
+      {body}
+    </AppDialog>
   );
 }

@@ -66,8 +66,39 @@ final class RbacService implements RbacServiceInterface
         ],
         'accountant' => [
             'description' => 'Access to 1C export and reports.',
-            'route_prefixes' => ['export', 'report', 'vat-invoice', 'fixed-asset', 'employee', 'payroll', 'tax', 'task', 'assistant'],
+            'route_prefixes' => ['export', 'report', 'vat-invoice', 'fixed-asset', 'payroll', 'tax', 'task', 'assistant'],
             'routes' => [
+                // Кадровый учёт: бухгалтерия читает сотрудников, документы и
+                // справочник видов документов, но не изменяет их.
+                'employee/index',
+                'employee/view',
+                'employee/calendar/index',
+                'employee/document/index',
+                'employee/document/expiring',
+                'employee-document-kind/index',
+                'employee/contract/index',
+                'employee/contract/view',
+                'employee/contract-amendment/index',
+                'employee/history/index',
+                'hr/order/index',
+                'hr/order/view',
+                'hr/order/pdf',
+                'employee/education/index',
+                'employee/certification/index',
+                'employee/military/view',
+                'employee/consent/index',
+                'employee/contact/index',
+                'staff-position/index',
+                'staff-position/view',
+                'staff-unit/index',
+                'staff-unit/view',
+                'staffing/coverage',
+                // Политики и производственный календарь ФОТ: бухгалтерия
+                // читает, но мутации (create/update) остаются только admin.
+                'payroll-policy/index',
+                'payroll-policy/view',
+                'payroll-policy/current',
+                'payroll-calendar/view',
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
                 'vat/retro-analyze',
@@ -203,6 +234,7 @@ final class RbacService implements RbacServiceInterface
                 'counterparty-custom-field/index',
                 'task-type/index',
                 'task-workspace/index',
+                'task-stage/index',
                 // Отсутствия: бухгалтерия видит календарь и справочник типов,
                 // но не создаёт/не редактирует отсутствия и типы.
                 'absence/index',
@@ -235,12 +267,21 @@ final class RbacService implements RbacServiceInterface
                 'onec/enterprise-data',
                 'onec/client-bank',
                 'onec/push',
+                // Новый товарный учёт: бухгалтерия читает остатки, движения и обороты.
+                'inventory/stock',
+                'inventory/stock-view',
+                'inventory/movements',
+                'inventory/movement-view',
+                'inventory/turnover',
             ],
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'article', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'employee', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'inventory', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment', 'hr', 'staff-position', 'staff-unit', 'staffing'],
             'routes' => [
+                // Кадровый справочник видов документов: чтение открыто,
+                // изменение остаётся только у администратора.
+                'employee-document-kind/index',
                 'bank/providers/index',
                 'counterparty/index',
                 'counterparty/view',
@@ -338,6 +379,14 @@ final class RbacService implements RbacServiceInterface
                 'deal-accounting/index',
                 'task-type/index',
                 'task-workspace/index',
+                'task-stage/index',
+                // Производственный календарь: менеджеру доступны только
+                // календарные маршруты (без остального ФОТ).
+                'payroll-calendar/view',
+                'payroll-calendar/update',
+                'payroll-calendar/bulk',
+                'payroll-calendar/reset',
+                'payroll-calendar/sync',
                 // Менеджер ведёт отсутствия любых сотрудников (префикс
                 // `absence` выше), но справочник типов только читает.
                 'absence-type/index',
@@ -404,8 +453,7 @@ final class RbacService implements RbacServiceInterface
         private readonly ProjectAccessServiceInterface $projectAccessService,
         private readonly LegalEntityAccessServiceInterface $legalEntityAccessService,
         private readonly AuditServiceInterface $auditService,
-    ) {
-    }
+    ) {}
 
     public function sync(): int
     {

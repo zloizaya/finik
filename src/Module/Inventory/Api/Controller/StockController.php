@@ -196,6 +196,7 @@ final readonly class StockController
                     $date,
                     isset($data['transactionId']) ? (int) $data['transactionId'] : null,
                 ),
+                default => throw new InvalidArgumentException('Unsupported movement type.'),
             };
         } catch (ProductNotFoundException|WarehouseNotFoundException|TransactionNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());

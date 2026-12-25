@@ -66,11 +66,6 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'category/index',
     probe: () => apiRequest('/categories?perPage=1', probeOptions),
   },
-  articles: {
-    key: 'articles',
-    routeName: 'article/index',
-    probe: () => apiRequest('/articles?perPage=1', probeOptions),
-  },
 
   departments: {
     key: 'departments',
@@ -190,15 +185,36 @@ export const SECTIONS: Record<SectionKey, SectionDefinition> = {
     routeName: 'employee/index',
     probe: () => apiRequest('/employees?perPage=1', probeOptions),
   },
+  'employee-calendar': {
+    key: 'employee-calendar',
+    routeName: 'employee/calendar/index',
+    probe: () => apiRequest('/employees/calendar?from=2000-01-01&to=2000-01-01', probeOptions),
+  },
   payroll: {
     key: 'payroll',
     routeName: 'payroll/index',
-    probe: () => apiRequest('/payroll?perPage=1', probeOptions),
+    // manager has only production-calendar rights in payroll; fall back to
+    // the calendar read route when the full payroll list is forbidden.
+    probe: async () => {
+      try {
+        await apiRequest('/payroll?perPage=1', probeOptions);
+        return true;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 403) throw error;
+        await apiRequest(`/payroll/calendars/${new Date().getFullYear()}`, probeOptions);
+        return true;
+      }
+    },
   },
   absences: {
     key: 'absences',
     routeName: 'absence/index',
     probe: () => apiRequest('/absences?from=2000-01-01&to=2000-01-01', probeOptions),
+  },
+  staffing: {
+    key: 'staffing',
+    routeName: 'staffing/coverage',
+    probe: () => apiRequest('/staffing/coverage', probeOptions),
   },
   products: {
     key: 'products',
@@ -361,7 +377,6 @@ async function probeSection(section: SectionDefinition): Promise<boolean> {
 const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   wallets: 'wallet',
   categories: 'category',
-  articles: 'article',
   departments: 'department',
   transactions: 'transaction',
   'transaction-templates': 'transaction-template',
@@ -394,7 +409,9 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',
-  employees: 'payroll',
+  employees: 'employee',
+  'employee-calendar': 'employee',
+  staffing: 'employee',
   payroll: 'payroll',
   absences: 'absence',
   products: 'inventory',

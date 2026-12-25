@@ -43,6 +43,7 @@ export function DealItemsTab({ dealId, currency, dealAmount, canManage }: Props)
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [price, setPrice] = useState('');
+  const [unit, setUnit] = useState('шт');
   const [vatRate, setVatRate] = useState('');
   const items = itemsQuery.data ?? [];
   const total = asKopecks(items.reduce((sum, item) => sum + item.amount, 0));
@@ -60,12 +61,13 @@ export function DealItemsTab({ dealId, currency, dealAmount, canManage }: Props)
         price: asKopecks(Math.round(Number(price) * 100)),
         vatRate: vatRate.trim() === '' ? null : Number(vatRate),
         productId: productId === '' ? null : Number(productId),
-        unit: 'шт',
+        unit: unit.trim() === '' ? 'шт' : unit.trim(),
       });
       setProductId('');
       setName('');
       setQuantity('1');
       setPrice('');
+      setUnit('шт');
       setVatRate('');
       notifySuccess('Позиция добавлена');
     } catch (error) {
@@ -146,7 +148,12 @@ export function DealItemsTab({ dealId, currency, dealAmount, canManage }: Props)
                 if (product) {
                   setName(product.name);
                   setPrice(String(product.salePrice / 100));
-                  setVatRate(product.vatRate === null ? '' : String(product.vatRate));
+                  setUnit(product.unit || product.uom || 'шт');
+                  setVatRate(
+                    product.vatEnabled === false || product.vatRate === null
+                      ? ''
+                      : String(product.vatRate),
+                  );
                 }
               }}
               placeholder="Товар из справочника"
@@ -167,6 +174,7 @@ export function DealItemsTab({ dealId, currency, dealAmount, canManage }: Props)
           />
           <TextInput value={quantity} onUpdate={setQuantity} placeholder="Кол-во" qa="deal-item-quantity" />
           <TextInput value={price} onUpdate={setPrice} placeholder="Цена, ₽" qa="deal-item-price" />
+          <TextInput value={unit} onUpdate={setUnit} placeholder="Ед." qa="deal-item-unit" style={{ width: 80 }} />
           <TextInput value={vatRate} onUpdate={setVatRate} placeholder="НДС, %" qa="deal-item-vat" />
           <Button view="action" onClick={() => void addItem()} loading={createMutation.isPending} qa="deal-item-add">
             <Plus width={16} height={16} />

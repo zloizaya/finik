@@ -20,23 +20,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  Avatar,
-  Button,
-  Checkbox,
-  Drawer,
-  DropdownMenu,
-  Icon,
-  Label,
-  Link,
-  SegmentedRadioGroup,
-  Select,
-  Skeleton,
-  Text,
-  TextArea,
-  TextInput,
-  Tooltip,
-} from '@gravity-ui/uikit';
+import { Avatar, Button, Checkbox, DropdownMenu, Icon, Label, Link, SegmentedRadioGroup, Select, Skeleton, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import {
   ArrowDown,
   ArrowLeft,
@@ -64,7 +49,6 @@ import {
 } from '@gravity-ui/icons';
 import {
   downloadImboxAttachment,
-  useImboxAmoOAuthStatusQuery,
   useImboxBulkStatusMutation,
   useImboxConversationQuery,
   useImboxConversationsQuery,
@@ -77,7 +61,6 @@ import {
 } from '../api/imbox-api';
 import { useAuthStore } from '@/finik/features/auth/model/auth-store';
 import { useUsersQuery } from '@/finik/features/auth/api/auth-api';
-import { API_BASE } from '@/finik/shared/config/env';
 import { useDealsQuery } from '@/finik/features/deals/api/deals-api';
 import {
   useContactQuery,
@@ -447,170 +430,6 @@ function useRoutePermission(route: string): boolean {
   const roles = useAuthStore((state) => state.roles);
   const permissions = useAuthStore((state) => state.permissions);
   return hasRole({ roles }, 'admin') || permissions.includes(route);
-}
-
-/* -------------------------------------------------------------------------------------------------
- * OAuth notice
- * ------------------------------------------------------------------------------------------------ */
-
-function ImboxAmoOAuthNotice() {
-  const roles = useAuthStore((state) => state.roles);
-  const isAdmin = hasRole({ roles }, 'admin');
-  const oauthQuery = useImboxAmoOAuthStatusQuery({ enabled: isAdmin });
-  const state = oauthQuery.data;
-
-  useEffect(() => {
-    const rawHash = window.location.hash;
-    const params = new URLSearchParams(rawHash.split('?')[1] ?? '');
-    if (params.get('amocrm') !== 'connected') {
-      return;
-    }
-
-    notifySuccess('amoCRM подключён', 'Статус подключения обновлён');
-    params.delete('amocrm');
-    const path = rawHash.split('?')[0];
-    const query = params.toString();
-    window.history.replaceState(null, '', `${path}${query ? `?${query}` : ''}`);
-    void oauthQuery.refetch();
-  }, [oauthQuery]);
-
-  if (!isAdmin) {
-    return (
-      <div
-        className={`${styles.oauthNotice} ${styles.oauthCompact}`}
-        data-qa="imbox-oauth-readonly"
-        role="status"
-      >
-        <Icon data={CircleExclamation} size={14} aria-hidden="true" />
-        <Text color="complementary" variant="caption-2" className={styles.oauthText}>
-          Доступ к истории amoCRM настраивает администратор. Если чаты не загружаются,
-          обратитесь к администратору.
-        </Text>
-      </div>
-    );
-  }
-
-  if (oauthQuery.isLoading) {
-    return (
-      <div className={`${styles.oauthNotice} ${styles.oauthCompact}`} aria-busy="true">
-        <Text color="complementary" variant="caption-2">
-          Проверяем подключение amoCRM…
-        </Text>
-      </div>
-    );
-  }
-
-  if (oauthQuery.isError || !state) {
-    return (
-      <div
-        className={`${styles.oauthNotice} ${styles.oauthWarning} ${styles.oauthCompact}`}
-        data-qa="imbox-oauth-error"
-        role="alert"
-      >
-        <Text color="danger" variant="caption-2" className={styles.oauthText}>
-          {oauthQuery.error
-            ? errorToMessage(oauthQuery.error)
-            : 'Не удалось проверить подключение amoCRM.'}
-        </Text>
-      </div>
-    );
-  }
-
-  if (!state.configured) {
-    return (
-      <div
-        className={`${styles.oauthNotice} ${styles.oauthWarning} ${styles.oauthCompact}`}
-        data-qa="imbox-oauth-not-configured"
-        role="status"
-      >
-        <Icon data={CircleExclamation} size={14} aria-hidden="true" />
-        <Text color="complementary" variant="caption-2" className={styles.oauthText}>
-          OAuth amoCRM не настроен: заполните {state.missingConfiguration.join(', ')} в
-          «Настройки → CRM → Подключение amoCRM».
-        </Text>
-      </div>
-    );
-  }
-
-  const connected = state.status === 'connected' && state.hasChatHistoryScope;
-  const startOAuth = (): void => {
-    const returnUrl = `${window.location.origin}/#/imbox?amocrm=connected`;
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `${API_BASE}${state.reauthUrl}?returnUrl=${encodeURIComponent(returnUrl)}`;
-  };
-  const title = connected
-    ? 'amoCRM подключён'
-    : state.reauthRequired
-      ? 'Требуется повторная авторизация amoCRM'
-      : 'Нужна авторизация amoCRM';
-
-  return (
-    <div
-      className={`${styles.oauthNotice} ${connected ? styles.oauthConnected : styles.oauthWarning} ${styles.oauthCompact}`}
-      data-qa="imbox-oauth-notice"
-      role="status"
-    >
-      <Icon data={CircleExclamation} size={14} aria-hidden="true" />
-      <div className={styles.oauthCompactBody}>
-        <div className={styles.oauthCompactTitleRow}>
-          <Text variant="subheader-3" className={styles.oauthCompactTitle}>
-            {title}
-          </Text>
-          {connected ? (
-            <Label size="xs" theme="success">
-              Подключено
-            </Label>
-          ) : (
-            <Label size="xs" theme="warning">
-              Требуется вход
-            </Label>
-          )}
-          {state.webhookConfigured !== undefined ? (
-            <Label size="xs" theme={state.webhookConfigured ? 'success' : 'warning'}>
-              {state.webhookConfigured ? 'Вебхук настроен' : 'Вебхук не настроен'}
-            </Label>
-          ) : null}
-        </div>
-        <Text color="complementary" variant="caption-2" className={styles.oauthText}>
-          {connected ? (
-            <>
-              История чатов доступна
-              {state.accountId ? ` · аккаунт ${state.accountId}` : ''}
-              {state.accessExpiresAt
-                ? ` · токен действует до ${formatDateTimeDisplay(state.accessExpiresAt)}`
-                : ''}
-              .
-            </>
-          ) : (
-            <>Разрешите доступ к истории внешних чатов, чтобы читать переписку в Finik.</>
-          )}
-        </Text>
-        {state.lastError ? (
-          <Text color="danger" variant="caption-2" className={styles.oauthText}>
-            {state.lastError}
-          </Text>
-        ) : null}
-      </div>
-      <div className={styles.oauthCompactActions}>
-        <Button
-          view={connected ? 'outlined' : 'action'}
-          size="s"
-          onClick={startOAuth}
-          qa="imbox-oauth-start"
-        >
-          {connected ? 'Переавторизоваться' : 'Авторизоваться в amoCRM'}
-        </Button>
-        <a
-          href="https://www.amocrm.ru/developers/content/oauth/oauth"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={styles.oauthDetailsLink}
-        >
-          Подробнее
-        </a>
-      </div>
-    </div>
-  );
 }
 
 function ConversationListSkeleton() {
@@ -3004,7 +2823,6 @@ export function ImboxPage() {
           role="region"
           ariaLabel="Диалог"
         >
-          {selectedId !== null ? <ImboxAmoOAuthNotice /> : null}
           {threadContent}
         </ContentCard>
 

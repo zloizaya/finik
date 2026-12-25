@@ -7,15 +7,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Button,
-  Dialog,
-  DropdownMenu,
-  Icon,
-  Select,
-  TextInput,
-  type DropdownMenuItem,
-} from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Icon, Select, TextInput, type DropdownMenuItem } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import {
   ArrowDown,
   ArrowRight,
@@ -56,7 +49,6 @@ import {
   type TransactionTemplatePayload,
 } from '../../features/transaction-templates/api/transaction-templates-api';
 import { useWalletsQuery } from '../../features/wallets/api/wallet-api';
-import { useCategoriesQuery } from '../../features/categories/api/category-api';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { useMeQuery } from '../../features/auth/api/auth-api';
 import { ApplyTemplateDialog } from '../../features/transaction-templates/ui/apply-template-dialog';
@@ -274,7 +266,6 @@ export function TransactionTemplatesPage() {
   );
 
   const wallets = useWalletsQuery();
-  const categories = useCategoriesQuery();
   const create = useCreateTransactionTemplateMutation();
   const updateTemplate = useUpdateTransactionTemplateMutation();
   const remove = useDeleteTransactionTemplateMutation();
@@ -331,11 +322,6 @@ export function TransactionTemplatesPage() {
     () => (wallets.data?.items ?? []).map((wallet) => ({ value: String(wallet.id), content: wallet.name })),
     [wallets.data],
   );
-  const categoryOptions = useMemo<TemplateOption[]>(
-    () => (categories.data?.items ?? []).map((category) => ({ value: String(category.id), content: category.name })),
-    [categories.data],
-  );
-
   const hasFilters = Boolean(filters.q || filters.type || filters.wallet || filters.access);
   const suggestionItems = suggestions.data?.items ?? [];
 
@@ -1044,7 +1030,6 @@ export function TransactionTemplatesPage() {
         mode={formMode}
         template={editingTemplate}
         walletOptions={walletOptions}
-        categoryOptions={categoryOptions}
         canShare={canShare}
         loading={create.isPending || updateTemplate.isPending}
         onClose={() => setFormOpen(false)}
@@ -1056,7 +1041,6 @@ export function TransactionTemplatesPage() {
         open={applyTemplate !== null}
         template={applyTemplate}
         walletOptions={walletOptions}
-        categoryOptions={categoryOptions}
         loading={apply.isPending}
         error={applyError}
         onClose={() => {

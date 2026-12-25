@@ -26,19 +26,31 @@ import { currentEmployeeId, navigate } from '../../app/router';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { useAuditLogsQuery } from '../../features/audit/api/audit-api';
 import { summarizeChanges } from '../../features/audit/model/audit-descriptions';
+import { useAbsencesQuery } from '../../features/absences/api/absences-api';
 import {
   useDeleteEmployeeMutation,
   useEmployeeQuery,
   useTerminateEmployeeMutation,
 } from '../../features/payroll/api/payroll-api';
 import { EmployeeFormModal } from '../../features/payroll/ui/employee-form-modal';
+import { EmployeeDocumentsPanel } from '../../features/employee/ui/employee-documents-panel';
+import { SickLeavesPanel } from '../../features/payroll/ui/sick-leaves-panel';
+import {
+  BenefitsPanel,
+  SeverancePanel,
+  VacationsPanel,
+} from '../../features/payroll/ui/stage8-panels';
+import { EnforcementPanel } from '../../features/payroll/ui/payroll-enforcement-panel';
+import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
+import { EmployeeProfilePanel } from '../../features/employee/ui/employee-profile-panel';
+import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';
 import {
   AUDIT_ACTION_LABELS,
   AUDIT_ACTION_THEMES,
 } from '../../entities/audit';
 import { EMPLOYEE_STATUS_LABEL, type EmployeeStatus } from '../../entities/employee';
 import { formatDateRu, formatDateTimeRu } from '../../shared/lib/date';
-import { formatKopecks } from '../../shared/lib/money';
+import { asKopecks, formatKopecks } from '../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, ErrorState } from '../../shared/ui';
@@ -118,6 +130,51 @@ function SectionCard({
   );
 }
 
+function EmployeeAbsencesPanel({ employeeId }: { employeeId: number }) {
+  const query = useAbsencesQuery({ employeeId }, true);
+
+  if (query.isLoading) {
+    return <TableSkeleton rows={3} columns={2} label="Загрузка отсутствий" />;
+  }
+  if (query.isError) {
+    return (
+      <div className={styles.historyState}>
+        <Text color="danger">
+          {query.error instanceof Error ? query.error.message : 'Не удалось загрузить отсутствия.'}
+        </Text>
+        <Button view="outlined" size="s" onClick={() => void query.refetch()}>
+          Повторить
+        </Button>
+      </div>
+    );
+  }
+
+  const absences = query.data ?? [];
+  if (absences.length === 0) {
+    return (
+      <Text color="secondary" qa="employee-absences-empty">
+        Отсутствий нет
+      </Text>
+    );
+  }
+
+  return (
+    <div className={styles.payRows} data-qa="employee-absences-list">
+      {absences.map((absence) => (
+        <div key={absence.id} className={styles.payRow} data-qa={`employee-absence-${absence.id}`}>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>{absence.typeName ?? 'Отсутствие'}</span>
+            <span>
+              {formatDateRu(absence.startDate)} — {formatDateRu(absence.endDate)}
+            </span>
+            {absence.comment ? <span className={styles.muted}>{absence.comment}</span> : null}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Карточка сотрудника (`#/employees/{id}`). */
 export function EmployeeDetailPage() {
   const [, setTick] = useState(0);
@@ -152,6 +209,24 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const canTerminate = usePermission(PERMISSIONS.employeeTerminate);
   const canDelete = usePermission(PERMISSIONS.employeeDelete);
   const isAdmin = useAuthStore((state) => state.roles.includes('admin'));
+  const canViewDocuments = usePermission(PERMISSIONS.employeeDocumentRead);
+  const canViewContracts = usePermission(PERMISSIONS.employeeContractRead);
+  const canViewOrders = usePermission(PERMISSIONS.hrOrderRead);
+  const canViewHistory = usePermission(PERMISSIONS.employeeHistoryRead);
+  const canViewEducation = usePermission(PERMISSIONS.employeeEducationRead);
+  const canViewCertifications = usePermission(PERMISSIONS.employeeCertificationRead);
+  const canViewMilitary = usePermission(PERMISSIONS.employeeMilitaryRead);
+  const canViewConsents = usePermission(PERMISSIONS.employeeConsentRead);
+  const canViewContacts = usePermission(PERMISSIONS.employeeContactRead);
+  const canViewProfile = canViewEducation || canViewCertifications || canViewMilitary || canViewConsents || canViewContacts;
+  const canViewAbsences = usePermission(PERMISSIONS.absenceRead);
+  const canViewSickLeaves = usePermission(PERMISSIONS.payrollSickLeaveRead);
+  const canViewVacations = usePermission(PERMISSIONS.payrollVacationRead);
+  const canViewBenefits = usePermission(PERMISSIONS.payrollBenefitRead);
+  const canViewSeverance = usePermission(PERMISSIONS.payrollSeveranceRead);
+  const canViewEnforcement = usePermission(PERMISSIONS.payrollEnforcementRead);
+  const canViewStaffUnit = usePermission(PERMISSIONS.staffUnitRead);
+  const [activeTab, setActiveTab] = useState<'overview' | 'documents' | 'contracts' | 'orders' | 'history' | 'profile' | 'absences' | 'sick-leaves' | 'vacations' | 'benefits' | 'severance' | 'enforcement'>('overview');
 
   const [editing, setEditing] = useState(false);
   const [terminating, setTerminating] = useState(false);
@@ -159,6 +234,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
 
   const employee = employeeQuery.data;
   const fullName = employee?.fullName;
+  const staffUnitsQuery = useStaffUnitsQuery({ employeeId: id }, canViewStaffUnit);
 
   const auditQuery = useAuditLogsQuery(
     {
@@ -337,6 +413,68 @@ function EmployeeDetailContent({ id }: { id: number }) {
         </div>
       </header>
 
+      {(canViewDocuments || canViewContracts || canViewOrders || canViewHistory || canViewProfile || canViewAbsences || canViewSickLeaves || canViewVacations || canViewBenefits || canViewSeverance || canViewEnforcement) ? (
+        <div className={styles.tabs} role="tablist" aria-label="Разделы карточки сотрудника">
+          <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('overview')}>Карточка</button>
+          {canViewDocuments ? <button type="button" role="tab" aria-selected={activeTab === 'documents'} className={activeTab === 'documents' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('documents')}>Документы</button> : null}
+          {canViewContracts ? <button type="button" role="tab" aria-selected={activeTab === 'contracts'} className={activeTab === 'contracts' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('contracts')}>Договоры</button> : null}
+          {canViewOrders ? <button type="button" role="tab" aria-selected={activeTab === 'orders'} className={activeTab === 'orders' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('orders')}>Приказы</button> : null}
+          {canViewHistory ? <button type="button" role="tab" aria-selected={activeTab === 'history'} className={activeTab === 'history' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('history')}>История</button> : null}
+          {canViewAbsences ? <button type="button" role="tab" aria-selected={activeTab === 'absences'} className={activeTab === 'absences' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('absences')}>Отсутствия</button> : null}
+          {canViewSickLeaves ? <button type="button" role="tab" aria-selected={activeTab === 'sick-leaves'} className={activeTab === 'sick-leaves' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('sick-leaves')}>Больничные</button> : null}
+          {canViewVacations ? <button type="button" role="tab" aria-selected={activeTab === 'vacations'} className={activeTab === 'vacations' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('vacations')}>Отпускные</button> : null}
+          {canViewBenefits ? <button type="button" role="tab" aria-selected={activeTab === 'benefits'} className={activeTab === 'benefits' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('benefits')}>Пособия</button> : null}
+          {canViewSeverance ? <button type="button" role="tab" aria-selected={activeTab === 'severance'} className={activeTab === 'severance' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('severance')}>Увольнение</button> : null}
+          {canViewEnforcement ? <button type="button" role="tab" aria-selected={activeTab === 'enforcement'} className={activeTab === 'enforcement' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('enforcement')}>Удержания</button> : null}
+          {canViewProfile ? <button type="button" role="tab" aria-selected={activeTab === 'profile'} className={activeTab === 'profile' ? styles.tabActive : styles.tab} onClick={() => setActiveTab('profile')}>Анкета</button> : null}
+        </div>
+      ) : null}
+
+      {activeTab === 'documents' ? (
+        <SectionCard title="Документы сотрудника" qa="employee-documents-card">
+          <EmployeeDocumentsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'contracts' ? (
+        <SectionCard title="Договоры" qa="employee-contracts-card">
+          <EmploymentContractsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'orders' ? (
+        <SectionCard title="Приказы" qa="employee-orders-card">
+          <HrOrdersPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'history' ? (
+        <SectionCard title="Кадровая история" qa="employee-hr-history-card">
+          <EmployeeHistoryPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'absences' ? (
+        <SectionCard title="Отсутствия" qa="employee-absences-card">
+          <EmployeeAbsencesPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'sick-leaves' ? (
+        <SectionCard title="Больничные" qa="employee-sick-leaves-card">
+          <SickLeavesPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'vacations' ? (
+        <SectionCard title="Отпускные" qa="employee-vacations-card">
+          <VacationsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'benefits' ? (
+        <SectionCard title="Пособия" qa="employee-benefits-card">
+          <BenefitsPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'severance' ? (
+        <SectionCard title="Расчёт при увольнении" qa="employee-severance-card">
+          <SeverancePanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'enforcement' ? (
+        <SectionCard title="Удержания по исполнительным документам" qa="employee-enforcement-card">
+          <EnforcementPanel employeeId={employee.id} />
+        </SectionCard>
+      ) : activeTab === 'profile' ? (
+        <SectionCard title="Анкета сотрудника" qa="employee-profile-card">
+          <EmployeeProfilePanel employeeId={employee.id} />
+        </SectionCard>
+      ) : (
       <div className={styles.cards}>
         <SectionCard title="Личные данные" qa="employee-personal-card">
           <div className={styles.fieldsGrid}>
@@ -375,7 +513,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
         <SectionCard title="Оплата труда" qa="employee-payroll-card">
           <div className={styles.payRows}>
             <div className={styles.payRow}>
-              <span className={styles.fieldLabel}>Оклад</span>
+              <span className={styles.fieldLabel}>Оклад (на руки)</span>
               <span className={`${styles.payValue} ${styles.monospace}`}>
                 {formatKopecks(employee.salary, employee.currency)}
               </span>
@@ -393,7 +531,36 @@ function EmployeeDetailContent({ id }: { id: number }) {
               <span className={styles.payValue}>Ежемесячно</span>
             </div>
           </div>
+          <a
+            className={styles.payrollLink}
+            href={`#/payroll?employeeId=${employee.id}`}
+            data-qa="employee-payroll-link"
+          >
+            Начисления сотрудника
+          </a>
         </SectionCard>
+
+        {canViewStaffUnit ? (
+          <SectionCard title="Штатная единица" qa="employee-staff-unit-card">
+            {staffUnitsQuery.isLoading ? (
+              <Text color="secondary">Загрузка…</Text>
+            ) : (staffUnitsQuery.data ?? []).length === 0 ? (
+              <Text color="secondary" qa="employee-staff-unit-empty">Штатная единица не назначена.</Text>
+            ) : (
+              <div className={styles.payRows}>
+                {(staffUnitsQuery.data ?? []).map((unit) => (
+                  <div key={unit.id} className={styles.payRow} data-qa={`employee-staff-unit-${unit.id}`}>
+                    <span className={styles.fieldLabel}>{unit.positionName ?? 'Должность'}</span>
+                    <span className={styles.payValue}>
+                      {unit.rate} ставки · {formatKopecks(asKopecks(unit.salaryKopecks), employee.currency)} · с {formatDateRu(unit.startDate)}
+                      {unit.endDate ? ` по ${formatDateRu(unit.endDate)}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionCard>
+        ) : null}
 
         <SectionCard title="История" className={styles.historyCard} qa="employee-history-card">
           {!isAdmin ? (
@@ -437,6 +604,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
           )}
         </SectionCard>
       </div>
+      )}
 
       <EmployeeFormModal
         open={editing}

@@ -7,12 +7,14 @@
  */
 
 import { useMemo, useRef, useState } from 'react';
-import { Button, Checkbox, Drawer, Icon, Label, Select, Text, TextArea } from '@gravity-ui/uikit';
+import { Button, Checkbox, Icon, Label, Select, Text, TextArea } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Lock, Xmark } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { dateTime, isValid as isDateTimeValid } from '@gravity-ui/date-utils';
 import type { DateTime } from '@gravity-ui/date-utils';
 import { ConfirmDialog, MoneyInput } from '../../../shared/ui';
+import { CategorySelect } from '../../categories/ui/category-select';
 import { formatKopecks, minorUnitsToInput, parseRublesInput } from '../../../shared/lib/money';
 import { toApiDate, today, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import {
@@ -28,7 +30,6 @@ interface ApplyTemplateDialogProps {
   open: boolean;
   template: TransactionTemplate | null;
   walletOptions: TemplateOption[];
-  categoryOptions: TemplateOption[];
   loading?: boolean;
   error?: string | null;
   onClose: () => void;
@@ -89,7 +90,6 @@ export function ApplyTemplateDialog({
   open,
   template,
   walletOptions,
-  categoryOptions,
   loading = false,
   error = null,
   onClose,
@@ -276,13 +276,16 @@ export function ApplyTemplateDialog({
             </div>
 
             {templateTypeHasCategory(template.type) && (
-              <Select
+              <CategorySelect
                 label="Категория"
-                value={form.categoryId ? [form.categoryId] : []}
-                options={categoryOptions}
-                onUpdate={(values) => update('categoryId', values[0] ?? '')}
+                type={template.type === 'income' ? 'income' : 'expense'}
+                value={form.categoryId === '' ? null : Number(form.categoryId)}
+                onChange={(next) =>
+                  update('categoryId', next === null ? '' : String(next))
+                }
+                placeholder="Без категории"
                 width="max"
-                hasClear
+                qa="transaction-template-apply-category"
               />
             )}
 

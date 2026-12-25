@@ -35,6 +35,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\BooleanValue;
+use Yiisoft\Validator\Rule\Integer;
 use Yiisoft\Validator\Rule\Length;
 use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
@@ -96,6 +98,9 @@ final readonly class WarehouseController
             content: new OA\JsonContent(properties: [
                 new OA\Property(property: 'name', type: 'string', example: 'Основной склад'),
                 new OA\Property(property: 'address', type: 'string', example: 'Москва, ул. Складская, 1'),
+                new OA\Property(property: 'code', type: 'string'),
+                new OA\Property(property: 'isActive', type: 'boolean'),
+                new OA\Property(property: 'legalEntityId', type: 'integer'),
             ]),
         ),
         responses: [
@@ -111,6 +116,9 @@ final readonly class WarehouseController
         $result = $this->validator->validate($data, [
             'name' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
             'address' => [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)],
+            'code' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
+            'isActive' => [new BooleanValue(skipOnEmpty: true)],
+            'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -118,9 +126,15 @@ final readonly class WarehouseController
         }
 
         try {
+            $isActive = $data['isActive'] ?? true;
+            $isActive = is_bool($isActive) ? $isActive : filter_var($isActive, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true;
+
             $warehouse = $this->service->create(
                 (string) $data['name'],
                 isset($data['address']) && $data['address'] !== '' ? (string) $data['address'] : null,
+                isset($data['code']) && $data['code'] !== '' ? (string) $data['code'] : null,
+                $isActive,
+                isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
             );
         } catch (WarehouseNameAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
@@ -165,6 +179,9 @@ final readonly class WarehouseController
             content: new OA\JsonContent(properties: [
                 new OA\Property(property: 'name', type: 'string'),
                 new OA\Property(property: 'address', type: 'string'),
+                new OA\Property(property: 'code', type: 'string'),
+                new OA\Property(property: 'isActive', type: 'boolean'),
+                new OA\Property(property: 'legalEntityId', type: 'integer'),
             ]),
         ),
         responses: [
@@ -184,7 +201,19 @@ final readonly class WarehouseController
         }
 
         if (array_key_exists('address', $data)) {
-            $rules['address'] = [new StringValue(), new Length(max: 500)];
+            $rules['address'] = [new StringValue(skipOnEmpty: true), new Length(max: 500, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('code', $data)) {
+            $rules['code'] = [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('isActive', $data)) {
+            $rules['isActive'] = [new BooleanValue()];
+        }
+
+        if (array_key_exists('legalEntityId', $data)) {
+            $rules['legalEntityId'] = [new Integer(min: 1, skipOnEmpty: true)];
         }
 
         if ($rules === []) {

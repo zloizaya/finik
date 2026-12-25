@@ -18,19 +18,18 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
 import type { FieldValues, UseFormSetError } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Select, TextInput } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { SelectOption } from '@gravity-ui/uikit';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { notifyError } from '../../../shared/lib/toasts';
-import type { Category, CategoryNode, CategoryType } from '../../../entities/category';
-import { buildCategoryTree } from '../../../entities/category';
-import { useCategoriesQuery } from '../api/category-api';
+import type { Category, CategoryType } from '../../../entities/category';
+import { CategorySelect } from './category-select';
 import styles from './category-form-modal.module.css';
 
 export interface CategoryCreateValues {
@@ -160,26 +159,6 @@ function CreateCategoryForm({
 
   // eslint-disable-next-line react-hooks/incompatible-library -- RHF watch() drives controlled Gravity inputs; useWatch migration is tracked separately.
   const selectedType = form.watch('type');
-  const parentsQuery = useCategoriesQuery(selectedType);
-
-  const parentOptions = useMemo<SelectOption[]>(() => {
-    // Same type only: the API forbids mixing types in one branch.
-    const sameType = (parentsQuery.data?.items ?? []).filter(
-      (category) => category.type === selectedType,
-    );
-    const options: SelectOption[] = [
-      { value: '', content: 'Без родителя (корневая категория)' },
-    ];
-    const walk = (nodes: CategoryNode[], depth: number): void => {
-      for (const node of nodes) {
-        const prefix = depth > 0 ? '\u2014\u00A0'.repeat(depth) : '';
-        options.push({ value: String(node.id), content: `${prefix}${node.name}` });
-        walk(node.children, depth + 1);
-      }
-    };
-    walk(buildCategoryTree(sameType), 0);
-    return options;
-  }, [parentsQuery.data, selectedType]);
 
   const submitCreate = form.handleSubmit(async (values) => {
     try {
@@ -224,23 +203,18 @@ function CreateCategoryForm({
               errorMessage={form.formState.errors.type?.message}
               qa="category-type-select"
             />
-            <Select
+            <CategorySelect
               label="Родительская категория"
-              options={parentOptions}
-              value={[form.watch('parentId')]}
-              onUpdate={([value]) => form.setValue('parentId', value ?? '')}
-              loading={parentsQuery.isLoading}
-              className={styles.selectField}
+              placeholder="Без родителя (корневая категория)"
+              type={selectedType}
+              value={form.watch('parentId') === '' ? null : Number(form.watch('parentId'))}
+              onChange={(next) =>
+                form.setValue('parentId', next === null ? '' : String(next))
+              }
               validationState={form.formState.errors.parentId ? 'invalid' : undefined}
               errorMessage={form.formState.errors.parentId?.message}
               qa="category-parent-select"
             />
-            {parentsQuery.isError ? (
-              <Text variant="caption-2" color="danger">
-                Не удалось загрузить список родительских категорий — категорию можно создать
-                корневой.
-              </Text>
-            ) : null}
           </div>
         </form>
       </Dialog.Body>

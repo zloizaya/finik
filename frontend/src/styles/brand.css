@@ -1,13 +1,71 @@
 /* Gravity UI defines brand tokens on `.g-root_theme_light` (element-level),
    so the override must beat that specificity regardless of bundle order.
-   Semantic tokens stay untouched. */
+   Override the complete brand token group so selection, focus, links and
+   contrast text all share the same accent. */
 :root:root,
 .g-root.g-root_theme_light {
-  /* Finik brand tokens (light theme) */
-  --g-color-base-brand: #2563eb;
-  --g-color-base-brand-hover: #1d4ed8;
-  --g-color-text-link: #2563eb;
-  --g-color-text-link-hover: #1d4ed8;
+  /* Finik brand tokens (light theme): полный набор, чтобы selection,
+     focus, ссылки и контрастный текст использовали один акцент. */
+  --g-color-base-brand: rgb(37 99 235);
+  --g-color-base-brand-hover: rgb(29 78 216);
+  --g-color-base-selection: rgb(37 99 235 / 8%);
+  --g-color-base-selection-hover: rgb(37 99 235 / 14%);
+  --g-color-line-brand: rgb(37 99 235);
+  --g-color-text-brand: rgb(37 99 235);
+  --g-color-text-brand-heavy: rgb(29 78 216);
+  --g-color-text-brand-contrast: rgb(255 255 255);
+  --g-color-text-link: rgb(37 99 235);
+  --g-color-text-link-hover: rgb(29 78 216);
+  --g-color-text-link-visited: rgb(30 64 175);
+  --g-color-text-link-visited-hover: rgb(23 37 84);
+}
+
+/* Dark theme: светлый синий акцент на тёмном фоне. */
+.g-root.g-root_theme_dark {
+  --g-color-base-brand: rgb(96 165 250);
+  --g-color-base-brand-hover: rgb(147 197 253);
+  --g-color-base-selection: rgb(96 165 250 / 16%);
+  --g-color-base-selection-hover: rgb(96 165 250 / 24%);
+  --g-color-line-brand: rgb(96 165 250);
+  --g-color-text-brand: rgb(147 197 253);
+  --g-color-text-brand-heavy: rgb(191 219 254);
+  --g-color-text-brand-contrast: rgb(15 23 42);
+  --g-color-text-link: rgb(147 197 253);
+  --g-color-text-link-hover: rgb(191 219 254);
+  --g-color-text-link-visited: rgb(196 181 253);
+  --g-color-text-link-visited-hover: rgb(221 214 254);
+}
+
+/* High-contrast light theme: более тёмный и насыщенный акцент. */
+.g-root.g-root_theme_light-hc {
+  --g-color-base-brand: rgb(29 78 216);
+  --g-color-base-brand-hover: rgb(30 64 175);
+  --g-color-base-selection: rgb(29 78 216 / 16%);
+  --g-color-base-selection-hover: rgb(29 78 216 / 24%);
+  --g-color-line-brand: rgb(29 78 216);
+  --g-color-text-brand: rgb(29 78 216);
+  --g-color-text-brand-heavy: rgb(30 64 175);
+  --g-color-text-brand-contrast: rgb(255 255 255);
+  --g-color-text-link: rgb(29 78 216);
+  --g-color-text-link-hover: rgb(30 64 175);
+  --g-color-text-link-visited: rgb(91 33 182);
+  --g-color-text-link-visited-hover: rgb(76 29 149);
+}
+
+/* High-contrast dark theme: более светлый акцент и контрастные ссылки. */
+.g-root.g-root_theme_dark-hc {
+  --g-color-base-brand: rgb(147 197 253);
+  --g-color-base-brand-hover: rgb(191 219 254);
+  --g-color-base-selection: rgb(147 197 253 / 24%);
+  --g-color-base-selection-hover: rgb(147 197 253 / 32%);
+  --g-color-line-brand: rgb(147 197 253);
+  --g-color-text-brand: rgb(191 219 254);
+  --g-color-text-brand-heavy: rgb(219 234 254);
+  --g-color-text-brand-contrast: rgb(15 23 42);
+  --g-color-text-link: rgb(191 219 254);
+  --g-color-text-link-hover: rgb(219 234 254);
+  --g-color-text-link-visited: rgb(221 214 254);
+  --g-color-text-link-visited-hover: rgb(237 233 254);
 }
 
 html,
@@ -20,7 +78,7 @@ body {
 body {
   background: var(--g-color-base-background);
   color: var(--g-color-text-primary);
-  font-family: var(--g-text-font-family);
+  font-family: var(--g-text-body-font-family);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

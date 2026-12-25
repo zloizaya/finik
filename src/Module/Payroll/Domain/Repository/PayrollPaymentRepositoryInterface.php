@@ -74,6 +74,14 @@ interface PayrollPaymentRepositoryInterface
         DateTimeImmutable $periodEnd,
     ): bool;
 
+    /**
+     * Все начисления сотрудника за календарный год period_end (для YTD
+     * прогрессивного НДФЛ и предела базы взносов), сортировка period_end, id.
+     *
+     * @return list<PayrollPayment>
+     */
+    public function findYearForEmployee(int $employeeId, int $year, ?int $excludeId = null): array;
+
     public function hasPayments(int $employeeId): bool;
 
     public function save(PayrollPayment $payment): void;

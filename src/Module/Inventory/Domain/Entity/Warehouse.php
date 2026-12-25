@@ -43,16 +43,34 @@ class Warehouse
     #[Column(type: 'string(500)', nullable: true)]
     private ?string $address = null;
 
+    #[Column(type: 'string(64)', nullable: true)]
+    private ?string $code = null;
+
+    #[Column(type: 'boolean', defaultValue: true)]
+    private bool $isActive = true;
+
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityId = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
     #[Column(type: 'datetime', nullable: true)]
     private ?DateTimeImmutable $updatedAt = null;
 
-    public function __construct(string $name, ?string $address = null)
+    public function __construct(
+        string $name,
+        ?string $address = null,
+        ?string $code = null,
+        bool $isActive = true,
+        ?int $legalEntityId = null,
+    )
     {
         $this->name = self::assertName($name);
         $this->address = $address === null ? null : self::assertAddress($address);
+        $this->code = $code === null ? null : self::assertCode($code);
+        $this->isActive = $isActive;
+        $this->legalEntityId = $legalEntityId === null ? null : self::assertLegalEntityId($legalEntityId);
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -111,5 +129,59 @@ class Warehouse
     public function changeAddress(?string $address): void
     {
         $this->address = $address === null ? null : self::assertAddress($address);
+    }
+
+    public function getCode(): ?string
+    {
+        return $this->code;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->isActive;
+    }
+
+    public function getLegalEntityId(): ?int
+    {
+        return $this->legalEntityId;
+    }
+
+    public function changeCode(?string $code): void
+    {
+        $this->code = $code === null ? null : self::assertCode($code);
+    }
+
+    public function activate(): void
+    {
+        $this->isActive = true;
+    }
+
+    public function deactivate(): void
+    {
+        $this->isActive = false;
+    }
+
+    public function changeLegalEntityId(?int $legalEntityId): void
+    {
+        $this->legalEntityId = $legalEntityId === null ? null : self::assertLegalEntityId($legalEntityId);
+    }
+
+    public static function assertCode(string $value): string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            throw new InvalidArgumentException('Warehouse code must not be empty.');
+        }
+
+        return $value;
+    }
+
+    public static function assertLegalEntityId(int $value): int
+    {
+        if ($value <= 0) {
+            throw new InvalidArgumentException('Legal entity id must be positive.');
+        }
+
+        return $value;
     }
 }

@@ -1,0 +1,45 @@
+.stack {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: 50%;
+  background: var(--g-color-base-generic);
+  color: var(--g-color-text-primary);
+  font-size: var(--g-text-caption-1-font-size);
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+.avatar + .avatar {
+  margin-left: -6px;
+}
+
+.rest {
+  margin-left: var(--g-spacing-1);
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  white-space: nowrap;
+}
+
+.names {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  max-width: 160px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

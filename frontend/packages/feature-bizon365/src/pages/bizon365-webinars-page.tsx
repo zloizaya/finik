@@ -19,7 +19,8 @@
  */
 
 import { useState } from 'react';
-import { Button, Drawer, Label, Select, Table, Text } from '@gravity-ui/uikit';
+import { Button, Label, Select, Table, Text } from '@gravity-ui/uikit';
+import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowRotateRight, Persons } from '@gravity-ui/icons';
 import type { Bizon365Order, Bizon365Viewer, Bizon365Webinar } from '@/finik/entities/bizon365';

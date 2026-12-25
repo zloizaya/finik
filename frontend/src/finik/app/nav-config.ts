@@ -130,7 +130,6 @@ export const NAV_ITEMS: NavDefinition[] = [
 
   { route: 'wallets', section: 'wallets', title: 'Кошельки', icon: Wallet, groupId: 'finance' },
   { route: 'categories', section: 'categories', title: 'Категории', icon: Folder, groupId: 'finance' },
-  { route: 'articles', section: 'articles', title: 'Статьи', icon: FileText, groupId: 'finance' },
   {
     route: 'transactions',
     section: 'transactions',
@@ -229,6 +228,20 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'staff',
   },
   {
+    route: 'employee-calendar',
+    section: 'employee-calendar',
+    title: 'Календарь кадров',
+    icon: Calendar,
+    groupId: 'staff',
+  },
+  {
+    route: 'staffing',
+    section: 'staffing',
+    title: 'Штатное расписание',
+    icon: Briefcase,
+    groupId: 'staff',
+  },
+  {
     route: 'absences',
     section: 'absences',
     title: 'Отсутствия',
@@ -302,6 +315,9 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
     );
   }
   if (item.route === 'procurement') return route === 'procurement-batch';
+  if (item.route === 'payroll') {
+    return route === 'payroll' || route === 'sick-leave-new' || route === 'sick-leave-edit';
+  }
   if (item.route === 'employees') return route === 'employee';
   if (item.route === 'reports') return route === 'receivables' || route === 'payables';
   return false;
@@ -315,7 +331,6 @@ export function navGroupForRoute(route: RouteName): string | undefined {
 const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   wallets: 'wallet',
   categories: 'category',
-  articles: 'article',
   departments: 'department',
   transactions: 'transaction',
   'transaction-templates': 'transaction-template',
@@ -344,7 +359,9 @@ const SECTION_MODULE: Partial<Record<SectionKey, ModuleKey>> = {
   contacts: 'contact',
   accounting: 'accounting',
   'fixed-assets': 'fixed-asset',
-  employees: 'payroll',
+  employees: 'employee',
+  'employee-calendar': 'employee',
+  staffing: 'employee',
   payroll: 'payroll',
   absences: 'absence',
   products: 'inventory',

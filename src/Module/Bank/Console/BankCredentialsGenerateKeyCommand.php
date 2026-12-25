@@ -44,7 +44,7 @@ final class BankCredentialsGenerateKeyCommand extends Command
     {
         $key = $this->credentialService->generateKey();
 
-        $output->writeln('Set BANK_CREDENTIALS_MASTER_KEY in the environment:');
+        $output->writeln('Set CREDENTIALS_MASTER_KEY in the environment:');
         $output->writeln($key);
 
         return Command::SUCCESS;

@@ -36,6 +36,7 @@ use App\Module\Accounting\Application\Service\AccountingRuleService;
 use App\Module\Accounting\Application\Service\AccountService;
 use App\Module\Accounting\Application\Service\PostingService;
 use App\Module\Accounting\Application\Service\TrialBalanceService;
+use App\Module\Accounting\Infrastructure\Repository\CycleTrialBalanceRepository;
 use App\Module\Accounting\Domain\Repository\AccountingEntryRepositoryInterface;
 use App\Module\Accounting\Domain\Repository\AccountingPeriodRepositoryInterface;
 use App\Module\Accounting\Domain\Repository\AccountingRuleRepositoryInterface;
@@ -44,12 +45,12 @@ use App\Module\Accounting\Domain\Service\AccountingPeriodServiceInterface;
 use App\Module\Accounting\Domain\Service\AccountingRuleServiceInterface;
 use App\Module\Accounting\Domain\Service\AccountServiceInterface;
 use App\Module\Accounting\Domain\Service\PostingServiceInterface;
+use App\Module\Accounting\Domain\Repository\TrialBalanceRepositoryInterface;
 use App\Module\Accounting\Domain\Service\TrialBalanceServiceInterface;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingEntryRepository;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingPeriodRepository;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountingRuleRepository;
 use App\Module\Accounting\Infrastructure\Repository\CycleAccountRepository;
-use App\Module\Article\Application\Service\ArticleService;
 use App\Module\Department\Application\Service\DepartmentService;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Department\Domain\Service\DepartmentServiceInterface;
@@ -61,9 +62,6 @@ use App\Module\Fund\Domain\Service\FundBalanceCalculator;
 use App\Module\Fund\Domain\Service\FundServiceInterface;
 use App\Module\Fund\Infrastructure\Repository\CycleFundAllocationRepository;
 use App\Module\Fund\Infrastructure\Repository\CycleFundRepository;
-use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
-use App\Module\Article\Domain\Service\ArticleServiceInterface;
-use App\Module\Article\Infrastructure\Repository\CycleArticleRepository;
 use App\Module\Audit\Application\Service\AuditService;
 use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
@@ -122,6 +120,7 @@ use App\Module\Deal\Application\Service\DealItemService;
 use App\Module\Deal\Application\Service\DealPaymentService;
 use App\Module\Deal\Application\Service\DealPipelineService;
 use App\Module\Deal\Application\Service\DealService;
+use App\Module\Deal\Application\Service\DealStockService;
 use App\Module\Deal\Application\Service\DealStageService;
 use App\Module\Deal\Application\Service\DealTagService;
 use App\Module\Deal\Application\Service\DealTypeService;
@@ -147,6 +146,7 @@ use App\Module\Deal\Domain\Service\DealPaymentServiceInterface;
 use App\Module\Deal\Domain\Service\DealItemServiceInterface;
 use App\Module\Deal\Domain\Service\DealPipelineServiceInterface;
 use App\Module\Deal\Domain\Service\DealServiceInterface;
+use App\Module\Deal\Domain\Service\DealStockServiceInterface;
 use App\Module\Deal\Domain\Service\DealStageServiceInterface;
 use App\Module\Deal\Domain\Service\DealTagServiceInterface;
 use App\Module\Deal\Domain\Service\DealTypeServiceInterface;
@@ -307,6 +307,8 @@ use App\Module\Import\Infrastructure\Parser\XlsxParser;
 use App\Module\Import\Infrastructure\Repository\CycleImportRowFingerprintRepository;
 use App\Module\Import\Infrastructure\Repository\CycleImportSessionRepository;
 use App\Module\Import\Infrastructure\Storage\LocalImportStorage;
+use App\Module\Inventory\Application\Service\InventoryService;
+use App\Module\Inventory\Application\Service\ProductFolderService;
 use App\Module\Inventory\Application\Service\ProductService;
 use App\Module\Inventory\Application\Service\PurchaseBatchEmailSenderInterface;
 use App\Module\Inventory\Application\Service\PurchaseBatchPdfRendererInterface;
@@ -314,6 +316,7 @@ use App\Module\Inventory\Application\Service\PurchaseBatchService;
 use App\Module\Inventory\Application\Service\PurchaseRequestService;
 use App\Module\Inventory\Application\Service\StockService;
 use App\Module\Inventory\Application\Service\WarehouseService;
+use App\Module\Inventory\Domain\Repository\ProductFolderRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\PurchaseBatchItemRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\PurchaseBatchRepositoryInterface;
@@ -322,13 +325,17 @@ use App\Module\Inventory\Domain\Repository\PurchaseRequestApprovalRepositoryInte
 use App\Module\Inventory\Domain\Repository\PurchaseRequestItemRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\PurchaseRequestRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
 use App\Module\Inventory\Domain\Service\InventoryValuationCalculator;
+use App\Module\Inventory\Domain\Service\InventoryServiceInterface;
 use App\Module\Inventory\Domain\Service\ProductServiceInterface;
 use App\Module\Inventory\Domain\Service\PurchaseBatchServiceInterface;
 use App\Module\Inventory\Domain\Service\PurchaseRequestServiceInterface;
+use App\Module\Inventory\Domain\Service\StockCalculator;
 use App\Module\Inventory\Domain\Service\StockServiceInterface;
 use App\Module\Inventory\Domain\Service\WarehouseServiceInterface;
+use App\Module\Inventory\Infrastructure\Repository\CycleProductFolderRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleProductRepository;
 use App\Module\Inventory\Infrastructure\Pdf\PurchaseBatchPdfRenderer;
 use App\Module\Inventory\Infrastructure\Mail\PurchaseBatchEmailSender;
@@ -339,16 +346,90 @@ use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestApprovalR
 use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestItemRepository;
 use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleStockMovementRepository;
+use App\Module\Inventory\Infrastructure\Repository\CycleStockRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
+use App\Module\Absence\Application\Service\AbsencePayrollProvider;
+use App\Module\Employee\Application\Service\EmploymentContractPayrollProvider;
+use App\Module\Payroll\Application\Service\BenefitService;
 use App\Module\Payroll\Application\Service\EmployeeService;
+use App\Module\Payroll\Application\Service\EnforcementService;
+use App\Module\Payroll\Application\Service\NdflReportService;
+use App\Module\Payroll\Application\Service\PayrollAdjustmentService;
+use App\Module\Payroll\Application\Service\PayrollCalculationService;
+use App\Module\Payroll\Application\Service\PayrollPolicyService;
+use App\Module\Payroll\Application\Service\PayrollProfileService;
 use App\Module\Payroll\Application\Service\PayrollService;
+use App\Module\Payroll\Application\Service\ProductionCalendarImportService;
+use App\Module\Payroll\Application\Service\ProductionCalendarService;
+use App\Module\Payroll\Application\Service\SickLeaveService;
+use App\Module\Payroll\Application\Service\SeveranceService;
+use App\Module\Payroll\Application\Service\VacationService;
+use App\Module\Payroll\Domain\Repository\BenefitAccrualRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeeBenefitRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EmployeePayrollProfileRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EnforcementDocumentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\EnforcementWithholdingRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollAdjustmentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollIncomeEntryRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollPolicyRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\PayrollReportExportRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\SeveranceCalculationRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\SickLeaveRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\ProductionCalendarExternalCacheRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\ProductionCalendarRepositoryInterface;
+use App\Module\Payroll\Domain\Repository\VacationCalculationRepositoryInterface;
+use App\Module\Payroll\Domain\Service\BenefitCalculator;
+use App\Module\Payroll\Domain\Service\BenefitServiceInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Payroll\Domain\Service\EnforcementCalculator;
+use App\Module\Payroll\Domain\Service\EnforcementServiceInterface;
+use App\Module\Payroll\Domain\Service\NdflReportCalculator;
+use App\Module\Payroll\Domain\Service\NdflReportServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollAbsenceReferenceProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollAdjustmentServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
+use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollEmployeeInnProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollEmployeeReferenceProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollPolicyServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollProfileServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollServiceInterface;
+use App\Module\Payroll\Domain\Service\SeveranceCalculator;
+use App\Module\Payroll\Domain\Service\SeveranceServiceInterface;
+use App\Module\Payroll\Domain\Service\SickLeaveCalculator;
+use App\Module\Payroll\Domain\Service\SickLeaveServiceInterface;
+use App\Module\Payroll\Domain\Service\ProductionCalendarImportServiceInterface;
+use App\Module\Payroll\Domain\Service\ProductionCalendarServiceInterface;
+use App\Module\Payroll\Domain\Service\VacationCalculator;
+use App\Module\Payroll\Domain\Service\VacationServiceInterface;
+use App\Module\Payroll\Infrastructure\Repository\CycleBenefitAccrualRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeBenefitRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEmployeePayrollProfileRepository;
 use App\Module\Payroll\Infrastructure\Repository\CycleEmployeeRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEnforcementDocumentRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleEnforcementWithholdingRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollAdjustmentRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollIncomeEntryRepository;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPaymentRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPolicyRepository;
+use App\Module\Payroll\Infrastructure\Repository\CyclePayrollReportExportRepository;
+use App\Module\Payroll\Infrastructure\Calendar\IsDayOffSource;
+use App\Module\Payroll\Infrastructure\Calendar\ProductionCalendarForecastGenerator;
+use App\Module\Payroll\Infrastructure\Calendar\ProductionCalendarRuSource;
+use App\Module\Payroll\Infrastructure\Calendar\ProductionCalendarTokenProvider;
+use App\Module\Payroll\Infrastructure\Calendar\XmlCalendarRuSource;
+use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarExternalCacheRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleProductionCalendarRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleSeveranceCalculationRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleSickLeaveRepository;
+use App\Module\Payroll\Infrastructure\Repository\CycleVacationCalculationRepository;
+use App\Module\Absence\Application\Service\AbsencePayrollReferenceProvider;
+use App\Module\Employee\Application\Service\EmployeePayrollInnProvider;
+use App\Module\Employee\Application\Service\EmployeePayrollReferenceProvider;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
@@ -435,6 +516,16 @@ use App\Module\DaData\Application\Service\DaDataSettingsService;
 use App\Module\DaData\Domain\Service\DaDataClientInterface;
 use App\Module\DaData\Domain\Service\DaDataSettingsServiceInterface;
 use App\Module\DaData\Infrastructure\Client\DaDataClient;
+use App\Module\MoyskladImport\Application\Mapper\MoyskladCounterpartyMapper;
+use App\Module\MoyskladImport\Application\Service\MoyskladFileLogger;
+use App\Module\MoyskladImport\Application\Service\MoyskladImportService;
+use App\Module\MoyskladImport\Application\Service\MoyskladImportServiceInterface;
+use App\Module\MoyskladImport\Application\Service\MoyskladSettingsService;
+use App\Module\MoyskladImport\Application\Service\MoyskladSettingsServiceInterface;
+use App\Module\MoyskladImport\Domain\Repository\MoyskladImportMapRepositoryInterface;
+use App\Module\MoyskladImport\Domain\Service\MoyskladClientInterface;
+use App\Module\MoyskladImport\Infrastructure\Client\MoyskladClient;
+use App\Module\MoyskladImport\Infrastructure\Repository\CycleMoyskladImportMapRepository;
 use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Application\Service\BankStatementSyncService;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
@@ -451,6 +542,7 @@ use App\Module\Bank\Infrastructure\Repository\CycleBankSyncLogRepository;
 use App\Tests\Support\Helper\BankStub;
 use App\Tests\Support\Helper\CbrRatesStub;
 use App\Tests\Support\Helper\DaDataStub;
+use App\Tests\Support\Helper\ProductionCalendarSourceStub;
 use App\Module\Settings\Application\Service\DatabasePurgeService;
 use App\Module\Settings\Application\Service\SettingsService;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
@@ -614,10 +706,99 @@ return [
     FixedAssetServiceInterface::class => FixedAssetService::class,
     EmployeeRepositoryInterface::class => CycleEmployeeRepository::class,
     PayrollPaymentRepositoryInterface::class => CyclePayrollPaymentRepository::class,
+    PayrollPolicyRepositoryInterface::class => CyclePayrollPolicyRepository::class,
+    ProductionCalendarRepositoryInterface::class => CycleProductionCalendarRepository::class,
+    ProductionCalendarExternalCacheRepositoryInterface::class => CycleProductionCalendarExternalCacheRepository::class,
+    EmployeePayrollProfileRepositoryInterface::class => CycleEmployeePayrollProfileRepository::class,
+    PayrollAdjustmentRepositoryInterface::class => CyclePayrollAdjustmentRepository::class,
+    PayrollPolicyServiceInterface::class => PayrollPolicyService::class,
+    ProductionCalendarServiceInterface::class => ProductionCalendarService::class,
+    ProductionCalendarForecastGenerator::class => ProductionCalendarForecastGenerator::class,
+    ProductionCalendarTokenProvider::class => ProductionCalendarTokenProvider::class,
+    XmlCalendarRuSource::class => XmlCalendarRuSource::class,
+    IsDayOffSource::class => IsDayOffSource::class,
+    ProductionCalendarRuSource::class => ProductionCalendarRuSource::class,
+    ProductionCalendarImportServiceInterface::class => static function (ContainerInterface $container): ProductionCalendarImportServiceInterface {
+        $sources = Environment::isTest()
+            ? [$container->get(ProductionCalendarSourceStub::class)]
+            : [
+                $container->get(XmlCalendarRuSource::class),
+                $container->get(IsDayOffSource::class),
+                $container->get(ProductionCalendarRuSource::class),
+            ];
+
+        return new ProductionCalendarImportService(
+            $sources,
+            $container->get(ProductionCalendarForecastGenerator::class),
+            $container->get(ProductionCalendarRepositoryInterface::class),
+            $container->get(ProductionCalendarExternalCacheRepositoryInterface::class),
+            $container->get(\Psr\Log\LoggerInterface::class),
+            $container->get(AuditServiceInterface::class),
+        );
+    },
+    PayrollProfileServiceInterface::class => PayrollProfileService::class,
+    PayrollAdjustmentServiceInterface::class => PayrollAdjustmentService::class,
+    PayrollCalculationServiceInterface::class => PayrollCalculationService::class,
+    PayrollContractProviderInterface::class => EmploymentContractPayrollProvider::class,
+    PayrollAbsenceProviderInterface::class => AbsencePayrollProvider::class,
     PayrollCalculator::class => PayrollCalculator::class,
+    SickLeaveRepositoryInterface::class => CycleSickLeaveRepository::class,
+    SickLeaveCalculator::class => SickLeaveCalculator::class,
+    SickLeaveServiceInterface::class => SickLeaveService::class,
+    VacationCalculationRepositoryInterface::class => CycleVacationCalculationRepository::class,
+    EmployeeBenefitRepositoryInterface::class => CycleEmployeeBenefitRepository::class,
+    BenefitAccrualRepositoryInterface::class => CycleBenefitAccrualRepository::class,
+    SeveranceCalculationRepositoryInterface::class => CycleSeveranceCalculationRepository::class,
+    EnforcementDocumentRepositoryInterface::class => CycleEnforcementDocumentRepository::class,
+    EnforcementWithholdingRepositoryInterface::class => CycleEnforcementWithholdingRepository::class,
+    PayrollIncomeEntryRepositoryInterface::class => CyclePayrollIncomeEntryRepository::class,
+    PayrollReportExportRepositoryInterface::class => CyclePayrollReportExportRepository::class,
+    VacationCalculator::class => VacationCalculator::class,
+    BenefitCalculator::class => BenefitCalculator::class,
+    SeveranceCalculator::class => SeveranceCalculator::class,
+    EnforcementCalculator::class => EnforcementCalculator::class,
+    NdflReportCalculator::class => NdflReportCalculator::class,
+    VacationServiceInterface::class => VacationService::class,
+    BenefitServiceInterface::class => BenefitService::class,
+    SeveranceServiceInterface::class => SeveranceService::class,
+    EnforcementServiceInterface::class => EnforcementService::class,
+    NdflReportServiceInterface::class => NdflReportService::class,
+    PayrollEmployeeReferenceProviderInterface::class => EmployeePayrollReferenceProvider::class,
+    PayrollEmployeeInnProviderInterface::class => EmployeePayrollInnProvider::class,
+    PayrollAbsenceReferenceProviderInterface::class => AbsencePayrollReferenceProvider::class,
+    \App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentKindRepository::class,
+    \App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeDocumentRepository::class,
+    \App\Module\Employee\Domain\Service\EmployeeDocumentServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeDocumentService::class,
+    \App\Module\Employee\Domain\Service\EmployeeCalendarServiceInterface::class => static function (ContainerInterface $container): \App\Module\Employee\Domain\Service\EmployeeCalendarServiceInterface {
+        return new \App\Module\Employee\Application\Service\EmployeeCalendarService(
+            $container->get(EmployeeRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmployeeDocumentRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmployeeDocumentKindRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmploymentContractRepositoryInterface::class),
+            $container->get(\App\Module\Employee\Domain\Repository\EmployeeProfileRepositoryInterface::class),
+            $container->has(AbsenceRepositoryInterface::class) ? $container->get(AbsenceRepositoryInterface::class) : null,
+            $container->has(AbsenceTypeRepositoryInterface::class) ? $container->get(AbsenceTypeRepositoryInterface::class) : null,
+            $container->get(ModuleStateInterface::class),
+        );
+    },
+    \App\Module\Employee\Domain\Service\EmployeeScanServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeScanService::class,
+    \App\Module\Employee\Domain\Repository\EmploymentContractRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmploymentContractRepository::class,
+    \App\Module\Employee\Domain\Repository\EmploymentContractAmendmentRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmploymentContractAmendmentRepository::class,
+    \App\Module\Employee\Domain\Repository\HrOrderRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleHrOrderRepository::class,
+    \App\Module\Employee\Domain\Repository\EmployeeHistoryRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeHistoryRepository::class,
+    \App\Module\Employee\Domain\Service\EmployeeHistoryServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeHistoryService::class,
+    \App\Module\Employee\Domain\Service\EmploymentContractServiceInterface::class => \App\Module\Employee\Application\Service\EmploymentContractService::class,
+    \App\Module\Employee\Domain\Service\HrOrderServiceInterface::class => \App\Module\Employee\Application\Service\HrOrderService::class,
+    \App\Module\Employee\Domain\Repository\EmployeeProfileRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleEmployeeProfileRepository::class,
+    \App\Module\Employee\Domain\Service\EmployeeProfileServiceInterface::class => \App\Module\Employee\Application\Service\EmployeeProfileService::class,
+    \App\Module\Employee\Domain\Repository\StaffPositionRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleStaffPositionRepository::class,
+    \App\Module\Employee\Domain\Repository\StaffUnitRepositoryInterface::class => \App\Module\Employee\Infrastructure\Repository\CycleStaffUnitRepository::class,
+    \App\Module\Employee\Domain\Service\StaffingServiceInterface::class => \App\Module\Employee\Application\Service\StaffingService::class,
     ProductRepositoryInterface::class => CycleProductRepository::class,
+    ProductFolderRepositoryInterface::class => CycleProductFolderRepository::class,
     WarehouseRepositoryInterface::class => CycleWarehouseRepository::class,
     StockMovementRepositoryInterface::class => CycleStockMovementRepository::class,
+    StockRepositoryInterface::class => CycleStockRepository::class,
     PurchaseRequestRepositoryInterface::class => CyclePurchaseRequestRepository::class,
     PurchaseRequestItemRepositoryInterface::class => CyclePurchaseRequestItemRepository::class,
     PurchaseRequestApprovalRepositoryInterface::class => CyclePurchaseRequestApprovalRepository::class,
@@ -625,9 +806,12 @@ return [
     PurchaseBatchItemRepositoryInterface::class => CyclePurchaseBatchItemRepository::class,
     PurchaseBatchRequestRepositoryInterface::class => CyclePurchaseBatchRequestRepository::class,
     ProductServiceInterface::class => ProductService::class,
+    ProductFolderService::class => ProductFolderService::class,
     WarehouseServiceInterface::class => WarehouseService::class,
     InventoryValuationCalculator::class => InventoryValuationCalculator::class,
+    StockCalculator::class => StockCalculator::class,
     StockServiceInterface::class => StockService::class,
+    InventoryServiceInterface::class => InventoryService::class,
     PurchaseRequestServiceInterface::class => PurchaseRequestService::class,
     PurchaseBatchPdfRendererInterface::class => PurchaseBatchPdfRenderer::class,
     PurchaseBatchEmailSenderInterface::class => static function (ContainerInterface $container): PurchaseBatchEmailSenderInterface {
@@ -811,6 +995,7 @@ return [
     DealTypeServiceInterface::class => DealTypeService::class,
     DealTagServiceInterface::class => DealTagService::class,
     DealItemServiceInterface::class => DealItemService::class,
+    DealStockServiceInterface::class => DealStockService::class,
     DealItemRepositoryInterface::class => CycleDealItemRepository::class,
     DealBulkServiceInterface::class => DealBulkService::class,
     DealActivityServiceInterface::class => DealActivityService::class,
@@ -843,6 +1028,7 @@ return [
     PostingServiceInterface::class => PostingService::class,
     AccountingPeriodServiceInterface::class => AccountingPeriodService::class,
     AccountingRuleServiceInterface::class => AccountingRuleService::class,
+    TrialBalanceRepositoryInterface::class => CycleTrialBalanceRepository::class,
     TrialBalanceServiceInterface::class => TrialBalanceService::class,
     InvoiceAccountingListener::class => InvoiceAccountingListener::class,
     DealAccountingListener::class => DealAccountingListener::class,
@@ -905,13 +1091,58 @@ return [
             $container->get(DaDataSettingsServiceInterface::class),
         );
     },
-    // Мастер-ключ шифрования секретов: APP_MASTER_KEY (общий) с fallback на
-    // исторический BANK_CREDENTIALS_MASTER_KEY — старые установки продолжают
-    // работать без перенастройки.
+    // Мастер-ключ шифрования секретов: канонический CREDENTIALS_MASTER_KEY,
+    // deprecated fallback BANK_CREDENTIALS_MASTER_KEY и исторический
+    // APP_MASTER_KEY — старые установки продолжают работать без перенастройки.
+    // Модуль MoyskladImport: импорт справочников и документов из МойСклад.
+    MoyskladSettingsServiceInterface::class => MoyskladSettingsService::class,
+    MoyskladImportMapRepositoryInterface::class => CycleMoyskladImportMapRepository::class,
+    MoyskladFileLogger::class => static fn (): MoyskladFileLogger => new MoyskladFileLogger(),
+    MoyskladClientInterface::class => static function (ContainerInterface $container): MoyskladClientInterface {
+        return new MoyskladClient(
+            $container->get(ClientInterface::class),
+            $container->get(RequestFactoryInterface::class),
+            $container->get(MoyskladSettingsServiceInterface::class),
+            $container->get(MoyskladFileLogger::class),
+        );
+    },
+    MoyskladCounterpartyMapper::class => MoyskladCounterpartyMapper::class,
+    MoyskladImportServiceInterface::class => static function (ContainerInterface $container): MoyskladImportServiceInterface {
+        return new MoyskladImportService(
+            $container->get(MoyskladClientInterface::class),
+            $container->get(MoyskladCounterpartyMapper::class),
+            $container->get(MoyskladImportMapRepositoryInterface::class),
+            $container->get(\App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface::class),
+            $container->get(\App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface::class),
+            $container->get(MoyskladFileLogger::class),
+            new \App\Module\MoyskladImport\Application\Mapper\MoyskladCatalogMapper(),
+            $container->get(\App\Module\LegalEntity\Domain\Service\LegalEntityServiceInterface::class),
+            $container->get(\App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface::class),
+            $container->get(\App\Module\Inventory\Domain\Service\ProductServiceInterface::class),
+            $container->get(\App\Module\Inventory\Domain\Repository\ProductRepositoryInterface::class),
+            $container->get(\App\Module\Payroll\Domain\Service\EmployeeServiceInterface::class),
+            $container->get(\App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface::class),
+            $container->get(\App\Module\Contract\Domain\Service\ContractServiceInterface::class),
+            $container->get(\App\Module\Contract\Domain\Repository\ContractRepositoryInterface::class),
+            $container->get(\App\Module\Project\Domain\Service\ProjectServiceInterface::class),
+            $container->get(\App\Module\Project\Domain\Repository\ProjectRepositoryInterface::class),
+            $container->get(\App\Module\Auth\Domain\Repository\UserRepositoryInterface::class),
+            new \App\Module\MoyskladImport\Application\Mapper\MoyskladDocumentMapper(),
+            $container->get(\App\Module\Invoice\Domain\Service\InvoiceServiceInterface::class),
+            $container->get(\App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface::class),
+            $container->get(\App\Module\Transaction\Domain\Service\TransactionServiceInterface::class),
+            $container->get(\App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface::class),
+            $container->get(\App\Module\Wallet\Domain\Repository\WalletRepositoryInterface::class),
+            $container->get(\App\Module\Currency\Domain\Service\CurrencyServiceInterface::class),
+        );
+    },
     SecretBox::class => static function (): SecretBox {
-        $masterKey = getenv('APP_MASTER_KEY');
+        $masterKey = getenv('CREDENTIALS_MASTER_KEY');
         if ($masterKey === false || trim($masterKey) === '') {
             $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        }
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('APP_MASTER_KEY');
         }
         if ($masterKey === false || trim($masterKey) === '') {
             $masterKey = '';
@@ -920,7 +1151,13 @@ return [
         return new SecretBox($masterKey !== '' ? (string) $masterKey : null);
     },
     BankCredentialService::class => static function (): BankCredentialService {
-        $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        $masterKey = getenv('CREDENTIALS_MASTER_KEY');
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('BANK_CREDENTIALS_MASTER_KEY');
+        }
+        if ($masterKey === false || trim($masterKey) === '') {
+            $masterKey = getenv('APP_MASTER_KEY');
+        }
         if ($masterKey === false || trim($masterKey) === '') {
             $masterKey = '';
         }
@@ -931,8 +1168,8 @@ return [
         return new BankCredentialService($masterKey !== '' ? (string) $masterKey : null);
     },
     // Модуль Bot: репозитории привязок, настройки и транспорт мессенджеров.
-    // SecretBox — общий мастер-ключ шифрования секретов (APP_MASTER_KEY с
-    // fallback на исторический BANK_CREDENTIALS_MASTER_KEY).
+    // SecretBox — общий мастер-ключ шифрования секретов (CREDENTIALS_MASTER_KEY
+    // с fallback на deprecated BANK_CREDENTIALS_MASTER_KEY и APP_MASTER_KEY).
     BotUserLinkRepositoryInterface::class => CycleBotUserLinkRepository::class,
     BotLinkCodeRepositoryInterface::class => CycleBotLinkCodeRepository::class,
     BotProcessedUpdateRepositoryInterface::class => CycleBotProcessedUpdateRepository::class,
@@ -1009,13 +1246,14 @@ return [
     App\Module\Task\Domain\Repository\TaskRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskRepository::class,
     App\Module\Task\Domain\Repository\TaskTypeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskTypeRepository::class,
     App\Module\Task\Domain\Repository\TaskWorkspaceRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskWorkspaceRepository::class,
+    App\Module\Task\Domain\Repository\TaskStageRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskStageRepository::class,
+    App\Module\Task\Domain\Repository\TaskAssigneeRepositoryInterface::class => App\Module\Task\Infrastructure\Repository\CycleTaskAssigneeRepository::class,
     App\Module\Task\Domain\Service\TaskServiceInterface::class => App\Module\Task\Application\Service\TaskService::class,
     App\Module\Task\Domain\Service\TaskTypeServiceInterface::class => App\Module\Task\Application\Service\TaskTypeService::class,
     App\Module\Task\Domain\Service\TaskWorkspaceServiceInterface::class => App\Module\Task\Application\Service\TaskWorkspaceService::class,
+    App\Module\Task\Domain\Service\TaskStageServiceInterface::class => App\Module\Task\Application\Service\TaskStageService::class,
     App\Module\Task\Domain\Service\TaskBoardServiceInterface::class => App\Module\Task\Application\Service\TaskBoardService::class,
     App\Module\Task\Domain\Service\TaskControlServiceInterface::class => App\Module\Task\Application\Service\TaskControlService::class,
-    ArticleRepositoryInterface::class => CycleArticleRepository::class,
-    ArticleServiceInterface::class => ArticleService::class,
     DepartmentRepositoryInterface::class => CycleDepartmentRepository::class,
     DepartmentServiceInterface::class => DepartmentService::class,
     FundRepositoryInterface::class => CycleFundRepository::class,

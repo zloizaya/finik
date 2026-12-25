@@ -7,7 +7,8 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Checkbox, Dialog, Select, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Checkbox, Select, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import type { Contact } from '../../../entities/contact';
 import type { User } from '../../../entities/user';
 import { ApiError } from '../../../shared/api/http-client';

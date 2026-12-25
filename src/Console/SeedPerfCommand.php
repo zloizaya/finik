@@ -125,11 +125,17 @@ final class SeedPerfCommand extends Command
 
     private function clear(OutputInterface $output): int
     {
-        // Техническая очистка тестовых данных: только строки с префиксом `perf:`,
-        // значений извне нет — конкатенации параметров не происходит.
-        $this->database->execute("DELETE FROM transactions WHERE description LIKE 'perf:%'");
-        $this->database->execute("DELETE FROM wallet WHERE name LIKE 'PERF %'");
-        $this->database->execute("DELETE FROM category WHERE name LIKE 'PERF %'");
+        // Удаление только тестовых строк через конструктор запросов Cycle DBAL:
+        // без сырого SQL и без загрузки 60k операций в identity map ORM.
+        $this->database->delete('transactions')
+            ->where('description', 'LIKE', 'perf:%')
+            ->run();
+        $this->database->delete('wallet')
+            ->where('name', 'LIKE', 'PERF %')
+            ->run();
+        $this->database->delete('category')
+            ->where('name', 'LIKE', 'PERF %')
+            ->run();
 
         $output->writeln('Perf dataset removed.');
 

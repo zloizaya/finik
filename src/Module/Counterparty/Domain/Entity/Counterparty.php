@@ -254,6 +254,11 @@ class Counterparty
         $this->tags = $tags === [] ? null : $tags;
     }
 
+    public function changeExternalId(?string $externalId): void
+    {
+        $this->externalId = $externalId;
+    }
+
     public function getName(): ?string
     {
         return $this->name;

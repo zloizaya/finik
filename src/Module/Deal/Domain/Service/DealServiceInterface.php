@@ -26,6 +26,7 @@ interface DealServiceInterface
      *     contractId?: int|null,
      *     legalEntityId?: int|null,
      *     contactId?: int|null,
+     *     warehouseId?: int|null,
      *     dueDate?: \DateTimeImmutable|string|null,
      *     externalId?: string|null,
      *     tags?: list<int>,

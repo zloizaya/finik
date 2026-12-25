@@ -22,8 +22,6 @@ declare(strict_types=1);
 
 namespace App\Module\Transaction\Application\Service;
 
-use App\Module\Article\Domain\Entity\Article;
-use App\Module\Article\Domain\Repository\ArticleRepositoryInterface;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
@@ -79,7 +77,6 @@ final class TransactionService implements TransactionServiceInterface
         private readonly VatServiceInterface $vatService,
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
-        private readonly ArticleRepositoryInterface $articleRepository,
         private readonly ProductRepositoryInterface $productRepository,
         private readonly EmployeeRepositoryInterface $employeeRepository,
         private readonly CurrentUserIdHolder $currentUserIdHolder,
@@ -367,12 +364,7 @@ final class TransactionService implements TransactionServiceInterface
         }
 
         if ($analytics !== null) {
-            $this->applyAnalytics(
-                $transaction,
-                $transaction->getType(),
-                $transaction->getCategoryId(),
-                $analytics,
-            );
+            $this->applyAnalytics($transaction, $analytics);
         }
 
         $this->recalculateVat(
@@ -537,7 +529,7 @@ final class TransactionService implements TransactionServiceInterface
         );
         $transaction->changeDepartment($departmentId);
         if ($analytics !== null) {
-            $this->applyAnalytics($transaction, $type, $categoryId, $analytics);
+            $this->applyAnalytics($transaction, $analytics);
         }
         $this->recalculateVat($transaction, $vatRate, $vatIncluded);
         $this->transactionRepository->save($transaction);
@@ -579,25 +571,8 @@ final class TransactionService implements TransactionServiceInterface
 
     private function applyAnalytics(
         Transaction $transaction,
-        string $type,
-        ?int $categoryId,
         TransactionAnalytics $analytics,
     ): void {
-        $articleId = $analytics->articleId;
-        if ($articleId !== null) {
-            $article = $this->articleRepository->findById($articleId);
-            if ($article === null) {
-                throw TransactionAnalyticsInvalidException::forField('articleId');
-            }
-            if ($article->getType() !== $type) {
-                throw TransactionAnalyticsInvalidException::forField('articleId');
-            }
-            $articleCategoryId = $article->getCategoryId();
-            if ($articleCategoryId !== null && $articleCategoryId !== $categoryId) {
-                throw TransactionAnalyticsInvalidException::categoryMismatch();
-            }
-        }
-
         $productId = $analytics->productId;
         if ($productId !== null && $this->productRepository->findById($productId) === null) {
             throw TransactionAnalyticsInvalidException::forField('productId');

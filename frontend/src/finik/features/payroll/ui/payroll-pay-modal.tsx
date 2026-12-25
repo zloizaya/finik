@@ -22,11 +22,12 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Dialog, Select } from '@gravity-ui/uikit';
+import { Select } from '@gravity-ui/uikit';
+import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
-import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
+import { UI_DATE_FORMAT, formatDateRu, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
 import { formatKopecks } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
@@ -78,7 +79,10 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
         id: payment.id,
         payload: { walletId: Number(values.walletId), date: values.date },
       });
-      notifySuccess('Выплата проведена', `${payment.employeeName} · ${formatKopecks(payment.netAmount)}`);
+      notifySuccess(
+        'Выплата проведена',
+        `${payment.employeeName} · ${formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)}`,
+      );
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.isValidationError) {
@@ -110,7 +114,7 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
           <div className={styles.stack}>
             <p className={styles.hint}>
               {payment
-                ? `${payment.employeeName} · ${payment.periodStart} — ${payment.periodEnd} · к выплате ${formatKopecks(payment.netAmount)} ${payment.currency}`
+                ? `${payment.employeeName} · ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} · к выплате ${formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)}`
                 : '—'}
             </p>
             <div className={styles.field}>

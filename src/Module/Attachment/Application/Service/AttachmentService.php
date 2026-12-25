@@ -94,6 +94,7 @@ final readonly class AttachmentService implements AttachmentServiceInterface
         string $entityType,
         string $entityId,
         string $uploadedBy,
+        ?array $meta = null,
     ): Attachment {
         // DoS: отклоняем заведомо большие тела ДО чтения потока.
         $contentLength = $_SERVER['CONTENT_LENGTH'] ?? '';
@@ -135,6 +136,7 @@ final readonly class AttachmentService implements AttachmentServiceInterface
             size: strlen($contents),
             storagePath: $storagePath,
             uploadedBy: $uploadedBy,
+            meta: $meta,
         );
 
         try {
@@ -150,7 +152,7 @@ final readonly class AttachmentService implements AttachmentServiceInterface
             (string) $attachment->getId(),
             AuditAction::Create,
             $this->toUserId($uploadedBy),
-            ['fileName' => $fileName, 'entityType' => $entityType, 'entityId' => $entityId],
+            ['fileName' => $fileName, 'entityType' => $entityType, 'entityId' => $entityId, 'meta' => $meta],
         );
 
         return $attachment;

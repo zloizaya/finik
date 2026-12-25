@@ -62,6 +62,10 @@ const EVENT_LABEL: Record<NotificationEvent, string> = {
   'balance.low': 'Кошелёк: низкий остаток',
   'scheduled.due': 'Плановый платёж: просрочен',
   'contract.expiring': 'Договор: истекает',
+  'employee.document_expiring': 'Сотрудник: истекает документ',
+  'employee.contract_expiring': 'Сотрудник: истекает договор',
+  'employee.probation_ending': 'Сотрудник: конец испытательного срока',
+  'employee.birthday': 'Сотрудник: день рождения',
 };
 
 const CHANNEL_LABEL: Record<NotificationChannel, string> = {

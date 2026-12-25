@@ -48,68 +48,102 @@ final class InventoryValuationCalculator
 {
     /**
      * @param list<StockMovement> $movements хронологически отсортированные движения
+     * @param array<int, Warehouse> $warehousesById справочник складов для плеча-получателя MOVE
      */
     public function calculate(
         array $movements,
         ?Warehouse $warehouseFilter = null,
         ?string $asOf = null,
+        array $warehousesById = [],
     ): InventoryValuation {
         /** @var array<int, array{product: Product, warehouse: Warehouse, qty: int, value: int, count: int}> $state */
         $state = [];
 
         foreach ($movements as $movement) {
-            if ($warehouseFilter !== null && !self::isSameWarehouse($movement->getWarehouse(), $warehouseFilter)) {
-                continue;
-            }
-
             $product = $movement->getProduct();
-            $warehouse = $movement->getWarehouse();
-            // Оценка ведётся по паре «товар + склад»: та же номенклатура на разных
-            // складах — разные остатки со своей средней себестоимостью.
-            $key = self::entityKey($product) . ':' . self::entityKey($warehouse);
-
-            $signed = $movement->getSignedQuantity();
-            // Себестоимость движения: явная в movement.unitCost, иначе себестоимость
-            // из карточки товара (актуально для расхода и инвентаризации).
+            $type = $movement->getTypeEnum();
             $unitCost = $movement->getUnitCost() ?? $product->getCostPrice();
 
-            if (!array_key_exists($key, $state)) {
-                $state[$key] = [
-                    'product' => $product,
-                    'warehouse' => $warehouse,
-                    'qty' => 0,
-                    'value' => 0,
-                    'count' => 0,
+            /**
+             * Плечи движения: обычное движение затрагивает один склад,
+             * перемещение — два (списание с источника и приход на получатель).
+             *
+             * @var list<array{warehouse: Warehouse, signed: int, incoming: bool, quantity: int}> $legs
+             */
+            $legs = [];
+            if ($type === StockMovementType::MOVE) {
+                $legs[] = [
+                    'warehouse' => $movement->getWarehouse(),
+                    'signed' => -$movement->getQuantity(),
+                    'incoming' => false,
+                    'quantity' => $movement->getQuantity(),
+                ];
+                $destinationId = $movement->getToWarehouseId();
+                if ($destinationId !== null && isset($warehousesById[$destinationId])) {
+                    $legs[] = [
+                        'warehouse' => $warehousesById[$destinationId],
+                        'signed' => $movement->getQuantity(),
+                        'incoming' => true,
+                        'quantity' => $movement->getQuantity(),
+                    ];
+                }
+            } else {
+                $legs[] = [
+                    'warehouse' => $movement->getWarehouse(),
+                    'signed' => $movement->getSignedQuantity(),
+                    'incoming' => $type->isIncoming(),
+                    'quantity' => $movement->getQuantity(),
                 ];
             }
 
-            $entry = $state[$key];
-            $qtyBefore = $entry['qty'];
-
-            if ($movement->getTypeEnum() === StockMovementType::IN) {
-                // Приход: стоимость пополняется по входной цене, средняя пересчитывается.
-                $entry['qty'] = $qtyBefore + $movement->getQuantity();
-                $entry['value'] = $entry['value'] + $movement->getQuantity() * $unitCost;
-            } else {
-                $qtyAfter = $qtyBefore + $signed;
-                $entry['qty'] = $qtyAfter;
-
-                if ($qtyAfter <= 0) {
-                    // Остаток обнулён или ушёл в минус — стоимость обнуляется,
-                    // иначе «висящая» стоимость попадала бы в оценку.
-                    $entry['value'] = 0;
-                } elseif ($qtyBefore > 0) {
-                    // Расход/инвентаризация из положительного остатка: стоимость
-                    // уменьшается пропорционально, средняя цена не меняется.
-                    $entry['value'] = self::proportional($entry['value'], $qtyAfter, $qtyBefore);
-                } else {
-                    // Остаток появился из отрицательного — оцениваем по себестоимости товара.
-                    $entry['value'] = $qtyAfter * $unitCost;
+            foreach ($legs as $leg) {
+                $warehouse = $leg['warehouse'];
+                if ($warehouseFilter !== null && !self::isSameWarehouse($warehouse, $warehouseFilter)) {
+                    continue;
                 }
-            }
 
-            $entry['count']++;
-            $state[$key] = $entry;
+                // Оценка ведётся по паре «товар + склад»: та же номенклатура на разных
+                // складах — разные остатки со своей средней себестоимостью.
+                $key = self::entityKey($product) . ':' . self::entityKey($warehouse);
+
+                if (!array_key_exists($key, $state)) {
+                    $state[$key] = [
+                        'product' => $product,
+                        'warehouse' => $warehouse,
+                        'qty' => 0,
+                        'value' => 0,
+                        'count' => 0,
+                    ];
+                }
+
+                $entry = $state[$key];
+                $qtyBefore = $entry['qty'];
+
+                if ($leg['incoming']) {
+                    // Приход: стоимость пополняется по входной цене, средняя пересчитывается.
+                    $entry['qty'] = $qtyBefore + $leg['quantity'];
+                    $entry['value'] = $entry['value'] + $leg['quantity'] * $unitCost;
+                } else {
+                    $qtyAfter = $qtyBefore + $leg['signed'];
+                    $entry['qty'] = $qtyAfter;
+
+                    if ($qtyAfter <= 0) {
+                        // Остаток обнулён или ушёл в минус — стоимость обнуляется,
+                        // иначе «висящая» стоимость попадала бы в оценку.
+                        $entry['value'] = 0;
+                    } elseif ($qtyBefore > 0) {
+                        // Расход/инвентаризация из положительного остатка: стоимость
+                        // уменьшается пропорционально, средняя цена не меняется.
+                        $entry['value'] = self::proportional($entry['value'], $qtyAfter, $qtyBefore);
+                    } else {
+                        // Остаток появился из отрицательного — оцениваем по себестоимости товара.
+                        $entry['value'] = $qtyAfter * $unitCost;
+                    }
+                }
+
+                $entry['count']++;
+                $state[$key] = $entry;
+            }
         }
 
         $items = [];

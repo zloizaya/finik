@@ -26,3 +26,7 @@ export { ReportWarnings } from './report-warnings';
 export { LegalEntityName } from './legal-entity-name';
 export type { ConfirmDialogProps } from './confirm-dialog';
 export { ColumnsSettingsPopover, useVisibleColumns, type ColumnOption } from './columns-settings';
+export { AppTabs } from './app-tabs';
+export { FormSelect } from './form-select';
+export type { FormSelectOption, FormSelectProps } from './form-select';
+export type { AppTabItem, AppTabsProps } from './app-tabs';

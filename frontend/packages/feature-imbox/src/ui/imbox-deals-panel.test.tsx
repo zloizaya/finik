@@ -252,6 +252,13 @@ describe('ImboxDealsPanel', () => {
     });
     expect(mocks.linkMutate).not.toHaveBeenCalled();
 
+    // Закрываем созданную форму (как это делает реальная DealFormModal после сохранения),
+    // чтобы панель вернулась в исходное состояние перед вторым сценарием.
+    act(() => {
+      const props = mocks.dealFormProps[0];
+      (props.onClose as () => void)();
+    });
+
     mocks.dealFormProps.length = 0;
     rerender(<ImboxDealsPanel conversation={conversation()} canLink={false} />);
     clickQa('imbox-deal-create');

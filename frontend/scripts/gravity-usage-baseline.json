@@ -1,0 +1,90 @@
+{
+  "src/finik/features/deals/ui/deal-payment-dialog.module.css": {
+    "internalSelectors": 1,
+    "important": 0
+  },
+  "src/finik/features/deals/ui/deals.module.css": {
+    "internalSelectors": 0,
+    "important": 1
+  },
+  "src/finik/features/employee/ui/staffing/staffing.module.css": {
+    "internalSelectors": 5,
+    "important": 4
+  },
+  "src/finik/features/fixed-asset/ui/fixed-asset-form-modal.module.css": {
+    "internalSelectors": 8,
+    "important": 0
+  },
+  "src/finik/features/payroll/ui/payroll-ui.module.css": {
+    "internalSelectors": 0,
+    "important": 1
+  },
+  "src/finik/features/payroll/ui/sick-leave-result.module.css": {
+    "internalSelectors": 0,
+    "important": 1
+  },
+  "src/finik/features/payroll/ui/sick-leaves.module.css": {
+    "internalSelectors": 0,
+    "important": 1
+  },
+  "src/finik/features/payroll/ui/stage8-panels.module.css": {
+    "internalSelectors": 0,
+    "important": 1
+  },
+  "src/finik/features/projects/ui/project-tasks-tab.module.css": {
+    "internalSelectors": 1,
+    "important": 0
+  },
+  "src/finik/features/tasks/ui/task-comments.module.css": {
+    "internalSelectors": 1,
+    "important": 0
+  },
+  "src/finik/features/transaction-templates/ui/transaction-templates.module.css": {
+    "internalSelectors": 1,
+    "important": 3
+  },
+  "src/finik/pages/budgets/budgets-page.module.css": {
+    "internalSelectors": 2,
+    "important": 0
+  },
+  "src/finik/pages/inventory/stock-page.module.css": {
+    "internalSelectors": 1,
+    "important": 0
+  },
+  "src/finik/pages/tasks/task-detail-page.module.css": {
+    "internalSelectors": 3,
+    "important": 0
+  },
+  "src/finik/pages/tasks/tasks-page.module.css": {
+    "internalSelectors": 0,
+    "important": 1
+  },
+  "src/finik/pages/transactions/transactions-page.module.css": {
+    "internalSelectors": 0,
+    "important": 12
+  },
+  "src/finik/shared/ui/app-dialog/AppDialog.module.css": {
+    "internalSelectors": 0,
+    "important": 2
+  },
+  "src/finik/shared/ui/board-scroll.module.css": {
+    "internalSelectors": 0,
+    "important": 2
+  },
+  "packages/feature-crm/src/ui/crm-integration-tab.module.css": {
+    "internalSelectors": 1,
+    "important": 0
+  },
+  "packages/feature-crm/src/ui/crm-user-mappings-tab.module.css": {
+    "internalSelectors": 2,
+    "important": 0
+  },
+  "packages/feature-crm-automation/src/ui/crm-automation.module.css": {
+    "internalSelectors": 0,
+    "important": 4
+  },
+  "packages/feature-imbox/src/pages/imbox-page.module.css": {
+    "internalSelectors": 12,
+    "important": 4
+  }
+}

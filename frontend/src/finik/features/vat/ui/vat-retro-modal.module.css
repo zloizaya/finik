@@ -1,14 +1,145 @@
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--g-spacing-4);
 }
 
-.tableWrapper {
-  max-height: 360px;
-  overflow: auto;
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.callout {
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.periodPicker {
+  max-width: 480px;
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.suggestionCard {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-background);
+}
+
+.suggestionCardChanged {
+  border-color: var(--g-color-line-brand);
+}
+
+.suggestionBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.suggestionTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.suggestionTitle {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.suggestionMeta {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+  overflow-wrap: anywhere;
 }
 
 .suggested {
   font-weight: 600;
+  color: var(--g-color-text-brand-heavy);
+}
+
+.totalsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.totalsItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  padding: var(--g-spacing-3);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.totalsValue {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.summaryText {
+  overflow-wrap: anywhere;
+}
+
+.footerBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  width: 100%;
+}
+
+.footerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+  margin-inline-start: auto;
+}
+
+.actionAnchor {
+  display: inline-flex;
+}
+
+@media (max-width: 767px) {
+  .footerBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .footerButtons {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    margin-inline-start: 0;
+  }
+
+  .footerButtons > *,
+  .footerButtons button {
+    width: 100%;
+  }
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
 }

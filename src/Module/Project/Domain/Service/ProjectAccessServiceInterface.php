@@ -38,4 +38,11 @@ interface ProjectAccessServiceInterface
      * @return list<int>
      */
     public function memberProjectIds(string $userId): array;
+
+    /**
+     * Id проектов, где пользователь — руководитель проекта (роль manager).
+     *
+     * @return list<int>
+     */
+    public function managerProjectIds(string $userId): array;
 }

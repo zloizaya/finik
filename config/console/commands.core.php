@@ -37,6 +37,7 @@ use App\Module\CrmAutomation\Console\CrmAutomationScheduleCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSeedCommand;
 use App\Module\CrmAutomation\Console\CrmAutomationSyncCommand;
 use App\Module\Deal\Console\DealAutomationScanCommand;
+use App\Module\Employee\Console\EmployeeScanCommand;
 use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
 use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
@@ -49,6 +50,9 @@ use App\Module\Inventory\Console\InventoryClearCommand;
 use App\Module\Payroll\Console\PayrollClearCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
 use App\Module\Import\Console\ImportPurgeCommand;
+use App\Module\MoyskladImport\Console\MoyskladClearCommand;
+use App\Module\MoyskladImport\Console\MoyskladImportCommand;
+use App\Module\Wallet\Console\WalletCreateCommand;
 use App\Module\Job\Console\QueueListenCommand;
 use App\Module\Job\Console\QueuePurgeCommand;
 use App\Module\Job\Console\QueueRunCommand;
@@ -91,6 +95,7 @@ return [
     'asset:depreciate' => AssetDepreciateCommand::class,
     'asset:clear' => AssetClearCommand::class,
     'payroll:clear' => PayrollClearCommand::class,
+    'employee:scan' => EmployeeScanCommand::class,
     'inventory:clear' => InventoryClearCommand::class,
     'currency:seed' => CurrencySeedCommand::class,
     'currency:rates:clear' => CurrencyRatesClearCommand::class,
@@ -109,6 +114,9 @@ return [
     'queue:purge' => QueuePurgeCommand::class,
     'idempotency:purge' => IdempotencyPurgeCommand::class,
     'import:purge' => ImportPurgeCommand::class,
+    'import:moysklad' => MoyskladImportCommand::class,
+    'moysklad:clear' => MoyskladClearCommand::class,
+    'wallet:create' => WalletCreateCommand::class,
     'login-attempts:purge' => LoginAttemptsPurgeCommand::class,
     // Двойная запись: повтор неудавшихся проводок и проверка баланса.
     'accounting:retry-failed' => AccountingRetryCommand::class,

@@ -122,7 +122,7 @@ return (static function (): array {
             'frontendFeatures' => ['projects'],
             'softDeps' => ['counterparty'],
         ]),
-        'task' => $module('task', 'Задачи', 'Задачи и сроки.', 'Продажи', false, ['task', 'task-type'], [
+        'task' => $module('task', 'Задачи', 'Задачи и сроки.', 'Продажи', false, ['task', 'task-type', 'task-stage'], [
             'backendModules' => ['Task'],
             'frontendFeatures' => ['tasks'],
             'softDeps' => ['project'],
@@ -185,10 +185,17 @@ return (static function (): array {
             'backendModules' => ['FixedAsset'],
             'frontendFeatures' => ['fixed-assets'],
         ]),
-        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'employee', 'employee-user'], [
+        'employee' => $module('employee', 'Сотрудники', 'Кадровый учёт: документы, договоры, приказы, штат и образование.', 'Персонал', false, ['employee', 'employee-user', 'employee-document-kind'], [
+            'backendModules' => ['Employee'],
+            'frontendFeatures' => ['employee'],
+            'sections' => ['nav', 'pages', 'settings'],
+            'softDeps' => ['payroll'],
+        ]),
+        'payroll' => $module('payroll', 'Зарплата', 'Сотрудники и выплаты.', 'Персонал', false, ['payroll', 'payroll-policy', 'payroll-calendar'], [
             'backendModules' => ['Payroll'],
             'frontendFeatures' => ['payroll'],
             'softDeps' => ['wallet'],
+            'hardDeps' => ['employee'],
         ]),
         'absence' => $module('absence', 'Отсутствия', 'Отпуска, больничные и календарь отсутствий сотрудников.', 'Персонал', false, ['absence', 'absence-type'], [
             'backendModules' => ['Absence'],
@@ -211,10 +218,6 @@ return (static function (): array {
         'category' => $module('category', 'Категории', 'Категории доходов и расходов.', 'Справочники', false, ['category'], [
             'backendModules' => ['Category'],
             'frontendFeatures' => ['categories'],
-        ]),
-        'article' => $module('article', 'Статьи', 'Статьи учёта.', 'Справочники', false, ['article'], [
-            'backendModules' => ['Article'],
-            'frontendFeatures' => ['articles'],
         ]),
         'transaction-template' => $module('transaction-template', 'Шаблоны операций', 'Быстрое создание типовых операций.', 'Финансы', false, ['transaction-template'], [
             'backendModules' => ['TransactionTemplate'],
