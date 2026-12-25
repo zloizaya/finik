@@ -9,6 +9,7 @@
 - **Статьи (articles) удалены из API, БД и интерфейса — breaking change.** Удалён модуль `Article` с CRUD/restore-маршрутами `/articles*`, правами `article/*` и разделом «Статьи»; из операций и отчёта о прибылях и убытках убраны `articleId`/`articleName` и разрезы `incomeByArticle`/`expenseByArticle`. Миграция `20270109.120000_0_default_drop_article` идемпотентно удаляет `transactions.article_id`, его FK/индекс и таблицу `articles`; категории и аналитики `productId`/`employeeId` сохранены.
 
 ### Changed
+- **Перенос репозитория и CI с GitVerse на GitHub.** Репозиторий и вся история коммитов перенесены в `https://github.com/zloizaya/finik`; ссылки в документации, метаданных Composer, production compose-файлах, Makefile, Dockerfile и UI обновлены на GitHub/GHCR. Каталог `.gitverse` удалён; workflow перенесены в `.github/workflows/modules-ci.yml` и `.github/workflows/publish-images.yml`, публикация образов переведена на GitHub Actions Buildx + GHCR (`ghcr.io/zloizaya/finikerp-app`, `ghcr.io/zloizaya/finikerp-frontend`) с тегами `latest` и SHA без Kaniko, квоты и секрета `GV_REGISTRY_TOKEN`.
 - **Отчёт по ФОТ (`/payroll?tab=report`): «Начислено» на руки, ИТОГО и «К выплате» с удержаниями.** Колонка и KPI «Начислено» теперь показывают сумму на руки (`net`), «К выплате» — итоговую сумму после всех удержаний (`payable`, включая исполнительные документы), добавлены колонка/итог «ИТОГО» = на руки + НДФЛ + взносы (`total`); НДФЛ и взносы считаются как прежде. API `/reports/payroll` дополнительно возвращает `deduction`, `payable`, `total` в итогах и разбивке по сотрудникам, сохраняя `gross` и `totalCost` для совместимости; отчёт по-прежнему строится по `payroll_payments` (оклад, премии/корректировки, доля работодателя по больничному и удержания).
 - **«Мои задачи» задач и мультивыбор исполнителей.** `mine=assignee` и `mine=1` теперь включают задачи проектов, где пользователь — участник команды в любой роли (`manager`, `member`, `viewer`); видимость задачи синхронизирована, руководитель проекта может редактировать его задачи (участник/наблюдатель — только читать). Задачи поддерживают `assigneeIds` (legacy `assignee_id` сохранён), API возвращает `assignees` и по-прежнему `assigneeId`/`assigneeName` первого исполнителя; в карточке, формах создания/редактирования, списке, канбане, фильтрах и CSV отображаются все исполнители, а задачи без исполнителей допустимы. Миграция `20270110.120000_0_default_add_task_assignees` создаёт `task_assignees` и бэкфилит существующих исполнителей.
 - **Канбан задач: адаптивная высота колонок.** Колонки занимают доступную высоту экрана (`100vh` с fallback на `100dvh`), заголовок закреплён, прокручивается только тело колонки, а горизонтальная прокрутка остаётся у доски; раскладка сохранена на мобильных.
@@ -36,7 +37,7 @@
   Gravity в `globals.css`. Legacy `Tabs` (16 файлов) мигрированы на `AppTabs` поверх
   современных `TabProvider/TabList/Tab`.
 - **Бэкенд и CI: метаданные пакета и quality gates.** `composer.json` приведён к
-  `finik/app` (AGPL-3.0-or-later, PHP `>=8.4 <8.6`, репозиторий GitVerse), добавлены
+  `finik/app` (AGPL-3.0-or-later, PHP `>=8.4 <8.6`, репозиторий GitHub), добавлены
   прямые зависимости; `db:seed-perf --clear` использует query builder Cycle DBAL вместо
   сырого SQL; агрегатный SQL-запрос оборотно-сальдовой ведомости вынесен в
   `CycleTrialBalanceRepository`. Workflow `modules-ci` запускается на pull_request и
@@ -2887,5 +2888,5 @@
 - Swagger UI на входном порту, Postman-коллекции в `postman/`.
 - Docker Compose (FrankenPHP + PostgreSQL + Next.js), Makefile-обёртки.
 
-[Unreleased]: https://gitverse.ru/zloizaya/finik/compare/0.1.0...HEAD
-[0.1.0]: https://gitverse.ru/zloizaya/finik/releases/tag/0.1.0
+[Unreleased]: https://github.com/zloizaya/finik/compare/0.1.0...HEAD
+[0.1.0]: https://github.com/zloizaya/finik/releases/tag/0.1.0

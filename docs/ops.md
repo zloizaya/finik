@@ -258,20 +258,23 @@ Production backend собирается из `docker/Dockerfile.prod`; `docker/D
 
 > **Bootstrap-база.** Пока production-образ собирается на публичном FrankenPHP
 > (digest закреплён), а готовые `intl`, `gd`, `pgsql` и `zip` копируются из
-> последнего опубликованного `finikerp-app:latest` — они собраны против того же
-> PHP 8.4 ZTS. Поэтому CI не запускает `install-php-extensions` (этот шаг
-> упирался в 30-минутный таймаут GitVerse), а старые слои приложения из донора
-> в финальный образ не попадают. TODO: вынести расширения в отдельный образ
-> `finikerp-base` и закрепить его по digest.
+> последнего опубликованного `ghcr.io/zloizaya/finikerp-app:latest` — они
+> собраны против того же PHP 8.4 ZTS. Старые слои приложения из донора в
+> финальный образ не попадают. Донор хранится в GHCR; при миграции он
+> однократно скопирован из старого registry, чтобы первая сборка в GitHub
+> Actions могла разрешить `FROM ghcr.io/zloizaya/finikerp-app:latest`.
+> TODO: вынести расширения в отдельный образ `finikerp-base` и закрепить его
+> по digest.
 
-1. CI `.gitverse/workflows/publish-images.yml` собирает и публикует
-   `gitverse.ru/zloizaya/finikerp-app` и
-   `gitverse.ru/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
-   В настройках репозитория нужен секрет `GV_REGISTRY_TOKEN` с правом записи в
-   packages; имя пользователя берётся из `github.repository_owner`.
-2. Локальная сборка/пуш: `make prod-build`, `make prod-push` (для GitVerse
-   надёжнее CI: Docker Desktop может отправлять blob слишком крупными
-   запросами и получать `413/503` от QRATOR).
+1. CI `.github/workflows/publish-images.yml` собирает и публикует
+   `ghcr.io/zloizaya/finikerp-app` и
+   `ghcr.io/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
+   Workflow запускается на push в `dev` и вручную (`workflow_dispatch`),
+   использует GitHub Actions Buildx и `GITHUB_TOKEN` с правом `packages: write`;
+   отдельных секретов не требуется.
+2. Локальная сборка/пуш: `make prod-build`, `make prod-push`. Для пуша в GHCR
+   нужен `docker login ghcr.io` с GitHub PAT (scope `write:packages`); для
+   скачивания опубликованных публичных образов авторизация не нужна.
 3. Готовый стек для Portainer + NPM — `docker-compose.portainer.yaml`
    (внешняя сеть `npm-net`, без bind-mount исходников).
 4. Прод-compose: `make prod-up` (pull + up) или в Portainer — Update the stack
@@ -289,18 +292,14 @@ runtime-env не перенаправит API.
 `latest` — изменяемый тег. Для воспроизводимого деплоя и отката используйте
 `IMAGE_TAG`/`FRONTEND_IMAGE_TAG` с SHA коммита.
 
-GitVerse Registry ограничен общей квотой **320 MiB** на все container-пакеты
-аккаунта (не на пакет), а QRATOR отклоняет слишком большие blob-запросы
-(`413`). Поэтому production backend собирается на Alpine-базе: у
-Debian-варианта слой PHPIZE_DEPS после сжатия превышал лимит размера запроса.
-CI собирает образ Kaniko в tar, а `.gitverse/scripts/push_image_chunked.py`
-перед загрузкой удаляет blob'ы, на которые ссылались только перезаписываемые
-теги (например, `latest` и SHA), затем загружает новые blob'ы через Docker
-Registry API v2 чанками по 8 МиБ и публикует manifest под тегами SHA и
-`latest`. На время публикации старый manifest перезаписываемого тега может
-быть недоступен; при сбое между удалением и публикацией помогает повторный
-запуск CI. Крупные CJK-шрифты mPDF (`Sun-ExtA/B`) вынесены в отдельные слои,
-чтобы каждый blob укладывался в лимит QRATOR.
+GHCR не имеет ограничений на размер blob-запросов прежнего реестра:
+Buildx пушит образы стандартными слоями без Kaniko и чанкового пушера.
+Пакеты `finikerp-app` и `finikerp-frontend` публикуются как public, чтобы
+production-стенды могли делать `docker pull` без авторизации; при первом
+создании пакета visibility при необходимости переключается в GitHub →
+Packages → Package settings → Change visibility → Public. Крупные CJK-шрифты
+mPDF (`Sun-ExtA/B`) по-прежнему вынесены в отдельные слои для ускорения
+обновлений.
 
 ## ГРАБЛИ окружения
 | Грабля | Решение |

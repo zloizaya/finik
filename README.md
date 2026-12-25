@@ -89,7 +89,7 @@ Finik — это open-source платформа для контроля дене
 ### Запуск через Docker
 
 ```bash
-git clone git@gitverse.ru:zloizaya/finik.git
+git clone git@github.com:zloizaya/finik.git
 cd finik
 cp .env.example .env
 make up

@@ -7,7 +7,7 @@
 Отправьте отчёт сопровождающим через приватный механизм сообщения об уязвимостях GitHub:
 
 - Создайте новый отчёт «Security vulnerability» по адресу
-  https://gitverse.ru/zloizaya/finik/security/advisories
+  https://github.com/zloizaya/finik/security/advisories/new
 
 Пожалуйста, укажите:
 

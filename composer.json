@@ -11,11 +11,11 @@
         "postgresql",
         "frankenphp"
     ],
-    "homepage": "https://gitverse.ru/zloizaya/finik",
+    "homepage": "https://github.com/zloizaya/finik",
     "license": "AGPL-3.0-or-later",
     "support": {
-        "issues": "https://gitverse.ru/zloizaya/finik/issues",
-        "source": "https://gitverse.ru/zloizaya/finik"
+        "issues": "https://github.com/zloizaya/finik/issues",
+        "source": "https://github.com/zloizaya/finik"
     },
     "require": {
         "php": ">=8.4 <8.6",

@@ -64,7 +64,7 @@
    ```
 3. Добавьте upstream-репозиторий:
    ```bash
-   git remote add upstream https://gitverse.ru/zloizaya/finik.git
+   git remote add upstream https://github.com/zloizaya/finik.git
    ```
 
 ### Установка зависимостей
@@ -341,8 +341,8 @@ git commit -s -m "feat(wallet): add balance calculation"
 
 ## Связь
 
-- **GitHub Issues:** [gitverse.ru/zloizaya/finik/issues](https://gitverse.ru/zloizaya/finik/issues) — для сообщений об ошибках и предложений.
-- **GitHub Discussions:** [gitverse.ru/zloizaya/finik/discussions](https://gitverse.ru/zloizaya/finik/discussions) — для общих вопросов.
+- **GitHub Issues:** [github.com/zloizaya/finik/issues](https://github.com/zloizaya/finik/issues) — для сообщений об ошибках и предложений.
+- **GitHub Discussions:** [github.com/zloizaya/finik/discussions](https://github.com/zloizaya/finik/discussions) — для общих вопросов.
 
 ## Спасибо!
 

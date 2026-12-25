@@ -24,8 +24,8 @@ endif
 
 include docker/.env
 
-IMAGE ?= gitverse.ru/zloizaya/finikerp-app
-FRONTEND_IMAGE ?= gitverse.ru/zloizaya/finikerp-frontend
+IMAGE ?= ghcr.io/zloizaya/finikerp-app
+FRONTEND_IMAGE ?= ghcr.io/zloizaya/finikerp-frontend
 IMAGE_TAG ?= latest
 FRONTEND_IMAGE_TAG ?= $(IMAGE_TAG)
 

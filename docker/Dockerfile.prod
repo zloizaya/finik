@@ -1,20 +1,21 @@
 # Production image for Finik.
 #
-# Собирается отдельно от dev-образа: Kaniko строит все стадии Dockerfile,
-# поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в production
-# pipeline. Все слои Alpine укладываются в лимит QRATOR/GitVerse Registry.
+# Собирается отдельно от dev-образа: GitHub Actions Buildx строит все стадии
+# Dockerfile, поэтому dev-стадия с Debian-базой и Xdebug не должна попадать в
+# production pipeline.
 #
 # BOOTSTRAP: PHP-расширения intl/gd/pgsql/zip берутся из последнего
-# опубликованного finikerp-app:latest (они собраны против того же PHP 8.4 ZTS).
-# Финальный образ строится на публичном FrankenPHP, поэтому старый код и слои
-# приложения из донора в него не попадают. TODO: отдельный finikerp-base.
+# опубликованного finikerp-app:latest в GHCR (они собраны против того же
+# PHP 8.4 ZTS). Финальный образ строится на публичном FrankenPHP, поэтому
+# старый код и слои приложения из донора в него не попадают.
+# TODO: отдельный finikerp-base.
 
 FROM composer/composer:2-bin AS composer
 
 FROM dunglas/frankenphp:1-php8.4-alpine@sha256:bacc982b5c926a5adee882cd245fc96fb79c316fe9ea8d845e2e3f3863113adb AS frankenphp-base
 
 # Донор скомпилированных расширений. Копируются только .so и ini.
-FROM gitverse.ru/zloizaya/finikerp-app:latest AS php-ext-donor
+FROM ghcr.io/zloizaya/finikerp-app:latest AS php-ext-donor
 
 FROM frankenphp-base AS alpine-base
 
