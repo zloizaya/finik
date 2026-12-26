@@ -164,6 +164,27 @@ test('Зарплата: таблица начислений без горизо�
   await page.waitForURL(/#\/payroll$/);
 });
 
+test('Зарплата: изменение оклада синхронизирует основной договор и предлагает пересчёт', async ({ page }) => {
+  await login(page, 'admin');
+  await page.goto('/#/employees/2');
+
+  const source = page.locator('[data-qa="employee-payroll-salary-source"]');
+  await expect(source).toContainText(/90.000,00/);
+  await page.locator('[data-qa="employee-edit-button"]').click();
+  await page.locator('[data-qa="employee-salary-input"] input').fill('35 000');
+  await page.locator('[data-qa="employee-submit"]').click();
+
+  const recalcDialog = page.locator('[data-qa="employee-recalc-dialog"]');
+  await expect(recalcDialog).toBeVisible();
+  await expect(recalcDialog).toContainText('Пересчитать начисления?');
+  await recalcDialog.getByRole('button', { name: 'Пересчитать' }).click();
+  await expect(page.getByText('Начисления пересчитаны')).toBeVisible();
+
+  await expect(source).toContainText(/35.000,00/);
+  await expect(source).toContainText('основной договор');
+  await expect(page.locator('[data-qa="employee-salary-mismatch"]')).toHaveCount(0);
+});
+
 test('Зарплата: бухгалтер видит политики только для чтения и календарь без редактирования', async ({ page }) => {
   await login(page, 'accountant');
   await page.goto('/#/payroll?tab=policies');

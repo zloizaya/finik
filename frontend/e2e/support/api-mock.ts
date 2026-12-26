@@ -1794,6 +1794,36 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   const employeeNameById = (id: number): string =>
     mockPayrollEmployees.find((employee) => employee.id === id)?.fullName ?? 'Сотрудник';
 
+  const makeMockContract = (
+    id: number,
+    employeeId: number,
+    salaryKopecks: number,
+    status: 'draft' | 'active' | 'terminated' = 'active',
+  ) => ({
+    id,
+    employeeId,
+    number: `ТД-${String(id).padStart(4, '0')}`,
+    type: 'main',
+    typeLabel: 'Основной',
+    signedAt: `${mockPayrollEmployees.find((item) => item.id === employeeId)?.hireDate ?? '2025-01-01'}T00:00:00+00:00`,
+    startDate: mockPayrollEmployees.find((item) => item.id === employeeId)?.hireDate ?? '2025-01-01',
+    endDate: null,
+    position: mockPayrollEmployees.find((item) => item.id === employeeId)?.position ?? 'Специалист',
+    salaryKopecks,
+    probationMonths: 0,
+    status,
+    statusLabel: status === 'active' ? 'Действует' : status === 'draft' ? 'Черновик' : 'Расторгнут',
+    terminationDate: null,
+    terminationReason: null,
+    orderId: null,
+  });
+  const mockEmploymentContracts: Record<number, Array<Record<string, unknown>>> = {
+    1: [makeMockContract(1, 1, 12000000)],
+    2: [makeMockContract(2, 2, 9000000)],
+    3: [makeMockContract(3, 3, 8000000)],
+  };
+  let mockContractNextId = 100;
+
   // === Staffing (штатное расписание) mocks ===
   type MockDepartmentRecord = {
     id: number;
@@ -4877,6 +4907,54 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, LIST(filtered));
     }
 
+    const employeeContractsMatch = pathname.match(/^\/employees\/(\d+)\/contracts$/);
+    if (employeeContractsMatch) {
+      const employeeId = Number(employeeContractsMatch[1]);
+      if (method === 'GET') {
+        return ok(route, mockEmploymentContracts[employeeId] ?? []);
+      }
+      if (method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const created = {
+          ...makeMockContract(
+            mockContractNextId++,
+            employeeId,
+            Number(body['salaryKopecks'] ?? 0),
+            (body['status'] as 'draft' | 'active' | 'terminated') ?? 'draft',
+          ),
+          number: String(body['number'] ?? `ТД-${mockContractNextId}`),
+          type: String(body['type'] ?? 'main'),
+          typeLabel: body['type'] === 'part_time' ? 'Совместительство' : body['type'] === 'contractor' ? 'Договор ГПХ' : 'Основной',
+          startDate: String(body['startDate'] ?? '2026-01-01'),
+          position: String(body['position'] ?? 'Специалист'),
+        };
+        mockEmploymentContracts[employeeId] = [...(mockEmploymentContracts[employeeId] ?? []), created];
+        return json(route, 201, { status: 'success', data: created });
+      }
+    }
+
+    const employeeByIdMatch = pathname.match(/^\/employees\/(\d+)$/);
+    if (employeeByIdMatch && (method === 'GET' || method === 'PATCH')) {
+      const employeeId = Number(employeeByIdMatch[1]);
+      const employee = mockPayrollEmployees.find((item) => item.id === employeeId);
+      if (!employee) {
+        return json(route, 404, { status: 'failed', error_message: 'Employee not found.' });
+      }
+      if (method === 'GET') {
+        return ok(route, employee);
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      if (typeof body['salary'] === 'number') {
+        employee.salary = body['salary'];
+        for (const contract of mockEmploymentContracts[employeeId] ?? []) {
+          if (contract['type'] === 'main' && contract['status'] === 'active') {
+            contract['salaryKopecks'] = body['salary'];
+          }
+        }
+      }
+      return ok(route, employee);
+    }
+
     // === Штатное расписание: подразделения, должности, единицы, покрытие ===
     if (method === 'GET' && pathname === '/departments') {
       const active = url.searchParams.get('isActive');
@@ -5811,6 +5889,66 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         body: '<?xml version="1.0" encoding="UTF-8"?><Документ/>',
       });
     }
+    const payrollByIdMatch = pathname.match(/^\/payroll\/(\d+)$/);
+    if (method === 'GET' && payrollByIdMatch) {
+      return ok(route, {
+        id: Number(payrollByIdMatch[1]),
+        employeeId: 1,
+        employeeName: 'Смирнова Анна Сергеевна',
+        periodStart: '2026-01-01',
+        periodEnd: '2026-01-31',
+        grossAmount: 12000000,
+        ndfl: 1560000,
+        contributions: 3600000,
+        netAmount: 10440000,
+        deductionAmount: 0,
+        payableAmount: 10440000,
+        paidAmount: 4000000,
+        remainingAmount: 6440000,
+        payouts: [],
+        currency: 'RUB',
+        status: 'partially_paid',
+        paidAt: null,
+        walletId: null,
+        walletName: null,
+        transactionId: null,
+        policyId: null,
+        breakdown: null,
+        recalculatedAt: null,
+        createdAt: '2026-01-31T09:00:00+00:00',
+        updatedAt: null,
+      });
+    }
+    const payrollRecalcMatch = pathname.match(/^\/payroll\/(\d+)\/recalculate$/);
+    if (method === 'POST' && payrollRecalcMatch) {
+      return ok(route, {
+        id: Number(payrollRecalcMatch[1]),
+        employeeId: 2,
+        employeeName: 'Кузнецов Дмитрий Игоревич',
+        periodStart: '2026-01-01',
+        periodEnd: '2026-01-31',
+        grossAmount: 4022990,
+        ndfl: 522990,
+        contributions: 1206897,
+        netAmount: 3500000,
+        deductionAmount: 0,
+        payableAmount: 3500000,
+        paidAmount: 0,
+        remainingAmount: 3500000,
+        payouts: [],
+        currency: 'RUB',
+        status: 'calculated',
+        paidAt: null,
+        walletId: null,
+        walletName: null,
+        transactionId: null,
+        policyId: 1,
+        breakdown: null,
+        recalculatedAt: '2026-01-31T10:00:00+00:00',
+        createdAt: '2026-01-31T09:00:00+00:00',
+        updatedAt: null,
+      });
+    }
     if (method === 'GET' && pathname === '/payroll') {
       const sample = {
         id: 101,
@@ -5848,6 +5986,23 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         createdAt: '2026-01-31T09:00:00+00:00',
         updatedAt: null,
       };
+      if (url.searchParams.get('employeeId') === '2') {
+        return ok(route, LIST([{
+          ...sample,
+          id: 102,
+          employeeId: 2,
+          employeeName: 'Кузнецов Дмитрий Игоревич',
+          grossAmount: 10344828,
+          ndfl: 1344828,
+          contributions: 3103448,
+          netAmount: 9000000,
+          payableAmount: 9000000,
+          paidAmount: 0,
+          remainingAmount: 9000000,
+          payouts: [],
+          status: 'calculated',
+        }]));
+      }
       return ok(route, LIST([sample]));
     }
     if (method === 'GET' && pathname === '/payroll/debts') {

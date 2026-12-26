@@ -69,4 +69,16 @@ final readonly class EmploymentContractPayrollProvider implements PayrollContrac
 
         return $result;
     }
+
+    public function syncActiveMainSalary(int $employeeId, int $salaryKopecks): void
+    {
+        $contract = $this->contracts->findActiveMain($employeeId);
+
+        if ($contract === null || $contract->getSalaryKopecks() === $salaryKopecks) {
+            return;
+        }
+
+        $contract->update(['salaryKopecks' => $salaryKopecks]);
+        $this->contracts->save($contract);
+    }
 }
