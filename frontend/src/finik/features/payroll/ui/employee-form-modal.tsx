@@ -24,18 +24,20 @@ import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { AppDialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
-import { ApiError } from '../../../shared/api/http-client';
+import { ApiError, apiRequest } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
 import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
-import { kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
+import { asKopecks, formatKopecks, kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
+import { ConfirmDialog, MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
 import {
   useAllEmployeesQuery,
   useCreateEmployeeMutation,
+  useRecalculatePayrollMutation,
   useUpdateEmployeeMutation,
   useUpdateEmployeeUserMutation,
 } from '../api/payroll-api';
+import { useEmployeeContractsQuery } from '../../employee/api/employee-hr-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { UserViewModal } from '../../users/ui/user-view-modal';
@@ -103,12 +105,18 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   const canManageUser = open && isEdit && isAdmin;
   const createMutation = useCreateEmployeeMutation();
   const updateMutation = useUpdateEmployeeMutation();
+  const recalculateMutation = useRecalculatePayrollMutation();
   const updateUserMutation = useUpdateEmployeeUserMutation();
   const usersQuery = useUsersQuery(canManageUser);
   const employeesQuery = useAllEmployeesQuery(open);
+  const contractsQuery = useEmployeeContractsQuery(employee?.id ?? 0, open && isEdit);
   const [mappedUserId, setMappedUserId] = useState<number | null>(employee?.userId ?? null);
   const [assigningUser, setAssigningUser] = useState(false);
   const [viewingUser, setViewingUser] = useState<User | null>(null);
+  const [recalcPrompt, setRecalcPrompt] = useState<{
+    calculated: Array<{ id: number; periodStart: string; periodEnd: string }>;
+    lockedCount: number;
+  } | null>(null);
 
   const schema = useMemo(() => buildEmployeeFormSchema(employee?.id), [employee?.id]);
   const form = useForm<EmployeeFormValues>({
@@ -130,6 +138,26 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       setViewingUser(null);
     }
   }, [open, employee]);
+
+  useEffect(() => {
+    if (!open) {
+      setRecalcPrompt(null);
+    }
+  }, [open]);
+
+  const activeMainContract = useMemo(
+    () =>
+      (contractsQuery.data ?? []).find(
+        (contract) => contract.type === 'main' && contract.status === 'active',
+      ) ?? null,
+    [contractsQuery.data],
+  );
+  const salaryMismatch =
+    isEdit &&
+    employee !== null &&
+    employee !== undefined &&
+    activeMainContract !== null &&
+    activeMainContract.salaryKopecks !== employee.salary;
 
   const mappedUserIds = useMemo(() => {
     const ids = new Set<number>();
@@ -247,6 +275,32 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
     try {
       if (isEdit && employee) {
         await updateMutation.mutateAsync({ id: employee.id, payload });
+        if (payload.salary !== employee.salary) {
+          let calculated: Array<{ id: number; periodStart: string; periodEnd: string }> = [];
+          let lockedCount = 0;
+          try {
+            const raw = await apiRequest<{
+              items: Array<{ id: number; status: string; periodStart: string; periodEnd: string }>;
+            }>('/payroll', { params: { employeeId: employee.id, page: 1, perPage: 200 } });
+            calculated = raw.items
+              .filter((item) => item.status === 'calculated')
+              .map((item) => ({
+                id: item.id,
+                periodStart: item.periodStart,
+                periodEnd: item.periodEnd,
+              }));
+            lockedCount = raw.items.filter(
+              (item) => item.status === 'paid' || item.status === 'partially_paid',
+            ).length;
+          } catch {
+            // Не блокируем сохранение, если список начислений не загрузился.
+          }
+          if (calculated.length > 0 || lockedCount > 0) {
+            setRecalcPrompt({ calculated, lockedCount });
+            notifySuccess('Сотрудник сохранён', values.fullName);
+            return;
+          }
+        }
         notifySuccess('Сотрудник сохранён', values.fullName);
       } else {
         await createMutation.mutateAsync(payload);
@@ -452,6 +506,18 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
               ) : null}
             </div>
 
+            {salaryMismatch && activeMainContract ? (
+              <div className={styles.warningNotice} role="status" data-qa="employee-salary-mismatch">
+                <span className={styles.warningTitle}>Оклад в карточке отличается от основного договора</span>
+                <span>
+                  Сейчас для расчёта ФОТ используется оклад основного договора{' '}
+                  {formatKopecks(asKopecks(activeMainContract.salaryKopecks), employee?.currency ?? 'RUB')}
+                  , а в карточке указан{' '}
+                  {formatKopecks(employee?.salary ?? asKopecks(0), employee?.currency ?? 'RUB')}. При
+                  изменении и сохранении оклада в карточке основной договор синхронизируется.
+                </span>
+              </div>
+            ) : null}
             <div className={styles.grid}>
               <div className={styles.field}>
                 <span className={styles.label}>Оклад (гросс, до удержания НДФЛ) *</span>
@@ -671,6 +737,65 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
           </div>
         </form>
       </AppDialog>
+      <ConfirmDialog
+        open={recalcPrompt !== null}
+        title={
+          recalcPrompt && recalcPrompt.calculated.length > 0
+            ? 'Пересчитать начисления?'
+            : 'Есть выплаченные начисления'
+        }
+        message={
+          recalcPrompt ? (
+            <div className={styles.recalcMessage}>
+              {recalcPrompt.calculated.length > 0 ? (
+                <p>
+                  Оклад изменён. Пересчитать открытые начисления со статусом «Начислено» (
+                  {recalcPrompt.calculated.length}) с учётом нового оклада?
+                </p>
+              ) : null}
+              {recalcPrompt.lockedCount > 0 ? (
+                <p className={styles.warningText}>
+                  Выплаченные и частично выплаченные начисления ({recalcPrompt.lockedCount}) не будут
+                  пересчитаны — новый оклад применится к будущим периодам.
+                </p>
+              ) : null}
+            </div>
+          ) : null
+        }
+        confirmLabel={recalcPrompt && recalcPrompt.calculated.length > 0 ? 'Пересчитать' : 'Понятно'}
+        cancelLabel={recalcPrompt && recalcPrompt.calculated.length > 0 ? 'Позже' : 'Закрыть'}
+        loading={recalculateMutation.isPending}
+        onConfirm={() => {
+          const prompt = recalcPrompt;
+          if (!prompt || prompt.calculated.length === 0) {
+            setRecalcPrompt(null);
+            onClose();
+            return;
+          }
+          void (async () => {
+            try {
+              for (const payment of prompt.calculated) {
+                await recalculateMutation.mutateAsync(payment.id);
+              }
+              notifySuccess('Начисления пересчитаны', `Обновлено: ${prompt.calculated.length}`);
+            } catch (error) {
+              notifyError(
+                'Не удалось пересчитать начисления',
+                error instanceof Error ? error.message : 'Повторите попытку позже.',
+              );
+            } finally {
+              setRecalcPrompt(null);
+              onClose();
+            }
+          })();
+        }}
+        onClose={() => {
+          if (recalculateMutation.isPending) return;
+          setRecalcPrompt(null);
+          onClose();
+        }}
+        qa="employee-recalc-dialog"
+      />
       <UserViewModal
         open={viewingUser !== null}
         user={viewingUser}

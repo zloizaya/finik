@@ -43,6 +43,7 @@ import {
 import { EnforcementPanel } from '../../features/payroll/ui/payroll-enforcement-panel';
 import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '../../features/employee/ui/employee-hr-panel';
 import { EmployeeProfilePanel } from '../../features/employee/ui/employee-profile-panel';
+import { useEmployeeContractsQuery } from '../../features/employee/api/employee-hr-api';
 import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';
 import {
   AUDIT_ACTION_LABELS,
@@ -240,6 +241,15 @@ function EmployeeDetailContent({ id }: { id: number }) {
   const employee = employeeQuery.data;
   const fullName = employee?.fullName;
   const staffUnitsQuery = useStaffUnitsQuery({ employeeId: id }, canViewStaffUnit);
+  const contractsQuery = useEmployeeContractsQuery(id, canViewContracts && employee !== undefined);
+  const activeMainContract =
+    (contractsQuery.data ?? []).find(
+      (contract) => contract.type === 'main' && contract.status === 'active',
+    ) ?? null;
+  const salaryMismatch =
+    employee !== undefined &&
+    activeMainContract !== null &&
+    activeMainContract.salaryKopecks !== employee.salary;
 
   const auditQuery = useAuditLogsQuery(
     {
@@ -523,6 +533,24 @@ function EmployeeDetailContent({ id }: { id: number }) {
                 {formatKopecks(employee.salary, employee.currency)}
               </span>
             </div>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>Оклад для расчёта ФОТ</span>
+              <span className={`${styles.payValue} ${styles.monospace}`} data-qa="employee-payroll-salary-source">
+                {activeMainContract
+                  ? `${formatKopecks(asKopecks(activeMainContract.salaryKopecks), employee.currency)} · основной договор`
+                  : `${formatKopecks(employee.salary, employee.currency)} · карточка сотрудника`}
+              </span>
+            </div>
+            {salaryMismatch && activeMainContract ? (
+              <div className={styles.warningNotice} role="status" data-qa="employee-salary-mismatch">
+                <span className={styles.warningTitle}>Оклад карточки и основного договора отличаются</span>
+                <span>
+                  Для расчёта ФОТ используется оклад основного договора{' '}
+                  {formatKopecks(asKopecks(activeMainContract.salaryKopecks), employee.currency)}.
+                  Измените оклад в карточке сотрудника и сохраните — основной договор синхронизируется.
+                </span>
+              </div>
+            ) : null}
             <div className={styles.payRow}>
               <span className={styles.fieldLabel}>Валюта</span>
               <span className={styles.payValue}>{employee.currency}</span>

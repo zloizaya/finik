@@ -40,4 +40,10 @@ interface PayrollContractProviderInterface
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
     ): array;
+
+    /**
+     * Синхронизировать оклад активного основного договора с окладом из карточки
+     * сотрудника. Дополнительные договоры (part_time/contractor) не меняются.
+     */
+    public function syncActiveMainSalary(int $employeeId, int $salaryKopecks): void;
 }
