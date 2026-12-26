@@ -44,6 +44,7 @@ import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
+import { PayrollSettingsTab } from '../../features/payroll/ui/payroll-settings-tab';
 import { ModuleSlot } from '../../app/module-slot';
 import styles from './settings-page.module.css';
 
@@ -102,6 +103,7 @@ function RowActions({
 
 export type SettingsTab =
   | 'system'
+  | 'payroll'
   | 'modules'
   | 'bank'
   | 'bots'
@@ -119,6 +121,7 @@ export type SettingsTab =
 
 const SETTINGS_TABS: SettingsTab[] = [
   'system',
+  'payroll',
   'modules',
   'bank',
   'bots',
@@ -151,6 +154,7 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   system: 'Системные',
+  payroll: 'Зарплата',
   modules: 'Модули',
   bank: 'Банки',
   bots: 'Мессенджеры',
@@ -235,6 +239,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
           description="Обратитесь к администратору, чтобы получить доступ к настройкам."
         />
       ) : null}
+      {currentTab === 'payroll' && <PayrollSettingsTab />}
       {currentTab === 'modules' && <ModulesSettingsTab />}
       {currentTab === 'bank' && <BankConnectionsTab />}
       {currentTab === 'bots' && <BotSettingsTab />}
@@ -332,7 +337,8 @@ function SystemSettingsTab() {
       />
     );
   } else {
-    content = <Table columns={columns} data={settingsQuery.data} qa="settings-table" width="max" />;
+    const generalSettings = settingsQuery.data.filter((setting) => !setting.key.startsWith('payroll.'));
+    content = <Table columns={columns} data={generalSettings} qa="settings-table" width="max" />;
   }
 
   return (

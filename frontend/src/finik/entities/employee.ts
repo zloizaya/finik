@@ -20,7 +20,20 @@
 import { asKopecks, type Kopecks } from '../shared/lib/money';
 
 export type EmployeeStatus = 'active' | 'on_leave' | 'terminated';
+export type NdflPayer = 'company' | 'employee';
+export type PayoutFrequency = 'monthly' | 'twice_monthly' | 'weekly';
 export type PayrollPaymentStatus = 'calculated' | 'paid' | 'partially_paid' | 'cancelled';
+
+export const NDFL_PAYER_LABEL: Record<NdflPayer, string> = {
+  company: 'Компания (налоговый агент)',
+  employee: 'Сотрудник самостоятельно',
+};
+
+export const PAYOUT_FREQUENCY_LABEL: Record<PayoutFrequency, string> = {
+  monthly: 'Раз в месяц',
+  twice_monthly: 'Два раза в месяц',
+  weekly: 'Раз в неделю',
+};
 
 export const EMPLOYEE_STATUS_LABEL: Record<EmployeeStatus, string> = {
   active: 'Работает',
@@ -59,6 +72,10 @@ export interface Employee {
   salary: Kopecks;
   currency: string;
   paymentDay: number;
+  ndflPayer?: NdflPayer;
+  payoutFrequency?: PayoutFrequency;
+  paymentDay2?: number | null;
+  paymentWeekday?: number | null;
   status: EmployeeStatus;
   createdAt: string;
   updatedAt: string | null;
@@ -88,6 +105,10 @@ interface RawEmployee {
   salary: number;
   currency: string;
   paymentDay: number;
+  ndflPayer?: string | null;
+  payoutFrequency?: string | null;
+  paymentDay2?: number | null;
+  paymentWeekday?: number | null;
   status: string;
   createdAt: string;
   updatedAt: string | null;
@@ -112,6 +133,13 @@ export function employeeFromApi(raw: RawEmployee): Employee {
     address: raw.address ?? null,
     departmentName: raw.departmentName ?? null,
     salary: asKopecks(raw.salary),
+    ndflPayer: raw.ndflPayer === 'employee' ? 'employee' : 'company',
+    payoutFrequency:
+      raw.payoutFrequency === 'twice_monthly' || raw.payoutFrequency === 'weekly'
+        ? raw.payoutFrequency
+        : 'monthly',
+    paymentDay2: raw.paymentDay2 ?? null,
+    paymentWeekday: raw.paymentWeekday ?? null,
     status: raw.status as EmployeeStatus,
     userId: raw.userId ?? null,
   };
@@ -133,6 +161,10 @@ export interface CreateEmployeePayload {
   salary: number;
   currency?: string;
   paymentDay?: number;
+  ndflPayer?: NdflPayer;
+  payoutFrequency?: PayoutFrequency;
+  paymentDay2?: number | null;
+  paymentWeekday?: number | null;
   status?: 'active' | 'on_leave';
   departmentId?: number | null;
   phone?: string | null;

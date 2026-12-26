@@ -131,7 +131,7 @@ describe('EmployeeDetailPage', () => {
     expect(screen.getByText('+79991234567')).toBeInTheDocument();
     expect(screen.getByText('ivanov@example.com')).toBeInTheDocument();
     expect(screen.getByText('Петров Пётр Петрович')).toBeInTheDocument();
-    expect(screen.getByText('Ежемесячно')).toBeInTheDocument();
+    expect(screen.getByText('Раз в месяц')).toBeInTheDocument();
     expect(screen.getByText(/10.000,00/)).toBeInTheDocument();
     expect(screen.getByText('Изменений пока нет')).toBeInTheDocument();
 

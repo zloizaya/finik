@@ -39,6 +39,16 @@ export function buildEmployeeFormSchema(currentEmployeeId?: number) {
         (value) => value.trim() === '' || (Number(value) >= 1 && Number(value) <= 31),
         'День выплаты — от 1 до 31',
       ),
+      ndflPayer: z.enum(['company', 'employee']),
+      payoutFrequency: z.enum(['monthly', 'twice_monthly', 'weekly']),
+      paymentDay2: z.string().refine(
+        (value) => value.trim() === '' || (Number(value) >= 1 && Number(value) <= 31),
+        'Второй день выплаты — от 1 до 31',
+      ),
+      paymentWeekday: z.string().refine(
+        (value) => value.trim() === '' || (Number(value) >= 1 && Number(value) <= 7),
+        'День недели — от 1 до 7',
+      ),
       status: z.enum(['active', 'on_leave']),
       departmentId: z.string(),
       phone: z
@@ -74,6 +84,16 @@ export function buildEmployeeFormSchema(currentEmployeeId?: number) {
           path: ['managerId'],
           message: 'Сотрудник не может быть своим руководителем',
         });
+      }
+      if (values.payoutFrequency === 'twice_monthly') {
+        if (values.paymentDay2.trim() === '') {
+          ctx.addIssue({ code: 'custom', path: ['paymentDay2'], message: 'Укажите второй день выплаты' });
+        } else if (Number(values.paymentDay2) === Number(values.paymentDay)) {
+          ctx.addIssue({ code: 'custom', path: ['paymentDay2'], message: 'Дни выплаты должны отличаться' });
+        }
+      }
+      if (values.payoutFrequency === 'weekly' && values.paymentWeekday.trim() === '') {
+        ctx.addIssue({ code: 'custom', path: ['paymentWeekday'], message: 'Укажите день недели выплаты' });
       }
     });
 }

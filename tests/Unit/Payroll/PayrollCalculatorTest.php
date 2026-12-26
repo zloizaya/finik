@@ -65,6 +65,25 @@ final class PayrollCalculatorTest extends Unit
         $this->assertSame(77, $result->policyId);
     }
 
+    public function testSelfPaidNdflKeepsFullSalaryAndContributions(): void
+    {
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(15000000, ndflPayer: 'employee'),
+            new DateTimeImmutable('2026-12-01'),
+            new DateTimeImmutable('2026-12-31'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+
+        $this->assertSame(15000000, $result->amount->gross);
+        $this->assertSame(0, $result->amount->ndfl);
+        $this->assertSame(4500000, $result->amount->contributions);
+        $this->assertSame(15000000, $result->amount->net);
+        $this->assertSame('employee', $result->breakdown['ndflPayer']);
+        $this->assertContains('ndfl_paid_by_employee', $result->breakdown['warnings']);
+    }
+
     public function testSalary150kHiredNov2026DecemberAccruesOnceWithoutMultiplier(): void
     {
         $result = $this->calculator()->calculate(new PayrollCalculationInput(
@@ -543,13 +562,14 @@ final class PayrollCalculatorTest extends Unit
         return $policy;
     }
 
-    private function employee(int $salary, string $hireDate = '2025-01-01'): Employee
+    private function employee(int $salary, string $hireDate = '2025-01-01', string $ndflPayer = 'company'): Employee
     {
         return new Employee(
             fullName: 'Тестов Сотрудник',
             position: 'Специалист',
             hireDate: new DateTimeImmutable($hireDate),
             salary: $salary,
+            ndflPayer: $ndflPayer,
         );
     }
 

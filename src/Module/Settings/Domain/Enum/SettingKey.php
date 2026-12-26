@@ -42,6 +42,12 @@ enum SettingKey: string
     case DividendSafeRatio = 'dividend.safe_ratio';
     case PaymentExecutionDefaultChannel = 'payment.execution.default_channel';
     case OneCWebhookUrl = '1c.webhook_url';
+    case PayrollAmountDisplay = 'payroll.amount_display';
+    case PayrollDefaultNdflPayer = 'payroll.default_ndfl_payer';
+    case PayrollDefaultPayoutFrequency = 'payroll.default_payout_frequency';
+    case PayrollDefaultPaymentDay = 'payroll.default_payment_day';
+    case PayrollDefaultPaymentDay2 = 'payroll.default_payment_day_2';
+    case PayrollDefaultPaymentWeekday = 'payroll.default_payment_weekday';
 
     public const DEFAULT_VAT_RATE = 22;
     public const DEFAULT_CURRENCY = 'RUB';
@@ -100,6 +106,15 @@ enum SettingKey: string
     public const TYPE_JSON = 'json';
 
     public const EXPORT_FORMATS = ['csv', 'json'];
+    public const PAYROLL_AMOUNT_DISPLAY_MODES = ['gross', 'net'];
+    public const PAYROLL_NDFL_PAYERS = ['company', 'employee'];
+    public const PAYROLL_PAYOUT_FREQUENCIES = ['monthly', 'twice_monthly', 'weekly'];
+    public const DEFAULT_PAYROLL_AMOUNT_DISPLAY = 'gross';
+    public const DEFAULT_PAYROLL_NDFL_PAYER = 'company';
+    public const DEFAULT_PAYROLL_PAYOUT_FREQUENCY = 'monthly';
+    public const DEFAULT_PAYROLL_PAYMENT_DAY = 10;
+    public const DEFAULT_PAYROLL_PAYMENT_DAY2 = 25;
+    public const DEFAULT_PAYROLL_PAYMENT_WEEKDAY = 5;
 
     public function label(): string
     {
@@ -116,6 +131,12 @@ enum SettingKey: string
             self::DividendSafeRatio => 'Безопасная доля дивидендов',
             self::PaymentExecutionDefaultChannel => 'Канал передачи платежей по умолчанию',
             self::OneCWebhookUrl => 'URL вебхука 1С',
+            self::PayrollAmountDisplay => 'ФОТ: отображать суммы (gross/net)',
+            self::PayrollDefaultNdflPayer => 'ФОТ: плательщик НДФЛ по умолчанию',
+            self::PayrollDefaultPayoutFrequency => 'ФОТ: периодичность выплат по умолчанию',
+            self::PayrollDefaultPaymentDay => 'ФОТ: день выплаты по умолчанию',
+            self::PayrollDefaultPaymentDay2 => 'ФОТ: второй день выплаты по умолчанию',
+            self::PayrollDefaultPaymentWeekday => 'ФОТ: день недели выплаты по умолчанию',
         };
     }
 
@@ -123,9 +144,9 @@ enum SettingKey: string
     {
         return match ($this) {
             self::VatRate, self::BudgetWarningThreshold, self::CrmAutoLoseOverdueDays => self::TYPE_INT,
-            self::PurchaseApprovalThreshold => self::TYPE_INT,
+            self::PurchaseApprovalThreshold, self::PayrollDefaultPaymentDay, self::PayrollDefaultPaymentDay2, self::PayrollDefaultPaymentWeekday => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
-            self::DefaultCurrency, self::CrmDefaultCurrency, self::CrmManagersSeeOnlyOwnDeals, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl => self::TYPE_STRING,
+            self::DefaultCurrency, self::CrmDefaultCurrency, self::CrmManagersSeeOnlyOwnDeals, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl, self::PayrollAmountDisplay, self::PayrollDefaultNdflPayer, self::PayrollDefaultPayoutFrequency => self::TYPE_STRING,
         };
     }
 
@@ -152,6 +173,12 @@ enum SettingKey: string
             self::DividendSafeRatio => self::DEFAULT_DIVIDEND_SAFE_RATIO,
             self::PaymentExecutionDefaultChannel => self::DEFAULT_PAYMENT_EXECUTION_CHANNEL,
             self::OneCWebhookUrl => self::DEFAULT_ONEC_WEBHOOK_URL,
+            self::PayrollAmountDisplay => self::DEFAULT_PAYROLL_AMOUNT_DISPLAY,
+            self::PayrollDefaultNdflPayer => self::DEFAULT_PAYROLL_NDFL_PAYER,
+            self::PayrollDefaultPayoutFrequency => self::DEFAULT_PAYROLL_PAYOUT_FREQUENCY,
+            self::PayrollDefaultPaymentDay => self::DEFAULT_PAYROLL_PAYMENT_DAY,
+            self::PayrollDefaultPaymentDay2 => self::DEFAULT_PAYROLL_PAYMENT_DAY2,
+            self::PayrollDefaultPaymentWeekday => self::DEFAULT_PAYROLL_PAYMENT_WEEKDAY,
         };
     }
 }

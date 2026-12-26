@@ -72,14 +72,29 @@ final class SeveranceCalculator
         $gross = $severanceAmount + $vacationCompensation;
 
         $profile = $input->profile;
-        $ndflDetail = $this->taxCalculator->ndfl(
-            $config,
-            $profile->getTaxResidencyEnum(),
-            $profile->getMonthlyNdflDeduction(),
-            $taxableIncome,
-            $input->priorTaxableBase,
-            $input->priorNdfl,
-        );
+        $selfNdfl = $input->employee->isSelfNdflPayer();
+        if ($selfNdfl) {
+            $warnings[] = 'ndfl_paid_by_employee';
+        }
+        $ndflDetail = $selfNdfl
+            ? [
+                'mode' => 'self_paid',
+                'monthlyDeductionKopecks' => $profile->getMonthlyNdflDeduction(),
+                'monthlyTaxableIncome' => 0,
+                'cumulativeTaxableBase' => 0,
+                'taxCumulative' => 0,
+                'priorWithheld' => 0,
+                'withheld' => 0,
+                'brackets' => [],
+            ]
+            : $this->taxCalculator->ndfl(
+                $config,
+                $profile->getTaxResidencyEnum(),
+                $profile->getMonthlyNdflDeduction(),
+                $taxableIncome,
+                $input->priorTaxableBase,
+                $input->priorNdfl,
+            );
         $contributionsDetail = $this->taxCalculator->contributions(
             $config,
             $profile->getContributionTariffCode(),
@@ -89,9 +104,9 @@ final class SeveranceCalculator
             $warnings,
         );
 
-        $ndfl = (int) $ndflDetail['withheld'];
+        $ndfl = $selfNdfl ? 0 : (int) $ndflDetail['withheld'];
         $contributions = (int) $contributionsDetail['withheld'];
-        $net = $gross - $ndfl;
+        $net = $selfNdfl ? $gross : $gross - $ndfl;
         if ($taxableSeverance > 0) {
             $warnings[] = 'severance_excess_over_exempt_limit_taxable';
         }
