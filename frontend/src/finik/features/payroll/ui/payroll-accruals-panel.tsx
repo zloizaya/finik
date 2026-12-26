@@ -22,7 +22,7 @@ import {
 } from '@gravity-ui/icons';
 import { navigateToPayrollEmployeeHistory } from '../../../app/router';
 import { formatDateRu } from '../../../shared/lib/date';
-import { asKopecks, formatKopecks } from '../../../shared/lib/money';
+import { formatKopecks } from '../../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../../shared/lib/use-hash-filters';
@@ -51,8 +51,9 @@ import {
 import { useSettingsQuery, useUpdateSettingMutation } from '../../settings/api/settings-api';
 import {
   PAYROLL_AMOUNT_DISPLAY_KEY,
+  payrollDisplayPaidAmount,
   payrollDisplayPayableAmount,
-  payrollRemainingAmount,
+  payrollDisplayRemainingAmount,
   resolvePayrollAmountDisplayMode,
 } from '../lib/amount-display';
 import { PayrollDetailsModal } from './payroll-details-modal';
@@ -509,10 +510,10 @@ export function PayrollAccrualsPanel({
             />
           </span>
           <span className={styles.moneySubLine}>
-            Выплачено: {formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)}
+            Выплачено: {formatKopecks(payrollDisplayPaidAmount(payment, displayMode), payment.currency)}
           </span>
           <span className={styles.moneySubLine}>
-            Остаток: {formatKopecks(payrollRemainingAmount(payment), payment.currency)}
+            Остаток: {formatKopecks(payrollDisplayRemainingAmount(payment, displayMode), payment.currency)}
           </span>
         </div>
       ),
@@ -740,12 +741,18 @@ export function PayrollAccrualsPanel({
                 </DataCardRow>
                 <DataCardRow label="Выплачено">
                   <NumberCell
-                    value={formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)}
+                    value={formatKopecks(
+                      payrollDisplayPaidAmount(payment, displayMode),
+                      payment.currency,
+                    )}
                   />
                 </DataCardRow>
                 <DataCardRow label="Остаток">
                   <NumberCell
-                    value={formatKopecks(payrollRemainingAmount(payment), payment.currency)}
+                    value={formatKopecks(
+                      payrollDisplayRemainingAmount(payment, displayMode),
+                      payment.currency,
+                    )}
                   />
                 </DataCardRow>
               </DataCard>

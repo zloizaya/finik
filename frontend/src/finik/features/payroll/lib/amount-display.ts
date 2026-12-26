@@ -41,3 +41,31 @@ export function payrollDisplayPayableAmount(
 ): Kopecks {
   return mode === 'gross' ? payment.grossAmount : payrollPayableAmount(payment);
 }
+
+/** Остаток в выбранном режиме: в gross пересчитывается пропорционально доле gross в payable. */
+export function payrollDisplayRemainingAmount(
+  payment: PayrollPayment,
+  mode: PayrollAmountDisplayMode,
+): Kopecks {
+  const remaining = payrollRemainingAmount(payment);
+  if (mode === 'net') return remaining;
+  if (remaining <= 0) return asKopecks(0);
+  const payable = payrollPayableAmount(payment);
+  if (payable <= 0 || remaining >= payable) return payment.grossAmount;
+  const numerator = BigInt(payment.grossAmount) * BigInt(remaining);
+  const divisor = BigInt(payable);
+  const rounded = (numerator + divisor / BigInt(2)) / divisor;
+  return asKopecks(Number(rounded));
+}
+
+/** Фактически выплаченная сумма в выбранном режиме (в gross — gross-эквивалент). */
+export function payrollDisplayPaidAmount(
+  payment: PayrollPayment,
+  mode: PayrollAmountDisplayMode,
+): Kopecks {
+  const paid = asKopecks(payment.paidAmount ?? 0);
+  if (mode === 'net') return paid;
+  if (paid <= 0) return asKopecks(0);
+  const grossRemaining = payrollDisplayRemainingAmount(payment, 'gross');
+  return asKopecks(Math.max(0, payment.grossAmount - grossRemaining));
+}

@@ -114,8 +114,9 @@ describe('PayrollAccrualsPanel amounts', () => {
     expect(grossText).toContain('НДФЛ: 23 400,00 ₽');
     expect(grossText).toContain('Взносы: 54 000,00 ₽');
     expect(grossText).toContain('Выплачено: 0,00 ₽');
-    expect(grossText).toContain('Остаток: 156 600,00 ₽');
-    expect((grossText.match(/180 000,00 ₽/g) ?? []).length).toBe(2);
+    expect(grossText).toContain('Остаток: 180 000,00 ₽');
+    expect(grossText).not.toContain('Остаток: 156 600,00 ₽');
+    expect((grossText.match(/180 000,00 ₽/g) ?? []).length).toBe(3);
 
     const toggle = screen.getByRole('checkbox');
     expect(toggle).toBeChecked();
@@ -137,6 +138,55 @@ describe('PayrollAccrualsPanel amounts', () => {
     );
     expect(netText).toContain('180 000,00 ₽');
     expect(netText).toContain('156 600,00 ₽');
+    expect(netText).toContain('Остаток: 156 600,00 ₽');
     expect((netText.match(/180 000,00 ₽/g) ?? []).length).toBe(1);
   });
+
+  it('recalculates paid and remaining in gross mode for partial and full payouts', () => {
+    const payment = makePayment();
+    mocks.payments.data = {
+      items: [
+        {
+          ...payment,
+          status: 'partially_paid' as const,
+          paidAmount: asKopecks(6_000_000),
+          remainingAmount: asKopecks(9_660_000),
+        },
+      ],
+      total: 1,
+      page: 1,
+      perPage: 20,
+      pages: 1,
+    };
+    const { rerender } = renderWithProviders(
+      <PayrollAccrualsPanel onCalculate={() => {}} onNavigateTab={() => {}} />,
+    );
+    const grossText = normalize(
+      screen.getByRole('table', { name: 'Начисления ФОТ' }).textContent ?? '',
+    );
+    expect(grossText).toContain('Выплачено: 68 965,52 ₽');
+    expect(grossText).toContain('Остаток: 111 034,48 ₽');
+
+    mocks.payments.data = {
+      items: [
+        {
+          ...payment,
+          status: 'paid' as const,
+          paidAmount: asKopecks(15_660_000),
+          remainingAmount: asKopecks(0),
+        },
+      ],
+      total: 1,
+      page: 1,
+      perPage: 20,
+      pages: 1,
+    };
+    rerender(<PayrollAccrualsPanel onCalculate={() => {}} onNavigateTab={() => {}} />);
+    const paidText = normalize(
+      screen.getByRole('table', { name: 'Начисления ФОТ' }).textContent ?? '',
+    );
+    expect(paidText).toContain('Выплачено: 180 000,00 ₽');
+    expect(paidText).toContain('Остаток: 0,00 ₽');
+  });
+
 });
