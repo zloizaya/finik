@@ -152,7 +152,7 @@ export interface EmployeeFilters {
   order?: 'asc' | 'desc' | null;
 }
 
-/** Тело POST /employees. Оклад (на руки) — в копейках. */
+/** Тело POST /employees. Оклад (гросс, до удержания НДФЛ) — в копейках. */
 export interface CreateEmployeePayload {
   fullName: string;
   position: string;
@@ -200,7 +200,7 @@ export interface PayrollBreakdownBracket {
 /** Детальный снимок статутного расчёта начисления (GET /payroll). */
 export interface PayrollBreakdown {
   version?: number;
-  /** Семантика оклада: 'net' — оклад задан суммой «на руки». */
+  /** Семантика оклада: 'gross' — оклад задан суммой до удержания НДФЛ. */
   salarySemantics?: string;
   legacy?: boolean;
   calculatedAt?: string;

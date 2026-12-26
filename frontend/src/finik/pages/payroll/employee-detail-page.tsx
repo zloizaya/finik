@@ -518,7 +518,7 @@ function EmployeeDetailContent({ id }: { id: number }) {
         <SectionCard title="Оплата труда" qa="employee-payroll-card">
           <div className={styles.payRows}>
             <div className={styles.payRow}>
-              <span className={styles.fieldLabel}>Оклад (на руки)</span>
+              <span className={styles.fieldLabel}>Оклад (гросс)</span>
               <span className={`${styles.payValue} ${styles.monospace}`}>
                 {formatKopecks(employee.salary, employee.currency)}
               </span>

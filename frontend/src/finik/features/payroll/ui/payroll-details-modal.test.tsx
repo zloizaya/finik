@@ -105,7 +105,7 @@ describe('PayrollDetailsModal', () => {
     expect(screen.getByText('20 / 2')).toBeInTheDocument();
     expect(screen.getByText('Трудовые договоры (0)')).toBeInTheDocument();
     expect(screen.getByText('Прогрессивная ставка (нарастающий итог)')).toBeInTheDocument();
-    expect(screen.getByText(/Расчётный оклад .*ниже МРОТ/)).toBeInTheDocument();
+    expect(screen.getByText(/Оклад .*ниже МРОТ/)).toBeInTheDocument();
     expect(screen.getByText('Больничные')).toBeInTheDocument();
     expect(screen.getByText(/CERT-TEST-1/)).toBeInTheDocument();
     expect(screen.getByText(/Справочно: часть пособия/)).toBeInTheDocument();

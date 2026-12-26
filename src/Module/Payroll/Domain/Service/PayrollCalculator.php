@@ -125,32 +125,15 @@ final class PayrollCalculator
         $baseMonthly = $salary['baseMonthly'];
         if (!$selfNdfl && $config->mrotKopecks > 0) {
             $mrot = $profile->getRegionalMrotKopecks() ?? $config->mrotKopecks;
-            $baseMonthlyGross = $this->taxCalculator->grossUp(
-                $config,
-                $residency,
-                $monthlyDeduction,
-                $baseMonthly,
-                $input->priorYtd->taxableBase,
-                $input->priorYtd->ndfl,
-            );
-            if ($baseMonthlyGross < $mrot) {
+            if ($baseMonthly < $mrot) {
                 $warnings[] = 'salary_below_mrot';
             }
         }
 
         $coefficientBps = $profile->getDistrictCoefficientBps() ?? $config->districtCoefficientBps;
         $coefficientSource = $profile->getDistrictCoefficientBps() !== null ? 'profile' : 'policy';
-        $adjustedMonthlyNet = Rounding::halfUp($baseMonthly * $coefficientBps, self::BASIS_POINTS);
-        $adjustedMonthlyGross = $selfNdfl
-            ? $adjustedMonthlyNet
-            : $this->taxCalculator->grossUp(
-                $config,
-                $residency,
-                $monthlyDeduction,
-                $adjustedMonthlyNet,
-                $input->priorYtd->taxableBase,
-                $input->priorYtd->ndfl,
-            );
+        $adjustedMonthlyGross = Rounding::halfUp($baseMonthly * $coefficientBps, self::BASIS_POINTS);
+        $adjustedMonthlyNet = $adjustedMonthlyGross;
 
         $absenceDetails = [];
         /** @var array<string, true> $absentDates */
@@ -195,17 +178,8 @@ final class PayrollCalculator
         $sickLeaveWorkingDays = count($sickLeaveDates);
         $sickLeaveDedupedWorkingDays = count($sickLeaveDedupedDates);
         $workedWorkingDays = max(0, $workingDaysBeforeAbsences - $absentWorkingDays);
-        $salaryNetProrated = Rounding::halfUp($adjustedMonthlyNet * $workedWorkingDays, $totalWorkingDays);
-        $salaryGross = $selfNdfl
-            ? $salaryNetProrated
-            : $this->taxCalculator->grossUp(
-                $config,
-                $residency,
-                $monthlyDeduction,
-                $salaryNetProrated,
-                $input->priorYtd->taxableBase,
-                $input->priorYtd->ndfl,
-            );
+        $salaryGross = Rounding::halfUp($adjustedMonthlyGross * $workedWorkingDays, $totalWorkingDays);
+        $salaryNetProrated = $salaryGross;
 
         $lines = [[
             'code' => 'salary',
@@ -324,7 +298,7 @@ final class PayrollCalculator
 
         $breakdown = [
             'version' => 2,
-            'salarySemantics' => 'net',
+            'salarySemantics' => 'gross',
             'ndflPayer' => $selfNdfl ? 'employee' : 'company',
             'legacy' => false,
             'calculatedAt' => (new DateTimeImmutable())->format(DATE_ATOM),
@@ -436,9 +410,7 @@ final class PayrollCalculator
         // monthsInPeriod(), чтобы исключить умножение на количество месяцев
         // с даты приёма (регрессия ×8 в задолженности).
         $months = 1;
-        $targetNet = $employee->getSalary();
-        $legacyConfig = self::legacyPolicyConfig();
-        $gross = $this->taxCalculator->grossUp($legacyConfig, TaxResidency::RESIDENT, 0, $targetNet);
+        $gross = $employee->getSalary();
         $ndfl = Rounding::percentOf($gross, self::LEGACY_NDFL_RATE_PERCENT);
         $contributions = Rounding::percentOf($gross, self::LEGACY_CONTRIBUTION_RATE_PERCENT);
         $net = $gross - $ndfl;
@@ -449,7 +421,6 @@ final class PayrollCalculator
         );
         $warnings = [$warning];
         if ($employee->isSelfNdflPayer()) {
-            $gross = $targetNet;
             $ndfl = 0;
             $contributions = Rounding::percentOf($gross, self::LEGACY_CONTRIBUTION_RATE_PERCENT);
             $net = $gross;
@@ -459,7 +430,7 @@ final class PayrollCalculator
         $amount = new PayrollAmount($gross, $ndfl, $contributions, $net, $currency, $months);
         $breakdown = [
             'version' => 2,
-            'salarySemantics' => 'net',
+            'salarySemantics' => 'gross',
             'legacy' => true,
             'calculatedAt' => (new DateTimeImmutable())->format(DATE_ATOM),
             'policy' => null,
@@ -718,19 +689,4 @@ final class PayrollCalculator
         };
     }
 
-    private static function legacyPolicyConfig(): PayrollPolicyConfig
-    {
-        return PayrollPolicyConfig::fromArray([
-            'ndflBrackets' => [[
-                'upToKopecks' => null,
-                'rateBps' => self::LEGACY_NDFL_RATE_PERCENT * 100,
-            ]],
-            'contributionBaseLimitKopecks' => 0,
-            'contributionTariffs' => [[
-                'code' => 'default',
-                'withinLimitBps' => self::LEGACY_CONTRIBUTION_RATE_PERCENT * 100,
-                'aboveLimitBps' => self::LEGACY_CONTRIBUTION_RATE_PERCENT * 100,
-            ]],
-        ]);
-    }
 }

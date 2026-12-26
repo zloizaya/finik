@@ -241,7 +241,7 @@ export function PayrollEmployeeHistoryPage() {
                   data-qa={`payroll-history-total-${total.currency}`}
                 >
                   <Text variant="caption-2" color="secondary">
-                    {total.currency} · начислено
+                    {total.currency} · к выплате (net)
                   </Text>
                   <Text variant="subheader-2">
                     {formatKopecks(total.accrued, total.currency)}

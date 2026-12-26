@@ -34,6 +34,7 @@ use Throwable;
 use function is_array;
 use function is_int;
 use function is_string;
+use function in_array;
 use function max;
 use function preg_match;
 
@@ -58,7 +59,7 @@ final readonly class PayrollSnapshotRecalculator
         PayrollYearToDate $priorYtd,
         ?int $policyId,
     ): ?PayrollCalculationResult {
-        if (($breakdown['salarySemantics'] ?? null) === 'net') {
+        if (in_array($breakdown['salarySemantics'] ?? null, ['net', 'gross'], true)) {
             return null;
         }
 

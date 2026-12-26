@@ -1116,7 +1116,7 @@ final class ReportService implements ReportServiceInterface
 
 
     /**
-     * Отчёт по ФОТ за период: расчётный гросс (gross), начислено на руки (net),
+     * Отчёт по ФОТ за период: начислено до НДФЛ (gross), сумма после НДФЛ (net),
      * НДФЛ, страховые взносы, удержания после НДФЛ (deduction), к выплате (payable),
      * ИТОГО (total = net + НДФЛ + взносы) и полная стоимость ФОТ (totalCost = gross + взносы).
      *
