@@ -7,7 +7,7 @@
  */
 
 import { useState } from 'react';
-import { Button, Checkbox, Select, Text } from '@gravity-ui/uikit';
+import { Button, Checkbox, NumberInput, Select, Text } from '@gravity-ui/uikit';
 import { useSettingsQuery, useUpdateSettingMutation } from '../../settings/api/settings-api';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { ErrorState, SectionLoader } from '../../../shared/ui';
@@ -25,9 +25,29 @@ const KEYS = {
   paymentWeekday: 'payroll.default_payment_weekday',
 } as const;
 
+const WEEKDAY_OPTIONS = [
+  { value: '1', content: 'Понедельник' },
+  { value: '2', content: 'Вторник' },
+  { value: '3', content: 'Среда' },
+  { value: '4', content: 'Четверг' },
+  { value: '5', content: 'Пятница' },
+  { value: '6', content: 'Суббота' },
+  { value: '7', content: 'Воскресенье' },
+];
+
 function settingValue(settings: Setting[], key: string, fallback: string): string {
   const raw = settings.find((item) => item.key === key)?.value;
   return raw === undefined ? fallback : String(raw);
+}
+
+function settingNumber(settings: Setting[], key: string, fallback: number): number | null {
+  const value = Number(settingValue(settings, key, String(fallback)));
+  return Number.isFinite(value) ? value : null;
+}
+
+function weekdayValue(settings: Setting[], fallback: number): string {
+  const value = Number(settingValue(settings, KEYS.paymentWeekday, String(fallback)));
+  return value >= 1 && value <= 7 ? String(value) : String(fallback);
 }
 
 export function PayrollSettingsTab() {
@@ -60,34 +80,53 @@ function PayrollSettingsForm({ settings }: { settings: Setting[] }) {
       ? initialFrequency
       : 'monthly',
   );
-  const [paymentDay, setPaymentDay] = useState(settingValue(settings, KEYS.paymentDay, '10'));
-  const [paymentDay2, setPaymentDay2] = useState(settingValue(settings, KEYS.paymentDay2, '25'));
-  const [paymentWeekday, setPaymentWeekday] = useState(
-    settingValue(settings, KEYS.paymentWeekday, '5'),
+  const [paymentDay, setPaymentDay] = useState<number | null>(() =>
+    settingNumber(settings, KEYS.paymentDay, 10),
+  );
+  const [paymentDay2, setPaymentDay2] = useState<number | null>(() =>
+    settingNumber(settings, KEYS.paymentDay2, 25),
+  );
+  const [paymentWeekday, setPaymentWeekday] = useState(() =>
+    weekdayValue(settings, 5),
   );
 
   const save = async (): Promise<void> => {
-    const day = Number(paymentDay);
-    const day2 = Number(paymentDay2);
+    const day = paymentDay;
+    const day2 = paymentDay2;
     const weekday = Number(paymentWeekday);
-    if (!Number.isInteger(day) || day < 1 || day > 31) {
-      notifyError('Некорректный день выплаты', 'День выплаты должен быть от 1 до 31');
+    if (day === null || !Number.isInteger(day) || day < 1 || day > 31) {
+      notifyError('Некорректный день выплаты', 'Укажите число месяца от 1 до 31');
       return;
     }
-    if (payoutFrequency === 'twice_monthly' && (!Number.isInteger(day2) || day2 < 1 || day2 > 31 || day2 === day)) {
-      notifyError('Некорректный второй день выплаты', 'Укажите число от 1 до 31, отличное от первого дня');
+    if (
+      payoutFrequency === 'twice_monthly' &&
+      (day2 === null || !Number.isInteger(day2) || day2 < 1 || day2 > 31 || day2 === day)
+    ) {
+      notifyError(
+        'Некорректный второй день выплаты',
+        'Укажите число от 1 до 31, отличное от первого дня',
+      );
       return;
     }
-    if (payoutFrequency === 'weekly' && (!Number.isInteger(weekday) || weekday < 1 || weekday > 7)) {
-      notifyError('Некорректный день недели', 'Укажите число от 1 (понедельник) до 7 (воскресенье)');
+    if (
+      payoutFrequency === 'weekly' &&
+      (!Number.isInteger(weekday) || weekday < 1 || weekday > 7)
+    ) {
+      notifyError('Некорректный день недели', 'Выберите день недели из списка');
       return;
     }
     try {
-      await updateMutation.mutateAsync({ key: KEYS.amountDisplay, value: amountGross ? 'gross' : 'net' });
+      await updateMutation.mutateAsync({
+        key: KEYS.amountDisplay,
+        value: amountGross ? 'gross' : 'net',
+      });
       await updateMutation.mutateAsync({ key: KEYS.ndflPayer, value: ndflPayer });
       await updateMutation.mutateAsync({ key: KEYS.payoutFrequency, value: payoutFrequency });
       await updateMutation.mutateAsync({ key: KEYS.paymentDay, value: day });
-      await updateMutation.mutateAsync({ key: KEYS.paymentDay2, value: day2 });
+      await updateMutation.mutateAsync({
+        key: KEYS.paymentDay2,
+        value: day2 ?? day,
+      });
       await updateMutation.mutateAsync({ key: KEYS.paymentWeekday, value: weekday });
       notifySuccess('Настройки зарплаты сохранены');
     } catch (error) {
@@ -103,87 +142,102 @@ function PayrollSettingsForm({ settings }: { settings: Setting[] }) {
       <div className={styles.card}>
         <Text variant="subheader-2">Отображение сумм в начислениях</Text>
         <Text color="secondary">
-          Переключает колонки «Начислено» и «К выплате» в таблице начислений между grossAmount и
-          netAmount. Тот же переключатель доступен на странице «Зарплата → Начисления».
+          Выберите, какие суммы показывать в колонках «Начислено» и «К выплате» на странице
+          «Зарплата → Начисления». Переключатель также доступен прямо в таблице начислений.
         </Text>
         <Checkbox
           checked={amountGross}
           onUpdate={setAmountGross}
           qa="payroll-settings-amount-gross"
         >
-          Показывать grossAmount (с НДФЛ); иначе — netAmount (на руки)
+          Показывать суммы до удержания НДФЛ (gross); иначе — суммы на руки (net)
         </Checkbox>
       </div>
 
       <div className={styles.card}>
         <Text variant="subheader-2">Настройки по умолчанию для новых сотрудников</Text>
         <Text color="secondary">
-          Применяются при создании сотрудника. Для уже существующих сотрудников значения задаются в
-          карточке.
+          Эти значения подставляются при создании нового сотрудника. Для уже существующих
+          сотрудников параметры можно изменить в карточке сотрудника.
         </Text>
         <div className={styles.grid}>
-          <div className={styles.field}>
-            <span className={styles.label}>Плательщик НДФЛ</span>
-            <Select
-              width="max"
-              value={[ndflPayer]}
-              options={(Object.keys(NDFL_PAYER_LABEL) as NdflPayer[]).map((value) => ({
-                value,
-                content: NDFL_PAYER_LABEL[value],
-              }))}
-              onUpdate={(values) => setNdflPayer((values[0] ?? 'company') as NdflPayer)}
-              qa="payroll-settings-ndfl-payer"
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.label}>Периодичность выплат</span>
-            <Select
-              width="max"
-              value={[payoutFrequency]}
-              options={(Object.keys(PAYOUT_FREQUENCY_LABEL) as PayoutFrequency[]).map((value) => ({
-                value,
-                content: PAYOUT_FREQUENCY_LABEL[value],
-              }))}
-              onUpdate={(values) =>
-                setPayoutFrequency((values[0] ?? 'monthly') as PayoutFrequency)
-              }
-              qa="payroll-settings-payout-frequency"
-            />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.label}>День выплаты (1–31)</span>
-            <input
-              className={styles.input}
+          <Select
+            label="Кто платит НДФЛ по умолчанию"
+            width="max"
+            value={[ndflPayer]}
+            options={(Object.keys(NDFL_PAYER_LABEL) as NdflPayer[]).map((value) => ({
+              value,
+              content: NDFL_PAYER_LABEL[value],
+            }))}
+            onUpdate={(values) => setNdflPayer((values[0] ?? 'company') as NdflPayer)}
+            qa="payroll-settings-ndfl-payer"
+          />
+          <Select
+            label="Периодичность выплат по умолчанию"
+            width="max"
+            value={[payoutFrequency]}
+            options={(Object.keys(PAYOUT_FREQUENCY_LABEL) as PayoutFrequency[]).map((value) => ({
+              value,
+              content: PAYOUT_FREQUENCY_LABEL[value],
+            }))}
+            onUpdate={(values) =>
+              setPayoutFrequency((values[0] ?? 'monthly') as PayoutFrequency)
+            }
+            qa="payroll-settings-payout-frequency"
+          />
+          {payoutFrequency === 'twice_monthly' ? (
+            <>
+              <NumberInput
+                label="Первый день месяца"
+                value={paymentDay}
+                onUpdate={setPaymentDay}
+                min={1}
+                max={31}
+                step={1}
+                allowDecimal={false}
+                qa="payroll-settings-payment-day"
+              />
+              <NumberInput
+                label="Второй день месяца"
+                value={paymentDay2}
+                onUpdate={setPaymentDay2}
+                min={1}
+                max={31}
+                step={1}
+                allowDecimal={false}
+                qa="payroll-settings-payment-day2"
+              />
+            </>
+          ) : null}
+          {payoutFrequency === 'monthly' ? (
+            <NumberInput
+              label="День выплаты (число месяца)"
               value={paymentDay}
-              onChange={(event) => setPaymentDay(event.target.value)}
-              inputMode="numeric"
-              aria-label="День выплаты по умолчанию"
-              data-qa="payroll-settings-payment-day"
+              onUpdate={setPaymentDay}
+              min={1}
+              max={31}
+              step={1}
+              allowDecimal={false}
+              qa="payroll-settings-payment-day"
             />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.label}>Второй день выплаты (для выплат 2 раза в месяц)</span>
-            <input
-              className={styles.input}
-              value={paymentDay2}
-              onChange={(event) => setPaymentDay2(event.target.value)}
-              inputMode="numeric"
-              aria-label="Второй день выплаты по умолчанию"
-              data-qa="payroll-settings-payment-day2"
+          ) : null}
+          {payoutFrequency === 'weekly' ? (
+            <Select
+              label="День недели выплаты"
+              width="max"
+              value={[paymentWeekday]}
+              options={WEEKDAY_OPTIONS}
+              onUpdate={(values) => setPaymentWeekday(values[0] ?? '5')}
+              qa="payroll-settings-payment-weekday"
             />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.label}>День недели (1=пн … 7=вс, для еженедельных выплат)</span>
-            <input
-              className={styles.input}
-              value={paymentWeekday}
-              onChange={(event) => setPaymentWeekday(event.target.value)}
-              inputMode="numeric"
-              aria-label="День недели выплаты по умолчанию"
-              data-qa="payroll-settings-payment-weekday"
-            />
-          </div>
+          ) : null}
         </div>
+        <Text color="secondary">
+          Если НДФЛ удерживает компания, она рассчитывает и перечисляет налог и включает доход в
+          отчётность 6-НДФЛ/2-НДФЛ. Если сотрудник платит НДФЛ самостоятельно, компания не
+          удерживает налог, выплачивает сумму полностью и не включает доход в отчётность;
+          страховые взносы при этом начисляются как обычно.
+        </Text>
       </div>
 
       <div>

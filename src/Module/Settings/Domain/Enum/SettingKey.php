@@ -131,12 +131,12 @@ enum SettingKey: string
             self::DividendSafeRatio => 'Безопасная доля дивидендов',
             self::PaymentExecutionDefaultChannel => 'Канал передачи платежей по умолчанию',
             self::OneCWebhookUrl => 'URL вебхука 1С',
-            self::PayrollAmountDisplay => 'ФОТ: отображать суммы (gross/net)',
-            self::PayrollDefaultNdflPayer => 'ФОТ: плательщик НДФЛ по умолчанию',
-            self::PayrollDefaultPayoutFrequency => 'ФОТ: периодичность выплат по умолчанию',
-            self::PayrollDefaultPaymentDay => 'ФОТ: день выплаты по умолчанию',
-            self::PayrollDefaultPaymentDay2 => 'ФОТ: второй день выплаты по умолчанию',
-            self::PayrollDefaultPaymentWeekday => 'ФОТ: день недели выплаты по умолчанию',
+            self::PayrollAmountDisplay => 'Суммы в начислениях ФОТ',
+            self::PayrollDefaultNdflPayer => 'Плательщик НДФЛ по умолчанию',
+            self::PayrollDefaultPayoutFrequency => 'Периодичность выплат по умолчанию',
+            self::PayrollDefaultPaymentDay => 'День выплаты по умолчанию',
+            self::PayrollDefaultPaymentDay2 => 'Второй день выплаты по умолчанию',
+            self::PayrollDefaultPaymentWeekday => 'День недели выплаты по умолчанию',
         };
     }
 
