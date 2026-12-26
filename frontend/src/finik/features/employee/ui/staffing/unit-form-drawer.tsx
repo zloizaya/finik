@@ -9,14 +9,14 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
-import { Button, Icon, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Icon, Select, TextInput } from '@gravity-ui/uikit';
 import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Xmark } from '@gravity-ui/icons';
 import { DatePicker } from '@gravity-ui/date-components';
 import { ApiError } from '../../../../shared/api/http-client';
 import { errorToMessage } from '../../../../shared/lib/form';
 import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../../shared/lib/date';
-import { parseRublesInput } from '../../../../shared/lib/money';
+import { asKopecks, formatKopecks, parseRublesInput } from '../../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../../shared/lib/toasts';
 import { MoneyInput } from '../../../../shared/ui';
 import type { StaffPosition, StaffUnit, StaffUnitPayload } from '../../api/staffing-api';
@@ -37,6 +37,8 @@ import {
   salaryInputFromKopecks,
 } from '../../lib/staffing-view-model';
 import { StaffingEmployeeSelect } from './staffing-employee-select';
+import { useEmployeeContractsQuery } from '../../api/employee-hr-api';
+import { useEmployeeQuery, useUpdateEmployeeMutation } from '../../../payroll/api/payroll-api';
 import styles from './staffing.module.css';
 
 export interface UnitFormDrawerProps {
@@ -121,7 +123,9 @@ export function UnitFormDrawer({
   });
   const createMutation = useCreateStaffUnitMutation();
   const updateMutation = useUpdateStaffUnitMutation();
-  const saving = createMutation.isPending || updateMutation.isPending;
+  const updateEmployeeMutation = useUpdateEmployeeMutation();
+  const saving =
+    createMutation.isPending || updateMutation.isPending || updateEmployeeMutation.isPending;
 
   const positionIdValue = useWatch({ control: form.control, name: 'positionId' }) ?? '';
   const employeeIdValue = useWatch({ control: form.control, name: 'employeeId' }) ?? 'vacancy';
@@ -129,6 +133,31 @@ export function UnitFormDrawer({
   const rateValue = useWatch({ control: form.control, name: 'rate' }) ?? '';
   const salaryValue = useWatch({ control: form.control, name: 'salary' }) ?? '';
   const errors = form.formState.errors;
+  const [syncSalary, setSyncSalary] = useState(false);
+
+  const selectedEmployeeId =
+    employeeIdValue !== '' && employeeIdValue !== 'vacancy' ? Number(employeeIdValue) : null;
+  const employeeQuery = useEmployeeQuery(selectedEmployeeId);
+  const contractsQuery = useEmployeeContractsQuery(
+    selectedEmployeeId ?? 0,
+    open && selectedEmployeeId !== null,
+  );
+  const activeMainContract = useMemo(
+    () =>
+      (contractsQuery.data ?? []).find(
+        (contract) => contract.type === 'main' && contract.status === 'active',
+      ) ?? null,
+    [contractsQuery.data],
+  );
+  const payrollSalary = activeMainContract?.salaryKopecks ?? employeeQuery.data?.salary ?? null;
+  const salaryCurrency = employeeQuery.data?.currency ?? 'RUB';
+  const salarySource = activeMainContract ? 'активный основной договор' : 'карточка сотрудника';
+  const parsedUnitSalary = parseRublesInput(salaryValue);
+  const salaryMismatch =
+    selectedEmployeeId !== null &&
+    payrollSalary !== null &&
+    parsedUnitSalary !== null &&
+    parsedUnitSalary !== payrollSalary;
 
   useEffect(() => {
     if (open) {
@@ -203,6 +232,11 @@ export function UnitFormDrawer({
     };
 
     try {
+      const shouldSyncSalary =
+        syncSalary &&
+        salaryMismatch &&
+        selectedEmployeeId !== null &&
+        parsedUnitSalary !== null;
       if (unit) {
         await updateMutation.mutateAsync({ id: unit.id, payload });
         notifySuccess('Штатная единица обновлена', values.startDate);
@@ -210,7 +244,18 @@ export function UnitFormDrawer({
         await createMutation.mutateAsync(payload);
         notifySuccess('Штатная единица добавлена', values.startDate);
       }
+      if (shouldSyncSalary) {
+        await updateEmployeeMutation.mutateAsync({
+          id: selectedEmployeeId,
+          payload: { salary: parsedUnitSalary },
+        });
+        notifySuccess(
+          'Оклад сотрудника синхронизирован',
+          'Оклад в карточке и основном договоре обновлён',
+        );
+      }
       setPositionSearch('');
+      setSyncSalary(false);
       onClose();
     } catch (error) {
       if (isEmployeeAlreadyAssignedError(error)) {
@@ -244,6 +289,7 @@ export function UnitFormDrawer({
   const close = (): void => {
     if (!saving) {
       setPositionSearch('');
+      setSyncSalary(false);
       onClose();
     }
   };
@@ -330,7 +376,10 @@ export function UnitFormDrawer({
 
             <StaffingEmployeeSelect
               value={employeeIdValue}
-              onChange={(value) => setField('employeeId', value)}
+              onChange={(value) => {
+                setField('employeeId', value);
+                setSyncSalary(false);
+              }}
               label="Сотрудник"
               placeholder="Выберите сотрудника или вакансию"
               vacancyOptionLabel="Вакансия"
@@ -379,17 +428,45 @@ export function UnitFormDrawer({
               ) : null}
             </div>
 
-            <MoneyInput
-              label="Оклад *"
-              value={salaryValue}
-              onUpdate={(value) => setField('salary', value)}
-              onBlur={blurField('salary')}
-              validationState={errors.salary ? 'invalid' : undefined}
-              errorMessage={errors.salary?.message}
-              formatThousands
-              align="end"
-              qa="staffing-unit-salary"
-            />
+            <div className={styles.fieldStack}>
+              <MoneyInput
+                label="Оклад *"
+                value={salaryValue}
+                onUpdate={(value) => setField('salary', value)}
+                onBlur={blurField('salary')}
+                validationState={errors.salary ? 'invalid' : undefined}
+                errorMessage={errors.salary?.message}
+                formatThousands
+                align="end"
+                qa="staffing-unit-salary"
+              />
+              {selectedEmployeeId !== null && payrollSalary !== null ? (
+                <span className={styles.fieldHint} data-qa="staffing-unit-payroll-salary">
+                  Оклад для расчёта ФОТ: {formatKopecks(asKopecks(payrollSalary), salaryCurrency)} (источник:{' '}
+                  {salarySource})
+                </span>
+              ) : null}
+            </div>
+            {salaryMismatch && parsedUnitSalary !== null && payrollSalary !== null ? (
+              <div className={styles.salaryNotice} role="status" data-qa="staffing-unit-salary-mismatch">
+                <span className={styles.salaryNoticeTitle}>
+                  Оклад штатной единицы отличается от оклада для расчёта ФОТ
+                </span>
+                <span>
+                  В штатной единице указан {formatKopecks(asKopecks(parsedUnitSalary), salaryCurrency)}, а для
+                  расчёта ФОТ используется {formatKopecks(asKopecks(payrollSalary), salaryCurrency)} (источник:{' '}
+                  {salarySource}). Оклад штатной единицы сам по себе не участвует в расчёте ФОТ.
+                </span>
+                <Checkbox
+                  checked={syncSalary}
+                  onUpdate={setSyncSalary}
+                  qa="staffing-unit-sync-salary"
+                >
+                  Синхронизировать оклад сотрудника и активного основного договора с окладом штатной
+                  единицы
+                </Checkbox>
+              </div>
+            ) : null}
           </div>
 
           <footer className={styles.drawerFooter}>

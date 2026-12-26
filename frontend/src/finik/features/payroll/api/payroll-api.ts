@@ -149,7 +149,10 @@ export function useUpdateEmployeeMutation() {
   return useMutation({
     mutationFn: ({ id, payload }: { id: number; payload: Record<string, unknown> }) =>
       apiRequest<Employee>(`/employees/${id}`, { method: 'PATCH', body: payload }),
-    onSuccess: () => invalidatePayroll(queryClient),
+    onSuccess: () => {
+      invalidatePayroll(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ['employee-contracts'] });
+    },
   });
 }
 
@@ -1129,7 +1132,7 @@ function invalidateStage8(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.transactionsAll });
   void queryClient.invalidateQueries({ queryKey: qk.reports });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
-    void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
   void queryClient.invalidateQueries({ queryKey: ['payroll-employee-history'] });
 }
 
@@ -1146,7 +1149,7 @@ function invalidatePayroll(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.employeeRoot });
   void queryClient.invalidateQueries({ queryKey: qk.payroll });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
-    void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
   void queryClient.invalidateQueries({ queryKey: ['payroll-employee-history'] });
 }
 

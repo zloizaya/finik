@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   roles: ['admin'] as string[],
   permissions: [] as string[],
   useEmployeeQuery: vi.fn(),
+  useEmployeeContractsQuery: vi.fn(),
   useAuditLogsQuery: vi.fn(),
   useAbsencesQuery: vi.fn(),
 }));
@@ -42,6 +43,15 @@ vi.mock('../../features/payroll/ui/sick-leaves-panel', () => ({
 
 vi.mock('../../features/absences/api/absences-api', () => ({
   useAbsencesQuery: mocks.useAbsencesQuery,
+}));
+
+vi.mock('../../features/employee/api/employee-hr-api', () => ({
+  useEmployeeContractsQuery: mocks.useEmployeeContractsQuery,
+  useEmployeeDocumentsQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useDocumentKindsQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useEmployeeOrdersQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useEmployeeHistoryQuery: () => ({ data: [], isLoading: false, isError: false, refetch: vi.fn() }),
+  useEmployeeProfileQuery: () => ({ data: null, isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 
 vi.mock('../../features/payroll/ui/employee-form-modal', () => ({
@@ -109,9 +119,11 @@ describe('EmployeeDetailPage', () => {
     mocks.permissions = [];
     window.location.hash = '#/employees/7';
     mocks.useEmployeeQuery.mockReset();
+    mocks.useEmployeeContractsQuery.mockReset();
     mocks.useAuditLogsQuery.mockReset();
     mocks.useAbsencesQuery.mockReset();
     mocks.useEmployeeQuery.mockReturnValue(employeeQuery(EMPLOYEE));
+    mocks.useEmployeeContractsQuery.mockReturnValue({ data: [], isLoading: false, isError: false, isFetching: false, error: null, refetch: vi.fn() });
     mocks.useAuditLogsQuery.mockReturnValue(auditQuery());
     mocks.useAbsencesQuery.mockReturnValue({
       data: [],
@@ -132,7 +144,8 @@ describe('EmployeeDetailPage', () => {
     expect(screen.getByText('ivanov@example.com')).toBeInTheDocument();
     expect(screen.getByText('Петров Пётр Петрович')).toBeInTheDocument();
     expect(screen.getByText('Ежемесячно')).toBeInTheDocument();
-    expect(screen.getByText(/10.000,00/)).toBeInTheDocument();
+    expect(screen.getAllByText(/10.000,00/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/карточка сотрудника/)).toBeInTheDocument();
     expect(screen.getByText('Изменений пока нет')).toBeInTheDocument();
 
     await waitFor(() => {

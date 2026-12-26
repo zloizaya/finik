@@ -143,6 +143,12 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             </div>
           ) : null}
         </div>
+        {breakdown.salarySource?.type === 'contract' ? (
+          <PayrollNotice tone="info" title="Оклад берётся из трудовых договоров">
+            Изменение оклада в карточке сотрудника синхронизирует оклад активного основного
+            договора. Дополнительные договоры учитываются отдельно.
+          </PayrollNotice>
+        ) : null}
         {breakdown.salarySource?.contracts?.length ? (
           <ul className={styles.list}>
             {breakdown.salarySource.contracts.map((contract) => (

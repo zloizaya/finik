@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   roles: ['admin'] as string[],
   useUsersQuery: vi.fn(),
   useAllEmployeesQuery: vi.fn(),
+  useEmployeeContractsQuery: vi.fn(),
   updateUser: vi.fn(),
   notifySuccess: vi.fn(),
   notifyError: vi.fn(),
@@ -32,11 +33,16 @@ vi.mock('../../auth/api/auth-api', () => ({
 vi.mock('../api/payroll-api', () => ({
   useCreateEmployeeMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateEmployeeMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useRecalculatePayrollMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateEmployeeUserMutation: () => ({
     mutateAsync: mocks.updateUser,
     isPending: false,
   }),
   useAllEmployeesQuery: mocks.useAllEmployeesQuery,
+}));
+
+vi.mock('../../employee/api/employee-hr-api', () => ({
+  useEmployeeContractsQuery: mocks.useEmployeeContractsQuery,
 }));
 
 vi.mock('../../../shared/lib/toasts', () => ({
@@ -128,6 +134,7 @@ describe('EmployeeFormModal user mapping', () => {
     mocks.roles = ['admin'];
     mocks.useUsersQuery.mockReset();
     mocks.useAllEmployeesQuery.mockReset();
+    mocks.useEmployeeContractsQuery.mockReset();
     mocks.updateUser.mockReset();
     mocks.notifySuccess.mockReset();
     mocks.notifyError.mockReset();
@@ -135,6 +142,39 @@ describe('EmployeeFormModal user mapping', () => {
     mocks.useAllEmployeesQuery.mockReturnValue(
       queryResult([employee({ id: 8, userId: 2, userName: 'Занятый Пётр' })]),
     );
+    mocks.useEmployeeContractsQuery.mockReturnValue(queryResult([]));
+  });
+
+  it('warns when the active main contract salary differs from the employee card', () => {
+    mocks.useEmployeeContractsQuery.mockReturnValue(
+      queryResult([
+        {
+          id: 1,
+          employeeId: 7,
+          number: 'ТД-001',
+          type: 'main',
+          typeLabel: 'Основной',
+          signedAt: null,
+          startDate: '2025-01-01',
+          endDate: null,
+          position: 'Менеджер',
+          salaryKopecks: 1200000,
+          probationMonths: 0,
+          status: 'active',
+          statusLabel: 'Действует',
+          terminationDate: null,
+          terminationReason: null,
+          orderId: null,
+        },
+      ]),
+    );
+
+    renderWithProviders(
+      <EmployeeFormModal open employee={employee()} onClose={vi.fn()} />,
+    );
+
+    expect(screen.getByText('Оклад в карточке отличается от основного договора')).toBeInTheDocument();
+    expect(screen.getByText(/Сейчас для расчёта ФОТ используется оклад основного договора/)).toBeInTheDocument();
   });
 
   it('renders employee form as right-side offcanvas', () => {
