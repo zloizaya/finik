@@ -30,7 +30,7 @@ export function buildEmployeeFormSchema(currentEmployeeId?: number) {
         .refine((value) => {
           const parsed = parseRublesInput(value);
           return parsed !== null && parsed > 0;
-        }, 'Укажите оклад (на руки) больше нуля'),
+        }, 'Укажите оклад (гросс, до удержания НДФЛ) больше нуля'),
       currency: z
         .string()
         .trim()

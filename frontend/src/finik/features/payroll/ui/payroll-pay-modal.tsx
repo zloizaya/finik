@@ -138,7 +138,7 @@ export function PayrollPayModal({ open, payment, onClose }: PayrollPayModalProps
           <div className={styles.stack}>
             <p className={styles.hint}>
               {payment
-                ? `${payment.employeeName} · ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} · начислено на руки ${formatKopecks(payment.netAmount, payment.currency)} · остаток к выплате ${formatKopecks(remainingToPay(payment), payment.currency)} · сумма может включать погашение прежней задолженности сотрудника`
+                ? `${payment.employeeName} · ${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} · начислено (гросс) ${formatKopecks(payment.grossAmount, payment.currency)}, к выплате ${formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)} · остаток к выплате ${formatKopecks(remainingToPay(payment), payment.currency)} · сумма может включать погашение прежней задолженности сотрудника`
                 : '—'}
             </p>
             <div className={styles.field}>

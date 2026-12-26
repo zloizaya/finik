@@ -76,7 +76,7 @@ export function EmploymentContractsPanel({ employeeId }: { employeeId: number })
           </select>
           <input aria-label="Дата начала" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
           <input aria-label="Должность" placeholder="Должность" value={position} onChange={(e) => setPosition(e.target.value)} required />
-          <input aria-label="Оклад (на руки)" placeholder="Оклад на руки, ₽" inputMode="decimal" value={salary} onChange={(e) => setSalary(e.target.value)} required />
+          <input aria-label="Оклад (гросс)" placeholder="Оклад гросс, ₽" inputMode="decimal" value={salary} onChange={(e) => setSalary(e.target.value)} required />
           <Button type="submit" view="action" loading={createMutation.isPending}>Добавить договор</Button>
         </form>
       ) : null}

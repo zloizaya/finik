@@ -14,6 +14,7 @@ import { formatKopecks } from '../../../shared/lib/money';
 
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../../shared/lib/use-hash-filters';
 import { usePayrollReportQuery } from '../../reports/api/report-api';
+import { usePayrollAmountDisplayMode, type PayrollAmountDisplayMode } from '../lib/amount-display';
 import { LegalEntitySelect } from '../../legal-entity/ui/legal-entity-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useCurrencyCodesQuery } from '../../currency/api/currencies-api';
@@ -81,7 +82,7 @@ const PERIOD_OPTIONS: Array<{ value: ReportRangeKey; label: string }> = [
 function parseReportFilters(params: URLSearchParams): ReportFilters {
   const range = params.get('reportRange');
   const sortParam = params.get('reportSort') ?? DEFAULT_REPORT_FILTERS.reportSort;
-  // Старые ссылки с сортировкой по гроссу теперь сортируют «Начислено» (на руки).
+  // Старые ссылки с сортировкой по гроссу сортируют «Начислено» (гросс).
   const sortRaw = sortParam === 'gross' ? 'net' : sortParam;
   const pageRaw = Number(params.get('reportPage'));
   const perPageRaw = Number(params.get('reportPerPage'));
@@ -132,13 +133,18 @@ export function reportRangeValues(key: ReportRangeKey, now = new Date()): { from
   };
 }
 
-function sortReportRows(rows: PayrollReportRow[], sort: string, order: SortOrder): PayrollReportRow[] {
+function sortReportRows(
+  rows: PayrollReportRow[],
+  sort: string,
+  order: SortOrder,
+  displayMode: PayrollAmountDisplayMode,
+): PayrollReportRow[] {
   const factor = order === 'asc' ? 1 : -1;
   return [...rows].sort((left, right) => {
     let result = 0;
     switch (sort) {
       case 'net':
-        result = left.net - right.net;
+        result = left.gross - right.gross;
         break;
       case 'ndfl':
         result = left.ndfl - right.ndfl;
@@ -150,7 +156,7 @@ function sortReportRows(rows: PayrollReportRow[], sort: string, order: SortOrder
         result = left.total - right.total;
         break;
       case 'payable':
-        result = left.payable - right.payable;
+        result = (displayMode === 'gross' ? left.gross : left.payable) - (displayMode === 'gross' ? right.gross : right.payable);
         break;
       case 'payments':
         result = left.payments - right.payments;
@@ -176,6 +182,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
     baseCurrency,
   });
   const currenciesQuery = useCurrencyCodesQuery();
+  const displayMode = usePayrollAmountDisplayMode();
   const currencyOptions = [
     { value: '', content: 'Валюта по умолчанию' },
     ...(currenciesQuery.data ?? []).map((currency) => ({
@@ -185,8 +192,8 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
   ];
 
   const rows = useMemo(
-    () => sortReportRows(reportQuery.data?.byEmployee ?? [], filters.reportSort, filters.reportOrder),
-    [filters.reportOrder, filters.reportSort, reportQuery.data?.byEmployee],
+    () => sortReportRows(reportQuery.data?.byEmployee ?? [], filters.reportSort, filters.reportOrder, displayMode),
+    [displayMode, filters.reportOrder, filters.reportSort, reportQuery.data?.byEmployee],
   );
   const total = rows.length;
   const pages = Math.max(1, Math.ceil(total / filters.reportPerPage));
@@ -238,7 +245,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
       align: 'end',
       sortField: 'net',
       render: (row) => (
-        <MoneyOrEmpty value={row.net} currency={reportQuery.data?.baseCurrency} />
+        <MoneyOrEmpty value={row.gross} currency={reportQuery.data?.baseCurrency} />
       ),
     },
     {
@@ -270,11 +277,14 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
     },
     {
       key: 'payable',
-      label: 'К выплате',
+      label: `К выплате (${displayMode})`,
       align: 'end',
       sortField: 'payable',
       render: (row) => (
-        <MoneyOrEmpty value={row.payable} currency={reportQuery.data?.baseCurrency} />
+        <MoneyOrEmpty
+          value={displayMode === 'gross' ? row.gross : row.payable}
+          currency={reportQuery.data?.baseCurrency}
+        />
       ),
     },
     {
@@ -385,9 +395,9 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-gross">
               <span className={styles.kpiLabel}>Начислено</span>
               <span className={styles.kpiValue}>
-                <MoneyOrEmpty value={report.net} currency={report.baseCurrency} />
+                <MoneyOrEmpty value={report.gross} currency={report.baseCurrency} />
               </span>
-              <span className={styles.kpiHint}>На руки · начислений: {report.paymentsCount}</span>
+              <span className={styles.kpiHint}>До удержания НДФЛ · начислений: {report.paymentsCount}</span>
             </div>
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-ndfl">
               <span className={styles.kpiLabel}>НДФЛ</span>
@@ -404,18 +414,25 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
               <span className={styles.kpiHint}>Страховые взносы работодателя</span>
             </div>
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-net">
-              <span className={styles.kpiLabel}>К выплате</span>
+              <span className={styles.kpiLabel}>К выплате ({displayMode})</span>
               <span className={`${styles.kpiValue} ${styles.kpiValueAccent}`}>
-                <MoneyOrEmpty value={report.payable} currency={report.baseCurrency} />
+                <MoneyOrEmpty
+                  value={displayMode === 'gross' ? report.gross : report.payable}
+                  currency={report.baseCurrency}
+                />
               </span>
-              <span className={styles.kpiHint}>С учётом всех удержаний</span>
+              <span className={styles.kpiHint}>
+                {displayMode === 'gross'
+                  ? 'Сумма до удержания НДФЛ'
+                  : 'С учётом НДФЛ и всех удержаний'}
+              </span>
             </div>
             <div className={styles.kpiCard} data-qa="payroll-report-kpi-total-cost">
               <span className={styles.kpiLabel}>ИТОГО</span>
               <span className={styles.kpiValue}>
                 <MoneyOrEmpty value={report.total} currency={report.baseCurrency} />
               </span>
-              <span className={styles.kpiHint}>На руки + НДФЛ + взносы</span>
+              <span className={styles.kpiHint}>Начислено (гросс) + взносы</span>
             </div>
           </div>
 
@@ -457,7 +474,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                   <tr data-qa="payroll-report-totals-row">
                     <td>Итого</td>
                     <td className={styles.right}>
-                      <MoneyOrEmpty value={report.net} currency={report.baseCurrency} />
+                      <MoneyOrEmpty value={report.gross} currency={report.baseCurrency} />
                     </td>
                     <td className={styles.right}>
                       <MoneyOrEmpty value={report.ndfl} currency={report.baseCurrency} />
@@ -469,7 +486,10 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                       <MoneyOrEmpty value={report.total} currency={report.baseCurrency} />
                     </td>
                     <td className={styles.right}>
-                      <MoneyOrEmpty value={report.payable} currency={report.baseCurrency} />
+                      <MoneyOrEmpty
+                        value={displayMode === 'gross' ? report.gross : report.payable}
+                        currency={report.baseCurrency}
+                      />
                     </td>
                     <td className={styles.right}>
                       <span className={styles.numeric}>{report.paymentsCount}</span>
@@ -486,7 +506,7 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                       <div className={styles.metricBox}>
                         <span className={styles.metricLabel}>Начислено</span>
                         <span className={styles.metricValue}>
-                          <MoneyOrEmpty value={row.net} currency={report.baseCurrency} />
+                          <MoneyOrEmpty value={row.gross} currency={report.baseCurrency} />
                         </span>
                       </div>
                       <div className={styles.metricBox}>
@@ -508,9 +528,12 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                         </span>
                       </div>
                       <div className={styles.metricBox}>
-                        <span className={styles.metricLabel}>К выплате</span>
+                        <span className={styles.metricLabel}>К выплате ({displayMode})</span>
                         <span className={styles.metricValue}>
-                          <MoneyOrEmpty value={row.payable} currency={report.baseCurrency} />
+                          <MoneyOrEmpty
+                            value={displayMode === 'gross' ? row.gross : row.payable}
+                            currency={report.baseCurrency}
+                          />
                         </span>
                       </div>
                     </div>
@@ -524,8 +547,9 @@ export function PayrollReportPanel({ onCalculate }: { onCalculate?: () => void }
                 }
               />
               <div className={styles.hint}>
-                Итого по сотрудникам: {formatKopecks(report.net)} начислено на руки ·{' '}
-                {formatKopecks(report.total)} ИТОГО · {formatKopecks(report.payable)} к выплате
+                Итого по сотрудникам: {formatKopecks(report.gross)} начислено (гросс) ·{' '}
+                {formatKopecks(report.total)} ИТОГО ·{' '}
+                {formatKopecks(displayMode === 'gross' ? report.gross : report.payable)} к выплате ({displayMode})
               </div>
             </>
           )}

@@ -95,7 +95,7 @@ export function PayrollDebtsPanel() {
     },
     {
       id: 'accrued',
-      name: 'Начислено',
+      name: 'К выплате (net)',
       align: 'end',
       width: '13%',
       template: (item) => (
@@ -146,7 +146,7 @@ export function PayrollDebtsPanel() {
         <div>
           <Text variant="header-2">Задолженности перед сотрудниками</Text>
           <Text variant="body-1" color="secondary">
-            Невыплаченные остатки по начислениям, отпускным, пособиям и расчётам при увольнении.
+            Невыплаченные остатки (после НДФЛ и удержаний) по начислениям, отпускным, пособиям и расчётам при увольнении.
           </Text>
         </div>
         <Text variant="body-1" color="secondary">
@@ -162,7 +162,7 @@ export function PayrollDebtsPanel() {
             </Text>
             <Text variant="subheader-2">{formatKopecks(total.remaining, total.currency)}</Text>
             <Text variant="caption-2" color="secondary">
-              Начислено {formatKopecks(total.accrued, total.currency)} · выплачено{' '}
+              К выплате {formatKopecks(total.accrued, total.currency)} · выплачено{' '}
               {formatKopecks(total.paid, total.currency)}
             </Text>
           </div>

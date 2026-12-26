@@ -314,13 +314,13 @@ export interface PayrollReportRow {
   gross: Kopecks;
   ndfl: Kopecks;
   contributions: Kopecks;
-  /** Начислено на руки (до удержаний после НДФЛ). */
+  /** Начислено после НДФЛ (на руки, до исполнительных удержаний). */
   net: Kopecks;
   /** Удержания после НДФЛ (исполнительные документы). */
   deduction: Kopecks;
   /** Итоговая сумма к выплате сотруднику. */
   payable: Kopecks;
-  /** ИТОГО = на руки + НДФЛ + взносы. */
+  /** ИТОГО = начислено (гросс) + взносы. */
   total: Kopecks;
   payments: number;
 }
