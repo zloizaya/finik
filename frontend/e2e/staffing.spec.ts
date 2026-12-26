@@ -242,6 +242,9 @@ test('Штатное расписание: единица — предзапол
 
   await qa(page, 'staffing-unit-employee').click();
   await page.getByRole('option', { name: /Волкова Мария Павловна/ }).click({ force: true });
+  await expect(qa(page, 'staffing-unit-payroll-salary')).toContainText(/80.000,00/);
+  await expect(qa(page, 'staffing-unit-salary-mismatch')).toContainText(/90.000,00/);
+  await expect(qa(page, 'staffing-unit-sync-salary')).toBeVisible();
   await qa(page, 'staffing-unit-submit').click();
   await expect(page.getByText('Штатная единица обновлена')).toBeVisible();
   await expect(qa(page, 'staff-unit-12')).toContainText('Волкова Мария Павловна');

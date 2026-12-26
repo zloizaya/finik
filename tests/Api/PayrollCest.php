@@ -1419,6 +1419,88 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
+    public function salaryChangeSyncsActiveMainContractAndReport(ApiTester $I): void
+    {
+        $admin = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($admin);
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Синхронизация Оклада',
+            'salary' => 6000000,
+            'hireDate' => '2026-12-01',
+            'currency' => 'RUB',
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST("/employees/{$employeeId}/contracts", [
+            'number' => 'ТД-СИНХ-1',
+            'type' => 'main',
+            'startDate' => '2026-12-01',
+            'position' => 'Специалист',
+            'salaryKopecks' => 6000000,
+            'status' => 'active',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $mainContractId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        // Дополнительный договор не должен меняться при синхронизации оклада.
+        $I->sendPOST("/employees/{$employeeId}/contracts", [
+            'number' => 'ТД-СИНХ-2',
+            'type' => 'part_time',
+            'startDate' => '2026-12-01',
+            'position' => 'Специалист',
+            'salaryKopecks' => 500000,
+            'status' => 'draft',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $extraContractId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $payrollId = $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+        $I->sendGET('/payroll/' . $payrollId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['grossAmount' => 6000000, 'ndfl' => 780000, 'netAmount' => 5220000, 'payableAmount' => 5220000]]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/employees/' . $employeeId, ['salary' => 3500000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['salary' => 3500000]]);
+
+        $I->sendGET("/employees/{$employeeId}/contracts");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            ['id' => $mainContractId, 'type' => 'main', 'status' => 'active', 'salaryKopecks' => 3500000],
+            ['id' => $extraContractId, 'type' => 'part_time', 'status' => 'draft', 'salaryKopecks' => 500000],
+        ]]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/payroll/' . $payrollId . '/recalculate');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 3500000,
+            'ndfl' => 455000,
+            'netAmount' => 3045000,
+            'payableAmount' => 3045000,
+            'breakdown' => ['salarySource' => ['type' => 'contract', 'baseMonthlyKopecks' => 3500000]],
+        ]]);
+
+        $I->sendGET('/reports/payroll?from=2026-12-01&to=2026-12-31');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'paymentsCount' => 1,
+            'gross' => 3500000,
+            'net' => 3045000,
+            'payable' => 3045000,
+            'byEmployee' => [[
+                'employeeId' => $employeeId,
+                'gross' => 3500000,
+                'net' => 3045000,
+                'payable' => 3045000,
+            ]],
+        ]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
     /**
      * @param array<string, mixed> $fields
      */

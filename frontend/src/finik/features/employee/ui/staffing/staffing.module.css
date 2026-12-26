@@ -596,6 +596,23 @@
   line-height: 1.35;
 }
 
+.salaryNotice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-warning);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-warning-light);
+  color: var(--g-color-text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.salaryNoticeTitle {
+  font-weight: 600;
+}
+
 .inlineError {
   display: flex;
   align-items: center;

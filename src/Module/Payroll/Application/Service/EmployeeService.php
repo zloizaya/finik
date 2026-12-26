@@ -39,6 +39,7 @@ use App\Module\Payroll\Domain\Exception\EmployeeUserAlreadyMappedException;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -66,6 +67,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly UserRepositoryInterface $userRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
         private readonly ?EventDispatcherInterface $events = null,
+        private readonly ?PayrollContractProviderInterface $contractProvider = null,
     ) {
     }
 
@@ -232,6 +234,10 @@ final class EmployeeService implements EmployeeServiceInterface
         }
 
         $this->employeeRepository->save($employee);
+        $newSalary = $employee->getSalary();
+        if ($oldSalary !== $newSalary) {
+            $this->contractProvider?->syncActiveMainSalary($employee->getId(), $newSalary);
+        }
         $this->auditService->log(
             self::ENTITY_TYPE,
             (string) $employee->getId(),
@@ -241,7 +247,6 @@ final class EmployeeService implements EmployeeServiceInterface
         );
 
         $newPosition = $employee->getPosition();
-        $newSalary = $employee->getSalary();
         $newStatus = $employee->getStatus();
         if ($this->events !== null && ($oldPosition !== $newPosition || $oldSalary !== $newSalary || $oldStatus !== $newStatus)) {
             $this->events->dispatch(new BusinessEvent('employee.updated', [
