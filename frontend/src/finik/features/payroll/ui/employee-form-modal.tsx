@@ -42,7 +42,13 @@ import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { UserViewModal } from '../../users/ui/user-view-modal';
 import { DepartmentSelect } from '../../departments/ui/department-select';
-import type { Employee } from '../../../entities/employee';
+import {
+  NDFL_PAYER_LABEL,
+  PAYOUT_FREQUENCY_LABEL,
+  type Employee,
+  type NdflPayer,
+  type PayoutFrequency,
+} from '../../../entities/employee';
 import type { User } from '../../../entities/user';
 import {
   buildEmployeeFormSchema,
@@ -58,6 +64,10 @@ function fromEmployee(employee?: Employee | null): EmployeeFormValues {
     salary: employee ? kopecksToRubles(employee.salary).toFixed(2).replace('.', ',') : '',
     currency: employee?.currency ?? 'RUB',
     paymentDay: employee ? String(employee.paymentDay) : '',
+    ndflPayer: employee?.ndflPayer ?? 'company',
+    payoutFrequency: employee?.payoutFrequency ?? 'monthly',
+    paymentDay2: employee?.paymentDay2 ? String(employee.paymentDay2) : '',
+    paymentWeekday: employee?.paymentWeekday ? String(employee.paymentWeekday) : '',
     status: employee?.status === 'on_leave' ? 'on_leave' : 'active',
     departmentId: employee?.departmentId ? String(employee.departmentId) : '',
     phone: employee?.phone ?? '',
@@ -244,6 +254,12 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       salary: parseRublesInput(values.salary) ?? 0,
       currency: values.currency.toUpperCase(),
       paymentDay: values.paymentDay.trim() === '' ? 1 : Number(values.paymentDay),
+      ndflPayer: values.ndflPayer,
+      payoutFrequency: values.payoutFrequency,
+      paymentDay2:
+        values.payoutFrequency === 'twice_monthly' ? Number(values.paymentDay2) : null,
+      paymentWeekday:
+        values.payoutFrequency === 'weekly' ? Number(values.paymentWeekday) : null,
       status: isTerminated ? undefined : values.status,
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       phone: optionalText(values.phone),
@@ -504,7 +520,7 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
             ) : null}
             <div className={styles.grid}>
               <div className={styles.field}>
-                <span className={styles.label}>Оклад (на руки) *</span>
+                <span className={styles.label}>Оклад (гросс, до удержания НДФЛ) *</span>
                 <MoneyInput
                   value={form.watch('salary')}
                   onUpdate={(value) => form.setValue('salary', value, { shouldValidate: true })}
@@ -531,6 +547,66 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
                 qa="employee-payment-day-input"
               />
             </div>
+            <div className={styles.grid}>
+              <div className={styles.field}>
+                <Select
+                  label="Плательщик НДФЛ"
+                  width="max"
+                  value={[form.watch('ndflPayer')]}
+                  options={(Object.keys(NDFL_PAYER_LABEL) as NdflPayer[]).map((value) => ({
+                    value,
+                    content: NDFL_PAYER_LABEL[value],
+                  }))}
+                  onUpdate={(values) =>
+                    form.setValue('ndflPayer', (values[0] ?? 'company') as NdflPayer, {
+                      shouldValidate: true,
+                    })
+                  }
+                  qa="employee-ndfl-payer-select"
+                />
+              </div>
+              <div className={styles.field}>
+                <Select
+                  label="Периодичность выплат"
+                  width="max"
+                  value={[form.watch('payoutFrequency')]}
+                  options={(Object.keys(PAYOUT_FREQUENCY_LABEL) as PayoutFrequency[]).map((value) => ({
+                    value,
+                    content: PAYOUT_FREQUENCY_LABEL[value],
+                  }))}
+                  onUpdate={(values) =>
+                    form.setValue(
+                      'payoutFrequency',
+                      (values[0] ?? 'monthly') as PayoutFrequency,
+                      { shouldValidate: true },
+                    )
+                  }
+                  qa="employee-payout-frequency-select"
+                />
+              </div>
+            </div>
+            {form.watch('payoutFrequency') === 'twice_monthly' ? (
+              <TextInput
+                label="Второй день выплаты"
+                placeholder="1–31"
+                value={form.watch('paymentDay2')}
+                onUpdate={(value) => form.setValue('paymentDay2', value, { shouldValidate: true })}
+                validationState={form.formState.errors.paymentDay2 ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.paymentDay2?.message}
+                qa="employee-payment-day2-input"
+              />
+            ) : null}
+            {form.watch('payoutFrequency') === 'weekly' ? (
+              <TextInput
+                label="День недели выплаты (1=пн … 7=вс)"
+                placeholder="1–7"
+                value={form.watch('paymentWeekday')}
+                onUpdate={(value) => form.setValue('paymentWeekday', value, { shouldValidate: true })}
+                validationState={form.formState.errors.paymentWeekday ? 'invalid' : undefined}
+                errorMessage={form.formState.errors.paymentWeekday?.message}
+                qa="employee-payment-weekday-input"
+              />
+            ) : null}
             <div className={styles.field}>
               {isTerminated ? (
                 <>

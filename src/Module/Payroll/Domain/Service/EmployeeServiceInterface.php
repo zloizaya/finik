@@ -70,6 +70,10 @@ interface EmployeeServiceInterface
         ?int $legalEntityId = null,
         ?int $departmentId = null,
         array $profile = [],
+        ?string $ndflPayer = null,
+        ?string $payoutFrequency = null,
+        ?int $paymentDay2 = null,
+        ?int $paymentWeekday = null,
     ): Employee;
 
     /**

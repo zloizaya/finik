@@ -183,7 +183,7 @@ final class PayrollTaxCalculator
 
     /**
      * Подбирает минимальную гросс-сумму, при которой на руки после удержания
-     * НДФЛ остаётся не меньше targetNet (оклад задаётся суммой «на руки»).
+     * НДФЛ остаётся не меньше targetNet (вспомогательный расчёт; оклад в ФОТ — гросс).
      */
     public function grossUp(
         PayrollPolicyConfig $config,

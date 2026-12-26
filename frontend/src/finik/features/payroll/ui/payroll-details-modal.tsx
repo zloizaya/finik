@@ -13,6 +13,7 @@ import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu } from '../../../shared/lib/date';
 import { PayrollBadge, PayrollNotice } from './payroll-ui';
 import { humanizePayrollWarning } from '../lib/payroll-warnings';
+import { payrollDisplayPayableAmount, usePayrollAmountDisplayMode } from '../lib/amount-display';
 import styles from './payroll-details-modal.module.css';
 
 function percent(bps: number | undefined): string {
@@ -54,6 +55,20 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
   const ndfl = breakdown.ndfl;
   const contributions = breakdown.contributions;
   const warnings = (breakdown.warnings ?? []).filter((warning): warning is string => typeof warning === 'string');
+  const salaryIsNetSemantics = breakdown.salarySemantics === 'net';
+  const adjustedMonthlyKopecks = salaryIsNetSemantics
+    ? (breakdown.salary?.adjustedMonthlyNetKopecks ??
+      breakdown.districtCoefficient?.adjustedMonthlyNetKopecks ??
+      breakdown.salary?.adjustedMonthlyKopecks ??
+      breakdown.districtCoefficient?.adjustedMonthlyKopecks ??
+      breakdown.salary?.adjustedMonthlyGrossKopecks ??
+      breakdown.districtCoefficient?.adjustedMonthlyGrossKopecks ??
+      breakdown.salarySource?.baseMonthlyKopecks)
+    : (breakdown.salary?.adjustedMonthlyGrossKopecks ??
+      breakdown.districtCoefficient?.adjustedMonthlyGrossKopecks ??
+      breakdown.salary?.adjustedMonthlyKopecks ??
+      breakdown.districtCoefficient?.adjustedMonthlyKopecks ??
+      breakdown.salarySource?.baseMonthlyKopecks);
   return (
     <div className={styles.sections}>
       {breakdown.legacy ? (
@@ -117,31 +132,11 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             </span>
           </div>
           <div>
-            <span className={styles.label}>Оклад в месяц (на руки)</span>
-            <span>
-              {kopecks(
-                breakdown.salary?.adjustedMonthlyNetKopecks ??
-                  breakdown.districtCoefficient?.adjustedMonthlyNetKopecks ??
-                  breakdown.salary?.adjustedMonthlyKopecks ??
-                  breakdown.districtCoefficient?.adjustedMonthlyKopecks ??
-                  breakdown.salarySource?.baseMonthlyKopecks,
-                currency,
-              )}
+            <span className={styles.label}>
+              {salaryIsNetSemantics ? 'Оклад в месяц (на руки)' : 'Оклад в месяц (гросс)'}
             </span>
+            <span>{kopecks(adjustedMonthlyKopecks, currency)}</span>
           </div>
-          {breakdown.salary?.adjustedMonthlyGrossKopecks !== undefined ||
-          breakdown.districtCoefficient?.adjustedMonthlyGrossKopecks !== undefined ? (
-            <div>
-              <span className={styles.label}>Оклад в месяц (гросс)</span>
-              <span>
-                {kopecks(
-                  breakdown.salary?.adjustedMonthlyGrossKopecks ??
-                    breakdown.districtCoefficient?.adjustedMonthlyGrossKopecks,
-                  currency,
-                )}
-              </span>
-            </div>
-          ) : null}
         </div>
         {breakdown.salarySource?.type === 'contract' ? (
           <PayrollNotice tone="info" title="Оклад берётся из трудовых договоров">
@@ -344,6 +339,7 @@ export function PayrollDetailsModal({
   payment: PayrollPayment | null;
   onClose: () => void;
 }) {
+  const displayMode = usePayrollAmountDisplayMode();
   return (
     <Dialog open={open} onClose={onClose} size="l" qa="payroll-details-dialog">
       <Dialog.Header caption="Детали расчёта" />
@@ -362,8 +358,8 @@ export function PayrollDetailsModal({
                 </span>
               </div>
               <div>
-                <span className={styles.label}>Начислено (на руки)</span>
-                <span>{formatKopecks(payment.netAmount, payment.currency)}</span>
+                <span className={styles.label}>Начислено (гросс)</span>
+                <span>{formatKopecks(payment.grossAmount, payment.currency)}</span>
               </div>
               <div>
                 <span className={styles.label}>НДФЛ</span>
@@ -374,9 +370,9 @@ export function PayrollDetailsModal({
                 <span>{formatKopecks(payment.contributions, payment.currency)}</span>
               </div>
               <div>
-                <span className={styles.label}>К выплате</span>
+                <span className={styles.label}>К выплате ({displayMode})</span>
                 <span className={styles.strong}>
-                  {formatKopecks(payment.payableAmount ?? payment.netAmount, payment.currency)}
+                  {formatKopecks(payrollDisplayPayableAmount(payment, displayMode), payment.currency)}
                 </span>
               </div>
               {payment.deductionAmount && payment.deductionAmount > 0 ? (

@@ -245,16 +245,32 @@ final class BenefitCalculator
         $contributions = 0;
         $net = 0;
         if (!$informational) {
+            $selfNdfl = $input->employee->isSelfNdflPayer();
             $taxableIncome = $config->benefitEmployerNdflTaxable ? $rawTotalAmount : 0;
-            $ndflDetail = $this->taxCalculator->ndfl(
-                $config,
-                $profile->getTaxResidencyEnum(),
-                $profile->getMonthlyNdflDeduction(),
-                $taxableIncome,
-                $input->priorTaxableBase,
-                $input->priorNdfl,
-            );
-            $ndfl = (int) $ndflDetail['withheld'];
+            if ($selfNdfl) {
+                $warnings[] = 'ndfl_paid_by_employee';
+                $ndflDetail = [
+                    'mode' => 'self_paid',
+                    'monthlyDeductionKopecks' => $profile->getMonthlyNdflDeduction(),
+                    'monthlyTaxableIncome' => 0,
+                    'cumulativeTaxableBase' => 0,
+                    'taxCumulative' => 0,
+                    'priorWithheld' => 0,
+                    'withheld' => 0,
+                    'brackets' => [],
+                ];
+                $ndfl = 0;
+            } else {
+                $ndflDetail = $this->taxCalculator->ndfl(
+                    $config,
+                    $profile->getTaxResidencyEnum(),
+                    $profile->getMonthlyNdflDeduction(),
+                    $taxableIncome,
+                    $input->priorTaxableBase,
+                    $input->priorNdfl,
+                );
+                $ndfl = (int) $ndflDetail['withheld'];
+            }
             $contributionBase = $config->benefitEmployerContributionBase ? $rawTotalAmount : 0;
             $contributionsDetail = $this->taxCalculator->contributions(
                 $config,

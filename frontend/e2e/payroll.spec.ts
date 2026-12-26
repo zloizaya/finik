@@ -92,7 +92,7 @@ test('Зарплата: календарь, профили, удержания, 
   const reportTable = qa(page, 'payroll-report-table');
   await expect(reportTable).toContainText('Начислено');
   await expect(reportTable).toContainText('ИТОГО');
-  await expect(reportTable).toContainText('К выплате');
+  await expect(reportTable).toContainText('К выплате (gross)');
   await expect(qa(page, 'payroll-report-totals-row')).toContainText('Итого');
 });
 
@@ -107,6 +107,7 @@ test('Зарплата: таблица начислений без горизо�
     await expect(panel).toBeVisible();
     await expect(table).toBeVisible();
     await expect(table).toContainText('Смирнова Анна Сергеевна');
+    await expect(table).toContainText('К выплате (gross)');
     await expect(table).toContainText('НДФЛ:');
     await expect(table).toContainText('Остаток:');
     await expect(table).toContainText('Выплачено:');

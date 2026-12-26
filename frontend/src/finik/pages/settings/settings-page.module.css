@@ -16,8 +16,21 @@
   overflow: auto;
 }
 
+.settingCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
 .settingLabel {
   font-weight: 500;
+}
+
+.settingDescription {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--g-color-text-secondary);
 }
 
 .valueCell {
@@ -28,7 +41,6 @@
 }
 
 .valueText {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  white-space: normal;
   color: var(--g-color-text-primary);
 }
