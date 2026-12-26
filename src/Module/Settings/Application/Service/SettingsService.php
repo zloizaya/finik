@@ -321,6 +321,30 @@ final class SettingsService implements SettingsServiceInterface
         if ($key === SettingKey::CrmManagersSeeOnlyOwnDeals && !in_array((string) $value, ['0', '1'], true)) {
             throw SettingInvalidValueException::forKey($key->value, 'must be "0" or "1"');
         }
+
+        if ($key === SettingKey::PayrollAmountDisplay && !in_array((string) $value, SettingKey::PAYROLL_AMOUNT_DISPLAY_MODES, true)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be one of: ' . implode(', ', SettingKey::PAYROLL_AMOUNT_DISPLAY_MODES));
+        }
+
+        if ($key === SettingKey::PayrollDefaultNdflPayer && !in_array((string) $value, SettingKey::PAYROLL_NDFL_PAYERS, true)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be one of: ' . implode(', ', SettingKey::PAYROLL_NDFL_PAYERS));
+        }
+
+        if ($key === SettingKey::PayrollDefaultPayoutFrequency && !in_array((string) $value, SettingKey::PAYROLL_PAYOUT_FREQUENCIES, true)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be one of: ' . implode(', ', SettingKey::PAYROLL_PAYOUT_FREQUENCIES));
+        }
+
+        if ($key === SettingKey::PayrollDefaultPaymentDay && ($value < 1 || $value > 31)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be between 1 and 31');
+        }
+
+        if ($key === SettingKey::PayrollDefaultPaymentDay2 && ($value < 1 || $value > 31)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be between 1 and 31');
+        }
+
+        if ($key === SettingKey::PayrollDefaultPaymentWeekday && ($value < 1 || $value > 7)) {
+            throw SettingInvalidValueException::forKey($key->value, 'must be between 1 and 7');
+        }
     }
 
     private function parseInt(string $value): int

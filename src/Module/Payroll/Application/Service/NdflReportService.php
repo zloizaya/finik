@@ -100,6 +100,10 @@ final readonly class NdflReportService implements NdflReportServiceInterface
         $employees = $this->employeeMap();
         $rows = [];
         foreach ($this->entries->findByYear($year) as $entry) {
+            $rowEmployee = $employees[$entry->getEmployeeId()] ?? $this->employees->findById($entry->getEmployeeId());
+            if ($rowEmployee !== null && $rowEmployee->isSelfNdflPayer()) {
+                continue;
+            }
             $rows[] = $this->entryToArray($entry, $employees);
         }
         $report = $this->calculator->build6Ndfl($rows, $year, $quarter);
@@ -129,6 +133,10 @@ final readonly class NdflReportService implements NdflReportServiceInterface
         $entriesByEmployee = [];
         foreach ($this->entries->findByYear($year) as $entry) {
             if ($employeeId !== null && $entry->getEmployeeId() !== $employeeId) {
+                continue;
+            }
+            $rowEmployee = $employees[$entry->getEmployeeId()] ?? $this->employees->findById($entry->getEmployeeId());
+            if ($rowEmployee !== null && $rowEmployee->isSelfNdflPayer()) {
                 continue;
             }
             $entriesByEmployee[] = $this->entryToArray($entry, $employees);

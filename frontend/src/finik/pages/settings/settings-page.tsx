@@ -19,17 +19,23 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
+import { DropdownMenu, Label, Table } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import type { CurrencyCode } from '../../entities/currency';
 import type { Setting } from '../../entities/setting';
 import {
   useResetSettingMutation,
   useSettingsQuery,
 } from '../../features/settings/api/settings-api';
+import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
+import {
+  formatSettingValue,
+  resolveSettingMetadata,
+} from '../../features/settings/lib/settings-metadata';
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
 import { SecuritySettingsTab } from '../../features/settings/ui/security-settings-tab';
 import { ModulesSettingsTab } from '../../features/modules/ui/modules-settings-tab';
@@ -44,22 +50,24 @@ import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
 import { OnecSettingsTab } from '../../features/onec/ui/onec-settings-tab';
 import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-settings-tab';
+import { PayrollSettingsTab } from '../../features/payroll/ui/payroll-settings-tab';
 import { ModuleSlot } from '../../app/module-slot';
 import styles from './settings-page.module.css';
-
-/** Plain display of the value: no money formatting — settings are raw ints/strings. */
-function formatSettingValue(setting: Setting): string {
-  return typeof setting.value === 'string' ? setting.value : String(setting.value);
-}
 
 function isDefault(setting: Setting): boolean {
   return setting.value === setting.default;
 }
 
-function ValueCell({ setting }: { setting: Setting }) {
+function ValueCell({
+  setting,
+  currencies,
+}: {
+  setting: Setting;
+  currencies: CurrencyCode[] | undefined;
+}) {
   return (
     <span className={styles.valueCell}>
-      <span className={styles.valueText}>{formatSettingValue(setting)}</span>
+      <span className={styles.valueText}>{formatSettingValue(setting, currencies)}</span>
       {isDefault(setting) ? (
         <Label theme="clear" size="xs" qa={`setting-default-${setting.key}`}>по умолчанию</Label>
       ) : (
@@ -78,9 +86,10 @@ function RowActions({
   onEdit: (setting: Setting) => void;
   onReset: (setting: Setting) => void;
 }) {
+  const label = resolveSettingMetadata(setting).label;
   return (
     <DropdownMenu
-      aria-label={`Действия с настройкой «${setting.label}»`}
+      aria-label={`Действия с настройкой «${label}»`}
       items={[
         {
           action: () => onEdit(setting),
@@ -102,6 +111,7 @@ function RowActions({
 
 export type SettingsTab =
   | 'system'
+  | 'payroll'
   | 'modules'
   | 'bank'
   | 'bots'
@@ -119,6 +129,7 @@ export type SettingsTab =
 
 const SETTINGS_TABS: SettingsTab[] = [
   'system',
+  'payroll',
   'modules',
   'bank',
   'bots',
@@ -151,6 +162,7 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   system: 'Системные',
+  payroll: 'Зарплата',
   modules: 'Модули',
   bank: 'Банки',
   bots: 'Мессенджеры',
@@ -235,6 +247,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
           description="Обратитесь к администратору, чтобы получить доступ к настройкам."
         />
       ) : null}
+      {currentTab === 'payroll' && <PayrollSettingsTab />}
       {currentTab === 'modules' && <ModulesSettingsTab />}
       {currentTab === 'bank' && <BankConnectionsTab />}
       {currentTab === 'bots' && <BotSettingsTab />}
@@ -259,15 +272,18 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
 function SystemSettingsTab() {
   const settingsQuery = useSettingsQuery();
   const resetMutation = useResetSettingMutation();
+  const currenciesQuery = useCurrencyCodesQuery();
+  const currencies = currenciesQuery.data;
 
   const [editing, setEditing] = useState<Setting | null>(null);
   const [resetting, setResetting] = useState<Setting | null>(null);
 
   const handleResetConfirm = () => {
     if (!resetting) return;
+    const label = resolveSettingMetadata(resetting).label;
     resetMutation.mutate(resetting.key, {
       onSuccess: () => {
-        notifySuccess('Настройка сброшена', resetting.label);
+        notifySuccess('Настройка сброшена', label);
         setResetting(null);
       },
       onError: (error) => {
@@ -279,29 +295,24 @@ function SystemSettingsTab() {
 
   const columns: TableColumnConfig<Setting>[] = [
     {
-      id: 'key',
-      name: 'Ключ',
-      template: (setting) => <Text variant="code-2">{setting.key}</Text>,
-    },
-    {
       id: 'label',
-      name: 'Название',
-      template: (setting) => <span className={styles.settingLabel}>{setting.label}</span>,
-    },
-    {
-      id: 'type',
-      name: 'Тип',
-      template: (setting) =>
-        setting.type === 'int' ? (
-          <Label theme="info" size="xs">число</Label>
-        ) : (
-          <Label size="xs">строка</Label>
-        ),
+      name: 'Настройка',
+      template: (setting) => {
+        const meta = resolveSettingMetadata(setting);
+        return (
+          <div className={styles.settingCell}>
+            <span className={styles.settingLabel}>{meta.label}</span>
+            {meta.description ? (
+              <span className={styles.settingDescription}>{meta.description}</span>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       id: 'value',
       name: 'Значение',
-      template: (setting) => <ValueCell setting={setting} />,
+      template: (setting) => <ValueCell setting={setting} currencies={currencies} />,
     },
     {
       id: 'actions',
@@ -328,12 +339,23 @@ function SystemSettingsTab() {
     content = (
       <EmptyState
         title="Настройки не найдены"
-        description="Список настроек пуст: проверьте, что бэкенд отдаёт GET /settings"
+        description="Список настроек пуст. Проверьте подключение к серверу и повторите попытку."
       />
     );
   } else {
-    content = <Table columns={columns} data={settingsQuery.data} qa="settings-table" width="max" />;
+    const generalSettings = settingsQuery.data.filter((setting) => !setting.key.startsWith('payroll.'));
+    content = (
+      <Table
+        columns={columns}
+        data={generalSettings}
+        qa="settings-table"
+        width="max"
+        wordWrap
+      />
+    );
   }
+
+  const resettingLabel = resetting ? resolveSettingMetadata(resetting).label : '';
 
   return (
     <div>
@@ -352,8 +374,8 @@ function SystemSettingsTab() {
         title="Сбросить настройку?"
         message={
           <>
-            Настройка «{resetting?.label ?? ''}» ({resetting?.key ?? ''}) вернётся к значению по
-            умолчанию. Переопределение будет удалено.
+            Настройка «{resettingLabel}» вернётся к значению по умолчанию. Переопределение будет
+            удалено.
           </>
         }
         confirmLabel="Сбросить"

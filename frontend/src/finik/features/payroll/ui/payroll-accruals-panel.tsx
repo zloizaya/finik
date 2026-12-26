@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Button, DropdownMenu, Select } from '@gravity-ui/uikit';
+import { Button, Checkbox, DropdownMenu, Select } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { Table } from '@gravity-ui/uikit';
 import {
@@ -48,6 +48,7 @@ import {
   SortableHeader,
   TableSkeleton,
 } from '../../../shared/ui/data-table';
+import { useSettingsQuery, useUpdateSettingMutation } from '../../settings/api/settings-api';
 import { PayrollDetailsModal } from './payroll-details-modal';
 import { PayrollFormModal } from './payroll-form-modal';
 import { PayrollPayModal } from './payroll-pay-modal';
@@ -215,6 +216,10 @@ export function PayrollAccrualsPanel({
   const cancelMutation = useCancelPayrollMutation();
   const deleteMutation = useDeletePayrollMutation();
   const recalculateMutation = useRecalculatePayrollMutation();
+  const settingsQuery = useSettingsQuery();
+  const updateSettingMutation = useUpdateSettingMutation();
+  const amountDisplay = settingsQuery.data?.find((item) => item.key === 'payroll.amount_display')?.value;
+  const displayMode: 'gross' | 'net' = amountDisplay === 'net' ? 'net' : 'gross';
   const canCreate = usePermission(PERMISSIONS.payrollCreate);
   const canRecalculate = usePermission(PERMISSIONS.payrollRecalculate);
   const canPay = usePermission(PERMISSIONS.payrollPay);
@@ -404,8 +409,8 @@ export function PayrollAccrualsPanel({
     payment.remainingAmount ??
     asKopecks(Math.max(0, (payment.payableAmount ?? payment.netAmount) - (payment.paidAmount ?? 0)));
 
-  const payableAmount = (payment: PayrollPayment): Kopecks =>
-    payment.payableAmount ?? payment.netAmount;
+  const displayAmount = (payment: PayrollPayment): Kopecks =>
+    displayMode === 'gross' ? payment.grossAmount : payment.netAmount;
 
   const paymentColumns: TableColumnConfig<PayrollPayment>[] = [
     {
@@ -472,7 +477,7 @@ export function PayrollAccrualsPanel({
       template: (payment) => (
         <div className={styles.moneyStack}>
           <span className={styles.strong}>
-            <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
+            <NumberCell value={formatKopecks(displayAmount(payment), payment.currency)} />
           </span>
           <span className={styles.moneySubLine}>
             НДФЛ: {formatKopecks(payment.ndfl, payment.currency)}
@@ -500,7 +505,7 @@ export function PayrollAccrualsPanel({
       template: (payment) => (
         <div className={styles.moneyStack}>
           <span className={styles.strong}>
-            <NumberCell value={formatKopecks(payableAmount(payment), payment.currency)} />
+            <NumberCell value={formatKopecks(displayAmount(payment), payment.currency)} />
           </span>
           <span className={styles.moneySubLine}>
             Выплачено: {formatKopecks(asKopecks(payment.paidAmount ?? 0), payment.currency)}
@@ -601,6 +606,24 @@ export function PayrollAccrualsPanel({
               ariaLabel="Период начислений"
             />
           </div>
+          <div className={styles.field}>
+            <span className={styles.fieldLabel}>Суммы</span>
+            <Checkbox
+              checked={displayMode === 'gross'}
+              disabled={updateSettingMutation.isPending}
+              onUpdate={(checked) => {
+                updateSettingMutation.mutate(
+                  { key: 'payroll.amount_display', value: checked ? 'gross' : 'net' },
+                  {
+                    onError: (error) => notifyError('Не удалось сохранить настройку', error.message),
+                  },
+                );
+              }}
+              qa="payroll-amount-display-toggle"
+            >
+              Показывать grossAmount (с НДФЛ)
+            </Checkbox>
+          </div>
         </ResponsiveFilters>
       </div>
 
@@ -696,7 +719,7 @@ export function PayrollAccrualsPanel({
                   {employeePositions.get(payment.employeeId) ?? '—'}
                 </DataCardRow>
                 <DataCardRow label="Начислено">
-                  <NumberCell value={formatKopecks(payment.netAmount, payment.currency)} />
+                  <NumberCell value={formatKopecks(displayAmount(payment), payment.currency)} />
                 </DataCardRow>
                 <DataCardRow label="НДФЛ">
                   <NumberCell value={formatKopecks(payment.ndfl, payment.currency)} />
@@ -707,7 +730,7 @@ export function PayrollAccrualsPanel({
                 <DataCardRow label="К выплате">
                   <span className={styles.strong}>
                     <NumberCell
-                      value={formatKopecks(payableAmount(payment), payment.currency)}
+                      value={formatKopecks(displayAmount(payment), payment.currency)}
                     />
                   </span>
                 </DataCardRow>

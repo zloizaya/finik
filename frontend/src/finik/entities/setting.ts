@@ -20,7 +20,7 @@
 export interface Setting {
   key: string;
   label: string;
-  type: 'int' | 'string';
+  type: 'int' | 'string' | 'json';
   default: unknown;
   value: unknown;
 }

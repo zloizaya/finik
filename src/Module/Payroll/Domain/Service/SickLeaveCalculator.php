@@ -215,11 +215,22 @@ final class SickLeaveCalculator
         $residency = $profile->getTaxResidencyEnum();
         $ndflEmployerDetail = self::ndflForPart($config, $residency, $totalEmployer);
         $ndflSfrDetail = self::ndflForPart($config, $residency, $totalSfr);
-        $ndflEmployer = $ndflEmployerDetail['tax'];
-        $ndflSfr = $ndflSfrDetail['tax'];
-        $ndfl = $ndflEmployer + $ndflSfr;
-        $netEmployer = $totalEmployer - $ndflEmployer;
-        $netSfr = $totalSfr - $ndflSfr;
+        if ($input->employee->isSelfNdflPayer()) {
+            $warnings[] = 'ndfl_paid_by_employee';
+            $ndflEmployerDetail['tax'] = 0;
+            $ndflSfrDetail['tax'] = 0;
+            $ndflEmployer = 0;
+            $ndflSfr = 0;
+            $ndfl = 0;
+            $netEmployer = $totalEmployer;
+            $netSfr = $totalSfr;
+        } else {
+            $ndflEmployer = $ndflEmployerDetail['tax'];
+            $ndflSfr = $ndflSfrDetail['tax'];
+            $ndfl = $ndflEmployer + $ndflSfr;
+            $netEmployer = $totalEmployer - $ndflEmployer;
+            $netSfr = $totalSfr - $ndflSfr;
+        }
 
         $tariffCode = $profile->getContributionTariffCode();
         if (!$config->hasTariff($tariffCode)) {

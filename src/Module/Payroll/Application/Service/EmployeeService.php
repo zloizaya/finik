@@ -101,6 +101,10 @@ final class EmployeeService implements EmployeeServiceInterface
         ?int $legalEntityId = null,
         ?int $departmentId = null,
         array $profile = [],
+        ?string $ndflPayer = null,
+        ?string $payoutFrequency = null,
+        ?int $paymentDay2 = null,
+        ?int $paymentWeekday = null,
     ): Employee {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
@@ -108,14 +112,43 @@ final class EmployeeService implements EmployeeServiceInterface
 
         $this->assertDepartment($departmentId);
 
+        $frequency = $payoutFrequency ?? (string) $this->settingsService->get('payroll.default_payout_frequency');
+        if (!in_array($frequency, ['monthly', 'twice_monthly', 'weekly'], true)) {
+            $frequency = 'monthly';
+        }
+        $resolvedPaymentDay = $paymentDay ?? (int) $this->settingsService->get('payroll.default_payment_day');
+        if ($resolvedPaymentDay < 1 || $resolvedPaymentDay > 31) {
+            $resolvedPaymentDay = 10;
+        }
+        if ($frequency === 'twice_monthly' && $paymentDay2 === null) {
+            $paymentDay2 = (int) $this->settingsService->get('payroll.default_payment_day_2');
+        }
+        if ($paymentDay2 !== null && ($paymentDay2 < 1 || $paymentDay2 > 31)) {
+            $paymentDay2 = 25;
+        }
+        if ($frequency === 'weekly' && $paymentWeekday === null) {
+            $paymentWeekday = (int) $this->settingsService->get('payroll.default_payment_weekday');
+        }
+        if ($paymentWeekday !== null && ($paymentWeekday < 1 || $paymentWeekday > 7)) {
+            $paymentWeekday = 5;
+        }
+        $resolvedNdflPayer = $ndflPayer ?? (string) $this->settingsService->get('payroll.default_ndfl_payer');
+        if (!in_array($resolvedNdflPayer, ['company', 'employee'], true)) {
+            $resolvedNdflPayer = 'company';
+        }
+
         $employee = new Employee(
             $fullName,
             $position,
             $hireDate,
             $salary,
             $currency ?? $this->settingsService->getDefaultCurrency(),
-            $paymentDay ?? 10,
+            $resolvedPaymentDay,
             legalEntityId: $legalEntityId,
+            ndflPayer: $resolvedNdflPayer,
+            payoutFrequency: $frequency,
+            paymentDay2: $paymentDay2,
+            paymentWeekday: $paymentWeekday,
         );
         $employee->changeDepartment($departmentId);
         $this->applyProfile($employee, $profile);
@@ -177,6 +210,26 @@ final class EmployeeService implements EmployeeServiceInterface
         }
 
         $this->applyProfile($employee, $fields);
+
+        if (
+            array_key_exists('ndflPayer', $fields)
+            || array_key_exists('payoutFrequency', $fields)
+            || array_key_exists('paymentDay', $fields)
+            || array_key_exists('paymentDay2', $fields)
+            || array_key_exists('paymentWeekday', $fields)
+        ) {
+            $employee->setPayrollSettings(
+                self::stringField($fields, 'ndflPayer') ?? $employee->getNdflPayer(),
+                self::stringField($fields, 'payoutFrequency') ?? $employee->getPayoutFrequency(),
+                $employee->getPaymentDay(),
+                array_key_exists('paymentDay2', $fields)
+                    ? self::nullableInt($fields['paymentDay2'])
+                    : $employee->getPaymentDay2(),
+                array_key_exists('paymentWeekday', $fields)
+                    ? self::nullableInt($fields['paymentWeekday'])
+                    : $employee->getPaymentWeekday(),
+            );
+        }
 
         $this->employeeRepository->save($employee);
         $this->auditService->log(

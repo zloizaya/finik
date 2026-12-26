@@ -93,6 +93,10 @@ final class PayrollCalculator
         $config = $policy->getConfigValueObject();
         $profile = $input->profile;
         $warnings = [];
+        $selfNdfl = $employee->isSelfNdflPayer();
+        if ($selfNdfl) {
+            $warnings[] = 'ndfl_paid_by_employee';
+        }
         $residency = $profile->getTaxResidencyEnum();
         $monthlyDeduction = $profile->getMonthlyNdflDeduction();
 
@@ -119,7 +123,7 @@ final class PayrollCalculator
 
         $salary = $this->salarySource($employee, $input->contracts, $warnings);
         $baseMonthly = $salary['baseMonthly'];
-        if ($config->mrotKopecks > 0) {
+        if (!$selfNdfl && $config->mrotKopecks > 0) {
             $mrot = $profile->getRegionalMrotKopecks() ?? $config->mrotKopecks;
             $baseMonthlyGross = $this->taxCalculator->grossUp(
                 $config,
@@ -137,14 +141,16 @@ final class PayrollCalculator
         $coefficientBps = $profile->getDistrictCoefficientBps() ?? $config->districtCoefficientBps;
         $coefficientSource = $profile->getDistrictCoefficientBps() !== null ? 'profile' : 'policy';
         $adjustedMonthlyNet = Rounding::halfUp($baseMonthly * $coefficientBps, self::BASIS_POINTS);
-        $adjustedMonthlyGross = $this->taxCalculator->grossUp(
-            $config,
-            $residency,
-            $monthlyDeduction,
-            $adjustedMonthlyNet,
-            $input->priorYtd->taxableBase,
-            $input->priorYtd->ndfl,
-        );
+        $adjustedMonthlyGross = $selfNdfl
+            ? $adjustedMonthlyNet
+            : $this->taxCalculator->grossUp(
+                $config,
+                $residency,
+                $monthlyDeduction,
+                $adjustedMonthlyNet,
+                $input->priorYtd->taxableBase,
+                $input->priorYtd->ndfl,
+            );
 
         $absenceDetails = [];
         /** @var array<string, true> $absentDates */
@@ -190,14 +196,16 @@ final class PayrollCalculator
         $sickLeaveDedupedWorkingDays = count($sickLeaveDedupedDates);
         $workedWorkingDays = max(0, $workingDaysBeforeAbsences - $absentWorkingDays);
         $salaryNetProrated = Rounding::halfUp($adjustedMonthlyNet * $workedWorkingDays, $totalWorkingDays);
-        $salaryGross = $this->taxCalculator->grossUp(
-            $config,
-            $residency,
-            $monthlyDeduction,
-            $salaryNetProrated,
-            $input->priorYtd->taxableBase,
-            $input->priorYtd->ndfl,
-        );
+        $salaryGross = $selfNdfl
+            ? $salaryNetProrated
+            : $this->taxCalculator->grossUp(
+                $config,
+                $residency,
+                $monthlyDeduction,
+                $salaryNetProrated,
+                $input->priorYtd->taxableBase,
+                $input->priorYtd->ndfl,
+            );
 
         $lines = [[
             'code' => 'salary',
@@ -271,14 +279,27 @@ final class PayrollCalculator
         $taxableIncome = max(0, $salaryGross + $taxableAdjustmentTotal + $sickLeaveEmployerTotal);
         $contributionBase = max(0, $salaryGross + $contributionAdjustmentTotal + $sickLeaveEmployerTotal);
 
-        $ndflDetail = $this->taxCalculator->ndfl(
-            $config,
-            $residency,
-            $monthlyDeduction,
-            $taxableIncome,
-            $input->priorYtd->taxableBase,
-            $input->priorYtd->ndfl,
-        );
+        if ($selfNdfl) {
+            $ndflDetail = [
+                'mode' => 'self_paid',
+                'monthlyDeductionKopecks' => $monthlyDeduction,
+                'monthlyTaxableIncome' => 0,
+                'cumulativeTaxableBase' => 0,
+                'taxCumulative' => 0,
+                'priorWithheld' => 0,
+                'withheld' => 0,
+                'brackets' => [],
+            ];
+        } else {
+            $ndflDetail = $this->taxCalculator->ndfl(
+                $config,
+                $residency,
+                $monthlyDeduction,
+                $taxableIncome,
+                $input->priorYtd->taxableBase,
+                $input->priorYtd->ndfl,
+            );
+        }
         $contributionsDetail = $this->taxCalculator->contributions(
             $config,
             $profile->getContributionTariffCode(),
@@ -288,9 +309,9 @@ final class PayrollCalculator
             $warnings,
         );
 
-        $ndfl = (int) $ndflDetail['withheld'];
+        $ndfl = $selfNdfl ? 0 : (int) $ndflDetail['withheld'];
         $contributions = (int) $contributionsDetail['withheld'];
-        $net = $totalGross - $ndfl;
+        $net = $selfNdfl ? $totalGross : $totalGross - $ndfl;
 
         $amount = new PayrollAmount(
             $totalGross,
@@ -304,6 +325,7 @@ final class PayrollCalculator
         $breakdown = [
             'version' => 2,
             'salarySemantics' => 'net',
+            'ndflPayer' => $selfNdfl ? 'employee' : 'company',
             'legacy' => false,
             'calculatedAt' => (new DateTimeImmutable())->format(DATE_ATOM),
             'policy' => [
@@ -426,6 +448,13 @@ final class PayrollCalculator
             $currency,
         );
         $warnings = [$warning];
+        if ($employee->isSelfNdflPayer()) {
+            $gross = $targetNet;
+            $ndfl = 0;
+            $contributions = Rounding::percentOf($gross, self::LEGACY_CONTRIBUTION_RATE_PERCENT);
+            $net = $gross;
+            $warnings[] = 'ndfl_paid_by_employee';
+        }
 
         $amount = new PayrollAmount($gross, $ndfl, $contributions, $net, $currency, $months);
         $breakdown = [

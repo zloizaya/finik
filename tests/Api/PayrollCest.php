@@ -1358,6 +1358,63 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
+    public function employeePayrollSettingsAndSelfPaidNdfl(ApiTester $I): void
+    {
+        $admin = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($admin);
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Самозанятый НДФЛ',
+            'salary' => 3500000,
+            'hireDate' => '2026-12-01',
+            'ndflPayer' => 'employee',
+            'payoutFrequency' => 'twice_monthly',
+            'paymentDay' => 10,
+            'paymentDay2' => 25,
+        ]);
+
+        $I->sendGET('/employees/' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'ndflPayer' => 'employee',
+            'payoutFrequency' => 'twice_monthly',
+            'paymentDay' => 10,
+            'paymentDay2' => 25,
+            'paymentWeekday' => null,
+        ]]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/employees/' . $employeeId, [
+            'payoutFrequency' => 'weekly',
+            'paymentWeekday' => 3,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'payoutFrequency' => 'weekly',
+            'paymentWeekday' => 3,
+            'paymentDay2' => null,
+        ]]);
+
+        $I->sendPATCH('/employees/' . $employeeId, [
+            'payoutFrequency' => 'twice_monthly',
+            'paymentDay' => 15,
+            'paymentDay2' => 15,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $payrollId = $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+        $I->sendGET('/payroll/' . $payrollId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 3500000,
+            'ndfl' => 0,
+            'netAmount' => 3500000,
+            'payableAmount' => 3500000,
+        ]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
     /**
      * @param array<string, mixed> $fields
      */

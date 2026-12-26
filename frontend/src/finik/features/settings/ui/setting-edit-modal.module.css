@@ -4,9 +4,8 @@
   gap: 12px;
 }
 
-.metaRow {
+.field {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
 }

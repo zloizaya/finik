@@ -166,6 +166,10 @@ final readonly class EmployeeController
             'salary' => [new Required(), new Integer(min: 1)],
             'currency' => [new Regex('/^[A-Za-z]{3}$/', skipOnEmpty: true)],
             'paymentDay' => [new Integer(min: 1, max: 31, skipOnEmpty: true)],
+            'ndflPayer' => [new In(['company', 'employee'], skipOnEmpty: true)],
+            'payoutFrequency' => [new In(['monthly', 'twice_monthly', 'weekly'], skipOnEmpty: true)],
+            'paymentDay2' => [new Integer(min: 1, max: 31, skipOnEmpty: true)],
+            'paymentWeekday' => [new Integer(min: 1, max: 7, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'phone' => [new StringValue(skipOnEmpty: true), new Regex('/^\+7\d{10}$/', skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
@@ -193,6 +197,10 @@ final readonly class EmployeeController
                 isset($data['legalEntityId']) && $data['legalEntityId'] !== '' ? (int) $data['legalEntityId'] : null,
                 isset($data['departmentId']) && $data['departmentId'] !== '' ? (int) $data['departmentId'] : null,
                 self::profileFields($data),
+                isset($data['ndflPayer']) && $data['ndflPayer'] !== '' ? (string) $data['ndflPayer'] : null,
+                isset($data['payoutFrequency']) && $data['payoutFrequency'] !== '' ? (string) $data['payoutFrequency'] : null,
+                isset($data['paymentDay2']) && $data['paymentDay2'] !== '' ? (int) $data['paymentDay2'] : null,
+                isset($data['paymentWeekday']) && $data['paymentWeekday'] !== '' ? (int) $data['paymentWeekday'] : null,
             );
         } catch (LegalEntityNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
@@ -282,6 +290,22 @@ final readonly class EmployeeController
 
         if (array_key_exists('paymentDay', $data)) {
             $rules['paymentDay'] = [new Integer(min: 1, max: 31)];
+        }
+
+        if (array_key_exists('ndflPayer', $data)) {
+            $rules['ndflPayer'] = [new In(['company', 'employee'])];
+        }
+
+        if (array_key_exists('payoutFrequency', $data)) {
+            $rules['payoutFrequency'] = [new In(['monthly', 'twice_monthly', 'weekly'])];
+        }
+
+        if (array_key_exists('paymentDay2', $data)) {
+            $rules['paymentDay2'] = [new Integer(min: 1, max: 31, skipOnEmpty: true)];
+        }
+
+        if (array_key_exists('paymentWeekday', $data)) {
+            $rules['paymentWeekday'] = [new Integer(min: 1, max: 7, skipOnEmpty: true)];
         }
 
         if (array_key_exists('hireDate', $data)) {

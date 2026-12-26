@@ -48,7 +48,12 @@ import {
   AUDIT_ACTION_LABELS,
   AUDIT_ACTION_THEMES,
 } from '../../entities/audit';
-import { EMPLOYEE_STATUS_LABEL, type EmployeeStatus } from '../../entities/employee';
+import {
+  EMPLOYEE_STATUS_LABEL,
+  NDFL_PAYER_LABEL,
+  PAYOUT_FREQUENCY_LABEL,
+  type EmployeeStatus,
+} from '../../entities/employee';
 import { formatDateRu, formatDateTimeRu } from '../../shared/lib/date';
 import { asKopecks, formatKopecks } from '../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
@@ -528,7 +533,25 @@ function EmployeeDetailContent({ id }: { id: number }) {
             </div>
             <div className={styles.payRow}>
               <span className={styles.fieldLabel}>Периодичность</span>
-              <span className={styles.payValue}>Ежемесячно</span>
+              <span className={styles.payValue} data-qa="employee-payout-frequency">
+                {PAYOUT_FREQUENCY_LABEL[employee.payoutFrequency ?? 'monthly']}
+              </span>
+            </div>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>График выплат</span>
+              <span className={styles.payValue}>
+                {employee.payoutFrequency === 'twice_monthly'
+                  ? `${employee.paymentDay} и ${employee.paymentDay2 ?? '—'} число`
+                  : employee.payoutFrequency === 'weekly'
+                    ? `день недели ${employee.paymentWeekday ?? '—'} (1=пн … 7=вс)`
+                    : `${employee.paymentDay} число`}
+              </span>
+            </div>
+            <div className={styles.payRow}>
+              <span className={styles.fieldLabel}>Плательщик НДФЛ</span>
+              <span className={styles.payValue} data-qa="employee-ndfl-payer">
+                {NDFL_PAYER_LABEL[employee.ndflPayer ?? 'company']}
+              </span>
             </div>
           </div>
           <a

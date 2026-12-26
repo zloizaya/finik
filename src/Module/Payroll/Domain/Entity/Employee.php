@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\Payroll\Domain\Entity;
 
 use App\Module\Payroll\Domain\Enum\EmployeeStatus;
+use App\Module\Payroll\Domain\Enum\NdflPayer;
+use App\Module\Payroll\Domain\Enum\PayoutFrequency;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
@@ -94,6 +96,22 @@ class Employee
     #[Column(type: 'integer', defaultValue: 10)]
     private int $paymentDay = 10;
 
+    /** company|employee — кто уплачивает НДФЛ. */
+    #[Column(type: 'string(16)', defaultValue: 'company')]
+    private string $ndflPayer = 'company';
+
+    /** monthly|twice_monthly|weekly — периодичность выплат. */
+    #[Column(type: 'string(16)', defaultValue: 'monthly')]
+    private string $payoutFrequency = 'monthly';
+
+    /** Второй день месяца для выплат дважды в месяц (1..31). */
+    #[Column(name: 'payment_day_2', type: 'integer', nullable: true)]
+    private ?int $paymentDay2 = null;
+
+    /** День недели для еженедельных выплат (1=пн..7=вс). */
+    #[Column(type: 'integer', nullable: true)]
+    private ?int $paymentWeekday = null;
+
     /** active|on_leave|terminated — см. EmployeeStatus. */
     #[Column(type: 'string(16)', defaultValue: 'active')]
     private string $status = 'active';
@@ -126,6 +144,10 @@ class Employee
         EmployeeStatus $status = EmployeeStatus::ACTIVE,
         ?int $legalEntityId = null,
         ?int $userId = null,
+        ?string $ndflPayer = null,
+        ?string $payoutFrequency = null,
+        ?int $paymentDay2 = null,
+        ?int $paymentWeekday = null,
     ) {
         $this->fullName = self::assertName($fullName, 'Full name');
         $this->position = self::assertName($position, 'Position');
@@ -136,7 +158,13 @@ class Employee
         $this->userId = $userId;
         $this->createdAt = new DateTimeImmutable();
         $this->changeSalary($salary);
-        $this->changePaymentDay($paymentDay);
+        $this->setPayrollSettings(
+            $ndflPayer ?? NdflPayer::COMPANY->value,
+            $payoutFrequency ?? PayoutFrequency::MONTHLY->value,
+            $paymentDay,
+            $paymentDay2,
+            $paymentWeekday,
+        );
     }
 
     public static function assertName(string $value, string $field): string
@@ -339,6 +367,75 @@ class Employee
     public function getPaymentDay(): int
     {
         return $this->paymentDay;
+    }
+
+    public function getNdflPayer(): string
+    {
+        return $this->ndflPayer;
+    }
+
+    public function getPayoutFrequency(): string
+    {
+        return $this->payoutFrequency;
+    }
+
+    public function getPaymentDay2(): ?int
+    {
+        return $this->paymentDay2;
+    }
+
+    public function getPaymentWeekday(): ?int
+    {
+        return $this->paymentWeekday;
+    }
+
+    public function isSelfNdflPayer(): bool
+    {
+        return $this->ndflPayer === NdflPayer::EMPLOYEE->value;
+    }
+
+    /**
+     * Установить настройки НДФЛ и графика выплат с валидацией комбинации.
+     */
+    public function setPayrollSettings(
+        string $ndflPayer,
+        string $payoutFrequency,
+        int $paymentDay,
+        ?int $paymentDay2,
+        ?int $paymentWeekday,
+    ): void {
+        if (NdflPayer::tryFrom($ndflPayer) === null) {
+            throw new InvalidArgumentException('NDFL payer must be company or employee.');
+        }
+        $frequency = PayoutFrequency::tryFrom($payoutFrequency);
+        if ($frequency === null) {
+            throw new InvalidArgumentException('Payout frequency must be monthly, twice_monthly or weekly.');
+        }
+        self::assertPaymentDay($paymentDay);
+
+        if ($frequency === PayoutFrequency::TWICE_MONTHLY) {
+            if ($paymentDay2 === null || $paymentDay2 < 1 || $paymentDay2 > 31) {
+                throw new InvalidArgumentException('Second payment day must be between 1 and 31 for twice-monthly payouts.');
+            }
+            if ($paymentDay2 === $paymentDay) {
+                throw new InvalidArgumentException('Payment days must be different for twice-monthly payouts.');
+            }
+            $paymentWeekday = null;
+        } elseif ($frequency === PayoutFrequency::WEEKLY) {
+            if ($paymentWeekday === null || $paymentWeekday < 1 || $paymentWeekday > 7) {
+                throw new InvalidArgumentException('Payment weekday must be between 1 and 7 for weekly payouts.');
+            }
+            $paymentDay2 = null;
+        } else {
+            $paymentDay2 = null;
+            $paymentWeekday = null;
+        }
+
+        $this->ndflPayer = $ndflPayer;
+        $this->payoutFrequency = $payoutFrequency;
+        $this->paymentDay = $paymentDay;
+        $this->paymentDay2 = $paymentDay2;
+        $this->paymentWeekday = $paymentWeekday;
     }
 
     public function getStatus(): string

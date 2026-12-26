@@ -4144,7 +4144,11 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `terminationDate` | date \| null | дата увольнения |
 | `salary` | int > 0 | оклад в месяц «на руки» (net), копейки; гросс рассчитывается gross-up по политике ФОТ |
 | `currency` | string (3 буквы) | валюта оклада, по умолчанию `currency.default` |
-| `paymentDay` | int 1..31 | день выплаты |
+| `paymentDay` | int 1..31 | день выплаты (для месячных/дважды в месяц) |
+| `ndflPayer` | `company`\|`employee` | кто уплачивает НДФЛ (по умолчанию `company`); при `employee` компания не удерживает НДФЛ и не делает gross-up, взносы считаются как обычно, доход не попадает в 6-НДФЛ/2-НДФЛ |
+| `payoutFrequency` | `monthly`\|`twice_monthly`\|`weekly` | периодичность выплат (по умолчанию `monthly`) |
+| `paymentDay2` | int 1..31 \| null | второй день месяца для `twice_monthly`, отличный от `paymentDay` |
+| `paymentWeekday` | int 1..7 \| null | день недели для `weekly` (1 = понедельник … 7 = воскресенье) |
 | `status` | `active`\|`on_leave`\|`terminated` | состояние |
 | `departmentId` | int \| null | подразделение |
 | `departmentName` | string \| null | название подразделения |
@@ -4159,6 +4163,17 @@ legacy-расчёт 13 %/30 % с предупреждением.
 они принимают значение или `null` (очистка). `phone` — только `+7XXXXXXXXXX`,
 `birthDate` — строго в прошлом, `managerId` — существующий сотрудник, не сам
 сотрудник; несуществующий руководитель и нарушение форматов дают `422`.
+
+Новые сотрудники получают значения по умолчанию из настроек `payroll.default_ndfl_payer`
+(`company|employee`), `payroll.default_payout_frequency` (`monthly|twice_monthly|weekly`),
+`payroll.default_payment_day`, `payroll.default_payment_day_2`, `payroll.default_payment_weekday`.
+Настройка `payroll.amount_display` (`gross|net`, по умолчанию `gross`) переключает отображение
+сумм в колонках «Начислено» и «К выплате» начислений; изменить настройки можно в разделе
+«Настройки → Зарплата» или чекбоксом на вкладке «Начисления». Некорректная комбинация графика
+(например, `twice_monthly` без отличающегося `paymentDay2`) возвращает `422`.
+Для `ndflPayer=employee` компания не удерживает НДФЛ и не делает gross-up: оклад выплачивается
+полностью (`grossAmount = netAmount`), взносы считаются как обычно, доход исключается из
+6-НДФЛ/2-НДФЛ.
 
 `on_leave` (отпуск, больничный) — работающий сотрудник: начисления считаются.
 Увольнение — только через `POST /employees/{id}/terminate`; в `PATCH` статус
