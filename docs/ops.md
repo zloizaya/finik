@@ -264,9 +264,9 @@ PHP-расширения `intl`, `gd`, `pgsql`, `zip` и `opcache` компил�
 1. CI `.github/workflows/publish-images.yml` собирает и публикует
    `ghcr.io/zloizaya/finikerp-app` и
    `ghcr.io/zloizaya/finikerp-frontend` с тегами `latest` и SHA коммита.
-   Workflow запускается на push в `dev`/`main` и вручную (`workflow_dispatch`),
-   использует GitHub Actions Buildx и `GITHUB_TOKEN` с правом `packages: write`;
-   отдельных секретов не требуется.
+   Workflow запускается только на push в `main` (после ручного merge
+   `dev -> main`) или вручную из `main`; использует GitHub Actions Buildx и
+   `GITHUB_TOKEN` с правом `packages: write`. Отдельных секретов не требуется.
 2. Локальная сборка/пуш: `make prod-build`, `make prod-push`. Для пуша в GHCR
    нужен `docker login ghcr.io` с GitHub PAT (scope `write:packages`); для
    скачивания опубликованных публичных образов авторизация не нужна.

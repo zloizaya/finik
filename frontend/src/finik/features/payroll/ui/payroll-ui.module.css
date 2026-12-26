@@ -570,19 +570,110 @@
 
 .gravityTableWrap {
   width: 100%;
-  overflow-x: auto;
+  min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--g-color-line-generic);
   border-radius: var(--g-border-radius-l);
+}
+
+.gravityTableWrap table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.gravityTableWrap table th,
+.gravityTableWrap table td {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .gravityTableWrap table thead th {
   position: sticky;
   top: 0;
   z-index: 2;
+  white-space: normal;
+  vertical-align: bottom;
 }
 
-.gravityTableWrap table {
-  min-width: 760px;
+.gravityTableWrap table td {
+  vertical-align: top;
+}
+
+.gravityTableWrap table th,
+.gravityTableWrap table td {
+  box-sizing: border-box;
+}
+
+@media (max-width: 1023px) {
+  .gravityTableWrap {
+    overflow-x: auto;
+  }
+
+  .gravityTableWrap table {
+    min-width: 760px;
+  }
+}
+
+.stackCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-color-text-info-heavy);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+  border-radius: var(--g-border-radius-s);
+}
+
+.moneyStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.periodRange {
+  color: var(--g-color-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.moneySubLine {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.subLine {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .actions {

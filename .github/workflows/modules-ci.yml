@@ -10,11 +10,13 @@ name: modules-ci
 # содержит finik/module-uis; core+all пропускается, если optional-пакетов нет
 # в рабочем дереве. Это сохраняет один composer install и не тратит раннер на
 # три одинаковые сборки.
+#
+# Workflow запускается только из main: push в main (после ручного merge dev -> main)
+# и ручной workflow_dispatch из main. В dev, ветках задач и PR CI не запускается —
+# проверки перед PR выполняются локально.
 on:
   push:
-    branches: [dev, main]
-  pull_request:
-    branches: [dev, main]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +28,7 @@ concurrency:
 
 jobs:
   backend:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
@@ -106,6 +109,7 @@ jobs:
           done
 
   frontend:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

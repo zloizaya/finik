@@ -65,6 +65,43 @@ final class PayrollCalculatorTest extends Unit
         $this->assertSame(77, $result->policyId);
     }
 
+    public function testSalary150kHiredNov2026DecemberAccruesOnceWithoutMultiplier(): void
+    {
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(15000000, hireDate: '2026-11-01'),
+            new DateTimeImmutable('2026-12-01'),
+            new DateTimeImmutable('2026-12-31'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+
+        // Регрессия: оклад 150 000 ₽ на руки за декабрь — ровно один месячный
+        // оклад, без умножения на месяцы с даты приёма (ранее видели 1 200 000 ₽).
+        $this->assertSame(15000000, $result->amount->net);
+        $this->assertSame(1, $result->amount->months);
+        $this->assertSame(15000000, $result->breakdown['salarySource']['baseMonthlyKopecks']);
+        $this->assertSame(10000, $result->breakdown['districtCoefficient']['bps']);
+        $this->assertSame(15000000, $result->breakdown['salary']['adjustedMonthlyNetKopecks']);
+        $this->assertSame($result->breakdown['days']['totalWorkingDaysInMonth'], $result->breakdown['days']['workedWorkingDays']);
+        $this->assertSame('2026-12', $result->breakdown['period']['month']);
+        $this->assertNotSame(120000000, $result->amount->net);
+        $this->assertLessThan(20000000, $result->amount->gross);
+    }
+
+    public function testHireAfterDecemberPeriodIsRejectedAsNotWorking(): void
+    {
+        $this->expectException(PayrollEmployeeNotWorkingException::class);
+        $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(15000000, hireDate: '2027-01-01'),
+            new DateTimeImmutable('2026-12-01'),
+            new DateTimeImmutable('2026-12-31'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+        ));
+    }
+
     public function testHundredThousandSalaryNetStaysTakeHome(): void
     {
         $result = $this->calculator()->calculate(new PayrollCalculationInput(

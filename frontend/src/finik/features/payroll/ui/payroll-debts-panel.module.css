@@ -29,10 +29,34 @@
 }
 
 .tableCard {
-  overflow-x: auto;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
   background: var(--g-color-base-background);
   border: 1px solid var(--g-color-line-generic);
   border-radius: var(--g-border-radius-m);
+}
+
+.tableCard table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.tableCard table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  white-space: normal;
+  vertical-align: bottom;
+}
+
+.tableCard table td {
+  vertical-align: top;
+}
+
+.tableCard table th,
+.tableCard table td {
+  box-sizing: border-box;
 }
 
 .cellStack {
@@ -40,9 +64,53 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-color-text-info-heavy);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.linkButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+  border-radius: var(--g-border-radius-s);
+}
+
+.moneyCell,
+.nowrapCell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.moneyCell {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 .remaining {
   color: var(--g-color-text-danger);
   font-weight: 600;
+}
+
+@media (max-width: 1023px) {
+  .tableCard {
+    overflow-x: auto;
+  }
+
+  .tableCard table {
+    min-width: 980px;
+  }
 }

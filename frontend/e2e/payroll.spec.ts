@@ -96,6 +96,74 @@ test('Зарплата: календарь, профили, удержания, 
   await expect(qa(page, 'payroll-report-totals-row')).toContainText('Итого');
 });
 
+test('Зарплата: таблица начислений без горизонтального скролла, история сотрудника', async ({ page }) => {
+  await login(page, 'admin');
+
+  const panel = page.locator('[data-qa="payroll-accruals-panel"]');
+  const table = page.locator('table[aria-label="Начисления ФОТ"]');
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/#/payroll');
+    await expect(panel).toBeVisible();
+    await expect(table).toBeVisible();
+    await expect(table).toContainText('Смирнова Анна Сергеевна');
+    await expect(table).toContainText('НДФЛ:');
+    await expect(table).toContainText('Остаток:');
+    await expect(table).toContainText('Выплачено:');
+
+    const overflow = await table.evaluate((el) => {
+      const wrapper = el.parentElement;
+      const cells = Array.from(el.querySelectorAll('td'));
+      const clippedCells = cells
+        .map((cell) => ({
+          text: cell.textContent?.trim() ?? '',
+          overX: cell.scrollWidth - cell.clientWidth,
+          overY: cell.scrollHeight - cell.clientHeight,
+        }))
+        .filter((cell) => cell.overX > 1 || cell.overY > 1);
+      return {
+        table: el.scrollWidth - el.clientWidth,
+        wrapper: wrapper ? wrapper.scrollWidth - wrapper.clientWidth : 0,
+        page: document.documentElement.scrollWidth - window.innerWidth,
+        clippedCells,
+      };
+    });
+    expect(overflow.table).toBeLessThanOrEqual(1);
+    expect(overflow.wrapper).toBeLessThanOrEqual(1);
+    expect(overflow.page).toBeLessThanOrEqual(1);
+    expect(overflow.clippedCells).toEqual([]);
+
+    const action = table.locator('[data-qa="payroll-row-actions-101"]');
+    await expect(action).toBeVisible();
+    const tableBox = await table.boundingBox();
+    const actionBox = await action.boundingBox();
+    expect(tableBox).not.toBeNull();
+    expect(actionBox).not.toBeNull();
+    if (tableBox && actionBox) {
+      expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(tableBox.x + tableBox.width + 1);
+      expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(tableBox.y + tableBox.height + 1);
+    }
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await panel.getByRole('button', { name: 'Смирнова Анна Сергеевна', exact: true }).click();
+  await expect(page).toHaveURL(/#\/payroll\/employees\/1$/);
+  await expect(page.locator('[data-qa="payroll-employee-history-page"]')).toBeVisible();
+  await expect(page.locator('[data-qa="payroll-history-total-RUB"]')).toContainText('Остаток к выплате');
+  await expect(page.locator('table[aria-label="История начислений и выплат"]')).toContainText(
+    'Начисление ФОТ за 2026-01',
+  );
+  await expect(page.locator('table[aria-label="История начислений и выплат"]')).toContainText(
+    'Выплата по документу',
+  );
+  await expect(page.locator('table[aria-label="История начислений и выплат"]')).toContainText(
+    '01.2026',
+  );
+
+  await page.locator('[data-qa="payroll-history-back"]').click();
+  await page.waitForURL(/#\/payroll$/);
+});
+
 test('Зарплата: бухгалтер видит политики только для чтения и календарь без редактирования', async ({ page }) => {
   await login(page, 'accountant');
   await page.goto('/#/payroll?tab=policies');
