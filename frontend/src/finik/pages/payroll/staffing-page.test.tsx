@@ -76,6 +76,14 @@ vi.mock('../../features/payroll/api/payroll-api', () => ({
       pages: 1,
     },
   }),
+  useEmployeeQuery: () => ({
+    ...mocks.employeesQuery,
+    data: null,
+  }),
+  useUpdateEmployeeMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
 }));
 
 vi.mock('../../features/departments/api/departments-api', () => ({
