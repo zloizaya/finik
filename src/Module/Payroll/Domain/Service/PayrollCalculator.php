@@ -409,12 +409,12 @@ final class PayrollCalculator
             throw PayrollEmployeeNotWorkingException::create();
         }
 
-        $months = $employee->monthsInPeriod($periodStart, $periodEnd);
-        if ($months < 1) {
-            throw PayrollEmployeeNotWorkingException::create();
-        }
-
-        $targetNet = $employee->getSalary() * $months;
+        // Период уже проверен как один календарный месяц (assertPeriod),
+        // поэтому начисляется ровно один месячный оклад. Не используем
+        // monthsInPeriod(), чтобы исключить умножение на количество месяцев
+        // с даты приёма (регрессия ×8 в задолженности).
+        $months = 1;
+        $targetNet = $employee->getSalary();
         $legacyConfig = self::legacyPolicyConfig();
         $gross = $this->taxCalculator->grossUp($legacyConfig, TaxResidency::RESIDENT, 0, $targetNet);
         $ndfl = Rounding::percentOf($gross, self::LEGACY_NDFL_RATE_PERCENT);

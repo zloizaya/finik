@@ -1153,6 +1153,63 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
+    public function salary150kHireNov2026DecemberAccrualAndDebtAre150k(ApiTester $I): void
+    {
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Оклад 150 тысяч',
+            'salary' => 15000000,
+            'hireDate' => '2026-11-01',
+            'currency' => 'RUB',
+        ]);
+
+        $november = $this->createPayroll($I, $employeeId, '2026-11-01', '2026-11-30');
+        $december = $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+
+        $I->sendGET('/payroll/' . $november);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'netAmount' => 15000000,
+            'payableAmount' => 15000000,
+            'paidAmount' => 0,
+            'remainingAmount' => 15000000,
+        ]]);
+
+        $I->sendGET('/payroll/' . $december);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'periodStart' => '2026-12-01',
+            'periodEnd' => '2026-12-31',
+            'netAmount' => 15000000,
+            'payableAmount' => 15000000,
+            'paidAmount' => 0,
+            'remainingAmount' => 15000000,
+        ]]);
+
+        $I->sendGET('/payroll/debts', [
+            'employeeId' => $employeeId,
+            'from' => '2026-12-01',
+            'to' => '2026-12-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'total' => 1,
+            'totalsByCurrency' => [['currency' => 'RUB', 'accrued' => 15000000, 'paid' => 0, 'remaining' => 15000000]],
+        ]]);
+        $decemberDebt = $I->grabDataFromResponseByJsonPath('$.data.items[0]')[0] ?? [];
+        Assert::assertSame('2026-12-01', $decemberDebt['periodStart'] ?? null);
+        Assert::assertSame(15000000, $decemberDebt['accruedAmount'] ?? null);
+        Assert::assertSame(15000000, $decemberDebt['remainingAmount'] ?? null);
+
+        $I->sendGET('/payroll/employees/' . $employeeId . '/history');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'totalsByCurrency' => [['currency' => 'RUB', 'accrued' => 30000000, 'paid' => 0, 'remaining' => 30000000]],
+            'total' => 2,
+        ]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
     public function partialPayrollPayoutsFifoAndDebtReport(ApiTester $I): void
     {
         $employeeId = $this->makeEmployee($I, ['fullName' => 'Частичная Выплата', 'salary' => 1000000]);

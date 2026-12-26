@@ -581,6 +581,13 @@
   table-layout: fixed;
 }
 
+.gravityTableWrap table th,
+.gravityTableWrap table td {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .gravityTableWrap table thead th {
   position: sticky;
   top: 0;
@@ -642,8 +649,24 @@
   align-items: flex-end;
   gap: 2px;
   min-width: 0;
+  max-width: 100%;
+  overflow: visible;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.periodRange {
+  color: var(--g-color-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.moneySubLine {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .subLine {
