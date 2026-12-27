@@ -4765,6 +4765,8 @@ updated, skippedOverrides, warnings`. Без `overwriteOverrides=true` ручн�
 
 Валидация: `level` ∈ `secondary|vocational|higher|postgraduate`, `graduationYear` не в будущем и ≥1900; `registrationType` ∈ `general|special`; `type` согласия ∈ `personal_data|medical|military`; `type` контакта ∈ `emergency|family`; телефон `^\+7\d{10}$`, email корректен, `expiresAt` сертификата/согласия в будущем. `fileAttachmentId` проверяется на существование в `attachments`. Все списки сортируются по `id ASC`, ответы 200/201/404/409/422.
 
+Для контактов поле `isPrimary` (boolean, по умолчанию false) принимается в POST и PATCH и возвращается в ответах; одновременно основным может быть только один контакт сотрудника — при установке `isPrimary=true` предыдущий основной контакт автоматически снимается (частичный уникальный индекс `employee_contacts_primary_unique`).
+
 ### 25.15. Календарь кадровых событий и скан уведомлений
 
 `GET /employees/calendar?from=YYYY-MM-DD&to=YYYY-MM-DD&types=...` — имя

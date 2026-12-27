@@ -257,6 +257,7 @@ final readonly class EmployeeProfileService implements EmployeeProfileServiceInt
     public function createContact(int $employeeId, array $data, ?int $actorId = null): array
     {
         $this->assertEmployee($employeeId);
+        $isPrimary = $this->optionalBool($data, 'isPrimary');
         $contact = new EmployeeContact(
             $employeeId,
             $this->contactType($data['type'] ?? null),
@@ -264,7 +265,11 @@ final readonly class EmployeeProfileService implements EmployeeProfileServiceInt
             $this->optional($data, 'relation', 255),
             $this->phone($data['phone'] ?? null),
             $this->optionalEmail($data['email'] ?? null),
+            $isPrimary,
         );
+        if ($isPrimary) {
+            $this->clearOtherPrimaryContacts($employeeId, null);
+        }
         $this->repository->saveContact($contact);
         $this->audit($actorId, 'contact', $contact->getId(), AuditAction::Create);
         return $this->presentContact($contact);
@@ -280,7 +285,11 @@ final readonly class EmployeeProfileService implements EmployeeProfileServiceInt
         if (array_key_exists('relation', $data)) { $changes['relation'] = $this->optional($data, 'relation', 255); }
         if (array_key_exists('phone', $data)) { $changes['phone'] = $this->phone($data['phone']); }
         if (array_key_exists('email', $data)) { $changes['email'] = $this->optionalEmail($data['email']); }
+        if (array_key_exists('isPrimary', $data)) { $changes['isPrimary'] = $this->optionalBool($data, 'isPrimary'); }
         if ($changes === []) { throw new InvalidArgumentException('No fields to update.'); }
+        if (($changes['isPrimary'] ?? false) === true) {
+            $this->clearOtherPrimaryContacts($employeeId, $id);
+        }
         $contact->update($changes);
         $this->repository->saveContact($contact);
         $this->audit($actorId, 'contact', $id, AuditAction::Update);
@@ -437,8 +446,32 @@ final readonly class EmployeeProfileService implements EmployeeProfileServiceInt
         return ['id' => $c->getId(), 'employeeId' => $c->getEmployeeId(), 'type' => $c->getType(), 'signedAt' => $c->getSignedAt()->format('Y-m-d'), 'expiresAt' => $c->getExpiresAt()?->format('Y-m-d'), 'revokedAt' => $c->getRevokedAt()?->format('Y-m-d'), 'fileAttachmentId' => $c->getFileAttachmentId(), 'createdAt' => $c->getCreatedAt()->format(DATE_ATOM), 'updatedAt' => $c->getUpdatedAt()?->format(DATE_ATOM)];
     }
 
+    /** @param array<string, mixed> $data */
+    private function optionalBool(array $data, string $field): bool
+    {
+        if (!array_key_exists($field, $data)) {
+            return false;
+        }
+        if (!is_bool($data[$field])) {
+            throw new InvalidArgumentException($field . ' is invalid.');
+        }
+
+        return $data[$field];
+    }
+
+    private function clearOtherPrimaryContacts(int $employeeId, ?int $exceptId): void
+    {
+        foreach ($this->repository->findContactsByEmployee($employeeId) as $contact) {
+            if ($contact->getId() === $exceptId || !$contact->isPrimary()) {
+                continue;
+            }
+            $contact->update(['isPrimary' => false]);
+            $this->repository->saveContact($contact);
+        }
+    }
+
     private function presentContact(EmployeeContact $c): array
     {
-        return ['id' => $c->getId(), 'employeeId' => $c->getEmployeeId(), 'type' => $c->getType(), 'name' => $c->getName(), 'relation' => $c->getRelation(), 'phone' => $c->getPhone(), 'email' => $c->getEmail(), 'createdAt' => $c->getCreatedAt()->format(DATE_ATOM), 'updatedAt' => $c->getUpdatedAt()?->format(DATE_ATOM)];
+        return ['id' => $c->getId(), 'employeeId' => $c->getEmployeeId(), 'type' => $c->getType(), 'name' => $c->getName(), 'relation' => $c->getRelation(), 'phone' => $c->getPhone(), 'email' => $c->getEmail(), 'isPrimary' => $c->isPrimary(), 'createdAt' => $c->getCreatedAt()->format(DATE_ATOM), 'updatedAt' => $c->getUpdatedAt()?->format(DATE_ATOM)];
     }
 }

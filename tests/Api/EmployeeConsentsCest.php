@@ -69,6 +69,62 @@ final readonly class EmployeeConsentsCest
         $I->seeResponseCodeIs(HttpCode::OK);
     }
 
+    public function managesPrimaryContact(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+        $employeeId = $this->makeEmployee($I);
+
+        $I->sendPOST("/employees/{$employeeId}/contacts", [
+            'type' => 'emergency',
+            'name' => 'Иванов Иван',
+            'phone' => '+79991234567',
+            'isPrimary' => true,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['isPrimary' => true]]);
+        $contact1Id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/employees/{$employeeId}/contacts", [
+            'type' => 'family',
+            'name' => 'Петров Пётр',
+            'phone' => '+79990000001',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['isPrimary' => false]]);
+        $contact2Id = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST("/employees/{$employeeId}/contacts", [
+            'type' => 'family',
+            'name' => 'Неверный флаг',
+            'phone' => '+79990000002',
+            'isPrimary' => 'yes',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Назначение второго контакта основным снимает признак с первого.
+        $I->sendPATCH("/employees/{$employeeId}/contacts/{$contact2Id}", [
+            'isPrimary' => true,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['id' => $contact2Id, 'isPrimary' => true]]);
+
+        $I->sendGET("/employees/{$employeeId}/contacts");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            ['id' => $contact1Id, 'isPrimary' => false],
+            ['id' => $contact2Id, 'isPrimary' => true],
+        ]]);
+
+        $I->sendDELETE("/employees/{$employeeId}/contacts/{$contact1Id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/employees/{$employeeId}/contacts/{$contact2Id}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendDELETE("/employees/{$employeeId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+    }
+
     private function makeEmployee(ApiTester $I): int
     {
         $I->sendPOST('/employees', ['fullName' => 'Согласия ' . bin2hex(random_bytes(3)), 'position' => 'Специалист', 'hireDate' => '2026-01-01', 'salary' => 100000]);
