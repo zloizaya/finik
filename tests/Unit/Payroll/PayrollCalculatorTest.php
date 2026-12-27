@@ -240,6 +240,31 @@ final class PayrollCalculatorTest extends Unit
         $this->assertSame('vacation', $result->breakdown['absences'][0]['typeCode']);
     }
 
+    public function testIgnoreAbsencesKeepsFullSalary(): void
+    {
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000),
+            new DateTimeImmutable('2026-06-01'),
+            new DateTimeImmutable('2026-06-30'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            new EmployeePayrollProfile(1),
+            absences: [new PayrollAbsenceInterval(
+                new DateTimeImmutable('2026-06-10'),
+                new DateTimeImmutable('2026-06-14'),
+                'vacation',
+                'Отпуск',
+            )],
+            considerAbsences: false,
+        ));
+
+        $this->assertSame('ignore', $result->breakdown['absenceAccounting']);
+        $this->assertSame(5, $result->breakdown['days']['absentWorkingDays']);
+        $this->assertSame(30, $result->breakdown['days']['workedWorkingDays']);
+        $this->assertSame(1000000, $result->amount->gross);
+        $this->assertCount(1, $result->breakdown['absences']);
+    }
+
     public function testProgressiveNdflUsesYtdBaseAndPriorWithheld(): void
     {
         $policy = $this->policy([

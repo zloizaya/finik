@@ -93,6 +93,7 @@ final readonly class PayrollSalaryChangeRecalculator implements PayrollSalaryCha
             $payment->getPeriodStart(),
             $payment->getPeriodEnd(),
             $payment->getId(),
+            $payment->shouldConsiderAbsences(),
         );
         $payment->recalculate($result->amount, $result->policyId, $result->breakdown);
         $this->paymentRepository->save($payment);

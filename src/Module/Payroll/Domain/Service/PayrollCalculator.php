@@ -177,7 +177,9 @@ final class PayrollCalculator
         $absentWorkingDays = count($absentDates);
         $sickLeaveWorkingDays = count($sickLeaveDates);
         $sickLeaveDedupedWorkingDays = count($sickLeaveDedupedDates);
-        $workedWorkingDays = max(0, $workingDaysBeforeAbsences - $absentWorkingDays);
+        $workedWorkingDays = $input->considerAbsences
+            ? max(0, $workingDaysBeforeAbsences - $absentWorkingDays)
+            : $workingDaysBeforeAbsences;
         $salaryGross = Rounding::halfUp($adjustedMonthlyGross * $workedWorkingDays, $totalWorkingDays);
         $salaryNetProrated = $salaryGross;
 
@@ -299,6 +301,7 @@ final class PayrollCalculator
         $breakdown = [
             'version' => 2,
             'salarySemantics' => 'gross',
+            'absenceAccounting' => $input->considerAbsences ? 'consider' : 'ignore',
             'ndflPayer' => $selfNdfl ? 'employee' : 'company',
             'legacy' => false,
             'calculatedAt' => (new DateTimeImmutable())->format(DATE_ATOM),

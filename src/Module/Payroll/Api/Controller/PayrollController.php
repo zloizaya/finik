@@ -49,6 +49,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
@@ -144,6 +145,7 @@ final readonly class PayrollController
                 new OA\Property(property: 'employeeId', type: 'integer', example: 1),
                 new OA\Property(property: 'periodStart', type: 'string', format: 'date', example: '2026-09-01'),
                 new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30'),
+                new OA\Property(property: 'considerAbsences', type: 'boolean', description: 'Учитывать отсутствия и больничные при расчёте оклада (по умолчанию true)', example: true),
             ]),
         ),
         responses: [
@@ -159,11 +161,15 @@ final readonly class PayrollController
     {
         $data = $this->body($request);
 
-        $result = $this->validator->validate($data, [
+        $rules = [
             'employeeId' => [new Required(), new Integer(min: 1)],
             'periodStart' => [new Required(), new Date(format: 'php:Y-m-d')],
             'periodEnd' => [new Required(), new Date(format: 'php:Y-m-d')],
-        ]);
+        ];
+        if (array_key_exists('considerAbsences', $data)) {
+            $rules['considerAbsences'] = [new BooleanValue()];
+        }
+        $result = $this->validator->validate($data, $rules);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -174,6 +180,7 @@ final readonly class PayrollController
                 (int) $data['employeeId'],
                 new DateTimeImmutable((string) $data['periodStart'], new DateTimeZone('UTC')),
                 new DateTimeImmutable((string) $data['periodEnd'], new DateTimeZone('UTC')),
+                (bool) ($data['considerAbsences'] ?? true),
             );
         } catch (PayrollPaymentExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
@@ -200,6 +207,7 @@ final readonly class PayrollController
             content: new OA\JsonContent(properties: [
                 new OA\Property(property: 'periodStart', type: 'string', format: 'date', example: '2026-09-01'),
                 new OA\Property(property: 'periodEnd', type: 'string', format: 'date', example: '2026-09-30'),
+                new OA\Property(property: 'considerAbsences', type: 'boolean', description: 'Учитывать отсутствия и больничные при расчёте оклада (по умолчанию true)', example: true),
             ]),
         ),
         responses: [
@@ -213,10 +221,14 @@ final readonly class PayrollController
     {
         $data = $this->body($request);
 
-        $result = $this->validator->validate($data, [
+        $rules = [
             'periodStart' => [new Required(), new Date(format: 'php:Y-m-d')],
             'periodEnd' => [new Required(), new Date(format: 'php:Y-m-d')],
-        ]);
+        ];
+        if (array_key_exists('considerAbsences', $data)) {
+            $rules['considerAbsences'] = [new BooleanValue()];
+        }
+        $result = $this->validator->validate($data, $rules);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -226,6 +238,7 @@ final readonly class PayrollController
             $run = $this->service->calculatePeriod(
                 new DateTimeImmutable((string) $data['periodStart'], new DateTimeZone('UTC')),
                 new DateTimeImmutable((string) $data['periodEnd'], new DateTimeZone('UTC')),
+                (bool) ($data['considerAbsences'] ?? true),
             );
         } catch (PayrollPolicyMissingException | ProductionCalendarMissingException $e) {
             return $this->responseFactory->fail($e->getMessage(), $e->toErrorData(), httpCode: Status::UNPROCESSABLE_ENTITY);
@@ -270,6 +283,7 @@ final readonly class PayrollController
             content: new OA\JsonContent(properties: [
                 new OA\Property(property: 'periodStart', type: 'string', format: 'date'),
                 new OA\Property(property: 'periodEnd', type: 'string', format: 'date'),
+                new OA\Property(property: 'considerAbsences', type: 'boolean', description: 'Учитывать отсутствия и больничные при расчёте оклада'),
             ]),
         ),
         responses: [
@@ -292,6 +306,10 @@ final readonly class PayrollController
 
         if (array_key_exists('periodEnd', $data)) {
             $rules['periodEnd'] = [new Date(format: 'php:Y-m-d')];
+        }
+
+        if (array_key_exists('considerAbsences', $data)) {
+            $rules['considerAbsences'] = [new BooleanValue()];
         }
 
         if ($rules === []) {
@@ -335,6 +353,12 @@ final readonly class PayrollController
         description: 'Доступно только для calculated-начисления; пересчитывает по текущей политике и календарю, сохраняет снимок расчёта.',
         tags: ['Payroll'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'considerAbsences', type: 'boolean', description: 'Учитывать отсутствия и больничные при расчёте оклада; если не передано — сохраняется прежний режим'),
+            ]),
+        ),
         responses: [
             new OA\Response(response: 200, description: 'Начисление пересчитано'),
             new OA\Response(response: 401, description: 'Не авторизован', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
@@ -344,10 +368,22 @@ final readonly class PayrollController
             new OA\Response(response: 422, description: 'Нет политики/календаря или ошибка расчёта', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
         ],
     )]
-    public function recalculate(#[RouteArgument] int $id): ResponseInterface
+    public function recalculate(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
     {
+        $data = $this->body($request);
+        $considerAbsences = null;
+        if (array_key_exists('considerAbsences', $data)) {
+            $result = $this->validator->validate($data, [
+                'considerAbsences' => [new BooleanValue()],
+            ]);
+            if (!$result->isValid()) {
+                return $this->responseFactory->failValidation($result);
+            }
+            $considerAbsences = (bool) $data['considerAbsences'];
+        }
+
         try {
-            $payment = $this->service->recalculate($id);
+            $payment = $this->service->recalculate($id, $considerAbsences);
         } catch (PayrollPaymentNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());
         } catch (PayrollPaymentAlreadyPaidException | PayrollPaymentCancelledException $e) {

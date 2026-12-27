@@ -73,6 +73,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
         ?int $excludePaymentId = null,
+        bool $considerAbsences = true,
     ): PayrollCalculationResult {
         $periodStart = $periodStart->setTime(0, 0, 0);
         $periodEnd = $periodEnd->setTime(0, 0, 0);
@@ -115,6 +116,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
             $absences,
             $priorYtd,
             $sickLeaves,
+            $considerAbsences,
         ));
     }
 

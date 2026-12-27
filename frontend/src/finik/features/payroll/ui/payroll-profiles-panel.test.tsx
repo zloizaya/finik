@@ -117,7 +117,7 @@ describe('PayrollProfilesPanel', () => {
     expect(screen.getByLabelText('Районный коэффициент')).toHaveValue('1.1');
     expect(screen.getByLabelText('Ежемесячный вычет по НДФЛ')).toHaveValue('1400,00');
     expect(screen.getByRole('button', { name: /Сохранить профиль/ })).toBeDisabled();
-    expect(screen.getByText(/1\.0 = без коэффициента; пусто — значение по умолчанию/)).toBeInTheDocument();
+    expect(screen.getByText(/Множитель: 1\.0 — без коэффициента, 1\.15 — \+15 %/)).toBeInTheDocument();
   });
 
   it('validates coefficient on blur, tracks dirty state and saves normalized bps', async () => {

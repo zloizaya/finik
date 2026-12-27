@@ -270,6 +270,11 @@ class PayrollPayment
         return $this->breakdown;
     }
 
+    public function shouldConsiderAbsences(): bool
+    {
+        return ($this->breakdown['absenceAccounting'] ?? 'consider') !== 'ignore';
+    }
+
     public function getRecalculatedAt(): ?DateTimeImmutable
     {
         return $this->recalculatedAt;

@@ -1512,6 +1512,54 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
+    public function payrollConsiderAbsencesFlagPersistsAndRecalculates(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Флаг отсутствий',
+            'salary' => 1000000,
+            'hireDate' => '2026-12-01',
+            'currency' => 'RUB',
+        ]);
+        $this->ensureStatutory($I, '2026-12-01');
+
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-12-01',
+            'periodEnd' => '2026-12-31',
+            'considerAbsences' => false,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->seeResponseContainsJson(['data' => [
+            'breakdown' => ['absenceAccounting' => 'ignore'],
+        ]]);
+
+        // PATCH флага пересчитывает начисление и сохраняет режим «учитывать».
+        $I->sendPATCH('/payroll/' . $paymentId, ['considerAbsences' => true]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'breakdown' => ['absenceAccounting' => 'consider'],
+        ]]);
+
+        // Пересчёт без явного флага сохраняет ранее выбранный режим.
+        $I->sendPOST('/payroll/' . $paymentId . '/recalculate', ['considerAbsences' => false]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'breakdown' => ['absenceAccounting' => 'ignore'],
+        ]]);
+        $I->sendPOST('/payroll/' . $paymentId . '/recalculate');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'breakdown' => ['absenceAccounting' => 'ignore'],
+        ]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
     /**
      * @param array<string, mixed> $fields
      */

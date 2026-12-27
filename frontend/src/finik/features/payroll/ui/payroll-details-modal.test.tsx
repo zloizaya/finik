@@ -140,4 +140,39 @@ describe('PayrollDetailsModal', () => {
     expect(text).toContain('Дата расчёта');
   });
 
+  it('explains that absences and sick leave do not reduce salary when ignored', () => {
+    renderWithProviders(
+      <PayrollDetailsModal
+        open
+        payment={payment({
+          breakdown: {
+            version: 2,
+            salarySemantics: 'gross',
+            absenceAccounting: 'ignore',
+            salarySource: { type: 'employee.salary', baseMonthlyKopecks: 15000000 },
+            districtCoefficient: { bps: 11500, source: 'policy' },
+            salary: {
+              baseMonthlyKopecks: 15000000,
+              adjustedMonthlyGrossKopecks: 17250000,
+              proratedGrossKopecks: 17250000,
+              totalWorkingDays: 22,
+              workedWorkingDays: 22,
+            },
+            days: { totalWorkingDaysInMonth: 22, workedWorkingDays: 22, absentWorkingDays: 3 },
+          },
+        })}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const notice = document.querySelector('[data-qa="payroll-details-absence-accounting"]');
+    expect(notice).not.toBeNull();
+    expect(notice?.textContent).toContain('Отсутствия и больничные не уменьшают оклад');
+    const text = (document.body.textContent ?? '').replace(/\u00a0/g, ' ');
+    expect(text).toContain('Базовый оклад (гросс)');
+    expect(text).toContain('150 000,00');
+    expect(text).toContain('Оклад с районным коэффициентом (гросс)');
+    expect(text).toContain('172 500,00');
+  });
+
 });

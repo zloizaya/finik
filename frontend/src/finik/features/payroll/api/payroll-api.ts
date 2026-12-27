@@ -268,7 +268,11 @@ export function useCancelPayrollMutation() {
 export function useCalculatePayrollMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: { periodStart: string; periodEnd: string }) => {
+    mutationFn: async (payload: {
+      periodStart: string;
+      periodEnd: string;
+      considerAbsences?: boolean;
+    }) => {
       const raw = await apiRequest<Parameters<typeof payrollRunFromApi>[0]>('/payroll/calculate', {
         method: 'POST',
         body: payload,
@@ -283,8 +287,15 @@ export function useCalculatePayrollMutation() {
 export function useRecalculatePayrollMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) =>
-      apiRequest<PayrollPayment>(`/payroll/${id}/recalculate`, { method: 'POST' }),
+    mutationFn: (input: number | { id: number; considerAbsences?: boolean }) => {
+      if (typeof input === 'number') {
+        return apiRequest<PayrollPayment>(`/payroll/${input}/recalculate`, { method: 'POST' });
+      }
+      return apiRequest<PayrollPayment>(`/payroll/${input.id}/recalculate`, {
+        method: 'POST',
+        body: input.considerAbsences === undefined ? undefined : { considerAbsences: input.considerAbsences },
+      });
+    },
     onSuccess: () => invalidatePayroll(queryClient),
   });
 }

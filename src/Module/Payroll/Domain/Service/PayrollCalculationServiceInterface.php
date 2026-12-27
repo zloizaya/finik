@@ -33,5 +33,6 @@ interface PayrollCalculationServiceInterface
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
         ?int $excludePaymentId = null,
+        bool $considerAbsences = true,
     ): PayrollCalculationResult;
 }

@@ -513,7 +513,7 @@ function ProfileEditor({
                     label="Районный коэффициент"
                     htmlFor="profile-coefficient"
                     error={visibleErrors.coefficient}
-                    hint="1.0 = без коэффициента; пусто — значение по умолчанию"
+                    hint="Множитель: 1.0 — без коэффициента, 1.15 — +15 %; пусто — значение по умолчанию"
                   >
                     <TextInput
                       id="profile-coefficient"
