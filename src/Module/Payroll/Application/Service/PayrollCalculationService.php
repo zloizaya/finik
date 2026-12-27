@@ -38,6 +38,7 @@ use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollDealKpiProviderInterface;
 use App\Module\Payroll\Domain\ValueObject\PayrollAbsenceInterval;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationInput;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationResult;
@@ -65,6 +66,7 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         private ?PayrollAbsenceProviderInterface $absenceProvider = null,
         private ?SickLeaveRepositoryInterface $sickLeaves = null,
         private ?VacationCalculationRepositoryInterface $vacations = null,
+        private ?PayrollDealKpiProviderInterface $dealKpiProvider = null,
     ) {
     }
 
@@ -104,6 +106,32 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
         $sickLeaves = $this->approvedSickLeaves($employeeId, $periodStart, $periodEnd);
         $priorYtd = $this->yearToDate($employeeId, $year, $periodEnd, $excludePaymentId);
 
+        $dealKpiDeals = [];
+        $dealKpiUnavailable = false;
+        $dealKpiNoUserLink = false;
+        $dealKpiWarnings = [];
+        if ($profile->getDealKpiRateBps() > 0) {
+            $userId = $employee->getUserId();
+            if ($userId === null) {
+                $dealKpiNoUserLink = true;
+            } elseif ($this->dealKpiProvider !== null) {
+                $kpiResult = $this->dealKpiProvider->wonDealsForEmployee(
+                    (int) $userId,
+                    $employee->getCurrency(),
+                    $periodStart,
+                    $periodEnd,
+                );
+                if ($kpiResult === null) {
+                    $dealKpiUnavailable = true;
+                } else {
+                    $dealKpiDeals = $kpiResult->deals;
+                    $dealKpiWarnings = $kpiResult->warnings;
+                }
+            } else {
+                $dealKpiUnavailable = true;
+            }
+        }
+
         return $this->calculator->calculate(new PayrollCalculationInput(
             $employee,
             $periodStart,
@@ -117,6 +145,10 @@ final readonly class PayrollCalculationService implements PayrollCalculationServ
             $priorYtd,
             $sickLeaves,
             $considerAbsences,
+            $dealKpiDeals,
+            $dealKpiUnavailable,
+            $dealKpiNoUserLink,
+            $dealKpiWarnings,
         ));
     }
 

@@ -50,6 +50,7 @@ const PROFILE: PayrollProfile = {
   contributionTariffCode: 'default',
   monthlyNdflDeduction: asKopecks(140000),
   regionalMrotKopecks: null,
+  dealKpiRateBps: 0,
   createdAt: '2026-01-01T00:00:00+00:00',
   updatedAt: '2026-02-01T00:00:00+00:00',
 };
@@ -183,4 +184,24 @@ describe('PayrollProfilesPanel', () => {
     expect(screen.getByLabelText('Районный коэффициент')).toBeDisabled();
     expect(screen.getByRole('button', { name: /Сохранить профиль/ })).toBeDisabled();
   });
+  it('saves deal KPI percent as basis points', async () => {
+    window.localStorage.setItem('payroll.profiles.employeeId', '7');
+    mocks.updateMutate.mockResolvedValue({ ...PROFILE, dealKpiRateBps: 750 });
+    renderWithProviders(<PayrollProfilesPanel />);
+
+    const kpiInput = screen.getByLabelText('Процент от сделок, %');
+    expect(screen.getByText('Процент от сделок, %')).toBeInTheDocument();
+    fireEvent.change(kpiInput, { target: { value: '7,5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Сохранить профиль/i }));
+
+    await waitFor(() => {
+      expect(mocks.updateMutate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          employeeId: 7,
+          payload: expect.objectContaining({ dealKpiRateBps: 750 }),
+        }),
+      );
+    });
+  });
+
 });

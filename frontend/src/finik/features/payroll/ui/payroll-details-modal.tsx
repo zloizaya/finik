@@ -201,7 +201,73 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
           </table>
         ) : null}
       </section>
-        {breakdown.sickLeaves?.length ? (
+        {breakdown.dealKpi ? (
+        <section className={styles.section} data-qa="payroll-details-deal-kpi">
+          <h4 className={styles.sectionTitle}>KPI от сделок</h4>
+          {breakdown.dealKpi.unavailable ? (
+            <PayrollNotice tone="warning" title="KPI от сделок недоступен">
+              Модуль сделок/CRM отключён или недоступен — KPI не начислен, оклад рассчитан без KPI.
+            </PayrollNotice>
+          ) : null}
+          {breakdown.dealKpi.noUserLink ? (
+            <PayrollNotice tone="warning" title="Сотрудник не привязан к пользователю">
+              Чтобы начислять KPI от сделок, привяжите сотрудника к пользователю системы.
+            </PayrollNotice>
+          ) : null}
+          <div className={styles.grid}>
+            <div>
+              <span className={styles.label}>Процент KPI</span>
+              <span>
+                {breakdown.dealKpi.rateBps !== undefined
+                  ? `${(breakdown.dealKpi.rateBps / 100).toFixed(2).replace('.', ',')} %`
+                  : '—'}
+              </span>
+            </div>
+            <div>
+              <span className={styles.label}>Won-сделок в периоде</span>
+              <span>{breakdown.dealKpi.dealsCount ?? breakdown.dealKpi.deals?.length ?? 0}</span>
+            </div>
+            <div>
+              <span className={styles.label}>Сумма won-сделок (в валюте сотрудника)</span>
+              <span>{kopecks(breakdown.dealKpi.dealsTotalKopecks, currency)}</span>
+            </div>
+            <div>
+              <span className={styles.label}>Начислено KPI</span>
+              <span>{kopecks(breakdown.dealKpi.amountKopecks, currency)}</span>
+            </div>
+          </div>
+          {breakdown.dealKpi.deals?.length ? (
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>Сделка</th>
+                  <th>Закрыта</th>
+                  <th className={styles.right}>Сумма сделки</th>
+                  <th className={styles.right}>В валюте сотрудника</th>
+                </tr>
+              </thead>
+              <tbody>
+                {breakdown.dealKpi.deals.map((deal) => (
+                  <tr key={deal.dealId}>
+                    <td>{deal.title}</td>
+                    <td>{deal.closedAt ? formatDateRu(deal.closedAt.slice(0, 10)) : '—'}</td>
+                    <td className={styles.right}>
+                      {formatKopecks(asKopecks(deal.amountKopecks), deal.currency)}
+                    </td>
+                    <td className={styles.right}>
+                      {deal.convertedAmountKopecks === null
+                        ? 'курс не найден'
+                        : kopecks(deal.convertedAmountKopecks, currency)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </section>
+      ) : null}
+
+      {breakdown.sickLeaves?.length ? (
           <section className={styles.section}>
             <h4 className={styles.sectionTitle}>Больничные</h4>
             <ul className={styles.list}>

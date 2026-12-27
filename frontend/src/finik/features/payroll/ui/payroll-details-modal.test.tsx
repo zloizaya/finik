@@ -175,4 +175,47 @@ describe('PayrollDetailsModal', () => {
     expect(text).toContain('172 500,00');
   });
 
+  it('renders deal KPI section and warnings', () => {
+    renderWithProviders(
+      <PayrollDetailsModal
+        open
+        payment={payment({
+          breakdown: {
+            version: 2,
+            salarySemantics: 'gross',
+            dealKpi: {
+              rateBps: 500,
+              userId: 2,
+              available: true,
+              unavailable: false,
+              noUserLink: false,
+              deals: [
+                {
+                  dealId: 3,
+                  title: 'Сделка Альфа',
+                  amountKopecks: 10000000,
+                  currency: 'RUB',
+                  convertedAmountKopecks: 10000000,
+                  closedAt: '2026-09-10T12:00:00+00:00',
+                },
+              ],
+              dealsCount: 1,
+              dealsTotalKopecks: 10000000,
+              amountKopecks: 500000,
+            },
+          },
+        })}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const section = document.querySelector('[data-qa="payroll-details-deal-kpi"]');
+    expect(section).not.toBeNull();
+    const text = (section?.textContent ?? '').replace(/\u00a0/g, ' ');
+    expect(text).toContain('KPI от сделок');
+    expect(text).toContain('Сделка Альфа');
+    expect(text).toContain('5,00 %');
+    expect(text).toContain('5 000,00');
+  });
+
 });

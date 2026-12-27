@@ -49,6 +49,7 @@ final readonly class EmployeePayrollProfilePresenter implements PresenterInterfa
             'contributionTariffCode' => $profile->getContributionTariffCode(),
             'monthlyNdflDeduction' => $profile->getMonthlyNdflDeduction(),
             'regionalMrotKopecks' => $profile->getRegionalMrotKopecks(),
+            'dealKpiRateBps' => $profile->getDealKpiRateBps(),
             'createdAt' => $profile->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $profile->getUpdatedAt()?->format(DATE_ATOM),
         ];

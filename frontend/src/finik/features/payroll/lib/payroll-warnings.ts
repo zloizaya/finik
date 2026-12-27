@@ -101,6 +101,15 @@ export function humanizePayrollWarning(code: string): string {
   if (normalized.includes('manual_amount') || normalized.includes('manual_average') || normalized.includes('manual_earnings')) {
     return 'В расчёте использованы ручные суммы — проверьте исходные данные.';
   }
+  if (normalized === 'deal_kpi_unavailable') {
+    return 'Модуль сделок/CRM отключён или недоступен — KPI от сделок не начислен, оклад рассчитан без KPI.';
+  }
+  if (normalized === 'deal_kpi_no_user_link') {
+    return 'Сотрудник не привязан к пользователю — KPI от сделок не начислен.';
+  }
+  if (normalized.startsWith('deal_kpi_missing_currency_rate')) {
+    return 'Не найден курс валюты сделки на дату закрытия — сделка не учтена в KPI.';
+  }
   if (normalized.includes('limit')) {
     return 'Применено ограничение предельной базой или лимитом.';
   }

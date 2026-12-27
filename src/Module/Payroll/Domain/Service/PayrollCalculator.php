@@ -247,13 +247,56 @@ final class PayrollCalculator
             ];
         }
 
-        $totalGross = $salaryGross + $adjustmentTotal + $sickLeaveEmployerTotal;
+        $dealKpiRateBps = $profile->getDealKpiRateBps();
+        $dealKpiDetails = [];
+        $dealKpiTotal = 0;
+        $dealKpiAvailable = true;
+        if ($dealKpiRateBps > 0) {
+            if ($input->dealKpiNoUserLink) {
+                $warnings[] = 'deal_kpi_no_user_link';
+                $dealKpiAvailable = false;
+            } elseif ($input->dealKpiUnavailable) {
+                $warnings[] = 'deal_kpi_unavailable';
+                $dealKpiAvailable = false;
+            } else {
+                foreach ($input->dealKpiWarnings as $warning) {
+                    $warnings[] = $warning;
+                }
+                foreach ($input->dealKpiDeals as $deal) {
+                    if ($deal->convertedAmountKopecks !== null) {
+                        $dealKpiTotal += $deal->convertedAmountKopecks;
+                    }
+                    $dealKpiDetails[] = [
+                        'dealId' => $deal->dealId,
+                        'title' => $deal->title,
+                        'amountKopecks' => $deal->amountKopecks,
+                        'currency' => $deal->currency,
+                        'convertedAmountKopecks' => $deal->convertedAmountKopecks,
+                        'closedAt' => $deal->closedAt->format(DATE_ATOM),
+                    ];
+                }
+            }
+        }
+        $dealKpiGross = $dealKpiAvailable
+            ? Rounding::halfUp($dealKpiTotal * $dealKpiRateBps, self::BASIS_POINTS)
+            : 0;
+        if ($dealKpiGross > 0) {
+            $lines[] = [
+                'code' => 'deal_kpi',
+                'title' => 'KPI от сделок',
+                'amount' => $dealKpiGross,
+                'taxable' => true,
+                'contributionBase' => true,
+            ];
+        }
+
+        $totalGross = $salaryGross + $adjustmentTotal + $sickLeaveEmployerTotal + $dealKpiGross;
         if ($totalGross < 0) {
             throw new InvalidArgumentException('Payroll gross amount must not be negative.');
         }
 
-        $taxableIncome = max(0, $salaryGross + $taxableAdjustmentTotal + $sickLeaveEmployerTotal);
-        $contributionBase = max(0, $salaryGross + $contributionAdjustmentTotal + $sickLeaveEmployerTotal);
+        $taxableIncome = max(0, $salaryGross + $taxableAdjustmentTotal + $sickLeaveEmployerTotal + $dealKpiGross);
+        $contributionBase = max(0, $salaryGross + $contributionAdjustmentTotal + $sickLeaveEmployerTotal + $dealKpiGross);
 
         if ($selfNdfl) {
             $ndflDetail = [
@@ -365,12 +408,24 @@ final class PayrollCalculator
                 'includedInGross' => false,
                 'note' => 'Информационная часть СФР не входит в расходы и выплаты работодателя.',
             ],
+            'dealKpi' => [
+                'rateBps' => $dealKpiRateBps,
+                'userId' => $employee->getUserId(),
+                'available' => $dealKpiAvailable,
+                'unavailable' => $dealKpiRateBps > 0 && $input->dealKpiUnavailable,
+                'noUserLink' => $dealKpiRateBps > 0 && $input->dealKpiNoUserLink,
+                'deals' => $dealKpiDetails,
+                'dealsCount' => count($dealKpiDetails),
+                'dealsTotalKopecks' => $dealKpiTotal,
+                'amountKopecks' => $dealKpiGross,
+            ],
             'adjustments' => $adjustmentsDetail,
             'lines' => $lines,
             'bases' => [
                 'gross' => $totalGross,
                 'taxableIncome' => $taxableIncome,
                 'contributionBase' => $contributionBase,
+                'dealKpi' => $dealKpiGross,
                 'sickLeaveEmployer' => $sickLeaveEmployerTotal,
                 'sfrInformational' => $sfrInformationalTotal,
             ],

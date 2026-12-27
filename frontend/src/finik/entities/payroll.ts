@@ -314,6 +314,7 @@ export interface PayrollProfile {
   contributionTariffCode: string;
   monthlyNdflDeduction: Kopecks;
   regionalMrotKopecks: Kopecks | null;
+  dealKpiRateBps: number;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -328,6 +329,7 @@ interface RawPayrollProfile {
   contributionTariffCode: string;
   monthlyNdflDeduction: number;
   regionalMrotKopecks: number | null;
+  dealKpiRateBps: number;
   createdAt: string;
   updatedAt: string | null;
 }
@@ -389,6 +391,7 @@ export interface PayrollProfilePayload {
   contributionTariffCode?: string;
   monthlyNdflDeduction?: number;
   regionalMrotKopecks?: number | null;
+  dealKpiRateBps?: number;
 }
 
 export interface PayrollAdjustmentPayload {

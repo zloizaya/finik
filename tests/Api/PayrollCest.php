@@ -929,6 +929,8 @@ final class PayrollCest
 
         $I->sendPUT("/payroll/profiles/{$employeeId}", ['taxResidency' => 'invalid']);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPUT("/payroll/profiles/{$employeeId}", ['dealKpiRateBps' => 10001]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->sendGET('/payroll/profiles/999999999');
         $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
 
@@ -1581,6 +1583,49 @@ final class PayrollCest
         $I->seeResponseContainsJson(['status' => 'success', 'data' => ['id' => $paymentId]]);
 
         $I->haveHttpHeader('Content-Type', 'application/json');
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    public function payrollDealKpiNoUserLinkWarning(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'KPI без пользователя',
+            'salary' => 1000000,
+            'hireDate' => '2026-12-01',
+            'currency' => 'RUB',
+        ]);
+
+        $I->sendPUT("/payroll/profiles/{$employeeId}", ['dealKpiRateBps' => 500]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['dealKpiRateBps' => 500]]);
+
+        $this->ensureStatutory($I, '2026-12-01');
+        $I->sendPOST('/payroll', [
+            'employeeId' => $employeeId,
+            'periodStart' => '2026-12-01',
+            'periodEnd' => '2026-12-31',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $paymentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET('/payroll/' . $paymentId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 1000000,
+            'breakdown' => ['dealKpi' => [
+                'rateBps' => 500,
+                'noUserLink' => true,
+                'amountKopecks' => 0,
+                'dealsCount' => 0,
+            ]],
+        ]]);
+        $response = json_decode($I->grabResponse(), true);
+        $I->assertContains('deal_kpi_no_user_link', $response['data']['breakdown']['warnings'] ?? []);
+
         $this->purgeEmployee($I, $employeeId);
     }
 

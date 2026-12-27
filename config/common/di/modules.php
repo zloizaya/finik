@@ -112,6 +112,7 @@ use App\Module\Deal\Application\Service\DealActivityService;
 use App\Module\Deal\Application\Service\DealAutomationService;
 use App\Module\Deal\Application\Service\DealBulkService;
 use App\Module\Deal\Application\Service\DealCurrencyConverter;
+use App\Module\Deal\Application\Service\DealPayrollKpiProvider;
 use App\Module\Deal\Application\Service\DealCustomFieldService;
 use App\Module\Deal\Application\Service\DealDocumentService;
 use App\Module\Deal\Application\Service\DealExportService;
@@ -400,6 +401,7 @@ use App\Module\Payroll\Domain\Service\EnforcementServiceInterface;
 use App\Module\Payroll\Domain\Service\NdflReportCalculator;
 use App\Module\Payroll\Domain\Service\NdflReportServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollAbsenceProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollDealKpiProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollAbsenceReferenceProviderInterface;
 use App\Module\Payroll\Domain\Service\PayrollAdjustmentServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollCalculationServiceInterface;
@@ -754,6 +756,7 @@ return [
     PayrollCalculationServiceInterface::class => PayrollCalculationService::class,
     PayrollContractProviderInterface::class => EmploymentContractPayrollProvider::class,
     PayrollAbsenceProviderInterface::class => AbsencePayrollProvider::class,
+    PayrollDealKpiProviderInterface::class => DealPayrollKpiProvider::class,
     PayrollCalculator::class => PayrollCalculator::class,
     SickLeaveRepositoryInterface::class => CycleSickLeaveRepository::class,
     SickLeaveCalculator::class => SickLeaveCalculator::class,

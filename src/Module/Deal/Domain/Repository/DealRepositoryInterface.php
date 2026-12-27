@@ -114,6 +114,17 @@ interface DealRepositoryInterface
      */
     public function findOpenForAutomation(?int $pipelineId = null): array;
 
+    /**
+     * Won-сделки ответственного с датой закрытия в периоде [from, to], без удалённых.
+     *
+     * @return list<Deal>
+     */
+    public function findWonForResponsibleInPeriod(
+        int $responsibleId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array;
+
     public function existsByExternalId(string $externalId, ?int $exceptId = null): bool;
 
     public function countByPipeline(int $pipelineId): int;

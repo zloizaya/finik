@@ -4605,6 +4605,9 @@ updated, skippedOverrides, warnings`. Без `overwriteOverrides=true` ручн�
 | `contributionTariffCode` | string | код тарифа взносов (по умолчанию `default`) |
 | `monthlyNdflDeduction` | int ≥ 0 | ежемесячный НДФЛ-вычет, копейки |
 | `regionalMrotKopecks` | int \| null | региональный МРОТ, копейки |
+| `dealKpiRateBps` | int 0..10000 | процент KPI от won-сделок в базисных пунктах (0 — выключен; 500 = 5 %) |
+
+**KPI от сделок:** при `dealKpiRateBps > 0` учитываются только сделки в статусе-won с `closedAt` внутри месяца начисления, где `Deal.responsibleId = Employee.userId`. Сумма каждой сделки конвертируется в валюту сотрудника по курсу на дату `closedAt`; KPI = `round(сумма сделок × dealKpiRateBps / 10000)` (округление один раз), включается в gross, НДФЛ и взносы как премия и попадает в `breakdown.dealKpi` и строку `deal_kpi`. Если модуль `deal`/CRM отключён или недоступен — KPI = 0 и предупреждение `deal_kpi_unavailable`; если сотрудник не привязан к пользователю — `deal_kpi_no_user_link`; при отсутствии курса — `deal_kpi_missing_currency_rate:<dealId>:<currency>`.
 
 Корректировки (`GET/POST /payroll/adjustments`, `GET/PATCH/DELETE
 /payroll/adjustments/{id}`, admin/accountant; `POST` поддерживает
