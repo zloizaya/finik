@@ -134,7 +134,6 @@
 
 .tableCard :global(table) {
   width: 100%;
-  max-width: 1240px;
   min-width: 1060px;
   border-spacing: 0;
   border-collapse: separate;
