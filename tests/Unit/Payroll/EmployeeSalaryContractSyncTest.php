@@ -35,6 +35,7 @@ use App\Module\Payroll\Domain\Entity\Employee;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollSalaryChangeRecalculatorInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
@@ -107,9 +108,47 @@ final class EmployeeSalaryContractSyncTest extends Unit
         $provider->syncActiveMainSalary(10, 3500000);
     }
 
+    public function testSalaryChangeRecalculatesCalculatedPayments(): void
+    {
+        $employee = $this->employee(10, 6000000);
+        $employees = $this->createMock(EmployeeRepositoryInterface::class);
+        $employees->method('findById')->with(10)->willReturn($employee);
+        $employees->expects($this->once())->method('save')->with($employee);
+
+        $provider = $this->createMock(PayrollContractProviderInterface::class);
+        $provider->expects($this->once())->method('syncActiveMainSalary')->with(10, 3500000);
+
+        $recalculator = $this->createMock(PayrollSalaryChangeRecalculatorInterface::class);
+        $recalculator
+            ->expects($this->once())
+            ->method('recalculateCalculatedForEmployee')
+            ->with(10)
+            ->willReturn(1);
+
+        $updated = $this->service($employees, $provider, $recalculator)->update(10, ['salary' => 3500000]);
+        self::assertSame(3500000, $updated->getSalary());
+    }
+
+    public function testNonSalaryUpdateDoesNotRecalculatePayments(): void
+    {
+        $employee = $this->employee(10, 6000000);
+        $employees = $this->createMock(EmployeeRepositoryInterface::class);
+        $employees->method('findById')->with(10)->willReturn($employee);
+        $employees->expects($this->once())->method('save')->with($employee);
+
+        $provider = $this->createMock(PayrollContractProviderInterface::class);
+        $provider->expects($this->never())->method('syncActiveMainSalary');
+
+        $recalculator = $this->createMock(PayrollSalaryChangeRecalculatorInterface::class);
+        $recalculator->expects($this->never())->method('recalculateCalculatedForEmployee');
+
+        $this->service($employees, $provider, $recalculator)->update(10, ['position' => 'Ведущий специалист']);
+    }
+
     private function service(
         EmployeeRepositoryInterface $employees,
         PayrollContractProviderInterface $provider,
+        ?PayrollSalaryChangeRecalculatorInterface $recalculator = null,
     ): EmployeeService {
         return new EmployeeService(
             $employees,
@@ -119,6 +158,7 @@ final class EmployeeSalaryContractSyncTest extends Unit
             $this->createMock(LegalEntityRepositoryInterface::class),
             $this->createMock(UserRepositoryInterface::class),
             contractProvider: $provider,
+            salaryRecalculator: $recalculator,
         );
     }
 

@@ -48,6 +48,7 @@ use App\Module\FixedAsset\Console\AssetDepreciateCommand;
 use App\Module\FixedAsset\Console\AssetClearCommand;
 use App\Module\Inventory\Console\InventoryClearCommand;
 use App\Module\Payroll\Console\PayrollClearCommand;
+use App\Module\Payroll\Console\PayrollRecalculateCalculatedCommand;
 use App\Module\Idempotency\Console\IdempotencyPurgeCommand;
 use App\Module\Import\Console\ImportPurgeCommand;
 use App\Module\MoyskladImport\Console\MoyskladClearCommand;
@@ -95,6 +96,7 @@ return [
     'asset:depreciate' => AssetDepreciateCommand::class,
     'asset:clear' => AssetClearCommand::class,
     'payroll:clear' => PayrollClearCommand::class,
+    'payroll:recalculate-calculated' => PayrollRecalculateCalculatedCommand::class,
     'employee:scan' => EmployeeScanCommand::class,
     'inventory:clear' => InventoryClearCommand::class,
     'currency:seed' => CurrencySeedCommand::class,

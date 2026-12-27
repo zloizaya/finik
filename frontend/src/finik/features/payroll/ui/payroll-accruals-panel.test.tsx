@@ -189,4 +189,19 @@ describe('PayrollAccrualsPanel amounts', () => {
     expect(paidText).toContain('Остаток: 0,00 ₽');
   });
 
+  it('marks calculated accruals with stale salary warning', () => {
+    mocks.payments.data = {
+      items: [{ ...makePayment(), salaryStale: true }],
+      total: 1,
+      page: 1,
+      perPage: 20,
+      pages: 1,
+    };
+    renderWithProviders(<PayrollAccrualsPanel onCalculate={() => {}} onNavigateTab={() => {}} />);
+
+    expect(screen.getAllByText('Оклад изменён — требуется пересчёт').length).toBeGreaterThan(0);
+    expect(document.querySelector('[data-qa^="payroll-stale-badge-"]')).not.toBeNull();
+    expect(document.querySelector('[data-qa^="payroll-stale-badge-mobile-"]')).not.toBeNull();
+  });
+
 });

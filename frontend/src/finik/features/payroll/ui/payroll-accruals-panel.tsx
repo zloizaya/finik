@@ -531,9 +531,16 @@ export function PayrollAccrualsPanel({
       ),
       width: 'calc((100% - 44px) * 0.17)',
       template: (payment) => (
-        <PayrollBadge tone={statusTone(payment.status)}>
-          {PAYROLL_STATUS_LABEL[payment.status]}
-        </PayrollBadge>
+        <div className={styles.statusCell}>
+          <PayrollBadge tone={statusTone(payment.status)}>
+            {PAYROLL_STATUS_LABEL[payment.status]}
+          </PayrollBadge>
+          {payment.status === 'calculated' && payment.salaryStale ? (
+            <span data-qa={`payroll-stale-badge-${payment.id}`}>
+              <PayrollBadge tone="warning">Оклад изменён — требуется пересчёт</PayrollBadge>
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -711,9 +718,16 @@ export function PayrollAccrualsPanel({
                 title={payment.employeeName}
                 subtitle={`${formatDateRu(payment.periodStart)} — ${formatDateRu(payment.periodEnd)} · ${formatPeriodMonth(payment.periodStart)}`}
                 badge={
-                  <PayrollBadge tone={statusTone(payment.status)}>
-                    {PAYROLL_STATUS_LABEL[payment.status]}
-                  </PayrollBadge>
+                  <>
+                    <PayrollBadge tone={statusTone(payment.status)}>
+                      {PAYROLL_STATUS_LABEL[payment.status]}
+                    </PayrollBadge>
+                    {payment.status === 'calculated' && payment.salaryStale ? (
+                      <span data-qa={`payroll-stale-badge-mobile-${payment.id}`}>
+                        <PayrollBadge tone="warning">Оклад изменён — требуется пересчёт</PayrollBadge>
+                      </span>
+                    ) : null}
+                  </>
                 }
                 actions={actionsSwitcher(payment)}
               >

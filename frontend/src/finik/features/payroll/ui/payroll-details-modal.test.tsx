@@ -110,4 +110,34 @@ describe('PayrollDetailsModal', () => {
     expect(screen.getByText(/CERT-TEST-1/)).toBeInTheDocument();
     expect(screen.getByText(/Справочно: часть пособия/)).toBeInTheDocument();
   });
+  it('shows stale salary warning with current and used salary', () => {
+    renderWithProviders(
+      <PayrollDetailsModal
+        open
+        payment={payment({
+          salaryStale: true,
+          usedSalaryBaseMonthlyKopecks: 28000000,
+          currentSalaryBaseMonthlyKopecks: 3500000,
+          salaryStaleReason: 'salary_changed',
+          breakdown: {
+            version: 1,
+            salarySemantics: 'gross',
+            salarySource: { type: 'employee.salary', baseMonthlyKopecks: 28000000 },
+            days: { totalWorkingDaysInMonth: 22, workedWorkingDays: 4 },
+            calculatedAt: '2026-12-01T10:00:00+00:00',
+          },
+        })}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const stale = document.querySelector('[data-qa="payroll-details-stale"]');
+    expect(stale).not.toBeNull();
+    const text = (stale?.textContent ?? '').replace(/\u00a0/g, ' ');
+    expect(text).toContain('35 000,00');
+    expect(text).toContain('280 000,00');
+    expect(text).toContain('Оклад изменён после расчёта');
+    expect(text).toContain('Дата расчёта');
+  });
+
 });

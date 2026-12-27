@@ -29,11 +29,10 @@ import { applyServerErrors } from '../../../shared/lib/form';
 import { UI_DATE_FORMAT, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
 import { asKopecks, formatKopecks, kopecksToRubles, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
-import { ConfirmDialog, MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
+import { MoneyInput, moneyErrorOrNull } from '../../../shared/ui';
 import {
   useAllEmployeesQuery,
   useCreateEmployeeMutation,
-  useRecalculatePayrollMutation,
   useUpdateEmployeeMutation,
   useUpdateEmployeeUserMutation,
 } from '../api/payroll-api';
@@ -105,7 +104,6 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   const canManageUser = open && isEdit && isAdmin;
   const createMutation = useCreateEmployeeMutation();
   const updateMutation = useUpdateEmployeeMutation();
-  const recalculateMutation = useRecalculatePayrollMutation();
   const updateUserMutation = useUpdateEmployeeUserMutation();
   const usersQuery = useUsersQuery(canManageUser);
   const employeesQuery = useAllEmployeesQuery(open);
@@ -113,10 +111,6 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   const [mappedUserId, setMappedUserId] = useState<number | null>(employee?.userId ?? null);
   const [assigningUser, setAssigningUser] = useState(false);
   const [viewingUser, setViewingUser] = useState<User | null>(null);
-  const [recalcPrompt, setRecalcPrompt] = useState<{
-    calculated: Array<{ id: number; periodStart: string; periodEnd: string }>;
-    lockedCount: number;
-  } | null>(null);
 
   const schema = useMemo(() => buildEmployeeFormSchema(employee?.id), [employee?.id]);
   const form = useForm<EmployeeFormValues>({
@@ -138,12 +132,6 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       setViewingUser(null);
     }
   }, [open, employee]);
-
-  useEffect(() => {
-    if (!open) {
-      setRecalcPrompt(null);
-    }
-  }, [open]);
 
   const activeMainContract = useMemo(
     () =>
@@ -276,29 +264,22 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
       if (isEdit && employee) {
         await updateMutation.mutateAsync({ id: employee.id, payload });
         if (payload.salary !== employee.salary) {
-          let calculated: Array<{ id: number; periodStart: string; periodEnd: string }> = [];
           let lockedCount = 0;
           try {
             const raw = await apiRequest<{
-              items: Array<{ id: number; status: string; periodStart: string; periodEnd: string }>;
+              items: Array<{ id: number; status: string }>;
             }>('/payroll', { params: { employeeId: employee.id, page: 1, perPage: 200 } });
-            calculated = raw.items
-              .filter((item) => item.status === 'calculated')
-              .map((item) => ({
-                id: item.id,
-                periodStart: item.periodStart,
-                periodEnd: item.periodEnd,
-              }));
             lockedCount = raw.items.filter(
               (item) => item.status === 'paid' || item.status === 'partially_paid',
             ).length;
           } catch {
             // Не блокируем сохранение, если список начислений не загрузился.
           }
-          if (calculated.length > 0 || lockedCount > 0) {
-            setRecalcPrompt({ calculated, lockedCount });
-            notifySuccess('Сотрудник сохранён', values.fullName);
-            return;
+          if (lockedCount > 0) {
+            notifyError(
+              'Оклад изменён',
+              'Выплаченные и частично выплаченные начисления не пересчитываются автоматически.',
+            );
           }
         }
         notifySuccess('Сотрудник сохранён', values.fullName);
@@ -737,65 +718,6 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
           </div>
         </form>
       </AppDialog>
-      <ConfirmDialog
-        open={recalcPrompt !== null}
-        title={
-          recalcPrompt && recalcPrompt.calculated.length > 0
-            ? 'Пересчитать начисления?'
-            : 'Есть выплаченные начисления'
-        }
-        message={
-          recalcPrompt ? (
-            <div className={styles.recalcMessage}>
-              {recalcPrompt.calculated.length > 0 ? (
-                <p>
-                  Оклад изменён. Пересчитать открытые начисления со статусом «Начислено» (
-                  {recalcPrompt.calculated.length}) с учётом нового оклада?
-                </p>
-              ) : null}
-              {recalcPrompt.lockedCount > 0 ? (
-                <p className={styles.warningText}>
-                  Выплаченные и частично выплаченные начисления ({recalcPrompt.lockedCount}) не будут
-                  пересчитаны — новый оклад применится к будущим периодам.
-                </p>
-              ) : null}
-            </div>
-          ) : null
-        }
-        confirmLabel={recalcPrompt && recalcPrompt.calculated.length > 0 ? 'Пересчитать' : 'Понятно'}
-        cancelLabel={recalcPrompt && recalcPrompt.calculated.length > 0 ? 'Позже' : 'Закрыть'}
-        loading={recalculateMutation.isPending}
-        onConfirm={() => {
-          const prompt = recalcPrompt;
-          if (!prompt || prompt.calculated.length === 0) {
-            setRecalcPrompt(null);
-            onClose();
-            return;
-          }
-          void (async () => {
-            try {
-              for (const payment of prompt.calculated) {
-                await recalculateMutation.mutateAsync(payment.id);
-              }
-              notifySuccess('Начисления пересчитаны', `Обновлено: ${prompt.calculated.length}`);
-            } catch (error) {
-              notifyError(
-                'Не удалось пересчитать начисления',
-                error instanceof Error ? error.message : 'Повторите попытку позже.',
-              );
-            } finally {
-              setRecalcPrompt(null);
-              onClose();
-            }
-          })();
-        }}
-        onClose={() => {
-          if (recalculateMutation.isPending) return;
-          setRecalcPrompt(null);
-          onClose();
-        }}
-        qa="employee-recalc-dialog"
-      />
       <UserViewModal
         open={viewingUser !== null}
         user={viewingUser}

@@ -355,6 +355,10 @@ use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPayoutRepository;
 use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollDebtServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollEmployeeHistoryServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollSalaryChangeRecalculatorInterface;
+use App\Module\Payroll\Domain\Service\PayrollSalaryStaleDetectorInterface;
+use App\Module\Payroll\Application\Service\PayrollSalaryChangeRecalculator;
+use App\Module\Payroll\Application\Service\PayrollSalaryStaleDetector;
 use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
 use App\Module\Payroll\Application\Service\PayrollPayoutService;
 use App\Module\Payroll\Application\Service\PayrollDebtService;
@@ -839,6 +843,8 @@ return [
     PayrollPayoutServiceInterface::class => PayrollPayoutService::class,
     PayrollDebtServiceInterface::class => PayrollDebtService::class,
     PayrollEmployeeHistoryServiceInterface::class => PayrollEmployeeHistoryService::class,
+        PayrollSalaryChangeRecalculatorInterface::class => PayrollSalaryChangeRecalculator::class,
+        PayrollSalaryStaleDetectorInterface::class => PayrollSalaryStaleDetector::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoiceItemRepositoryInterface::class => CycleInvoiceItemRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,

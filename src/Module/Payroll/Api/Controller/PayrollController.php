@@ -57,6 +57,7 @@ use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
 use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
+use App\Module\Payroll\Domain\Service\PayrollSalaryStaleDetectorInterface;
 
 final readonly class PayrollController
 {
@@ -70,7 +71,13 @@ final readonly class PayrollController
         private ResponseFactory $responseFactory,
         private WalletRepositoryInterface $walletRepository,
         private PayrollPayoutRepositoryInterface $payoutRepository,
+        private PayrollSalaryStaleDetectorInterface $salaryStaleDetector,
     ) {
+    }
+
+    private function presenter(): PayrollPaymentPresenter
+    {
+        return new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository, $this->salaryStaleDetector);
     }
 
     #[OA\Get(
@@ -123,7 +130,7 @@ final readonly class PayrollController
             self::stringOrNull($query, 'order') ?? 'asc',
         );
 
-        return $this->responseFactory->paginated($page, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository));
+        return $this->responseFactory->paginated($page, $this->presenter());
     }
 
     #[OA\Post(
@@ -179,7 +186,7 @@ final readonly class PayrollController
         }
 
         return $this->responseFactory
-            ->success($payment, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository))
+            ->success($payment, $this->presenter())
             ->withStatus(Status::CREATED);
     }
 
@@ -249,7 +256,7 @@ final readonly class PayrollController
             return $this->responseFactory->notFound(PayrollPaymentNotFoundException::forId($id)->getMessage());
         }
 
-        return $this->responseFactory->success($payment, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository));
+        return $this->responseFactory->success($payment, $this->presenter());
     }
 
     #[OA\Patch(
@@ -319,7 +326,7 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($payment, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository));
+        return $this->responseFactory->success($payment, $this->presenter());
     }
 
     #[OA\Post(
@@ -351,7 +358,7 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($payment, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository));
+        return $this->responseFactory->success($payment, $this->presenter());
     }
 
     #[OA\Post(
@@ -410,7 +417,7 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($payment, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository));
+        return $this->responseFactory->success($payment, $this->presenter());
     }
 
     #[OA\Post(
@@ -436,7 +443,7 @@ final readonly class PayrollController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         }
 
-        return $this->responseFactory->success($payment, new PayrollPaymentPresenter($this->walletRepository, $this->payoutRepository));
+        return $this->responseFactory->success($payment, $this->presenter());
     }
 
     #[OA\Delete(
