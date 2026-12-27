@@ -27,6 +27,7 @@ use App\Environment;
 use App\Module\Auth\Api\Cookie\AuthCookie;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
+use App\Module\Auth\Domain\Exception\InvalidCurrentPasswordException;
 use App\Module\Auth\Domain\Exception\TokenNotFoundException;
 use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
 use App\Module\Auth\Domain\Exception\UserNotFoundException;
@@ -327,6 +328,84 @@ final readonly class AuthController
         }
 
         return $this->responseFactory->success($this->profileData($user));
+    }
+
+    #[OA\Patch(
+        path: '/auth/me/password',
+        summary: 'Изменить пароль текущего пользователя',
+        description: 'Проверяет текущий пароль, сохраняет новый и отзывает все активные сессии пользователя (включая текущую). После смены требуется повторный вход.',
+        tags: ['Auth'],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(
+                required: ['currentPassword', 'newPassword'],
+                properties: [
+                    new OA\Property(property: 'currentPassword', type: 'string', format: 'password'),
+                    new OA\Property(property: 'newPassword', type: 'string', format: 'password', minLength: 6, maxLength: 255),
+                ],
+                type: 'object',
+            ),
+        ),
+        responses: [
+            new OA\Response(
+                response: 200,
+                description: 'Пароль изменён, все сессии отозваны',
+                content: new OA\JsonContent(
+                    properties: [
+                        new OA\Property(property: 'status', type: 'string', example: 'success'),
+                        new OA\Property(
+                            property: 'data',
+                            properties: [
+                                new OA\Property(property: 'passwordChanged', type: 'boolean', example: true),
+                            ],
+                            type: 'object',
+                        ),
+                    ],
+                    type: 'object',
+                ),
+            ),
+            new OA\Response(response: 401, description: 'Требуется аутентификация', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 404, description: 'Пользователь не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации или неверный текущий пароль', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function changePassword(ServerRequestInterface $request): ResponseInterface
+    {
+        $userId = $this->authenticatedUserId($request);
+        if ($userId === null) {
+            return $this->responseFactory->fail(
+                'Authentication required.',
+                httpCode: Status::UNAUTHORIZED,
+            );
+        }
+
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+
+        $result = $this->validator->validate($data, [
+            'currentPassword' => [new Required(), new StringValue()],
+            'newPassword' => [new Required(), new StringValue(), new Length(min: 6, max: 255)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $this->authService->changePassword(
+                (int) $userId,
+                (string) $data['currentPassword'],
+                (string) $data['newPassword'],
+            );
+        } catch (InvalidCurrentPasswordException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (UserNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        }
+
+        $response = $this->responseFactory->success(['passwordChanged' => true]);
+
+        return $response->withHeader('Set-Cookie', AuthCookie::clear(Environment::isProd()));
     }
 
     private function authenticatedUserId(ServerRequestInterface $request): ?string

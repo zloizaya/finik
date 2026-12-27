@@ -8,13 +8,14 @@ import { AccountingEmpty } from './accounting-empty';
 import { AccountsTable } from './accounts-table';
 
 export interface AccountsTabProps {
-  isAdmin: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
   onEdit: (account: Account) => void;
   onDelete: (account: Account) => void;
 }
 
 /** Вкладка «План счетов». */
-export function AccountsTab({ isAdmin, onEdit, onDelete }: AccountsTabProps) {
+export function AccountsTab({ canUpdate, canDelete, onEdit, onDelete }: AccountsTabProps) {
   const query = useAccountsQuery();
 
   if (query.isLoading) return <SectionLoader />;
@@ -25,5 +26,13 @@ export function AccountsTab({ isAdmin, onEdit, onDelete }: AccountsTabProps) {
     return <AccountingEmpty title="План счетов пуст" description="Добавьте первый счёт, чтобы начать вести учёт." />;
   }
 
-  return <AccountsTable accounts={accounts} isAdmin={isAdmin} onEdit={onEdit} onDelete={onDelete} />;
+  return (
+    <AccountsTable
+      accounts={accounts}
+      canUpdate={canUpdate}
+      canDelete={canDelete}
+      onEdit={onEdit}
+      onDelete={onDelete}
+    />
+  );
 }

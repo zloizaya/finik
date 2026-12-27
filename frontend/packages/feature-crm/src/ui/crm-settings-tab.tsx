@@ -23,6 +23,7 @@ import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
 import { useMeQuery } from '@/finik/features/auth/api/auth-api';
 import { useModuleEnabled } from '@/finik/features/modules/ui/module-gate';
+import { hasPermission, PERMISSIONS } from '@/finik/shared/lib/permissions';
 import { EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
 import { CrmGeneralTab } from './crm-general-tab';
 import { CrmIntegrationTab } from './crm-integration-tab';
@@ -69,7 +70,7 @@ const BASE_TABS: TabsItemProps[] = [
   { id: 'onec', title: '1С' },
 ];
 
-/** Настройки → CRM: подвкладки, только для admin. */
+/** Настройки → CRM: подвкладки, доступ по RBAC-праву настройки (`setting/index`). */
 export function CrmSettingsTab() {
   const [activeTab, setActiveTab] = useState<CrmTab>(() => crmTabFromHash('general'));
   const meQuery = useMeQuery(true);
@@ -95,11 +96,11 @@ export function CrmSettingsTab() {
   if (meQuery.isError) {
     return <ErrorState message="Не удалось проверить права доступа" onRetry={() => void meQuery.refetch()} />;
   }
-  if (!meQuery.data?.roles.includes('admin')) {
+  if (!hasPermission(meQuery.data, PERMISSIONS.settingsView)) {
     return (
       <EmptyState
-        title="Доступ только для администратора"
-        description="Настройки CRM (воронки, типы, поля, теги, валюты, 1С) доступны роли admin."
+        title="Нет доступа к настройкам CRM"
+        description="Настройки CRM (воронки, типы, поля, теги, валюты, 1С) доступны при наличии RBAC-права setting/index."
       />
     );
   }

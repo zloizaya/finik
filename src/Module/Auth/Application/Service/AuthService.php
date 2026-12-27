@@ -27,6 +27,7 @@ use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Auth\Domain\Entity\ApiToken;
 use App\Module\Auth\Domain\Entity\User;
 use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
+use App\Module\Auth\Domain\Exception\InvalidCurrentPasswordException;
 use App\Module\Auth\Domain\Exception\TokenNotFoundException;
 use App\Module\Auth\Domain\Exception\UserAlreadyExistsException;
 use App\Module\Auth\Domain\Exception\UserNotFoundException;
@@ -121,6 +122,31 @@ final class AuthService implements AuthServiceInterface
     public function revokeTokensForUser(int $userId): void
     {
         $this->apiTokenRepository->deleteAllForUser($userId);
+    }
+
+    public function changePassword(int $userId, string $currentPassword, string $newPassword): void
+    {
+        $user = $this->userRepository->findById($userId);
+        if ($user === null) {
+            throw UserNotFoundException::forId($userId);
+        }
+
+        if (!password_verify($currentPassword, $user->getPasswordHash())) {
+            throw InvalidCurrentPasswordException::create();
+        }
+
+        $user->changePassword(password_hash($newPassword, PASSWORD_DEFAULT));
+        $this->userRepository->save($user);
+        // Смена пароля закрывает все открытые сессии пользователя.
+        $this->revokeTokensForUser($userId);
+
+        $this->auditService->log(
+            'user',
+            (string) $userId,
+            AuditAction::Update,
+            null,
+            ['password' => ['changed' => true]],
+        );
     }
 
     public function createUser(string $email, string $password): User

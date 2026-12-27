@@ -52,6 +52,16 @@ export interface MeResponse {
   modules?: Record<string, boolean>;
 }
 
+/** PATCH /auth/me/password — self-service password change. */
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordResponse {
+  passwordChanged: boolean;
+}
+
 /** PATCH /auth/me — profile fields optional; empty string clears the value. Email cannot be cleared. */
 export interface UpdateProfilePayload {
   firstName: string;
@@ -79,6 +89,8 @@ export const authApi = {
   me: () => apiRequest<MeResponse>('/auth/me'),
   updateProfile: (payload: UpdateProfilePayload) =>
     apiRequest<MeResponse>('/auth/me', { method: 'PATCH', body: payload }),
+  changePassword: (payload: ChangePasswordPayload) =>
+    apiRequest<ChangePasswordResponse>('/auth/me/password', { method: 'PATCH', body: payload }),
   revoke: () => apiRequest<RevokeResponse>('/auth/tokens/revoke', { method: 'POST' }),
   users: () => apiRequest<User[]>('/users'),
 };
@@ -139,6 +151,19 @@ export function useUpdateProfileMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       void queryClient.invalidateQueries({ queryKey: qk.users });
+    },
+  });
+}
+
+/** PATCH /auth/me/password: the server revokes all sessions; clear local auth state. */
+export function useChangePasswordMutation() {
+  const queryClient = useQueryClient();
+  const clear = useAuthStore((s) => s.clear);
+  return useMutation({
+    mutationFn: (payload: ChangePasswordPayload) => authApi.changePassword(payload),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ['auth', 'me'] });
+      clear();
     },
   });
 }
