@@ -40,6 +40,7 @@ use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Service\EmployeeServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollContractProviderInterface;
+use App\Module\Payroll\Domain\Service\PayrollSalaryChangeRecalculatorInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -68,6 +69,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
         private readonly ?EventDispatcherInterface $events = null,
         private readonly ?PayrollContractProviderInterface $contractProvider = null,
+        private readonly ?PayrollSalaryChangeRecalculatorInterface $salaryRecalculator = null,
     ) {
     }
 
@@ -236,7 +238,8 @@ final class EmployeeService implements EmployeeServiceInterface
         $this->employeeRepository->save($employee);
         $newSalary = $employee->getSalary();
         if ($oldSalary !== $newSalary) {
-            $this->contractProvider?->syncActiveMainSalary($employee->getId(), $newSalary);
+            $this->contractProvider?->syncActiveMainSalary((int) $employee->getId(), $newSalary);
+            $this->salaryRecalculator?->recalculateCalculatedForEmployee((int) $employee->getId());
         }
         $this->auditService->log(
             self::ENTITY_TYPE,

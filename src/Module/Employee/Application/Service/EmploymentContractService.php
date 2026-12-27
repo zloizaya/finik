@@ -24,6 +24,7 @@ use App\Module\Employee\Domain\Repository\HrOrderRepositoryInterface;
 use App\Module\Employee\Domain\Service\EmployeeHistoryServiceInterface;
 use App\Module\Employee\Domain\Service\EmploymentContractServiceInterface;
 use App\Module\Payroll\Domain\Entity\Employee;
+use App\Module\Payroll\Domain\Service\PayrollSalaryChangeRecalculatorInterface;
 use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use Cycle\Database\Exception\StatementException\ConstrainException;
@@ -50,6 +51,7 @@ final readonly class EmploymentContractService implements EmploymentContractServ
         private HrOrderRepositoryInterface $orderRepository,
         private EmployeeHistoryServiceInterface $historyService,
         private AuditServiceInterface $auditService,
+        private ?PayrollSalaryChangeRecalculatorInterface $salaryRecalculator = null,
     ) {
     }
 
@@ -124,6 +126,9 @@ final readonly class EmploymentContractService implements EmploymentContractServ
             $actorId,
         );
         $this->auditService->log(self::AUDIT_ENTITY, (string) $contract->getId(), AuditAction::Create, $actorId, $this->present($contract));
+        if ($contract->getStatus() === EmploymentContractStatus::ACTIVE) {
+            $this->salaryRecalculator?->recalculateCalculatedForEmployee($employeeId);
+        }
 
         return $this->present($contract);
     }
@@ -168,6 +173,9 @@ final readonly class EmploymentContractService implements EmploymentContractServ
             }
         }
 
+        $oldStatus = $contract->getStatus();
+        $oldSalary = $contract->getSalaryKopecks();
+        $oldType = $contract->getType();
         $contract->update($changes);
         try {
             $this->contractRepository->save($contract);
@@ -178,6 +186,9 @@ final readonly class EmploymentContractService implements EmploymentContractServ
             throw $exception;
         }
         $this->auditService->log(self::AUDIT_ENTITY, (string) $contract->getId(), AuditAction::Update, $actorId, $this->present($contract));
+        if (($oldStatus === EmploymentContractStatus::ACTIVE || $contract->getStatus() === EmploymentContractStatus::ACTIVE) && ($oldSalary !== $contract->getSalaryKopecks() || $oldStatus !== $contract->getStatus() || $oldType !== $contract->getType())) {
+            $this->salaryRecalculator?->recalculateCalculatedForEmployee($employeeId);
+        }
 
         return $this->present($contract);
     }
@@ -188,8 +199,12 @@ final readonly class EmploymentContractService implements EmploymentContractServ
         if ($contract->getStatus() === EmploymentContractStatus::TERMINATED) {
             throw EmploymentContractConflictException::terminated();
         }
+        $wasActive = $contract->getStatus() === EmploymentContractStatus::ACTIVE;
         $this->contractRepository->delete($contract);
         $this->auditService->log(self::AUDIT_ENTITY, (string) $contractId, AuditAction::Delete, $actorId);
+        if ($wasActive) {
+            $this->salaryRecalculator?->recalculateCalculatedForEmployee($employeeId);
+        }
     }
 
     public function activateContract(int $employeeId, int $contractId, ?int $actorId = null): array
@@ -227,6 +242,7 @@ final readonly class EmploymentContractService implements EmploymentContractServ
             $actorId,
         );
         $this->auditService->log(self::AUDIT_ENTITY, (string) $contract->getId(), AuditAction::Update, $actorId, ['before' => $before, 'after' => $this->present($contract)]);
+        $this->salaryRecalculator?->recalculateCalculatedForEmployee($employeeId);
 
         return $this->present($contract);
     }
@@ -263,6 +279,7 @@ final readonly class EmploymentContractService implements EmploymentContractServ
             $actorId,
         );
         $this->auditService->log(self::AUDIT_ENTITY, (string) $contract->getId(), AuditAction::Update, $actorId, $this->present($contract));
+        $this->salaryRecalculator?->recalculateCalculatedForEmployee($employeeId);
 
         return $this->present($contract);
     }
