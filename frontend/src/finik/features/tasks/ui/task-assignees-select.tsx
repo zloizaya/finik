@@ -5,6 +5,7 @@
  */
 
 import { Select } from '@gravity-ui/uikit';
+import { formatTaskPersonName } from './task-assignees';
 
 export interface TaskAssigneeOption {
   value: number;
@@ -29,7 +30,7 @@ export function TaskAssigneesSelect({
   const selected = new Set(value);
   const selectOptions = options.map((option) => ({
     value: String(option.value),
-    content: option.label,
+    content: formatTaskPersonName(option.label) || option.label,
   }));
   for (const id of value) {
     if (!options.some((option) => option.value === id)) {
@@ -77,7 +78,7 @@ export function TaskManagerSelect({
 }) {
   const selectOptions = options.map((option) => ({
     value: String(option.value),
-    content: option.label,
+    content: formatTaskPersonName(option.label) || option.label,
   }));
   if (value !== null && !options.some((option) => option.value === value)) {
     selectOptions.push({ value: String(value), content: `Пользователь #${value}` });
