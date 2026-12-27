@@ -10,6 +10,7 @@ use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
 use App\Module\Deal\Domain\ValueObject\DealStageTotals;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
+use DateTimeImmutable;
 use ReflectionProperty;
 
 use function array_filter;
@@ -158,6 +159,34 @@ final class InMemoryDealRepository implements DealRepositoryInterface
         ));
 
         usort($items, static fn (Deal $left, Deal $right): int => $left->getId() <=> $right->getId());
+
+        return $items;
+    }
+
+    public function findWonForResponsibleInPeriod(
+        int $responsibleId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array {
+        $items = array_values(array_filter(
+            $this->items,
+            static function (Deal $deal) use ($responsibleId, $from, $to): bool {
+                if ($deal->isDeleted()
+                    || $deal->getResponsibleId() !== $responsibleId
+                    || $deal->getStatus() !== DealStatus::Won
+                ) {
+                    return false;
+                }
+                $closedAt = $deal->getClosedAt();
+
+                return $closedAt !== null && $closedAt >= $from && $closedAt <= $to;
+            },
+        ));
+        usort(
+            $items,
+            static fn (Deal $left, Deal $right): int => [$left->getClosedAt(), $left->getId()]
+                <=> [$right->getClosedAt(), $right->getId()],
+        );
 
         return $items;
     }

@@ -54,6 +54,7 @@ interface ProfileFormState {
   tariffCode: string;
   deduction: string;
   regionalMrot: string;
+  dealKpiPercent: string;
 }
 
 interface ProfileErrors {
@@ -62,6 +63,7 @@ interface ProfileErrors {
   coefficient?: string;
   deduction?: string;
   mrot?: string;
+  dealKpi?: string;
 }
 
 function errorMessage(error: unknown): string {
@@ -91,6 +93,22 @@ function coefficientToBps(value: string): { bps: number | null; error?: string }
   return { bps };
 }
 
+function kpiPercentFromBps(bps: number): string {
+  return String(Number((bps / 100).toFixed(2)));
+}
+
+function kpiPercentToBps(value: string): { bps: number | null; error?: string } {
+  const trimmed = value.trim().replace(',', '.');
+  if (trimmed === '' || !/^\d+(?:\.\d{1,2})?$/.test(trimmed)) {
+    return { bps: null, error: 'Введите процент KPI от 0 до 100' };
+  }
+  const numeric = Number(trimmed);
+  if (!Number.isFinite(numeric) || numeric < 0 || numeric > 100) {
+    return { bps: null, error: 'Введите процент KPI от 0 до 100' };
+  }
+  return { bps: Math.round(numeric * 100) };
+}
+
 function initialForm(profile: PayrollProfile): ProfileFormState {
   return {
     taxResidency: profile.taxResidency,
@@ -101,6 +119,7 @@ function initialForm(profile: PayrollProfile): ProfileFormState {
     deduction: minorUnitsToInput(profile.monthlyNdflDeduction, 2),
     regionalMrot:
       profile.regionalMrotKopecks === null ? '' : minorUnitsToInput(profile.regionalMrotKopecks, 2),
+    dealKpiPercent: kpiPercentFromBps(profile.dealKpiRateBps),
   };
 }
 
@@ -145,6 +164,8 @@ function validateForm(form: ProfileFormState): ProfileErrors {
   if (form.regionalMrot.trim() !== '' && parseRublesInput(form.regionalMrot) === null) {
     errors.mrot = 'Введите сумму в рублях, например 27093 или 27093,50';
   }
+  const dealKpi = kpiPercentToBps(form.dealKpiPercent);
+  if (dealKpi.error) errors.dealKpi = dealKpi.error;
   return errors;
 }
 
@@ -179,6 +200,7 @@ function ProfileEditor({
     contributions: true,
     coefficients: true,
     deductions: true,
+    kpi: true,
   });
   const profileVersionRef = useRef(
     `${profile.employeeId}|${profile.updatedAt ?? ''}|${profile.isDefault ? '1' : '0'}|${profile.createdAt}`,
@@ -246,14 +268,16 @@ function ProfileEditor({
               ? 'deduction'
               : key === 'regionalMrot'
                 ? 'mrot'
-                : null;
+                : key === 'dealKpiPercent'
+                  ? 'dealKpi'
+                  : null;
     if (errorKey) {
       setErrors((previous) => ({ ...previous, [errorKey]: undefined }));
     }
     setServerError(null);
   };
 
-  const validateFieldOnBlur = (field: 'years' | 'months' | 'coefficient' | 'deduction' | 'mrot'): void => {
+  const validateFieldOnBlur = (field: 'years' | 'months' | 'coefficient' | 'deduction' | 'mrot' | 'dealKpi'): void => {
     const all = validateForm(form);
     setErrors((previous) => ({ ...previous, [field]: all[field] }));
   };
@@ -269,8 +293,10 @@ function ProfileEditor({
     const deductionKopecks = parseRublesInput(form.deduction);
     const mrotKopecks = form.regionalMrot.trim() === '' ? null : parseRublesInput(form.regionalMrot);
     const coefficient = coefficientToBps(form.coefficient);
+    const dealKpi = kpiPercentToBps(form.dealKpiPercent);
     if (deductionKopecks === null) return;
     if (coefficient.bps === null && coefficient.error) return;
+    if (dealKpi.bps === null) return;
     const payload: PayrollProfilePayload = {
       taxResidency: form.taxResidency,
       insuranceExperienceMonths: Number(form.experienceYears) * 12 + Number(form.experienceMonths),
@@ -278,6 +304,7 @@ function ProfileEditor({
       contributionTariffCode: form.tariffCode.trim(),
       monthlyNdflDeduction: deductionKopecks,
       regionalMrotKopecks: mrotKopecks,
+      dealKpiRateBps: dealKpi.bps,
     };
     try {
       await updateMutation.mutateAsync({ employeeId, payload });
@@ -351,6 +378,7 @@ function ProfileEditor({
           ['profile-section-tax', 'Налоговый статус'],
           ['profile-section-contributions', 'Взносы и тарифы'],
           ['profile-section-coefficients', 'Районные коэффициенты и МРОТ'],
+          ['profile-section-kpi', 'KPI и мотивация'],
           ['profile-section-deductions', 'Вычеты'],
         ].map(([id, label]) => (
           <button
@@ -547,6 +575,49 @@ function ProfileEditor({
                     />
                   </PayrollField>
                 </div>
+              </div>
+            ) : null}
+          </section>
+
+          <section id="profile-section-kpi" className={styles.accordionItem} data-section="kpi">
+            <div className={styles.accordionHeader}>
+              <button
+                type="button"
+                className={styles.accordionButton}
+                aria-expanded={openSections.kpi}
+                aria-controls="profile-section-kpi-body"
+                onClick={() => setOpenSections((previous) => ({ ...previous, kpi: !previous.kpi }))}
+              >
+                KPI и мотивация
+                <ArrowChevronDown
+                  width={16}
+                  height={16}
+                  aria-hidden
+                  className={`${styles.accordionChevron} ${openSections.kpi ? styles.accordionChevronOpen : ''}`}
+                />
+              </button>
+            </div>
+            {openSections.kpi ? (
+              <div id="profile-section-kpi-body" className={styles.accordionBody}>
+                <PayrollField
+                  label="Процент от сделок, %"
+                  htmlFor="profile-deal-kpi"
+                  error={visibleErrors.dealKpi}
+                  hint="0 — KPI выключен; 5 — 5 % от суммы won-сделок месяца. Учитываются сделки, где ответственный — привязанный пользователь сотрудника."
+                >
+                  <TextInput
+                    id="profile-deal-kpi"
+                    value={form.dealKpiPercent}
+                    onUpdate={(value) => updateField('dealKpiPercent', value)}
+                    onBlur={() => validateFieldOnBlur('dealKpi')}
+                    disabled={!canUpdate}
+                    placeholder="0"
+                    endContent={<span aria-hidden>%</span>}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    validationState={visibleErrors.dealKpi ? 'invalid' : undefined}
+                    qa="payroll-profile-deal-kpi"
+                  />
+                </PayrollField>
               </div>
             ) : null}
           </section>

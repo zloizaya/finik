@@ -38,6 +38,8 @@ final readonly class PayrollCalculationInput
      * @param list<PayrollContractInfo> $contracts
      * @param list<PayrollAbsenceInterval> $absences
      * @param list<PayrollSickLeave> $sickLeaves
+     * @param list<PayrollDealKpiDeal> $dealKpiDeals
+     * @param list<string> $dealKpiWarnings
      */
     public function __construct(
         public Employee $employee,
@@ -52,6 +54,10 @@ final readonly class PayrollCalculationInput
         public PayrollYearToDate $priorYtd = new PayrollYearToDate(),
         public array $sickLeaves = [],
         public bool $considerAbsences = true,
+        public array $dealKpiDeals = [],
+        public bool $dealKpiUnavailable = false,
+        public bool $dealKpiNoUserLink = false,
+        public array $dealKpiWarnings = [],
     ) {
     }
 }

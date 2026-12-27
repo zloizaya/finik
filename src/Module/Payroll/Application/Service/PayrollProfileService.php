@@ -104,6 +104,9 @@ final readonly class PayrollProfileService implements PayrollProfileServiceInter
             $value = $fields['regionalMrotKopecks'];
             $profile->changeRegionalMrotKopecks($value === null ? null : self::intValue($value, 'regionalMrotKopecks'));
         }
+        if (array_key_exists('dealKpiRateBps', $fields)) {
+            $profile->changeDealKpiRateBps(self::intValue($fields['dealKpiRateBps'], 'dealKpiRateBps'));
+        }
 
         $this->profiles->save($profile);
         $this->audit->log(
@@ -116,6 +119,7 @@ final readonly class PayrollProfileService implements PayrollProfileServiceInter
                 'taxResidency' => $profile->getTaxResidency(),
                 'contributionTariffCode' => $profile->getContributionTariffCode(),
                 'monthlyNdflDeduction' => $profile->getMonthlyNdflDeduction(),
+                'dealKpiRateBps' => $profile->getDealKpiRateBps(),
             ],
         );
 

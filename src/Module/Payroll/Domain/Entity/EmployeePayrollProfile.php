@@ -72,6 +72,10 @@ class EmployeePayrollProfile
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $regionalMrotKopecks = null;
 
+    /** Процент KPI от won-сделок: 0 — выключен, 10000 = 100 %. */
+    #[Column(type: 'integer', defaultValue: 0)]
+    private int $dealKpiRateBps = 0;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -86,6 +90,7 @@ class EmployeePayrollProfile
         string $contributionTariffCode = 'default',
         int $monthlyNdflDeduction = 0,
         ?int $regionalMrotKopecks = null,
+        int $dealKpiRateBps = 0,
     ) {
         if ($employeeId < 1) {
             throw new InvalidArgumentException('Employee id must be positive.');
@@ -97,6 +102,7 @@ class EmployeePayrollProfile
         $this->contributionTariffCode = self::assertTariffCode($contributionTariffCode);
         $this->monthlyNdflDeduction = self::assertNonNegative($monthlyNdflDeduction, 'monthlyNdflDeduction');
         $this->regionalMrotKopecks = $regionalMrotKopecks === null ? null : self::assertNonNegative($regionalMrotKopecks, 'regionalMrotKopecks');
+        $this->dealKpiRateBps = self::assertDealKpiRate($dealKpiRateBps);
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -150,6 +156,11 @@ class EmployeePayrollProfile
         return $this->regionalMrotKopecks;
     }
 
+    public function getDealKpiRateBps(): int
+    {
+        return $this->dealKpiRateBps;
+    }
+
     public function getCreatedAt(): DateTimeImmutable
     {
         return $this->createdAt;
@@ -190,6 +201,11 @@ class EmployeePayrollProfile
         $this->regionalMrotKopecks = $kopecks === null ? null : self::assertNonNegative($kopecks, 'regionalMrotKopecks');
     }
 
+    public function changeDealKpiRateBps(int $bps): void
+    {
+        $this->dealKpiRateBps = self::assertDealKpiRate($bps);
+    }
+
     private static function assertNonNegative(int $value, string $field): int
     {
         if ($value < 0) {
@@ -197,6 +213,15 @@ class EmployeePayrollProfile
         }
 
         return $value;
+    }
+
+    private static function assertDealKpiRate(int $bps): int
+    {
+        if ($bps < 0 || $bps > 10000) {
+            throw new InvalidArgumentException('dealKpiRateBps must be between 0 and 10000.');
+        }
+
+        return $bps;
     }
 
     private static function assertCoefficient(?int $bps): ?int

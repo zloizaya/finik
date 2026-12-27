@@ -60,6 +60,7 @@ describe('payroll entity mappers', () => {
       contributionTariffCode: 'default',
       monthlyNdflDeduction: 140000,
       regionalMrotKopecks: null,
+      dealKpiRateBps: 0,
       createdAt: '2026-01-01T00:00:00+00:00',
       updatedAt: null,
     });
