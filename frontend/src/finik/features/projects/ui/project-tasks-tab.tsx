@@ -57,7 +57,7 @@ import {
   useReopenTaskMutation,
   useUpdateTaskMutation,
 } from '../../tasks/api/tasks-api';
-import { TaskAssignees, TaskManager, TaskObservers } from '../../tasks/ui/task-assignees';
+import { TaskAssignees, TaskManager, TaskObservers, formatTaskPersonName } from '../../tasks/ui/task-assignees';
 import { TaskAssigneesSelect, TaskManagerSelect } from '../../tasks/ui/task-assignees-select';
 import { TaskStageBadge } from '../../tasks/ui/task-stage-badge';
 import { TaskTypeBadge } from '../../tasks/ui/task-type-badge';
@@ -1142,7 +1142,7 @@ function AssignTaskDialog({
   const currentName =
     current.length === 0
       ? 'Не назначен'
-      : current.map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`).join(', ');
+      : current.map((assignee) => formatTaskPersonName(assignee.name) || `Пользователь #${assignee.id}`).join(', ');
 
   return (
     <Dialog

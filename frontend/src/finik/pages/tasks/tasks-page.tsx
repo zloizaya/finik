@@ -64,6 +64,7 @@ import {
   TaskManagerSelect,
   type TaskAssigneeOption,
 } from '../../features/tasks/ui/task-assignees-select';
+import { formatTaskPersonName } from '../../features/tasks/ui/task-assignees';
 import { TaskColumn } from '../../features/tasks/ui/task-column';
 import { TaskTable, type TaskSortKey } from '../../features/tasks/ui/task-table';
 import { TaskTypeSelect } from '../../features/tasks/ui/task-type-select';
@@ -283,11 +284,11 @@ export function TasksPage() {
         TASK_PRIORITY_LABELS[task.priority],
         task.dueDate ?? '',
         taskAssigneesOf(task, assigneeNames)
-          .map((assignee) => assignee.name ?? `Пользователь #${assignee.id}`)
+          .map((assignee) => formatTaskPersonName(assignee.name) || `Пользователь #${assignee.id}`)
           .join(', '),
-        manager ? (manager.name ?? `Пользователь #${manager.id}`) : '',
+        manager ? (formatTaskPersonName(manager.name) || `Пользователь #${manager.id}`) : '',
         taskObserversOf(task, assigneeNames)
-          .map((observer) => observer.name ?? `Пользователь #${observer.id}`)
+          .map((observer) => formatTaskPersonName(observer.name) || `Пользователь #${observer.id}`)
           .join(', '),
       ];
     });
