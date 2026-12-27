@@ -179,6 +179,18 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   security: 'Безопасность',
 };
 
+const SETTINGS_TAB_STORAGE_KEY = 'finik.settings.tab';
+
+function settingsTabFromStorage(): SettingsTab | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(SETTINGS_TAB_STORAGE_KEY);
+    return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : null;
+  } catch {
+    return null;
+  }
+}
+
 function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
   if (typeof window === 'undefined') return fallback;
   const queryIndex = window.location.hash.indexOf('?');
@@ -188,9 +200,35 @@ function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
   return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : fallback;
 }
 
+function initialSettingsTab(fallback: SettingsTab): SettingsTab {
+  if (typeof window === 'undefined') return fallback;
+  const queryIndex = window.location.hash.indexOf('?');
+  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get(
+    'tab',
+  );
+  if (raw && SETTINGS_TABS.includes(raw as SettingsTab)) return raw as SettingsTab;
+  return settingsTabFromStorage() ?? fallback;
+}
+
+function persistSettingsTab(tab: SettingsTab): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SETTINGS_TAB_STORAGE_KEY, tab);
+  } catch {
+    // storage unavailable — ignore
+  }
+  const currentHash = window.location.hash || '#/settings';
+  const queryIndex = currentHash.indexOf('?');
+  const params = new URLSearchParams(queryIndex === -1 ? '' : currentHash.slice(queryIndex + 1));
+  if (params.get('tab') === tab) return;
+  params.set('tab', tab);
+  const base = queryIndex === -1 ? currentHash : currentHash.slice(0, queryIndex);
+  window.history.replaceState(null, '', `${base}?${params.toString()}`);
+}
+
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
-  const [activeTab, setActiveTab] = useState(() => settingsTabFromHash(initialTab));
+  const [activeTab, setActiveTab] = useState(() => initialSettingsTab(initialTab));
   const modules = useAuthStore((s) => s.modules);
   const roles = useAuthStore((s) => s.roles);
   const permissions = useAuthStore((s) => s.permissions);
@@ -218,12 +256,17 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
   );
 
   useEffect(() => {
-    const onHashChange = () => setActiveTab(settingsTabFromHash(initialTab));
+    const onHashChange = () => setActiveTab(settingsTabFromHash(settingsTabFromStorage() ?? initialTab));
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [initialTab]);
 
   const currentTab = visibleTabs.includes(activeTab) ? activeTab : (visibleTabs[0] ?? 'tasks');
+
+  useEffect(() => {
+    if (!visibleTabs.includes(currentTab)) return;
+    persistSettingsTab(currentTab);
+  }, [currentTab, visibleTabs]);
 
   return (
     <div className={styles.page}>
@@ -236,7 +279,11 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         size="m"
         activeTab={currentTab}
         items={visibleTabs.map((tab) => ({ id: tab, title: TAB_LABELS[tab] }))}
-        onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
+        onSelectTab={(tabId) => {
+          const next = tabId as SettingsTab;
+          setActiveTab(next);
+          persistSettingsTab(next);
+        }}
         className={styles.tabs}
         qa="settings-tabs"
       />

@@ -119,6 +119,8 @@ export const PERMISSIONS = {
   employeeConsentCreate: 'employee/consent/create',
   employeeContactRead: 'employee/contact/index',
   employeeContactCreate: 'employee/contact/create',
+  employeeContactUpdate: 'employee/contact/update',
+  employeeContactDelete: 'employee/contact/delete',
   employeeCalendarRead: 'employee/calendar/index',
   staffPositionRead: 'staff-position/index',
   staffPositionCreate: 'staff-position/create',
