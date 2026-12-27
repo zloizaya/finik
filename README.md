@@ -20,7 +20,7 @@ Finik — это open-source платформа для контроля дене
 ## Демо-доступы
 
 - **Онлайн-демо:** https://demo.finikerp.ru
-- **Логин:** `admin@finik.local`
+- **Логин:** `demo@finik.local`
 - **Пароль:** `secret123`
 
 ## Возможности
