@@ -30,3 +30,24 @@ export { AppTabs } from './app-tabs';
 export { FormSelect } from './form-select';
 export type { FormSelectOption, FormSelectProps } from './form-select';
 export type { AppTabItem, AppTabsProps } from './app-tabs';
+export {
+  ConnectionTestResult,
+  CopyableValue,
+  DirtyIndicator,
+  EnabledSwitch,
+  formatIntegrationDateTime,
+  IntegrationActions,
+  IntegrationSettingsLayout,
+  IntegrationSettingsSkeleton,
+  IntegrationStatusBadge,
+  IntegrationTabHeader,
+  SecretField,
+  SettingsCallout,
+  SettingsCard,
+  SettingsDirtyContext,
+  SettingsField,
+  SettingsGrid,
+  useReportSettingsDirty,
+  useSettingsDirtyContext,
+} from './integration-settings/integration-settings';
+export type { ConnectionTestState, IntegrationStatus, SettingsCalloutTone, SettingsDirtyContextValue } from './integration-settings/integration-settings';

@@ -53,7 +53,7 @@ export interface UisSettings {
 }
 
 export interface UpdateUisSettingsPayload {
-  enabled?: boolean;
+  isEnabled?: boolean;
   apiEndpoint?: string;
   accessToken?: string;
   employeeMap?: Record<string, string>;

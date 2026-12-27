@@ -185,3 +185,87 @@ export function useMatchBizon365Mutation() {
 function invalidateBizon365(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['bizon365'] });
 }
+
+export interface Bizon365SyncSummary {
+  webinars: { created: number; updated: number; skipped: number; total: number };
+  viewers: { created: number; updated: number; skipped: number; total: number };
+  orders: { created: number; updated: number; skipped: number; total: number };
+  match: { matched: number; unmatched: number; ambiguous: number };
+}
+
+function emptySyncResult(): { created: number; updated: number; skipped: number; total: number } {
+  return { created: 0, updated: 0, skipped: 0, total: 0 };
+}
+
+/**
+ * Оркестрация полной синхронизации Bizon365 существующими endpoint:
+ * вебинары → зрители по каждому вебинару → заказы → сопоставление.
+ */
+export function useSyncBizon365AllMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      onProgress?: (message: string) => void;
+    } = {}): Promise<Bizon365SyncSummary> => {
+      const report = params.onProgress ?? (() => undefined);
+      report('Синхронизация вебинаров…');
+      const webinarResponse = await apiRequest<{ result: Bizon365SyncSummary['webinars'] }>(
+        '/bizon365/sync/webinars',
+        { method: 'POST', body: {} },
+      );
+      const summary: Bizon365SyncSummary = {
+        webinars: webinarResponse.result,
+        viewers: emptySyncResult(),
+        orders: emptySyncResult(),
+        match: { matched: 0, unmatched: 0, ambiguous: 0 },
+      };
+
+      const webinarIds: number[] = [];
+      let page = 1;
+      let pages = 1;
+      do {
+        const list = await apiRequest<PaginatedResponse<Record<string, unknown>>>('/bizon365/webinars', {
+          params: withPagination({}, page, MAX_PER_PAGE),
+        });
+        pages = list.pages;
+        for (const item of list.items) {
+          const id = Number(item.id);
+          if (Number.isFinite(id) && id > 0) webinarIds.push(id);
+        }
+        page += 1;
+      } while (page <= pages);
+
+      for (let index = 0; index < webinarIds.length; index += 1) {
+        report(`Синхронизация зрителей: ${index + 1} из ${webinarIds.length}…`);
+        const viewersResponse = await apiRequest<{ result: Bizon365SyncSummary['viewers'] }>(
+          `/bizon365/sync/webinars/${webinarIds[index]}/viewers`,
+          { method: 'POST', body: {} },
+        );
+        const r = viewersResponse.result;
+        summary.viewers.created += r.created;
+        summary.viewers.updated += r.updated;
+        summary.viewers.skipped += r.skipped;
+        summary.viewers.total += r.total;
+      }
+
+      report('Синхронизация заказов…');
+      const ordersResponse = await apiRequest<{ result: Bizon365SyncSummary['orders'] }>(
+        '/bizon365/sync/orders',
+        { method: 'POST', body: {} },
+      );
+      summary.orders = ordersResponse.result;
+
+      report('Сопоставление с CRM…');
+      const matchResponse = await apiRequest<{ result: Bizon365SyncSummary['match'] }>(
+        '/bizon365/sync/match',
+        { method: 'POST', body: {} },
+      );
+      summary.match = matchResponse.result;
+
+      return summary;
+    },
+    onSuccess: () => {
+      invalidateBizon365(queryClient);
+    },
+  });
+}

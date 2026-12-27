@@ -5,10 +5,18 @@
   min-width: 0;
 }
 
+.tabsScroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
 .tabs {
   /* Неактивные вкладки Gravity используют secondary (≈4.0:1); для AA — complementary. */
   --g-color-text-secondary: var(--g-color-text-complementary);
-  margin-bottom: 8px;
+  white-space: nowrap;
+  margin-bottom: 4px;
 }
 
 .tableCard {

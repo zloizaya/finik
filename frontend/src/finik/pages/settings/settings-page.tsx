@@ -18,13 +18,13 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DropdownMenu, Label, Table } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
-import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader, SettingsDirtyContext } from '../../shared/ui';
 import type { CurrencyCode } from '../../entities/currency';
 import type { Setting } from '../../entities/setting';
 import {
@@ -179,18 +179,53 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   security: 'Безопасность',
 };
 
-function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
-  if (typeof window === 'undefined') return fallback;
+const ACTIVE_TAB_STORAGE_KEY = 'finik.settings.activeTab';
+
+function rawTabFromHash(): SettingsTab | null {
+  if (typeof window === 'undefined') return null;
   const queryIndex = window.location.hash.indexOf('?');
-  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get(
-    'tab',
-  );
-  return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : fallback;
+  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get('tab');
+  return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : null;
+}
+
+function readStoredTab(): SettingsTab | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+    return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeTab(tab: SettingsTab): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
+  } catch {
+    // localStorage may be unavailable in private mode — ignore.
+  }
+}
+
+function initialSettingsTab(fallback: SettingsTab): SettingsTab {
+  return rawTabFromHash() ?? readStoredTab() ?? fallback;
+}
+
+function settingsHash(tab: SettingsTab): string {
+  const current = window.location.hash || '#/settings';
+  const queryIndex = current.indexOf('?');
+  const base = queryIndex === -1 ? current.split('?')[0] : current.slice(0, queryIndex);
+  const params = new URLSearchParams(queryIndex === -1 ? '' : current.slice(queryIndex + 1));
+  params.set('tab', tab);
+  return `${base || '#/settings'}?${params.toString()}`;
 }
 
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
-  const [activeTab, setActiveTab] = useState(() => settingsTabFromHash(initialTab));
+  const [activeTab, setActiveTab] = useState(() => initialSettingsTab(initialTab));
+  const [dirtyTabs, setDirtyTabs] = useState<Record<string, boolean>>({});
+  const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
+  const [pendingHash, setPendingHash] = useState<string | null>(null);
   const modules = useAuthStore((s) => s.modules);
   const roles = useAuthStore((s) => s.roles);
   const permissions = useAuthStore((s) => s.permissions);
@@ -217,55 +252,154 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
     [absenceSettings, fullSettings, modules, taskSettings],
   );
 
+  const currentTab = visibleTabs.includes(activeTab) ? activeTab : (visibleTabs[0] ?? 'tasks');
+  const dirty = Object.values(dirtyTabs).some(Boolean);
+
+  const reportDirty = useCallback((tab: string, isDirty: boolean) => {
+    setDirtyTabs((previous) => {
+      if (Boolean(previous[tab]) === isDirty) return previous;
+      return { ...previous, [tab]: isDirty };
+    });
+  }, []);
+  const dirtyContext = useMemo(
+    () => ({ tab: currentTab, reportDirty }),
+    [currentTab, reportDirty],
+  );
+
+  const applyTab = useCallback((tab: SettingsTab) => {
+    setActiveTab(tab);
+    storeTab(tab);
+    if (typeof window !== 'undefined') {
+      const nextHash = settingsHash(tab);
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    }
+  }, []);
+
   useEffect(() => {
-    const onHashChange = () => setActiveTab(settingsTabFromHash(initialTab));
+    if (!visibleTabs.includes(currentTab)) return;
+    storeTab(currentTab);
+    if (typeof window !== 'undefined') {
+      const nextHash = settingsHash(currentTab);
+      if (window.location.hash !== nextHash && window.location.hash.startsWith('#/settings')) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    }
+  }, [currentTab, visibleTabs]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const nextTab = rawTabFromHash();
+      if (!nextTab || !visibleTabs.includes(nextTab) || nextTab === currentTab) return;
+      if (dirty) {
+        setPendingHash(window.location.hash);
+        setPendingTab(nextTab);
+        window.history.replaceState(null, '', settingsHash(currentTab));
+        return;
+      }
+      setActiveTab(nextTab);
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, [initialTab]);
+  }, [visibleTabs, dirty, currentTab]);
 
-  const currentTab = visibleTabs.includes(activeTab) ? activeTab : (visibleTabs[0] ?? 'tasks');
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [dirty]);
+
+  const requestTabChange = (tabId: string): void => {
+    const tab = tabId as SettingsTab;
+    if (tab === currentTab || !visibleTabs.includes(tab)) return;
+    if (dirty) {
+      setPendingHash(null);
+      setPendingTab(tab);
+      return;
+    }
+    applyTab(tab);
+  };
+
+  const confirmLeave = (): void => {
+    const tab = pendingTab;
+    const hash = pendingHash;
+    setPendingTab(null);
+    setPendingHash(null);
+    setDirtyTabs({});
+    if (hash) {
+      window.history.replaceState(null, '', hash);
+      if (tab) setActiveTab(tab);
+      return;
+    }
+    if (tab) applyTab(tab);
+  };
+
+  const cancelLeave = (): void => {
+    setPendingTab(null);
+    setPendingHash(null);
+  };
 
   return (
-    <div className={styles.page}>
-      <PageHeader
-        title="Настройки"
-        subtitle="Параметры приложения, банки, мессенджеры, курсы валют и шаблоны документов"
-      />
-
-      <Tabs
-        size="m"
-        activeTab={currentTab}
-        items={visibleTabs.map((tab) => ({ id: tab, title: TAB_LABELS[tab] }))}
-        onSelectTab={(tabId) => setActiveTab(tabId as SettingsTab)}
-        className={styles.tabs}
-        qa="settings-tabs"
-      />
-
-      {visibleTabs.length === 0 ? (
-        <EmptyState
-          title="Нет доступных разделов настроек"
-          description="Обратитесь к администратору, чтобы получить доступ к настройкам."
+    <SettingsDirtyContext.Provider value={dirtyContext}>
+      <div className={styles.page}>
+        <PageHeader
+          title="Настройки"
+          subtitle="Параметры приложения, банки, мессенджеры, курсы валют и шаблоны документов"
         />
-      ) : null}
-      {currentTab === 'payroll' && <PayrollSettingsTab />}
-      {currentTab === 'modules' && <ModulesSettingsTab />}
-      {currentTab === 'bank' && <BankConnectionsTab />}
-      {currentTab === 'bots' && <BotSettingsTab />}
-      {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
-      {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
-      {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
-      {currentTab === 'onec' && <OnecSettingsTab />}
-      {currentTab === 'dadata' && <DaDataSettingsTab />}
-      {currentTab === 'salebot' && <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />}
-      {currentTab === 'bizon365' && (
-        <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
-      )}
-      {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
-      {currentTab === 'currency' && <CurrencyRatesTab />}
-      {currentTab === 'templates' && <DocumentTemplatesTab />}
-      {currentTab === 'security' && <SecuritySettingsTab />}
-      {currentTab === 'system' && <SystemSettingsTab />}
-    </div>
+
+        <div className={styles.tabsScroll}>
+          <Tabs
+            size="m"
+            activeTab={currentTab}
+            items={visibleTabs.map((tab) => ({ id: tab, title: TAB_LABELS[tab] }))}
+            onSelectTab={requestTabChange}
+            className={styles.tabs}
+            qa="settings-tabs"
+          />
+        </div>
+
+        {visibleTabs.length === 0 ? (
+          <EmptyState
+            title="Нет доступных разделов настроек"
+            description="Обратитесь к администратору, чтобы получить доступ к настройкам."
+          />
+        ) : null}
+        {currentTab === 'payroll' && <PayrollSettingsTab />}
+        {currentTab === 'modules' && <ModulesSettingsTab />}
+        {currentTab === 'bank' && <BankConnectionsTab />}
+        {currentTab === 'bots' && <BotSettingsTab />}
+        {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
+        {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
+        {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
+        {currentTab === 'onec' && <OnecSettingsTab />}
+        {currentTab === 'dadata' && <DaDataSettingsTab />}
+        {currentTab === 'salebot' && <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />}
+        {currentTab === 'bizon365' && (
+          <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
+        )}
+        {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
+        {currentTab === 'currency' && <CurrencyRatesTab />}
+        {currentTab === 'templates' && <DocumentTemplatesTab />}
+        {currentTab === 'security' && <SecuritySettingsTab />}
+        {currentTab === 'system' && <SystemSettingsTab />}
+
+        <ConfirmDialog
+          open={pendingTab !== null}
+          title="Есть несохранённые изменения"
+          message="Изменения на текущей вкладке не сохранены. Перейти на другую вкладку без сохранения?"
+          confirmLabel="Перейти без сохранения"
+          cancelLabel="Остаться"
+          onConfirm={confirmLeave}
+          onClose={cancelLeave}
+          qa="settings-unsaved-confirm"
+        />
+      </div>
+    </SettingsDirtyContext.Provider>
   );
 }
 

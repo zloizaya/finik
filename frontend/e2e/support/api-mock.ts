@@ -6146,6 +6146,141 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
 
     // Настройки — пустой список (дефолты подставляются в коде)
+    // --- Настройки интеграций (UIS, Bizon365, Salebot, DaData) ---
+    if (method === 'GET' && pathname === '/uis/settings') {
+      return ok(route, {
+        enabled: true,
+        apiEndpoint: 'https://uis.example.ru',
+        tokenConfigured: true,
+        webhookPath: '/uis/webhook/demo-secret',
+        webhookUrl: 'https://finik.example.ru/uis/webhook/demo-secret',
+        webhookConfigured: true,
+        webhookError: null,
+        employeeMap: { '1': '1001' },
+      });
+    }
+    if (method === 'PATCH' && pathname === '/uis/settings') {
+      return ok(route, {
+        enabled: true,
+        apiEndpoint: 'https://uis.example.ru',
+        tokenConfigured: true,
+        webhookPath: '/uis/webhook/demo-secret',
+        webhookUrl: 'https://finik.example.ru/uis/webhook/demo-secret',
+        webhookConfigured: true,
+        webhookError: null,
+        employeeMap: { '1': '1001' },
+      });
+    }
+    if (method === 'POST' && pathname === '/uis/settings/test') {
+      return ok(route, { ok: true, employees: [] });
+    }
+    if (method === 'GET' && pathname === '/bizon365/settings') {
+      return ok(route, {
+        enabled: true,
+        projectId: 'demo-project',
+        tokenConfigured: true,
+        lastSyncAt: '2026-01-31T12:00:00+00:00',
+      });
+    }
+    if (method === 'PATCH' && pathname === '/bizon365/settings') {
+      return ok(route, {
+        enabled: true,
+        projectId: 'demo-project',
+        tokenConfigured: true,
+        lastSyncAt: '2026-01-31T12:00:00+00:00',
+      });
+    }
+    if (method === 'POST' && pathname === '/bizon365/settings/test') {
+      return ok(route, { ok: true, projects: [{ id: 'demo-project', name: 'Демо-проект' }] });
+    }
+    if (method === 'GET' && pathname === '/bizon365/sync/status') {
+      return ok(route, {
+        enabled: true,
+        tokenConfigured: true,
+        projectId: 'demo-project',
+        lastSyncAt: '2026-01-31T12:00:00+00:00',
+        counts: { webinars: 2, viewers: 15, orders: 3, unmatchedViewers: 1, unmatchedOrders: 0 },
+      });
+    }
+    if (method === 'GET' && pathname === '/bizon365/webinars') {
+      return ok(route, LIST([
+        { id: 1, externalId: 'w1', type: 'live', typeLabel: 'Вебинар', title: 'Вебинар 1', startedAt: null, syncedAt: '2026-01-31T12:00:00+00:00', createdAt: '2026-01-31T12:00:00+00:00', updatedAt: null },
+        { id: 2, externalId: 'w2', type: 'live', typeLabel: 'Вебинар', title: 'Вебинар 2', startedAt: null, syncedAt: '2026-01-31T12:00:00+00:00', createdAt: '2026-01-31T12:00:00+00:00', updatedAt: null },
+      ]));
+    }
+    if (method === 'POST' && pathname === '/bizon365/sync/webinars') {
+      return ok(route, { result: { created: 0, updated: 2, skipped: 0, total: 2 } });
+    }
+    if (method === 'POST' && /^\/bizon365\/sync\/webinars\/\d+\/viewers$/.test(pathname)) {
+      return ok(route, { result: { created: 1, updated: 2, skipped: 0, total: 3 } });
+    }
+    if (method === 'POST' && pathname === '/bizon365/sync/orders') {
+      return ok(route, { result: { created: 0, updated: 3, skipped: 0, total: 3 } });
+    }
+    if (method === 'POST' && pathname === '/bizon365/sync/match') {
+      return ok(route, { result: { matched: 4, unmatched: 1, ambiguous: 0 } });
+    }
+    if (method === 'GET' && pathname === '/salebot/settings') {
+      return ok(route, {
+        enabled: true,
+        apiKeyConfigured: true,
+        defaultGroupId: null,
+        webhookPath: '/salebot/webhook/demo-token',
+        webhookUrl: 'https://finik.example.ru/salebot/webhook/demo-token',
+        lastSyncAt: null,
+        notifyDealCreated: true,
+        notifyDealStage: false,
+        notifyTaskCreated: false,
+        dealCreatedTemplate: 'Сделка «{title}» создана. Сумма: {amount} {currency}.',
+        dealStageTemplate: 'Сделка «{title}» перешла на этап «{stage}».',
+        taskCreatedTemplate: 'Новая задача: {title}. Срок: {dueDate}.',
+      });
+    }
+    if (method === 'PATCH' && pathname === '/salebot/settings') {
+      return ok(route, {
+        enabled: true,
+        apiKeyConfigured: true,
+        defaultGroupId: null,
+        webhookPath: '/salebot/webhook/demo-token',
+        webhookUrl: 'https://finik.example.ru/salebot/webhook/demo-token',
+        lastSyncAt: null,
+        notifyDealCreated: true,
+        notifyDealStage: false,
+        notifyTaskCreated: false,
+        dealCreatedTemplate: 'Сделка «{title}» создана. Сумма: {amount} {currency}.',
+        dealStageTemplate: 'Сделка «{title}» перешла на этап «{stage}».',
+        taskCreatedTemplate: 'Новая задача: {title}. Срок: {dueDate}.',
+      });
+    }
+    if (method === 'POST' && pathname === '/salebot/settings/test') {
+      return ok(route, { connected: true, details: {} });
+    }
+    if (method === 'POST' && pathname === '/salebot/settings/rotate-webhook') {
+      return ok(route, { webhookPath: '/salebot/webhook/new-token', webhookUrl: 'https://finik.example.ru/salebot/webhook/new-token' });
+    }
+    if (method === 'GET' && pathname === '/salebot/stage-mappings') {
+      return ok(route, []);
+    }
+    if (method === 'GET' && pathname === '/settings/dadata') {
+      return ok(route, {
+        configured: true,
+        enabled: true,
+        apiKeyConfigured: true,
+        secretConfigured: true,
+        suggestionsUrl: 'https://suggestions.dadata.ru',
+        cleanerUrl: 'https://cleaner.dadata.ru',
+      });
+    }
+    if (method === 'PATCH' && pathname === '/settings/dadata') {
+      return ok(route, {
+        configured: true,
+        enabled: true,
+        apiKeyConfigured: true,
+        secretConfigured: true,
+        suggestionsUrl: 'https://suggestions.dadata.ru',
+        cleanerUrl: 'https://cleaner.dadata.ru',
+      });
+    }
     if (method === 'GET' && pathname === '/settings') {
       return ok(route, []);
     }

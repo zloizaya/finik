@@ -1001,3 +1001,14 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - В форме сделки добавлен выбор склада списания; при переходе в `won` backend списывает товарные позиции, при возврате — `sales_return`.
 
 - Флаг товара «Списывать со склада» (`writeOffStock`) отключает списание при реализации сделки и разрешает дробное количество для цифровых товаров.
+
+## Настройки интеграций (UIS, Bizon365, Salebot, DaData)
+
+Вкладки интеграций на `/settings` используют общий набор примитивов из `frontend/src/finik/shared/ui/integration-settings/`: `IntegrationSettingsLayout`, `IntegrationTabHeader` со статусным бейджем, `SettingsCard`, `SettingsGrid`/`SettingsField`, `SecretField` на `PasswordInput` (пустое поле не отправляется в PATCH, API возвращает только `*Configured`), `EnabledSwitch`, `SettingsCallout`, `ConnectionTestResult`, `CopyableValue`, скелетоны и `useReportSettingsDirty` для защиты несохранённых изменений.
+
+Правила для новых вкладок интеграций:
+- не использовать bare `<input>/<button>/<textarea>/<select>` и жёсткие цвета — только Gravity UI и `--g-*` токены;
+- секреты не выводятся из API и не отправляются, если поле пустое;
+- проверка подключения показывает результат inline рядом с кнопкой; при отсутствии endpoint кнопку не показывать;
+- активная вкладка страницы хранится в `?tab=` и `localStorage` (`finik.settings.activeTab`), переключение при несохранённых изменениях требует подтверждения;
+- карточки и таблицы на mobile перестраиваются в одну колонку без горизонтального скролла страницы.

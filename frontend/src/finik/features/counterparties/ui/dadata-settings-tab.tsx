@@ -3,39 +3,81 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 import { useState } from 'react';
-import { Button, Checkbox, Label, Text, TextInput } from '@gravity-ui/uikit';
-import { ContentCard, ErrorState, SectionLoader } from '../../../shared/ui';
+import { Button, Text, TextInput } from '@gravity-ui/uikit';
+import type { DaDataSettings } from '../../../entities/counterparty';
+import {
+  DirtyIndicator,
+  EnabledSwitch,
+  ErrorState,
+  IntegrationActions,
+  IntegrationSettingsLayout,
+  IntegrationSettingsSkeleton,
+  IntegrationStatus,
+  IntegrationTabHeader,
+  SecretField,
+  SettingsCallout,
+  SettingsCard,
+  SettingsField,
+  SettingsGrid,
+  useReportSettingsDirty,
+} from '../../../shared/ui';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { useAuthStore } from '../../auth/model/auth-store';
+import { isModuleEnabled, type ModuleMap } from '../../../entities/module';
 import {
   useDaDataSettingsQuery,
   useUpdateDaDataSettingsMutation,
 } from '../api/counterparties-api';
+import styles from './dadata-settings-tab.module.css';
+
+interface DaDataDraft {
+  enabled: boolean;
+  suggestionsUrl: string;
+  cleanerUrl: string;
+}
+
+function draftFromSettings(settings: DaDataSettings): DaDataDraft {
+  return {
+    enabled: settings.enabled,
+    suggestionsUrl: settings.suggestionsUrl,
+    cleanerUrl: settings.cleanerUrl,
+  };
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function deriveStatus(settings: DaDataSettings): { status: IntegrationStatus; hint: string } {
+  if (!settings.apiKeyConfigured || !settings.secretConfigured) {
+    return { status: 'not_configured', hint: 'Не заданы API-ключ или Secret DaData' };
+  }
+  if (!settings.enabled) {
+    return { status: 'disabled', hint: 'Интеграция выключена' };
+  }
+  return { status: 'connected', hint: 'Интеграция настроена и включена' };
+}
+
+function focusField(id: string): void {
+  const element = document.getElementById(id);
+  element?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  element?.focus();
+}
 
 /** Вкладка «DaData»: включение интеграции, ключи и URL сервисов. */
-export function DaDataSettingsTab() {
+export function DaDataSettingsTab({ moduleEnabled = true }: { moduleEnabled?: boolean }) {
   const settingsQuery = useDaDataSettingsQuery();
-  const updateMutation = useUpdateDaDataSettingsMutation();
-  const [apiKey, setApiKey] = useState('');
-  const [secret, setSecret] = useState('');
-
-  if (settingsQuery.isLoading) return <SectionLoader />;
+  if (settingsQuery.isLoading) return <IntegrationSettingsSkeleton cards={1} />;
   if (settingsQuery.isError || !settingsQuery.data) {
     return (
       <ErrorState
@@ -44,80 +86,194 @@ export function DaDataSettingsTab() {
       />
     );
   }
+  return <DaDataSettingsForm settings={settingsQuery.data} moduleEnabled={moduleEnabled} />;
+}
 
-  const settings = settingsQuery.data;
+function DaDataSettingsForm({
+  settings,
+  moduleEnabled,
+}: {
+  settings: DaDataSettings;
+  moduleEnabled: boolean;
+}) {
+  const updateMutation = useUpdateDaDataSettingsMutation();
+  const authModules = useAuthStore((state) => state.modules);
+  const effectiveModuleEnabled = moduleEnabled && isModuleEnabled(authModules as ModuleMap | undefined, 'dadata');
 
-  const save = async (payload: Record<string, unknown>) => {
+  const [apiKey, setApiKey] = useState('');
+  const [secret, setSecret] = useState('');
+  const [draft, setDraft] = useState<DaDataDraft>(() => draftFromSettings(settings));
+  const [savedDraft, setSavedDraft] = useState<DaDataDraft>(() => draftFromSettings(settings));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const dirty =
+    draft.enabled !== savedDraft.enabled ||
+    draft.suggestionsUrl.trim() !== savedDraft.suggestionsUrl.trim() ||
+    draft.cleanerUrl.trim() !== savedDraft.cleanerUrl.trim() ||
+    apiKey.trim() !== '' ||
+    secret.trim() !== '';
+  useReportSettingsDirty(dirty);
+
+  const { status, hint } = deriveStatus(settings);
+
+  const save = async (): Promise<void> => {
+    const nextErrors: Record<string, string> = {};
+    const suggestionsUrl = draft.suggestionsUrl.trim();
+    const cleanerUrl = draft.cleanerUrl.trim();
+    if (suggestionsUrl !== '' && !isHttpUrl(suggestionsUrl)) {
+      nextErrors.suggestionsUrl = 'Укажите URL вида https://suggestions.dadata.ru';
+    }
+    if (cleanerUrl !== '' && !isHttpUrl(cleanerUrl)) {
+      nextErrors.cleanerUrl = 'Укажите URL вида https://cleaner.dadata.ru';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+    setErrors({});
     try {
-      await updateMutation.mutateAsync(payload);
-      notifySuccess('Настройки DaData сохранены', 'Секреты не возвращаются через API');
+      await updateMutation.mutateAsync({
+        enabled: draft.enabled,
+        suggestions_url: suggestionsUrl,
+        cleaner_url: cleanerUrl,
+        ...(apiKey.trim() === '' ? {} : { api_key: apiKey.trim() }),
+        ...(secret.trim() === '' ? {} : { secret: secret.trim() }),
+      });
       setApiKey('');
       setSecret('');
+      const saved = { ...draft, suggestionsUrl, cleanerUrl };
+      setDraft(saved);
+      setSavedDraft(saved);
+      notifySuccess('Настройки DaData сохранены', 'Секреты не возвращаются через API');
     } catch (error) {
       notifyError('Не удалось сохранить настройки DaData', errorToMessage(error));
     }
   };
 
+  const updateDraft = (patch: Partial<DaDataDraft>): void => {
+    setDraft((current) => ({ ...current, ...patch }));
+  };
+
   return (
-    <ContentCard ariaLabel="Настройки DaData">
-      <div style={{ display: 'grid', gap: 16, maxWidth: 720 }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <Checkbox
-            checked={settings.enabled}
-            onUpdate={(checked) => void save({ enabled: checked })}
-            qa="dadata-enabled"
-          >
-            Интеграция включена
-          </Checkbox>
-          <Label theme={settings.configured ? 'success' : 'warning'} size="xs">
-            {settings.configured ? 'настроена' : 'не настроена'}
-          </Label>
-        </div>
+    <IntegrationSettingsLayout>
+      <IntegrationTabHeader
+        title="DaData"
+        description="Подсказки по контрагентам и адресам, стандартизация реквизитов через Suggestions и Cleaner."
+        status={status}
+        statusHint={hint}
+        qa="dadata-settings-header"
+      />
 
-        <Text color="secondary">
-          Ключи хранятся в зашифрованном виде. API возвращает только признак
-          наличия: ключ {settings.apiKeyConfigured ? 'задан' : 'не задан'}, secret{' '}
-          {settings.secretConfigured ? 'задан' : 'не задан'}.
+      <SettingsCard
+        title="Подключение"
+        description="Ключи доступа и адреса сервисов DaData."
+        qa="dadata-connection-card"
+        actions={
+          <>
+            <DirtyIndicator dirty={dirty} />
+            <EnabledSwitch
+              checked={draft.enabled}
+              onUpdate={(checked) => updateDraft({ enabled: checked })}
+              disabled={!effectiveModuleEnabled}
+              disabledReason={!effectiveModuleEnabled ? 'Модуль DaData выключен в разделе «Модули»' : undefined}
+              qa="dadata-enabled"
+            />
+          </>
+        }
+      >
+        <Text variant="body-1" color="secondary" className={styles.note}>
+          Ключи хранятся в зашифрованном виде. API возвращает только признак наличия: API-ключ{' '}
+          {settings.apiKeyConfigured ? 'задан' : 'не задан'}, secret {settings.secretConfigured ? 'задан' : 'не задан'}.
         </Text>
-
-        <TextInput
+        {(!settings.apiKeyConfigured || !settings.secretConfigured) &&
+        apiKey.trim() === '' &&
+        secret.trim() === '' ? (
+          <SettingsCallout
+            tone="warning"
+            title="Ключи DaData не заданы"
+            actionLabel="Указать ключ"
+            onAction={() => focusField(settings.apiKeyConfigured ? 'dadata-secret' : 'dadata-api-key')}
+            qa="dadata-keys-callout"
+          >
+            Укажите API-ключ и Secret DaData, чтобы включить подсказки и стандартизацию реквизитов.
+          </SettingsCallout>
+        ) : null}
+        <SecretField
+          id="dadata-api-key"
           label="API-ключ DaData"
           value={apiKey}
           onUpdate={setApiKey}
-          placeholder={settings.apiKeyConfigured ? 'задан — введите новый, чтобы заменить' : 'введите API-ключ'}
+          configured={settings.apiKeyConfigured}
+          configuredLabel="Ключ сохранён"
+          notConfiguredLabel="Ключ не задан"
+          placeholder={settings.apiKeyConfigured ? 'Ключ сохранён — оставьте пустым, чтобы не менять' : 'Введите API-ключ'}
+          helper="Оставьте поле пустым, чтобы не менять сохранённый ключ."
           qa="dadata-api-key"
         />
-        <TextInput
+        <SecretField
+          id="dadata-secret"
           label="Secret DaData"
           value={secret}
           onUpdate={setSecret}
-          placeholder={settings.secretConfigured ? 'задан — введите новый, чтобы заменить' : 'введите secret'}
+          configured={settings.secretConfigured}
+          configuredLabel="Secret сохранён"
+          notConfiguredLabel="Secret не задан"
+          placeholder={settings.secretConfigured ? 'Secret сохранён — оставьте пустым, чтобы не менять' : 'Введите secret'}
+          helper="Оставьте поле пустым, чтобы не менять сохранённый secret."
           qa="dadata-secret"
         />
-        <TextInput
-          label="Suggestions URL"
-          value={settings.suggestionsUrl}
-          onUpdate={(value) => void save({ suggestions_url: value })}
-          qa="dadata-suggestions-url"
-        />
-        <TextInput
-          label="Cleaner URL"
-          value={settings.cleanerUrl}
-          onUpdate={(value) => void save({ cleaner_url: value })}
-          qa="dadata-cleaner-url"
-        />
-
-        <div style={{ display: 'flex', gap: 8 }}>
+        <SettingsGrid>
+          <SettingsField
+            label="Suggestions URL"
+            htmlFor="dadata-suggestions-url"
+            error={errors.suggestionsUrl}
+            helper="Адрес API подсказок; пустое значение вернёт значение по умолчанию."
+          >
+            <TextInput
+              id="dadata-suggestions-url"
+              type="url"
+              value={draft.suggestionsUrl}
+              onUpdate={(value) => {
+                updateDraft({ suggestionsUrl: value });
+                if (errors.suggestionsUrl) setErrors((current) => ({ ...current, suggestionsUrl: '' }));
+              }}
+              placeholder="https://suggestions.dadata.ru"
+              validationState={errors.suggestionsUrl ? 'invalid' : undefined}
+              qa="dadata-suggestions-url"
+            />
+          </SettingsField>
+          <SettingsField
+            label="Cleaner URL"
+            htmlFor="dadata-cleaner-url"
+            error={errors.cleanerUrl}
+            helper="Адрес API стандартизации; пустое значение вернёт значение по умолчанию."
+          >
+            <TextInput
+              id="dadata-cleaner-url"
+              type="url"
+              value={draft.cleanerUrl}
+              onUpdate={(value) => {
+                updateDraft({ cleanerUrl: value });
+                if (errors.cleanerUrl) setErrors((current) => ({ ...current, cleanerUrl: '' }));
+              }}
+              placeholder="https://cleaner.dadata.ru"
+              validationState={errors.cleanerUrl ? 'invalid' : undefined}
+              qa="dadata-cleaner-url"
+            />
+          </SettingsField>
+        </SettingsGrid>
+        <IntegrationActions>
           <Button
             view="action"
             loading={updateMutation.isPending}
-            onClick={() => void save({ api_key: apiKey || null, secret: secret || null })}
+            disabled={!effectiveModuleEnabled}
+            onClick={() => void save()}
             qa="dadata-save-secrets"
           >
             Сохранить ключи
           </Button>
-        </div>
-      </div>
-    </ContentCard>
+        </IntegrationActions>
+      </SettingsCard>
+    </IntegrationSettingsLayout>
   );
 }

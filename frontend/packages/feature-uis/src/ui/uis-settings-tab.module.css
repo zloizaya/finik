@@ -1,0 +1,63 @@
+.employeeList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.employeeRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px;
+  align-items: start;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-2) 0;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  min-width: 0;
+}
+
+.employeeRow:last-child {
+  border-bottom: none;
+}
+
+.employeeInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.employeeName {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.employeeEmail {
+  overflow-wrap: anywhere;
+}
+
+.employeeInput {
+  min-width: 0;
+}
+
+.search {
+  max-width: 360px;
+}
+
+.empty {
+  padding: var(--g-spacing-3) 0;
+}
+
+.webhookHint {
+  margin: 0;
+}
+
+@media (max-width: 767px) {
+  .employeeRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .search {
+    max-width: none;
+    width: 100%;
+  }
+}

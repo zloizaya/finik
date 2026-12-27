@@ -1,48 +1,103 @@
-.root {
-  display: grid;
-  gap: 16px;
-  max-width: 980px;
-}
-
-.row {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.grow {
-  flex: 1 1 320px;
-}
-
-.section {
-  display: grid;
-  gap: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--g-color-line-generic);
-}
-
-.webhookBox {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: 8px;
-}
-
-.webhookUrl {
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
 .mappingCell {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mappingEditor {
   display: flex;
-  gap: 8px;
+  gap: var(--g-spacing-2);
   align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
+}
+
+.mappingActions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+}
+
+.webhookHint {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.templatePreview {
+  padding: var(--g-spacing-3);
+  border: 1px dashed var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background-color: var(--g-color-base-generic);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.variables {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  flex-wrap: wrap;
+}
+
+.variableCode {
+  padding: 1px 6px;
+  border-radius: var(--g-border-radius-s);
+  background-color: var(--g-color-base-generic);
+  font-family: var(--g-font-family-monospace);
+  font-size: 12px;
+}
+
+.counter {
+  font-variant-numeric: tabular-nums;
+}
+
+.mappingList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.mappingCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  min-width: 0;
+}
+
+.mappingCardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.mappingTableWrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.mobileOnly {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .desktopOnly {
+    display: none;
+  }
+
+  .mobileOnly {
+    display: flex;
+  }
+
+  .mappingEditor {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
