@@ -22,4 +22,44 @@ interface PayrollDebtServiceInterface
         ?int $departmentId = null,
         ?string $currency = null,
     ): array;
+    /**
+     * Агрегированный отчёт по задолженности в разрезе сотрудников.
+     *
+     * @return array{
+     *     items: list<array<string, mixed>>,
+     *     totalsByCurrency: list<array{currency: string, accrued: int, paid: int, remaining: int, employeesCount: int, documentsCount: int}>,
+     *     total: int,
+     *     documentsTotal: int,
+     *     page: int,
+     *     perPage: int,
+     *     pages: int
+     * }
+     */
+    public function employeesReport(
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?int $employeeId = null,
+        ?int $departmentId = null,
+        ?string $currency = null,
+        ?string $status = null,
+        ?string $search = null,
+        string $sort = 'employeeName',
+        string $order = 'asc',
+        int $page = 1,
+        int $perPage = 50,
+    ): array;
+
+    /**
+     * Детализация задолженности сотрудника: документы и история выплат.
+     *
+     * @return array<string, mixed>
+     */
+    public function employeeDetail(
+        int $employeeId,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?string $currency = null,
+        ?string $status = null,
+    ): array;
+
 }

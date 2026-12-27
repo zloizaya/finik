@@ -1,0 +1,208 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.headerMain {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--g-color-text-secondary);
+}
+
+.crumb {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--g-color-text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.crumb:hover {
+  color: var(--g-color-text-primary);
+}
+
+.crumbSep {
+  color: var(--g-color-text-secondary);
+}
+
+.crumbCurrent {
+  color: var(--g-color-text-primary);
+  font-weight: 500;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.subtitle {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.filtersBar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 220px)) auto;
+  gap: var(--g-spacing-3);
+  align-items: end;
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-float);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  color: var(--g-color-text-secondary);
+}
+
+.totals {
+  display: flex;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+.totalCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-float);
+}
+
+.totalLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+}
+
+.totalValue {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalRemaining {
+  color: var(--g-color-text-danger);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-float);
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+}
+
+.tableCard {
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  overflow-x: auto;
+}
+
+.tableCard table {
+  width: 100%;
+  min-width: 760px;
+}
+
+.tableCard thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--g-color-base-float);
+}
+
+.tableCard td {
+  vertical-align: top;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.moneyCell {
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.remaining {
+  color: var(--g-color-text-danger);
+  font-weight: 600;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+}
+
+@media (max-width: 900px) {
+  .filtersBar {
+    grid-template-columns: 1fr;
+  }
+
+  .headerActions {
+    width: 100%;
+  }
+}

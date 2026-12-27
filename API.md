@@ -4334,10 +4334,14 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `POST` | `/payroll/{id}/recalculate` | пересчитать `calculated`-начисление по текущей политике/календарю (paid/cancelled/частично выплаченное — `409`, `Idempotency-Key`) |
 | `DELETE` | `/payroll/{id}` | удалить (`409`, если есть выплаты) |
 | `GET` | `/payroll/debts` | отчёт по задолженностям: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`; возвращает `{items, totalsByCurrency, total}` |
+| `GET` | `/payroll/debts/employees` | агрегированный отчёт по сотрудникам: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`, `status`, `search`, `sort`, `order`, `page`, `perPage`; возвращает `{items, totalsByCurrency, total, documentsTotal, page, perPage, pages}` |
+| `GET` | `/payroll/debts/employees/{employeeId}` | детализация долга сотрудника: `employee`, `summary`, `documents`, `payments`, `totalsByCurrency`; фильтры `from`, `to`, `currency`, `status`; `404` для неизвестного сотрудника |
 | `GET` | `/payroll/employees/{employeeId}/history` | история начислений и выплат сотрудника (`page`, `perPage`; право `payroll/employee-history/index`, доступно ролям с префиксом `payroll/*`: администратору и бухгалтеру, менеджеру — `403`) |
 | `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5, "amount": 50000}`; `amount` необязателен, копейки, `Idempotency-Key`) |
 | `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если есть выплаты, `Idempotency-Key`) |
 | `POST` | `/payroll/calculate` | массовый расчёт за период (`Idempotency-Key`) |
+
+Статусы сотрудника в агрегированном отчёте: `has_debt` — есть задолженность, `overdue` — есть документ с остатком и датой периода/документа раньше сегодняшней, `partially_paid` — по документам есть частичные выплаты. В детализации выплаты содержат `paidAt`, `amount`, `sourceType`, `sourceLabel`, `sourceId`, `documentLabel`, `walletId`, `walletName`, `transactionId`, `authorName`; существующий отчёт `GET /payroll/debts` по документам сохранён без изменений.
 
 Существующие legacy-начисления (созданные до статутного движка, с
 `policyId = null` и `breakdown = null`) не пересчитываются автоматически;

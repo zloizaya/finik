@@ -1942,6 +1942,12 @@ return [
     Route::get('/payroll/debts')
         ->action([PayrollDebtController::class, 'index'])
         ->name('payroll/debt/index'),
+    Route::get('/payroll/debts/employees')
+        ->action([PayrollDebtController::class, 'employees'])
+        ->name('payroll/debt/employees'),
+    Route::get('/payroll/debts/employees/{employeeId}')
+        ->action([PayrollDebtController::class, 'employeeDetail'])
+        ->name('payroll/debt/employee'),
 
     Route::get('/payroll/employees/{employeeId}/history')
         ->action([PayrollEmployeeHistoryController::class, 'index'])
