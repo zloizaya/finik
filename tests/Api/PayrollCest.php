@@ -1560,6 +1560,30 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
+
+    public function recalculateWithoutBodySucceeds(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Пересчёт без тела',
+            'salary' => 1000000,
+            'hireDate' => '2026-12-01',
+            'currency' => 'RUB',
+        ]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+
+        // Браузерный POST без тела и без Content-Type: getParsedBody() возвращает null.
+        $I->deleteHeader('Content-Type');
+        $I->sendPOST('/payroll/' . $paymentId . '/recalculate');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['id' => $paymentId]]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $this->purgeEmployee($I, $employeeId);
+    }
+
     /**
      * @param array<string, mixed> $fields
      */
