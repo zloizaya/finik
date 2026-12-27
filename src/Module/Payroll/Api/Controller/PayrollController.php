@@ -57,6 +57,7 @@ use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\ValidatorInterface;
 
 use function array_key_exists;
+use function is_array;
 use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
 use App\Module\Payroll\Domain\Service\PayrollSalaryStaleDetectorInterface;
 
@@ -535,10 +536,9 @@ final readonly class PayrollController
      */
     private function body(ServerRequestInterface $request): array
     {
-        /** @var array<array-key, mixed> $data */
         $data = $request->getParsedBody();
 
-        return $data;
+        return is_array($data) ? $data : [];
     }
 
     /**
