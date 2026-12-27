@@ -38,6 +38,7 @@ import {
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { hasPermission, PERMISSIONS } from '../../shared/lib/permissions';
 import { useMeQuery } from '../../features/auth/api/auth-api';
 import { useCurrencyCodesQuery } from '../../features/currency/api/currencies-api';
 import {
@@ -72,9 +73,21 @@ function formatAmount(amount: number, currency: string, codes: { code: string; m
 /** Управленческий регистр двойной записи: счета, проводки, обороты, правила. */
 export function AccountingPage() {
   const meQuery = useMeQuery(true);
-  const roles = meQuery.data?.roles ?? [];
-  const isAdmin = roles.includes('admin');
-  const canWrite = isAdmin || roles.includes('accountant');
+  const subject = meQuery.data;
+  const canAccountRead = hasPermission(subject, PERMISSIONS.accountingAccountRead);
+  const canAccountCreate = hasPermission(subject, PERMISSIONS.accountingAccountCreate);
+  const canAccountUpdate = hasPermission(subject, PERMISSIONS.accountingAccountUpdate);
+  const canAccountDelete = hasPermission(subject, PERMISSIONS.accountingAccountDelete);
+  const canEntryRead = hasPermission(subject, PERMISSIONS.accountingEntryRead);
+  const canEntryCreate = hasPermission(subject, PERMISSIONS.accountingEntryCreate);
+  const canEntryPost = hasPermission(subject, PERMISSIONS.accountingEntryPost);
+  const canEntryReverse = hasPermission(subject, PERMISSIONS.accountingEntryReverse);
+  const canTrialBalanceRead = hasPermission(subject, PERMISSIONS.accountingTrialBalanceRead);
+  const canPeriodRead = hasPermission(subject, PERMISSIONS.accountingPeriodRead);
+  const canPeriodClose = hasPermission(subject, PERMISSIONS.accountingPeriodClose);
+  const canPeriodReopen = hasPermission(subject, PERMISSIONS.accountingPeriodReopen);
+  const canRuleRead = hasPermission(subject, PERMISSIONS.accountingRuleRead);
+  const canRuleUpdate = hasPermission(subject, PERMISSIONS.accountingRuleUpdate);
   const [activeTab, setActiveTab] = useState<Tab>('accounts');
   const [accountModal, setAccountModal] = useState<{ open: boolean; account: Account | null }>({
     open: false,
@@ -83,16 +96,22 @@ export function AccountingPage() {
   const [deletingAccount, setDeletingAccount] = useState<Account | null>(null);
 
   if (meQuery.isLoading) return <SectionLoader />;
-  if (!canWrite) {
-    return <ErrorState message="Бухгалтерия доступна только admin и accountant" />;
+  if (meQuery.isError) {
+    return <ErrorState message={errorToMessage(meQuery.error)} onRetry={() => void meQuery.refetch()} />;
   }
 
   const tabs: TabsItemProps[] = [
-    { id: 'accounts', title: 'План счетов' },
-    { id: 'entries', title: 'Проводки' },
-    { id: 'trial-balance', title: 'Обороты' },
-    { id: 'rules', title: 'Правила' },
+    ...(canAccountRead ? [{ id: 'accounts', title: 'План счетов' }] : []),
+    ...(canEntryRead ? [{ id: 'entries', title: 'Проводки' }] : []),
+    ...(canTrialBalanceRead ? [{ id: 'trial-balance', title: 'Обороты' }] : []),
+    ...(canRuleRead || canPeriodRead ? [{ id: 'rules', title: 'Правила' }] : []),
   ];
+  const currentTab = tabs.some((tab) => tab.id === activeTab) ? activeTab : tabs[0]?.id;
+  if (currentTab === undefined) {
+    return (
+      <ErrorState message="Нет RBAC-прав на просмотр бухгалтерии. Обратитесь к администратору." />
+    );
+  }
 
   return (
     <div className={styles.page} data-qa="accounting-page">
@@ -100,7 +119,7 @@ export function AccountingPage() {
         title="Бухгалтерия"
         subtitle="Управленческий регистр двойной записи: счета, проводки, обороты и правила. Не заменяет РСБУ."
         actions={
-          isAdmin ? (
+          canAccountCreate ? (
             <Button
               view="action"
               qa="accounting-account-create"
@@ -116,22 +135,37 @@ export function AccountingPage() {
         <Tabs
           className={styles.tabs}
           size="l"
-          activeTab={activeTab}
+          activeTab={currentTab}
           items={tabs}
           onSelectTab={(tabId) => setActiveTab(tabId as Tab)}
           qa="accounting-tabs"
         />
         <div className={styles.tabBody}>
-          {activeTab === 'accounts' ? (
+          {currentTab === 'accounts' ? (
             <AccountsTab
-              isAdmin={isAdmin}
+              canUpdate={canAccountUpdate}
+              canDelete={canAccountDelete}
               onEdit={(account) => setAccountModal({ open: true, account })}
               onDelete={setDeletingAccount}
             />
           ) : null}
-          {activeTab === 'entries' ? <EntriesTab /> : null}
-          {activeTab === 'trial-balance' ? <TrialBalanceTab /> : null}
-          {activeTab === 'rules' ? <RulesTab isAdmin={isAdmin} canWrite={canWrite} /> : null}
+          {currentTab === 'entries' ? (
+            <EntriesTab
+              canCreate={canEntryCreate}
+              canPost={canEntryPost}
+              canReverse={canEntryReverse}
+            />
+          ) : null}
+          {currentTab === 'trial-balance' ? <TrialBalanceTab /> : null}
+          {currentTab === 'rules' ? (
+            <RulesTab
+              canRuleRead={canRuleRead}
+              canRuleUpdate={canRuleUpdate}
+              canPeriodRead={canPeriodRead}
+              canPeriodClose={canPeriodClose}
+              canPeriodReopen={canPeriodReopen}
+            />
+          ) : null}
         </div>
       </ContentCard>
       {accountModal.open ? (
@@ -151,7 +185,15 @@ export function AccountingPage() {
 // Проводки
 // ---------------------------------------------------------------------------
 
-function EntriesTab() {
+function EntriesTab({
+  canCreate,
+  canPost,
+  canReverse,
+}: {
+  canCreate: boolean;
+  canPost: boolean;
+  canReverse: boolean;
+}) {
   const range = currentMonthRange();
   const page = usePageState(50);
   const accountsQuery = useAccountsQuery();
@@ -208,25 +250,29 @@ function EntriesTab() {
         </Label>
       ),
     },
-    {
-      id: 'actions',
-      name: '',
-      align: 'end',
-      template: (entry) => (
-        <div className={styles.toolbar} style={{ margin: 0 }}>
-          {entry.status === 'draft' ? (
-            <Button view="flat" size="s" onClick={() => void act(entry, 'post')} loading={postMutation.isPending}>
-              Провести
-            </Button>
-          ) : null}
-          {entry.status === 'posted' ? (
-            <Button view="flat-danger" size="s" onClick={() => void act(entry, 'reverse')} loading={reverseMutation.isPending}>
-              Сторно
-            </Button>
-          ) : null}
-        </div>
-      ),
-    },
+    ...(canPost || canReverse
+      ? [
+          {
+            id: 'actions',
+            name: '',
+            align: 'end' as const,
+            template: (entry: AccountingEntry) => (
+              <div className={styles.toolbar} style={{ margin: 0 }}>
+                {canPost && entry.status === 'draft' ? (
+                  <Button view="flat" size="s" onClick={() => void act(entry, 'post')} loading={postMutation.isPending}>
+                    Провести
+                  </Button>
+                ) : null}
+                {canReverse && entry.status === 'posted' ? (
+                  <Button view="flat-danger" size="s" onClick={() => void act(entry, 'reverse')} loading={reverseMutation.isPending}>
+                    Сторно
+                  </Button>
+                ) : null}
+              </div>
+            ),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -257,10 +303,12 @@ function EntriesTab() {
           </Select>
         </div>
         <span className={styles.toolbarSpacer} />
-        <Button view="action" onClick={() => setCreateOpen(true)} qa="accounting-entry-create">
-          <Plus width={16} height={16} />
-          Ручная проводка
-        </Button>
+        {canCreate ? (
+          <Button view="action" onClick={() => setCreateOpen(true)} qa="accounting-entry-create">
+            <Plus width={16} height={16} />
+            Ручная проводка
+          </Button>
+        ) : null}
       </div>
 
       {query.isLoading ? (
@@ -282,7 +330,7 @@ function EntriesTab() {
       <DataPagination page={query.data} onPageChange={page.onPageChange} />
 
       <ManualEntryDialog
-        open={createOpen}
+        open={canCreate && createOpen}
         accounts={accountsQuery.data ?? []}
         currencyCodes={currencyCodesQuery.data ?? []}
         onClose={() => setCreateOpen(false)}
@@ -563,11 +611,23 @@ function TrialBalanceTab() {
 // Правила
 // ---------------------------------------------------------------------------
 
-function RulesTab({ isAdmin, canWrite }: { isAdmin: boolean; canWrite: boolean }) {
-  const rulesQuery = useAccountingRulesQuery();
-  const accountsQuery = useAccountsQuery();
+function RulesTab({
+  canRuleRead,
+  canRuleUpdate,
+  canPeriodRead,
+  canPeriodClose,
+  canPeriodReopen,
+}: {
+  canRuleRead: boolean;
+  canRuleUpdate: boolean;
+  canPeriodRead: boolean;
+  canPeriodClose: boolean;
+  canPeriodReopen: boolean;
+}) {
+  const rulesQuery = useAccountingRulesQuery({ enabled: canRuleRead });
+  const accountsQuery = useAccountsQuery({ enabled: canRuleRead });
   const updateMutation = useUpdateAccountingRuleMutation();
-  const periodsQuery = useAccountingPeriodsQuery();
+  const periodsQuery = useAccountingPeriodsQuery({ enabled: canPeriodRead });
   const closeMutation = useClosePeriodMutation();
   const reopenMutation = useReopenPeriodMutation();
 
@@ -649,7 +709,7 @@ function RulesTab({ isAdmin, canWrite }: { isAdmin: boolean; canWrite: boolean }
         </Label>
       ),
     },
-    ...(isAdmin
+    ...(canRuleUpdate
       ? [
           {
             id: 'actions',
@@ -665,69 +725,90 @@ function RulesTab({ isAdmin, canWrite }: { isAdmin: boolean; canWrite: boolean }
       : []),
   ];
 
-  if (rulesQuery.isLoading || accountsQuery.isLoading) return <SectionLoader />;
-  if (rulesQuery.isError) return <ErrorState message={errorToMessage(rulesQuery.error)} onRetry={() => void rulesQuery.refetch()} />;
+  if (
+    (canRuleRead && (rulesQuery.isLoading || accountsQuery.isLoading)) ||
+    (canPeriodRead && periodsQuery.isLoading)
+  ) {
+    return <SectionLoader />;
+  }
+  if (canRuleRead && rulesQuery.isError) {
+    return <ErrorState message={errorToMessage(rulesQuery.error)} onRetry={() => void rulesQuery.refetch()} />;
+  }
+  if (canPeriodRead && periodsQuery.isError) {
+    return <ErrorState message={errorToMessage(periodsQuery.error)} onRetry={() => void periodsQuery.refetch()} />;
+  }
 
   const periods = periodsQuery.data ?? [];
 
   return (
     <div>
-      <div className={styles.toolbar}>
-        <Text className={styles.hint}>
-          Правила применяются к событиям счетов и сделок. По умолчанию проводки по сделкам выключены.
-        </Text>
-      </div>
-      {(rulesQuery.data ?? []).length === 0 ? (
-        <AccountingEmpty title="Правил пока нет" description="Правила появятся после настройки проводок." />
-      ) : (
-        <Table
-          className={styles.dataTable}
-          width="max"
-          data={rulesQuery.data ?? []}
-          columns={columns}
-          getRowId={(rule) => String(rule.id)}
-          qa="accounting-rules-table"
-        />
-      )}
+      {canRuleRead ? (
+        <>
+          <div className={styles.toolbar}>
+            <Text className={styles.hint}>
+              Правила применяются к событиям счетов и сделок. По умолчанию проводки по сделкам выключены.
+            </Text>
+          </div>
+          {(rulesQuery.data ?? []).length === 0 ? (
+            <AccountingEmpty title="Правил пока нет" description="Правила появятся после настройки проводок." />
+          ) : (
+            <Table
+              className={styles.dataTable}
+              width="max"
+              data={rulesQuery.data ?? []}
+              columns={columns}
+              getRowId={(rule) => String(rule.id)}
+              qa="accounting-rules-table"
+            />
+          )}
+        </>
+      ) : null}
 
-      <Text className={styles.hint} style={{ display: 'block', marginTop: 20 }}>
-        Периоды
-      </Text>
-      <Table
-        className={styles.dataTable}
-        width="max"
-        data={periods}
-        columns={[
-          { id: 'period', name: 'Период', template: (period) => period.period },
-          {
-            id: 'status',
-            name: 'Статус',
-            template: (period) => (
-              <Label size="xs" theme={period.status === 'closed' ? 'warning' : 'success'}>
-                {period.status === 'closed' ? 'закрыт' : 'открыт'}
-              </Label>
-            ),
-          },
-          {
-            id: 'actions',
-            name: '',
-            align: 'end',
-            template: (period) =>
-              isAdmin ? (
-                <Button
-                  view="flat"
-                  size="s"
-                  onClick={() => void setPeriod(period.id, period.status === 'closed' ? 'open' : 'closed')}
-                  loading={closeMutation.isPending || reopenMutation.isPending}
-                >
-                  {period.status === 'closed' ? 'Открыть' : 'Закрыть'}
-                </Button>
-              ) : null,
-          },
-        ]}
-        getRowId={(period) => String(period.id)}
-        qa="accounting-periods-table"
-      />
+      {canPeriodRead ? (
+        <>
+          <Text className={styles.hint} style={{ display: 'block', marginTop: 20 }}>
+            Периоды
+          </Text>
+          <Table
+            className={styles.dataTable}
+            width="max"
+            data={periods}
+            columns={[
+              { id: 'period', name: 'Период', template: (period) => period.period },
+              {
+                id: 'status',
+                name: 'Статус',
+                template: (period) => (
+                  <Label size="xs" theme={period.status === 'closed' ? 'warning' : 'success'}>
+                    {period.status === 'closed' ? 'закрыт' : 'открыт'}
+                  </Label>
+                ),
+              },
+              {
+                id: 'actions',
+                name: '',
+                align: 'end',
+                template: (period) => {
+                  const canToggle =
+                    period.status === 'closed' ? canPeriodReopen : canPeriodClose;
+                  return canToggle ? (
+                    <Button
+                      view="flat"
+                      size="s"
+                      onClick={() => void setPeriod(period.id, period.status === 'closed' ? 'open' : 'closed')}
+                      loading={closeMutation.isPending || reopenMutation.isPending}
+                    >
+                      {period.status === 'closed' ? 'Открыть' : 'Закрыть'}
+                    </Button>
+                  ) : null;
+                },
+              },
+            ]}
+            getRowId={(period) => String(period.id)}
+            qa="accounting-periods-table"
+          />
+        </>
+      ) : null}
 
       <Dialog open={editing !== null} onClose={() => setEditing(null)} size="m" qa="accounting-rule-dialog">
         <Dialog.Header caption={`Правило: ${editing?.eventType ?? ''}`} />
@@ -792,7 +873,7 @@ function RulesTab({ isAdmin, canWrite }: { isAdmin: boolean; canWrite: boolean }
           textButtonCancel="Отмена"
           textButtonApply="Сохранить"
           onClickButtonApply={() => void save()}
-          propsButtonApply={{ loading: updateMutation.isPending, disabled: !canWrite }}
+          propsButtonApply={{ loading: updateMutation.isPending, disabled: !canRuleUpdate }}
         />
       </Dialog>
     </div>

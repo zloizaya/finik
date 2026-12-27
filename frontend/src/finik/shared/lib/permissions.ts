@@ -46,6 +46,21 @@ export const PERMISSIONS = {
   counterpartyCustomFieldDelete: 'counterparty-custom-field/delete',
   counterpartyCustomFieldReorder: 'counterparty-custom-field/reorder',
   settingsView: 'setting/index',
+  accountingAccountRead: 'accounting-account/index',
+  accountingAccountCreate: 'accounting-account/create',
+  accountingAccountUpdate: 'accounting-account/update',
+  accountingAccountDelete: 'accounting-account/delete',
+  accountingEntryRead: 'accounting-entry/index',
+  accountingEntryCreate: 'accounting-entry/create',
+  accountingEntryView: 'accounting-entry/view',
+  accountingEntryPost: 'accounting-entry/post',
+  accountingEntryReverse: 'accounting-entry/reverse',
+  accountingTrialBalanceRead: 'accounting-trial-balance/index',
+  accountingPeriodRead: 'accounting-period/index',
+  accountingPeriodClose: 'accounting-period/close',
+  accountingPeriodReopen: 'accounting-period/reopen',
+  accountingRuleRead: 'accounting-rule/index',
+  accountingRuleUpdate: 'accounting-rule/update',
   productRead: 'product/index',
   productView: 'product/view',
   productCreate: 'product/create',
@@ -291,11 +306,13 @@ export function canManageAbsences(subject: PermissionSubject | null | undefined)
   );
 }
 
-/**
- * Вкладка «Настройки → Отсутствия» (справочник типов) видна только
- * администратору: manager/accountant читают типы из календаря, но не
- * управляют справочником.
- */
+/** Вкладка «Настройки → Отсутствия» доступна по RBAC-правам справочника типов отсутствий. */
 export function canViewAbsenceSettings(subject: PermissionSubject | null | undefined): boolean {
-  return hasRole(subject, 'admin');
+  return (
+    hasPermission(subject, PERMISSIONS.absenceTypeRead) ||
+    hasPermission(subject, PERMISSIONS.absenceTypeCreate) ||
+    hasPermission(subject, PERMISSIONS.absenceTypeUpdate) ||
+    hasPermission(subject, PERMISSIONS.absenceTypeDelete) ||
+    hasPermission(subject, PERMISSIONS.absenceTypeReorder)
+  );
 }

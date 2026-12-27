@@ -50,6 +50,14 @@ interface AuthServiceInterface
      */
     public function revokeTokensForUser(int $userId): void;
 
+    /**
+     * Меняет пароль пользователя после проверки текущего и отзывает все сессии.
+     *
+     * @throws \App\Module\Auth\Domain\Exception\UserNotFoundException
+     * @throws \App\Module\Auth\Domain\Exception\InvalidCurrentPasswordException
+     */
+    public function changePassword(int $userId, string $currentPassword, string $newPassword): void;
+
     public function createUser(string $email, string $password): User;
 
     public function findUserById(int $userId): ?User;

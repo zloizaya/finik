@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canManageTask,
   canViewAllTasks,
+  canViewAbsenceSettings,
   canViewSettings,
   canViewTaskSettings,
   hasPermission,
@@ -113,5 +114,35 @@ describe('procurement action permissions', () => {
     expect(hasPermission(buyer, PERMISSIONS.purchaseBatchCreate)).toBe(true);
     expect(hasPermission(buyer, PERMISSIONS.purchaseBatchEmail)).toBe(true);
     expect(hasPermission(buyer, PERMISSIONS.purchaseRequestApprove)).toBe(false);
+  });
+});
+
+describe('accounting and settings permissions', () => {
+  it('checks accounting permissions instead of roles', () => {
+    const accountant = {
+      roles: ['accountant'],
+      permissions: [
+        'accounting-account/index',
+        'accounting-entry/index',
+        'accounting-trial-balance/index',
+      ],
+    };
+    expect(hasPermission(accountant, PERMISSIONS.accountingAccountRead)).toBe(true);
+    expect(hasPermission(accountant, PERMISSIONS.accountingAccountCreate)).toBe(false);
+    expect(hasPermission({ roles: ['admin'], permissions: [] }, PERMISSIONS.accountingRuleUpdate)).toBe(true);
+    expect(
+      hasPermission(
+        { roles: ['custom'], permissions: ['accounting-rule/update'] },
+        PERMISSIONS.accountingRuleUpdate,
+      ),
+    ).toBe(true);
+  });
+
+  it('shows CRM/absence settings by permission rather than admin role', () => {
+    expect(canViewSettings({ roles: ['custom'], permissions: ['setting/index'] })).toBe(true);
+    expect(canViewSettings({ roles: ['custom'], permissions: [] })).toBe(false);
+    expect(canViewAbsenceSettings({ roles: ['custom'], permissions: ['absence-type/index'] })).toBe(true);
+    expect(canViewAbsenceSettings({ roles: ['manager'], permissions: [] })).toBe(false);
+    expect(canViewAbsenceSettings({ roles: ['admin'], permissions: [] })).toBe(true);
   });
 });
