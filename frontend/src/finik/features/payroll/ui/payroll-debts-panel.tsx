@@ -236,7 +236,7 @@ export function PayrollDebtsPanel() {
     {
       id: 'documents',
       name: 'Документов',
-      width: '64px',
+      width: 96,
       template: (item) => (
         <Button view="flat" size="s" className={styles.linkButton} onClick={() => navigateToPayrollEmployeeDebt(item.employeeId)}>
           {item.documentsCount}
@@ -246,19 +246,22 @@ export function PayrollDebtsPanel() {
     {
       id: 'accrued',
       name: 'К выплате (net)',
-      width: '120px',
+      width: 116,
+      align: 'end',
       template: (item) => <span className={styles.moneyCell}>{formatKopecks(item.accruedAmount, item.currency)}</span>,
     },
     {
       id: 'paid',
       name: 'Выплачено',
-      width: '100px',
+      width: 104,
+      align: 'end',
       template: (item) => <span className={styles.moneyCell}>{formatKopecks(item.paidAmount, item.currency)}</span>,
     },
     {
       id: 'remaining',
       name: 'Остаток',
-      width: '100px',
+      width: 104,
+      align: 'end',
       template: (item) => (
         <span className={`${styles.moneyCell} ${styles.remaining}`} title={`Остаток долга: ${formatKopecks(item.remainingAmount, item.currency)}`}>
           {formatKopecks(item.remainingAmount, item.currency)}
@@ -268,7 +271,7 @@ export function PayrollDebtsPanel() {
     {
       id: 'lastPayment',
       name: 'Последняя выплата',
-      width: '132px',
+      width: 148,
       template: (item) => (
         <div className={styles.cellStack}>
           {item.lastPaidAt ? (
@@ -285,7 +288,7 @@ export function PayrollDebtsPanel() {
     {
       id: 'status',
       name: 'Статус',
-      width: '150px',
+      width: 156,
       template: (item) => {
         const state = statusLabel(item);
         return (
@@ -304,7 +307,8 @@ export function PayrollDebtsPanel() {
     {
       id: 'actions',
       name: '',
-      width: '64px',
+      width: 40,
+      align: 'center',
       template: (item) => {
         const items: DropdownMenuItem[] = [
           { text: 'Подробнее', action: () => navigateToPayrollEmployeeDebt(item.employeeId) },
@@ -520,25 +524,39 @@ export function PayrollDebtsPanel() {
                 <div className={styles.mobileRow}><Text color="secondary">К выплате (net)</Text><Text>{formatKopecks(item.accruedAmount, item.currency)}</Text></div>
                 <div className={styles.mobileRow}><Text color="secondary">Выплачено</Text><Text>{formatKopecks(item.paidAmount, item.currency)}</Text></div>
                 <div className={styles.mobileRow}><Text color="secondary">Остаток</Text><Text className={styles.remaining}>{formatKopecks(item.remainingAmount, item.currency)}</Text></div>
-                {item.lastPaidAt ? (
-                  <div className={styles.mobileRow}>
-                    <Text color="secondary">Последняя выплата</Text>
-                    <Text className={styles.mobileValue}>
-                      {formatDebtDate(item.lastPaidAt)}
-                      <br />
-                      {formatKopecks(item.lastPaymentAmount, item.currency)}
-                    </Text>
-                  </div>
-                ) : null}
-                <Button
-                  view="action"
-                  size="s"
-                  className={styles.mobileAction}
-                  qa={`payroll-debt-mobile-detail-${item.employeeId}`}
-                  onClick={() => navigateToPayrollEmployeeDebt(item.employeeId)}
-                >
-                  Подробнее
-                </Button>
+                <div className={styles.mobileRow}>
+                  <Text color="secondary">Последняя выплата</Text>
+                  <Text className={styles.mobileValue}>
+                    {item.lastPaidAt ? (
+                      <>
+                        {formatDebtDate(item.lastPaidAt)}
+                        <br />
+                        {formatKopecks(item.lastPaymentAmount, item.currency)}
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </Text>
+                </div>
+                <DropdownMenu
+                  aria-label={`Действия: ${item.employeeName}`}
+                  items={[
+                    { text: 'Подробнее', action: () => navigateToPayrollEmployeeDebt(item.employeeId) },
+                    { text: 'Перейти к сотруднику', action: () => navigateToEmployee(item.employeeId) },
+                  ]}
+                  switcher={
+                    <Button
+                      view="outlined"
+                      size="s"
+                      className={styles.mobileAction}
+                      aria-label={`Действия: ${item.employeeName}`}
+                      title="Действия"
+                      qa={`payroll-debt-mobile-actions-${item.employeeId}`}
+                    >
+                      Действия
+                    </Button>
+                  }
+                />
               </article>
             ))}
           </div>
