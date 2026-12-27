@@ -121,8 +121,6 @@
 
 .moneyCell {
   display: inline-block;
-  max-width: 100%;
-  overflow-x: auto;
 }
 
 .remaining {
@@ -130,10 +128,17 @@
   font-weight: 600;
 }
 
+.tableScroll {
+  width: 100%;
+}
+
 .tableCard :global(table) {
   width: 100%;
-  min-width: 990px;
-  border-collapse: collapse;
+  max-width: 1240px;
+  min-width: 1060px;
+  border-spacing: 0;
+  border-collapse: separate;
+  table-layout: fixed;
 }
 
 .tableCard :global(th:first-child),
@@ -141,8 +146,6 @@
   position: sticky;
   left: 0;
   z-index: 2;
-  width: 260px;
-  max-width: 260px;
   background: var(--g-color-base-float);
   box-shadow: 1px 0 0 var(--g-color-line-generic);
 }
@@ -266,6 +269,7 @@
 .mobileAction {
   width: 100%;
   min-height: 32px;
+  margin-top: var(--g-spacing-1);
 }
 
 .exportRow {
