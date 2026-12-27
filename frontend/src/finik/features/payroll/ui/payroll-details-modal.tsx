@@ -330,6 +330,19 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
   );
 }
 
+function staleReasonLabel(reason?: string | null): string {
+  switch (reason) {
+    case 'legacy':
+      return 'Расчёт создан по устаревшей схеме.';
+    case 'net_semantics':
+      return 'Расчёт выполнен по старой модели оклада «на руки».';
+    case 'salary_changed':
+      return 'Оклад изменён после расчёта — начисление устарело.';
+    default:
+      return 'Требуется пересчёт с актуальным окладом.';
+  }
+}
+
 export function PayrollDetailsModal({
   open,
   payment,
@@ -388,7 +401,46 @@ export function PayrollDetailsModal({
                 </div>
               ) : null}
             </div>
-            <div className={styles.section}>
+            {payment.salaryStale || payment.salaryStaleReason ? (
+                <div className={styles.section} data-qa="payroll-details-stale">
+                  <PayrollNotice tone="warning" title="Оклад изменён — требуется пересчёт">
+                    <div>{staleReasonLabel(payment.salaryStaleReason)}</div>
+                    {payment.currentSalaryBaseMonthlyKopecks != null ? (
+                      <div>
+                        Текущий оклад (гросс):{' '}
+                        {formatKopecks(asKopecks(payment.currentSalaryBaseMonthlyKopecks), payment.currency)}
+                      </div>
+                    ) : null}
+                    {payment.usedSalaryBaseMonthlyKopecks != null ? (
+                      <div>
+                        Оклад в расчёте (гросс):{' '}
+                        {formatKopecks(asKopecks(payment.usedSalaryBaseMonthlyKopecks), payment.currency)}
+                      </div>
+                    ) : null}
+                    <div>
+                      Источник оклада:{' '}
+                      {payment.breakdown?.salarySource?.type === 'contract'
+                        ? 'Трудовые договоры'
+                        : 'Оклад из карточки сотрудника'}
+                    </div>
+                    {payment.breakdown?.days?.workedWorkingDays != null &&
+                    payment.breakdown?.days?.totalWorkingDaysInMonth != null ? (
+                      <div>
+                        Отработано дней: {payment.breakdown.days.workedWorkingDays} из{' '}
+                        {payment.breakdown.days.totalWorkingDaysInMonth}
+                      </div>
+                    ) : null}
+                    <div>
+                      Дата расчёта: {
+                        payment.breakdown?.calculatedAt || payment.recalculatedAt
+                          ? formatDateTime(payment.breakdown?.calculatedAt ?? payment.recalculatedAt ?? '')
+                          : '—'
+                      }
+                    </div>
+                  </PayrollNotice>
+                </div>
+              ) : null}
+              <div className={styles.section}>
               <div className={styles.sectionHeaderRow}>
                 <span className={styles.label}>Статус</span>
                 <PayrollBadge

@@ -24,6 +24,7 @@ namespace App\Module\Payroll\Api\Presenter;
 
 use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
 use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
+use App\Module\Payroll\Domain\Service\PayrollSalaryStaleDetectorInterface;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Payroll\Domain\Entity\PayrollPayment;
@@ -37,6 +38,7 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
     public function __construct(
         private WalletRepositoryInterface $walletRepository,
         private PayrollPayoutRepositoryInterface $payoutRepository,
+        private ?PayrollSalaryStaleDetectorInterface $staleDetector = null,
     ) {
     }
 
@@ -49,6 +51,8 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
         $employee = $value->getEmployee();
         $walletId = $value->getWalletId();
         $wallet = $walletId !== null ? $this->walletRepository->findById($walletId) : null;
+
+        $stale = $this->staleDetector?->detect($value) ?? [];
 
         return [
             'id' => $value->getId(),
@@ -76,6 +80,10 @@ final readonly class PayrollPaymentPresenter implements PresenterInterface
             'transactionId' => $value->getTransactionId(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
+            'salaryStale' => (bool) ($stale['salaryStale'] ?? false),
+            'usedSalaryBaseMonthlyKopecks' => $stale['usedSalaryBaseMonthlyKopecks'] ?? null,
+            'currentSalaryBaseMonthlyKopecks' => $stale['currentSalaryBaseMonthlyKopecks'] ?? null,
+            'salaryStaleReason' => $stale['salaryStaleReason'] ?? null,
         ];
     }
 

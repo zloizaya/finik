@@ -165,7 +165,7 @@ test('Зарплата: таблица начислений без горизо�
   await page.waitForURL(/#\/payroll$/);
 });
 
-test('Зарплата: изменение оклада синхронизирует основной договор и предлагает пересчёт', async ({ page }) => {
+test('Зарплата: изменение оклада синхронизирует основной договор и пересчитывает начисления', async ({ page }) => {
   await login(page, 'admin');
   await page.goto('/#/employees/2');
 
@@ -175,12 +175,7 @@ test('Зарплата: изменение оклада синхронизиру
   await page.locator('[data-qa="employee-salary-input"] input').fill('35 000');
   await page.locator('[data-qa="employee-submit"]').click();
 
-  const recalcDialog = page.locator('[data-qa="employee-recalc-dialog"]');
-  await expect(recalcDialog).toBeVisible();
-  await expect(recalcDialog).toContainText('Пересчитать начисления?');
-  await recalcDialog.getByRole('button', { name: 'Пересчитать' }).click();
-  await expect(page.getByText('Начисления пересчитаны')).toBeVisible();
-
+  await expect(page.locator('[data-qa="employee-recalc-dialog"]')).toHaveCount(0);
   await expect(source).toContainText(/35.000,00/);
   await expect(source).toContainText('основной договор');
   await expect(page.locator('[data-qa="employee-salary-mismatch"]')).toHaveCount(0);

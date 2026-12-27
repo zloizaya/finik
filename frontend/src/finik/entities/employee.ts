@@ -359,6 +359,11 @@ export interface PayrollPayment {
   recalculatedAt: string | null;
   createdAt: string;
   updatedAt: string | null;
+  salaryStale?: boolean;
+  usedSalaryBaseMonthlyKopecks?: number | null;
+  currentSalaryBaseMonthlyKopecks?: number | null;
+  salaryStaleReason?: string | null;
+
 }
 
 interface RawPayrollPayment {
@@ -394,6 +399,11 @@ interface RawPayrollPayment {
   recalculatedAt?: string | null;
   createdAt: string;
   updatedAt: string | null;
+  salaryStale?: boolean;
+  usedSalaryBaseMonthlyKopecks?: number | null;
+  currentSalaryBaseMonthlyKopecks?: number | null;
+  salaryStaleReason?: string | null;
+
 }
 
 export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
@@ -425,6 +435,10 @@ export function payrollPaymentFromApi(raw: RawPayrollPayment): PayrollPayment {
     policyId: raw.policyId ?? null,
     breakdown: raw.breakdown ?? null,
     recalculatedAt: raw.recalculatedAt ?? null,
+    salaryStale: raw.salaryStale ?? false,
+    usedSalaryBaseMonthlyKopecks: raw.usedSalaryBaseMonthlyKopecks ?? null,
+    currentSalaryBaseMonthlyKopecks: raw.currentSalaryBaseMonthlyKopecks ?? null,
+    salaryStaleReason: raw.salaryStaleReason ?? null,
   };
 }
 

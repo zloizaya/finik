@@ -27,7 +27,11 @@ import { ApiError } from '../../shared/api/http-client';
 import { applyServerErrors } from '../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ContentCard, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
-import { useMeQuery, useUpdateProfileMutation } from '../../features/auth/api/auth-api';
+import {
+  useChangePasswordMutation,
+  useMeQuery,
+  useUpdateProfileMutation,
+} from '../../features/auth/api/auth-api';
 import { BotLinkCard } from '../../features/bot/ui/bot-link-card';
 import styles from './profile-page.module.css';
 
@@ -45,9 +49,126 @@ const PROFILE_SCHEMA = z.object({
 });
 
 type ProfileFormValues = z.infer<typeof PROFILE_SCHEMA>;
+const PASSWORD_SCHEMA = z
+  .object({
+    currentPassword: z.string().min(1, 'Введите текущий пароль'),
+    newPassword: z
+      .string()
+      .min(6, 'Не менее 6 символов')
+      .max(255, 'Не более 255 символов'),
+    confirmPassword: z.string().min(1, 'Повторите новый пароль'),
+  })
+  .superRefine((values, ctx) => {
+    if (values.newPassword !== values.confirmPassword) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['confirmPassword'],
+        message: 'Пароли не совпадают',
+      });
+    }
+  });
+
+type PasswordFormValues = z.infer<typeof PASSWORD_SCHEMA>;
+
 
 function emptyToPayload(values: ProfileFormValues) {
   return values;
+}
+
+function PasswordChangeCard() {
+  const mutation = useChangePasswordMutation();
+  const {
+    register,
+    handleSubmit,
+    setError,
+    reset,
+    formState: { errors, isValid, isSubmitting },
+  } = useForm<PasswordFormValues>({
+    resolver: standardSchemaResolver(PASSWORD_SCHEMA),
+    mode: 'onChange',
+    defaultValues: { currentPassword: '', newPassword: '', confirmPassword: '' },
+  });
+
+  const submit = handleSubmit(async (values) => {
+    try {
+      await mutation.mutateAsync({
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      });
+      reset();
+      notifySuccess('Пароль изменён', 'Войдите с новым паролем');
+    } catch (error) {
+      if (error instanceof ApiError && error.isValidationError) {
+        applyServerErrors(error, setError);
+        return;
+      }
+      if (error instanceof ApiError && error.status === 422) {
+        setError('currentPassword', { type: 'server', message: error.message });
+        return;
+      }
+      notifyError(
+        'Не удалось изменить пароль',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  });
+
+  return (
+    <ContentCard ariaLabel="Смена пароля" className={styles.formCard}>
+      <form className={styles.stack} onSubmit={submit} noValidate aria-label="Смена пароля">
+        <div className={styles.metaRow}>
+          <div className={styles.metaItem}>
+            <Text variant="subheader-2" as="span">Смена пароля</Text>
+            <Text className={styles.metaLabel} as="span">
+              После смены пароля все активные сессии будут завершены.
+            </Text>
+          </div>
+        </div>
+
+        <div className={styles.grid}>
+          <TextInput
+            label="Текущий пароль"
+            type="password"
+            autoComplete="current-password"
+            {...register('currentPassword')}
+            validationState={errors.currentPassword ? 'invalid' : undefined}
+            errorMessage={errors.currentPassword?.message}
+            qa="profile-password-current"
+          />
+          <TextInput
+            label="Новый пароль"
+            type="password"
+            autoComplete="new-password"
+            {...register('newPassword')}
+            validationState={errors.newPassword ? 'invalid' : undefined}
+            errorMessage={errors.newPassword?.message}
+            qa="profile-password-new"
+          />
+          <TextInput
+            label="Подтвердите новый пароль"
+            type="password"
+            autoComplete="new-password"
+            {...register('confirmPassword')}
+            validationState={errors.confirmPassword ? 'invalid' : undefined}
+            errorMessage={errors.confirmPassword?.message}
+            qa="profile-password-confirm"
+          />
+        </div>
+
+        <div className={styles.actions}>
+          <Button
+            view="action"
+            type="submit"
+            disabled={!isValid}
+            loading={isSubmitting || mutation.isPending}
+            qa="profile-password-save"
+          >
+            Изменить пароль
+          </Button>
+        </div>
+      </form>
+    </ContentCard>
+  );
 }
 
 /** Self-profile page: GET /auth/me + PATCH /auth/me. Available to any authenticated user. */
@@ -190,6 +311,7 @@ export function ProfilePage() {
         subtitle="Ваши персональные данные: фамилия, имя, отчество, email и номер телефона"
       />
       {content}
+      {meQuery.data ? <PasswordChangeCard /> : null}
       {meQuery.data ? <BotLinkCard roles={meQuery.data.roles} /> : null}
     </div>
   );

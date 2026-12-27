@@ -222,6 +222,9 @@ return [
     Route::patch('/auth/me')
         ->action([AuthController::class, 'updateProfile'])
         ->name('auth/me/update'),
+    Route::patch('/auth/me/password')
+        ->action([AuthController::class, 'changePassword'])
+        ->name('auth/me/password'),
 
     Route::get('/users')
         ->action([UserController::class, 'index'])

@@ -26,7 +26,9 @@ use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
 use PHPUnit\Framework\Assert;
 
+use function bin2hex;
 use function implode;
+use function random_bytes;
 
 final class AuthCest
 {
@@ -399,4 +401,78 @@ final class AuthCest
 
         exec('php ' . dirname(__DIR__, 2) . '/yii login-attempts:purge --email=' . escapeshellarg($email) . ' 2>&1');
     }
+    public function changePasswordRevokesSessionsAndAllowsRelogin(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPost('/auth/tokens', ['email' => 'admin@finik.local', 'password' => 'secret123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $adminToken = $I->grabDataFromResponseByJsonPath('$.data.token')[0];
+
+        $email = 'password-test-' . bin2hex(random_bytes(4)) . '@finik.local';
+        $oldPassword = 'oldpass123';
+        $newPassword = 'newpass456';
+
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendPost('/users', ['email' => $email, 'password' => $oldPassword]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $userId = (int) $I->grabDataFromResponseByJsonPath('$.data.userId')[0];
+
+        // Вход новым пользователем.
+        $I->deleteHeader('Authorization');
+        $I->sendPost('/auth/tokens', ['email' => $email, 'password' => $oldPassword]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $userToken = $I->grabDataFromResponseByJsonPath('$.data.token')[0];
+
+        // Неверный текущий пароль — 422 (не 401, чтобы не сбрасывать сессию), сессия жива.
+        $I->amBearerAuthenticated($userToken);
+        $I->sendPatch('/auth/me/password', [
+            'currentPassword' => 'wrong-password',
+            'newPassword' => $newPassword,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendGet('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Короткий новый пароль — 422.
+        $I->sendPatch('/auth/me/password', [
+            'currentPassword' => $oldPassword,
+            'newPassword' => '12345',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        // Успешная смена — все сессии отозваны.
+        $I->sendPatch('/auth/me/password', [
+            'currentPassword' => $oldPassword,
+            'newPassword' => $newPassword,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['status' => 'success', 'data' => ['passwordChanged' => true]]);
+        $I->sendGet('/auth/me');
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+
+        // Старый пароль больше не работает, новый — работает.
+        $I->deleteHeader('Authorization');
+        $I->sendPost('/auth/tokens', ['email' => $email, 'password' => $oldPassword]);
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+        $I->sendPost('/auth/tokens', ['email' => $email, 'password' => $newPassword]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        // Чистим тестового пользователя.
+        $I->deleteHeader('Authorization');
+        $I->amBearerAuthenticated($adminToken);
+        $I->sendDelete('/users/' . $userId);
+        $I->seeResponseCodeIsSuccessful();
+    }
+
+    public function changePasswordRequiresAuthentication(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->deleteHeader('Authorization');
+        $I->sendPatch('/auth/me/password', [
+            'currentPassword' => 'secret123',
+            'newPassword' => 'newpass456',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
+    }
+
 }

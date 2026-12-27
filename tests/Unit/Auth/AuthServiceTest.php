@@ -25,6 +25,8 @@ namespace App\Tests\Unit\Auth;
 use App\Module\Auth\Application\Service\AuthService;
 use App\Module\Auth\Domain\Entity\ApiToken;
 use App\Module\Auth\Domain\Entity\User;
+use App\Module\Auth\Domain\Exception\InvalidCredentialsException;
+use App\Module\Auth\Domain\Exception\InvalidCurrentPasswordException;
 use App\Tests\Unit\Auth\Stub\InMemoryApiTokenRepository;
 use App\Tests\Unit\Auth\Stub\InMemoryUserRepository;
 use App\Tests\Unit\Auth\Stub\NoopAuditService;
@@ -32,6 +34,7 @@ use Codeception\Test\Unit;
 use ReflectionProperty;
 
 use function hash;
+use function password_verify;
 use function str_repeat;
 use function strlen;
 
@@ -126,6 +129,50 @@ final class AuthServiceTest extends Unit
         $this->assertSame([], $this->tokens->tokens);
         $this->assertNull($this->service->authenticate($first));
         $this->assertNull($this->service->authenticate($second));
+    }
+
+    public function testChangePasswordRehashesPasswordAndRevokesSessions(): void
+    {
+        $user = $this->registerUser();
+        $token = $this->login();
+        /** @var int $userId */
+        $userId = $user->getId();
+
+        $this->service->changePassword($userId, self::PASSWORD, 'newpass456');
+
+        $this->assertNull($this->service->authenticate($token), 'Старый токен должен быть отозван.');
+        $this->assertTrue(password_verify('newpass456', $user->getPasswordHash()));
+        $this->assertFalse(password_verify(self::PASSWORD, $user->getPasswordHash()));
+        $this->assertNotSame('', $this->service->login(self::EMAIL, 'newpass456'));
+    }
+
+    public function testChangePasswordRejectsWrongCurrentPassword(): void
+    {
+        $user = $this->registerUser();
+        $token = $this->login();
+        /** @var int $userId */
+        $userId = $user->getId();
+
+        try {
+            $this->service->changePassword($userId, 'wrong-password', 'newpass456');
+            $this->fail('Ожидалось InvalidCurrentPasswordException.');
+        } catch (InvalidCurrentPasswordException) {
+            // ok
+        }
+
+        $this->assertNotNull($this->service->authenticate($token), 'Сессия не должна отзываться при ошибке.');
+        $this->assertTrue(password_verify(self::PASSWORD, $user->getPasswordHash()));
+    }
+
+    public function testChangePasswordOldPasswordNoLongerLogsIn(): void
+    {
+        $user = $this->registerUser();
+        /** @var int $userId */
+        $userId = $user->getId();
+        $this->service->changePassword($userId, self::PASSWORD, 'newpass456');
+
+        $this->expectException(InvalidCredentialsException::class);
+        $this->service->login(self::EMAIL, self::PASSWORD);
     }
 
     private function registerUser(): User

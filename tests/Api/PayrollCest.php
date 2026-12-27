@@ -1465,6 +1465,17 @@ final class PayrollCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['salary' => 3500000]]);
 
+        $I->sendGET('/payroll/' . $payrollId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 3500000,
+            'ndfl' => 455000,
+            'netAmount' => 3045000,
+            'payableAmount' => 3045000,
+            'salaryStale' => false,
+            'breakdown' => ['salarySource' => ['type' => 'contract', 'baseMonthlyKopecks' => 3500000]],
+        ]]);
+
         $I->sendGET("/employees/{$employeeId}/contracts");
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
@@ -1700,4 +1711,95 @@ final class PayrollCest
 
         return (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
     }
+    public function salaryChangeRecalculatesOpenAccrualsAndIgnoresStaffUnit(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Штатная Ставка',
+            'salary' => 3500000,
+            'hireDate' => '2026-01-01',
+            'currency' => 'RUB',
+        ]);
+
+        $I->sendPOST('/staff-positions', [
+            'name' => 'Инженер',
+            'code' => 'SP-' . bin2hex(random_bytes(4)),
+            'salaryMinKopecks' => 12000000,
+            'salaryMaxKopecks' => 12000000,
+            'rate' => '1.00',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $positionId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/staff-units', [
+            'positionId' => $positionId,
+            'employeeId' => $employeeId,
+            'rate' => '0.25',
+            'startDate' => '2026-01-01',
+            'salaryKopecks' => 12000000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $unitId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $januaryId = $this->createPayroll($I, $employeeId, '2026-01-01', '2026-01-31');
+        $februaryId = $this->createPayroll($I, $employeeId, '2026-02-01', '2026-02-28');
+
+        $I->sendGET('/payroll/' . $januaryId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 3500000,
+            'ndfl' => 455000,
+            'netAmount' => 3045000,
+            'payableAmount' => 3045000,
+            'salaryStale' => false,
+            'breakdown' => ['salarySource' => [
+                'type' => 'employee.salary',
+                'baseMonthlyKopecks' => 3500000,
+            ]],
+        ]]);
+
+        $walletId = $this->createWallet($I, 'Штатная ставка ' . $this->token());
+        $I->sendPOST('/payroll/' . $januaryId . '/pay', [
+            'walletId' => $walletId,
+            'date' => '2026-01-31',
+            'amount' => 3045000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendPATCH('/employees/' . $employeeId, ['salary' => 5000000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/payroll/' . $januaryId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'paid',
+            'grossAmount' => 3500000,
+            'ndfl' => 455000,
+            'netAmount' => 3045000,
+            'payableAmount' => 3045000,
+            'paidAmount' => 3045000,
+        ]]);
+
+        $I->sendGET('/payroll/' . $februaryId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'status' => 'calculated',
+            'grossAmount' => 5000000,
+            'ndfl' => 650000,
+            'netAmount' => 4350000,
+            'payableAmount' => 4350000,
+            'salaryStale' => false,
+            'breakdown' => ['salarySource' => [
+                'type' => 'employee.salary',
+                'baseMonthlyKopecks' => 5000000,
+            ]],
+        ]]);
+
+        $I->sendDELETE('/staff-units/' . $unitId);
+        $this->purgeEmployee($I, $employeeId);
+    }
+
 }

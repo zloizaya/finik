@@ -9,7 +9,8 @@ import styles from './accounting-ui.module.css';
 
 export interface AccountsTableProps {
   accounts: Account[];
-  isAdmin: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
   onEdit: (account: Account) => void;
   onDelete: (account: Account) => void;
 }
@@ -22,10 +23,11 @@ function accountsCountLabel(count: number): string {
   return `${count} счетов`;
 }
 
-export function AccountsTable({ accounts, isAdmin, onEdit, onDelete }: AccountsTableProps) {
+export function AccountsTable({ accounts, canUpdate, canDelete, onEdit, onDelete }: AccountsTableProps) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const sections = groupAccountsBySection(accounts);
-  const columnCount = isAdmin ? 4 : 3;
+  const hasActions = canUpdate || canDelete;
+  const columnCount = hasActions ? 4 : 3;
 
   const toggleSection = (key: string) => {
     setCollapsed((current) => ({ ...current, [key]: !current[key] }));
@@ -33,30 +35,34 @@ export function AccountsTable({ accounts, isAdmin, onEdit, onDelete }: AccountsT
 
   const renderActions = (account: Account) => (
     <div className={styles.rowActions}>
-      <Button
-        view="flat"
-        size="m"
-        onClick={(event) => {
-          event.stopPropagation();
-          onEdit(account);
-        }}
-        aria-label="Изменить счёт"
-        title="Изменить"
-      >
-        <Pencil width={16} height={16} />
-      </Button>
-      <Button
-        view="flat-danger"
-        size="m"
-        onClick={(event) => {
-          event.stopPropagation();
-          onDelete(account);
-        }}
-        aria-label="Удалить счёт"
-        title="Удалить"
-      >
-        <TrashBin width={16} height={16} />
-      </Button>
+      {canUpdate ? (
+        <Button
+          view="flat"
+          size="m"
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(account);
+          }}
+          aria-label="Изменить счёт"
+          title="Изменить"
+        >
+          <Pencil width={16} height={16} />
+        </Button>
+      ) : null}
+      {canDelete ? (
+        <Button
+          view="flat-danger"
+          size="m"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDelete(account);
+          }}
+          aria-label="Удалить счёт"
+          title="Удалить"
+        >
+          <TrashBin width={16} height={16} />
+        </Button>
+      ) : null}
     </div>
   );
 
@@ -71,7 +77,7 @@ export function AccountsTable({ accounts, isAdmin, onEdit, onDelete }: AccountsT
               <th scope="col" className={styles.typeColumn}>
                 Тип
               </th>
-              {isAdmin ? <th scope="col" className={styles.actionsCell} aria-label="Действия" /> : null}
+              {hasActions ? <th scope="col" className={styles.actionsCell} aria-label="Действия" /> : null}
             </tr>
           </thead>
           {sections.map((section) => {
@@ -126,7 +132,7 @@ export function AccountsTable({ accounts, isAdmin, onEdit, onDelete }: AccountsT
                             {ACCOUNT_TYPE_LABELS[account.accountType]}
                           </Label>
                         </td>
-                        {isAdmin ? <td className={styles.actionsCell}>{renderActions(account)}</td> : null}
+                        {hasActions ? <td className={styles.actionsCell}>{renderActions(account)}</td> : null}
                       </tr>
                     ))}
               </tbody>
@@ -180,7 +186,7 @@ export function AccountsTable({ accounts, isAdmin, onEdit, onDelete }: AccountsT
                           </Label>
                         </div>
                       )}
-                      {isAdmin ? <div className={styles.mobileActions}>{renderActions(account)}</div> : null}
+                      {hasActions ? <div className={styles.mobileActions}>{renderActions(account)}</div> : null}
                     </article>
                   ))}
                 </div>
