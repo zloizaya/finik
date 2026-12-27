@@ -5,7 +5,7 @@ export interface EducationItem { id: number; employeeId: number; level: string; 
 export interface CertificationItem { id: number; employeeId: number; name: string; issuer: string; issuedAt: string; expiresAt: string | null; number: string | null; fileAttachmentId: number | null; }
 export interface MilitaryItem { id?: number; employeeId?: number; rank: string | null; category: string | null; vus: string | null; registrationType: string | null; commissionDate: string | null; unfitReason: string | null; fileAttachmentId: number | null; }
 export interface ConsentItem { id: number; employeeId: number; type: string; signedAt: string; expiresAt: string | null; revokedAt: string | null; fileAttachmentId: number | null; }
-export interface ContactItem { id: number; employeeId: number; type: string; name: string; relation: string | null; phone: string; email: string | null; }
+export interface ContactItem { id: number; employeeId: number; type: string; name: string; relation: string | null; phone: string; email: string | null; isPrimary: boolean; }
 
 const keys = {
   education: (id: number) => ['employee-education', id] as const,
@@ -65,4 +65,8 @@ export function useCreateContactMutation(employeeId: number) {
 export function useDeleteContactMutation(employeeId: number) {
   const client = useQueryClient();
   return useMutation({ mutationFn: (id: number) => apiRequest(`/employees/${employeeId}/contacts/${id}`, { method: 'DELETE' }), onSuccess: () => void client.invalidateQueries({ queryKey: keys.contacts(employeeId) }) });
+}
+export function useUpdateContactMutation(employeeId: number) {
+  const client = useQueryClient();
+  return useMutation({ mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => apiRequest<ContactItem>(`/employees/${employeeId}/contacts/${id}`, { method: 'PATCH', body }), onSuccess: () => void client.invalidateQueries({ queryKey: keys.contacts(employeeId) }) });
 }
