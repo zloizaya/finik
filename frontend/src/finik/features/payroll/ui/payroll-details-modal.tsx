@@ -71,6 +71,16 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
       breakdown.salarySource?.baseMonthlyKopecks);
   return (
     <div className={styles.sections}>
+      {breakdown.absenceAccounting === 'ignore' ? (
+        <PayrollNotice
+          tone="info"
+          title="Отсутствия и больничные не уменьшают оклад"
+          qa="payroll-details-absence-accounting"
+        >
+          Оклад рассчитан за полный рабочий месяц без вычета дней отсутствий и больничного.
+          Пособие по больничному листу, если оно есть, начислено отдельной строкой.
+        </PayrollNotice>
+      ) : null}
       {breakdown.legacy ? (
         <PayrollNotice tone="warning" title="Устаревший расчёт">
           Начисление рассчитано по старым правилам без снимка прогрессивного НДФЛ и страховых взносов.
@@ -108,10 +118,10 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
             </span>
           </div>
           <div>
-            <span className={styles.label}>Районный коэффициент</span>
+            <span className={styles.label}>Районный коэффициент (множитель)</span>
             <span>
               {breakdown.districtCoefficient?.bps !== undefined
-                ? `${(breakdown.districtCoefficient.bps / 10000).toFixed(2).replace('.', ',')} · ${
+                ? `× ${(breakdown.districtCoefficient.bps / 10000).toFixed(2).replace('.', ',')} · ${
                     breakdown.districtCoefficient.source === 'profile' ? 'из профиля сотрудника' : 'из политики ФОТ'
                   }`
                 : '—'}
@@ -133,11 +143,23 @@ function breakdownSection(breakdown: PayrollBreakdown, currency: string) {
           </div>
           <div>
             <span className={styles.label}>
-              {salaryIsNetSemantics ? 'Оклад в месяц (на руки)' : 'Оклад в месяц (гросс)'}
+              {salaryIsNetSemantics ? 'Базовый оклад (на руки)' : 'Базовый оклад (гросс)'}
+            </span>
+            <span>{kopecks(breakdown.salarySource?.baseMonthlyKopecks ?? breakdown.salary?.baseMonthlyKopecks, currency)}</span>
+          </div>
+          <div>
+            <span className={styles.label}>
+              {salaryIsNetSemantics ? 'Оклад с районным коэффициентом (на руки)' : 'Оклад с районным коэффициентом (гросс)'}
             </span>
             <span>{kopecks(adjustedMonthlyKopecks, currency)}</span>
           </div>
         </div>
+        {(breakdown.districtCoefficient?.bps ?? 0) > 20000 ? (
+          <PayrollNotice tone="warning" title="Проверьте районный коэффициент" qa="payroll-details-coefficient-warning">
+            Указан множитель {((breakdown.districtCoefficient?.bps ?? 0) / 10000).toFixed(2).replace('.', ',')} (более 2,00).
+            Коэффициент задаётся множителем: 1,15 — это +15 %, 1,30 — +30 %.
+          </PayrollNotice>
+        ) : null}
         {breakdown.salarySource?.type === 'contract' ? (
           <PayrollNotice tone="info" title="Оклад берётся из трудовых договоров">
             Изменение оклада в карточке сотрудника синхронизирует оклад активного основного

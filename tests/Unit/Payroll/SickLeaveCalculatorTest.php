@@ -458,6 +458,44 @@ final class SickLeaveCalculatorTest extends Unit
         return ProductionCalendar::fromDays($year, $days);
     }
 
+    public function testIgnoreAbsencesKeepsSickLeaveBenefitButNotSalaryDeduction(): void
+    {
+        $policy = $this->policy();
+        $employee = $this->employee(1000000);
+        $calendar = $this->allWorkingCalendar(2026);
+        $sickLeave = $this->payrollSickLeave();
+        $absence = new PayrollAbsenceInterval(
+            new DateTimeImmutable('2026-04-10'),
+            new DateTimeImmutable('2026-04-19'),
+            'sick_leave',
+            'Больничный',
+        );
+
+        $result = (new PayrollCalculator())->calculate(new PayrollCalculationInput(
+            $employee,
+            new DateTimeImmutable('2026-04-01'),
+            new DateTimeImmutable('2026-04-30'),
+            $policy,
+            $calendar,
+            new EmployeePayrollProfile(1),
+            absences: [$absence],
+            sickLeaves: [$sickLeave],
+            considerAbsences: false,
+        ));
+
+        $this->assertSame('ignore', $result->breakdown['absenceAccounting']);
+        $this->assertSame(30, $result->breakdown['days']['workedWorkingDays']);
+        $this->assertSame(10, $result->breakdown['days']['sickLeaveWorkingDays']);
+        $this->assertSame(1000000, $result->breakdown['salary']['proratedKopecks']);
+        // Оклад 1 000 000 + доля работодателя по больничному 300 000.
+        $this->assertSame(1300000, $result->amount->gross);
+        $this->assertSame(169000, $result->amount->ndfl);
+        $this->assertSame(390000, $result->amount->contributions);
+        $this->assertSame(1131000, $result->amount->net);
+        $this->assertCount(1, $result->breakdown['sickLeaves']);
+        $this->assertSame(300000, $result->breakdown['sickLeaves'][0]['employerAmount']);
+    }
+
     private function payrollSickLeave(): PayrollSickLeave
     {
         $days = [];

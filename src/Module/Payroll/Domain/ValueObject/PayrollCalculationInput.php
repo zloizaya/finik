@@ -51,6 +51,7 @@ final readonly class PayrollCalculationInput
         public array $absences = [],
         public PayrollYearToDate $priorYtd = new PayrollYearToDate(),
         public array $sickLeaves = [],
+        public bool $considerAbsences = true,
     ) {
     }
 }

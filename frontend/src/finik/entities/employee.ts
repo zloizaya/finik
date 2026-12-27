@@ -202,6 +202,8 @@ export interface PayrollBreakdown {
   version?: number;
   /** Семантика оклада: 'gross' — оклад задан суммой до удержания НДФЛ. */
   salarySemantics?: string;
+  /** Учитывались ли отсутствия/больничные при расчёте оклада. */
+  absenceAccounting?: 'consider' | 'ignore' | string;
   legacy?: boolean;
   calculatedAt?: string;
   policy?: { id: number | null; name: string; effectiveFrom: string } | null;
@@ -459,6 +461,8 @@ export interface CreatePayrollPayload {
   periodStart: string;
   /** Y-m-d */
   periodEnd: string;
+  /** Учитывать отсутствия и больничные при расчёте оклада (по умолчанию true). */
+  considerAbsences?: boolean;
 }
 
 /** Созданное начисление в ответе POST /payroll/calculate. */

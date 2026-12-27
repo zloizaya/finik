@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Select } from '@gravity-ui/uikit';
+import { Button, Checkbox, Select } from '@gravity-ui/uikit';
 import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { formatKopecks } from '../../../shared/lib/money';
@@ -85,6 +85,7 @@ export function PayrollFormModal({
   );
   const [year, setYear] = useState(initialDate.year);
   const [month, setMonth] = useState(initialDate.month);
+  const [considerAbsences, setConsiderAbsences] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<{ message: string; setupTab?: PayrollSetupTab } | null>(null);
 
@@ -93,6 +94,9 @@ export function PayrollFormModal({
     setEmployeeId(payment ? String(payment.employeeId) : defaultEmployeeId ? String(defaultEmployeeId) : '');
     setYear(initialDate.year);
     setMonth(initialDate.month);
+    setConsiderAbsences(
+      payment ? payment.breakdown?.absenceAccounting !== 'ignore' : true,
+    );
     setErrors({});
     setServerError(null);
   }, [open, payment, defaultEmployeeId, initialDate]);
@@ -128,7 +132,11 @@ export function PayrollFormModal({
       if (isEdit && payment) {
         await updateMutation.mutateAsync({
           id: payment.id,
-          payload: { periodStart: period.start, periodEnd: period.end },
+          payload: {
+            periodStart: period.start,
+            periodEnd: period.end,
+            considerAbsences,
+          },
         });
         notifySuccess('Период начисления изменён', payment.employeeName);
       } else {
@@ -136,6 +144,7 @@ export function PayrollFormModal({
           employeeId: Number(employeeId),
           periodStart: period.start,
           periodEnd: period.end,
+          considerAbsences,
         });
         notifySuccess('Начисление создано', `${monthName(month)} ${year}`);
       }
@@ -233,6 +242,19 @@ export function PayrollFormModal({
             календарного месяца). При изменении периода суммы пересчитываются автоматически.
           </span>
 
+          <div className={styles.stack} style={{ gap: 6 }}>
+            <Checkbox
+              checked={considerAbsences}
+              onUpdate={(checked) => setConsiderAbsences(checked)}
+              content="Учитывать отсутствия и больничные"
+              qa="payroll-consider-absences"
+            />
+            <span className={styles.hint}>
+              Включено — отсутствия и дни больничного уменьшают оклад пропорционально рабочим дням.
+              Выключено — оклад выплачивается за полный месяц; пособие по больничному при этом
+              рассчитывается отдельно.
+            </span>
+          </div>
           {serverError ? (
             <PayrollNotice tone="danger" role="alert">
               <div className={styles.stack} style={{ gap: 8 }}>

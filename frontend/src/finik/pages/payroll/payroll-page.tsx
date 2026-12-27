@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Button, Select } from '@gravity-ui/uikit';
+import { Button, Select, Checkbox } from '@gravity-ui/uikit';
 import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { Calendar, CircleExclamation } from '@gravity-ui/icons';
 import { useCalculatePayrollMutation } from '../../features/payroll/api/payroll-api';
@@ -410,6 +410,7 @@ export function PayrollPage() {
             const result = await calculateMutation.mutateAsync({
               periodStart: range.from,
               periodEnd: range.to,
+              considerAbsences: range.considerAbsences,
             });
             notifySuccess(
               'Расчёт ФОТ выполнен',
@@ -460,11 +461,12 @@ function PayrollCalculateDialog({
   error: { message: string; setupTab?: PayrollSetupTab } | null;
   onClose: () => void;
   onOpenSetupTab: (tab: PayrollSetupTab) => void;
-  onSubmit: (range: { from: string; to: string }) => Promise<void>;
+  onSubmit: (range: { from: string; to: string; considerAbsences: boolean }) => Promise<void>;
 }) {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
+  const [considerAbsences, setConsiderAbsences] = useState(true);
   const [fieldError, setFieldError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -472,6 +474,7 @@ function PayrollCalculateDialog({
     const current = new Date();
     setYear(current.getFullYear());
     setMonth(current.getMonth());
+    setConsiderAbsences(true);
     setFieldError(null);
   }, [open]);
 
@@ -498,7 +501,7 @@ function PayrollCalculateDialog({
       return;
     }
     setFieldError(null);
-    void onSubmit(rangeForMonth(year, month));
+    void onSubmit({ ...rangeForMonth(year, month), considerAbsences });
   };
 
   return (
@@ -536,6 +539,18 @@ function PayrollCalculateDialog({
             Период расчёта: 01.{pad(month + 1)}.{year} — {pad(new Date(year, month + 1, 0).getDate())}.
             {pad(month + 1)}.{year}. Для расчёта нужны действующая политика ФОТ и производственный календарь.
           </span>
+          <div className={styles.stack} style={{ gap: 6 }}>
+            <Checkbox
+              checked={considerAbsences}
+              onUpdate={(checked) => setConsiderAbsences(checked)}
+              content="Учитывать отсутствия и больничные"
+              qa="payroll-calc-consider-absences"
+            />
+            <span className={styles.hint}>
+              Если выключить, оклад не будет уменьшаться на дни отсутствий и больничных; пособие по
+              больничному остаётся отдельным начислением.
+            </span>
+          </div>
           {fieldError ? (
             <p className={styles.fieldError} role="alert">
               {fieldError}

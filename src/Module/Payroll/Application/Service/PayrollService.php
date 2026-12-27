@@ -108,6 +108,7 @@ final class PayrollService implements PayrollServiceInterface
         int $employeeId,
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
+        bool $considerAbsences = true,
     ): PayrollPayment {
         $this->assertPeriod($periodStart, $periodEnd);
 
@@ -120,7 +121,7 @@ final class PayrollService implements PayrollServiceInterface
             );
         }
 
-        $result = $this->calculation->calculate($employee, $periodStart, $periodEnd);
+        $result = $this->calculation->calculate($employee, $periodStart, $periodEnd, null, $considerAbsences);
         $payment = new PayrollPayment(
             $employee,
             $periodStart,
@@ -171,7 +172,10 @@ final class PayrollService implements PayrollServiceInterface
 
         $this->assertPeriod($periodStart, $periodEnd);
 
-        $result = $this->calculation->calculate($employee, $periodStart, $periodEnd, $id);
+        $considerAbsences = array_key_exists('considerAbsences', $fields)
+            ? (bool) $fields['considerAbsences']
+            : $payment->shouldConsiderAbsences();
+        $result = $this->calculation->calculate($employee, $periodStart, $periodEnd, $id, $considerAbsences);
         $payment->changePeriod(
             $periodStart,
             $periodEnd,
@@ -193,7 +197,11 @@ final class PayrollService implements PayrollServiceInterface
         return $payment;
     }
 
-    public function calculatePeriod(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): PayrollRunResult
+    public function calculatePeriod(
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        bool $considerAbsences = true,
+    ): PayrollRunResult
     {
         $this->assertPeriod($periodStart, $periodEnd);
 
@@ -217,7 +225,7 @@ final class PayrollService implements PayrollServiceInterface
                 continue;
             }
 
-            $result = $this->calculation->calculate($employee, $periodStart, $periodEnd);
+            $result = $this->calculation->calculate($employee, $periodStart, $periodEnd, null, $considerAbsences);
             $amount = $result->amount;
             $payment = new PayrollPayment(
                 $employee,
@@ -264,7 +272,7 @@ final class PayrollService implements PayrollServiceInterface
         );
     }
 
-    public function recalculate(int $id): PayrollPayment
+    public function recalculate(int $id, ?bool $considerAbsences = null): PayrollPayment
     {
         $payment = $this->findOrFail($id);
 
@@ -280,6 +288,7 @@ final class PayrollService implements PayrollServiceInterface
             $payment->getPeriodStart(),
             $payment->getPeriodEnd(),
             $id,
+            $considerAbsences ?? $payment->shouldConsiderAbsences(),
         );
         $payment->recalculate($result->amount, $result->policyId, $result->breakdown);
 

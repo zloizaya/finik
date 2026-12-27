@@ -442,7 +442,7 @@ function PayrollPolicyModal({
                 label="Районный коэффициент"
                 htmlFor="policy-coefficient"
                 error={errors.coefficient}
-                hint="1.0 = без коэффициента"
+                hint="Множитель: 1.0 — без коэффициента, 1.15 — +15 %, 1.30 — +30 %"
               >
                 <TextInput
                   id="policy-coefficient"

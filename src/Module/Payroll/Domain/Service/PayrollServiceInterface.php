@@ -62,6 +62,7 @@ interface PayrollServiceInterface
         int $employeeId,
         DateTimeImmutable $periodStart,
         DateTimeImmutable $periodEnd,
+        bool $considerAbsences = true,
     ): PayrollPayment;
 
     /**
@@ -73,12 +74,16 @@ interface PayrollServiceInterface
      * Массовый расчёт начислений за период всем сотрудникам, работавшим в нём.
      * Повторный запуск пропускает сотрудников, у которых начисление уже есть.
      */
-    public function calculatePeriod(DateTimeImmutable $periodStart, DateTimeImmutable $periodEnd): PayrollRunResult;
+    public function calculatePeriod(
+        DateTimeImmutable $periodStart,
+        DateTimeImmutable $periodEnd,
+        bool $considerAbsences = true,
+    ): PayrollRunResult;
 
     /**
      * Пересчитать существующее calculated-начисление по текущим правилам.
      */
-    public function recalculate(int $id): PayrollPayment;
+    public function recalculate(int $id, ?bool $considerAbsences = null): PayrollPayment;
 
     /**
      * Выплатить начисление: создаёт расходную операцию и связывает её с начислением.
