@@ -34,6 +34,7 @@ use App\Module\Payroll\Domain\Service\PayrollCalculator;
 use App\Module\Payroll\Domain\ValueObject\PayrollAbsenceInterval;
 use App\Module\Payroll\Domain\ValueObject\PayrollAmount;
 use App\Module\Payroll\Domain\ValueObject\PayrollCalculationInput;
+use App\Module\Payroll\Domain\ValueObject\PayrollDealKpiDeal;
 use App\Module\Payroll\Domain\ValueObject\PayrollContractInfo;
 use App\Module\Payroll\Domain\ValueObject\PayrollYearToDate;
 use App\Module\Payroll\Domain\ValueObject\ProductionCalendar;
@@ -393,6 +394,97 @@ final class PayrollCalculatorTest extends Unit
         $this->assertSame(240000, $unknown->amount->contributions);
     }
 
+    public function testDealKpiIncludedInGrossNdflAndContributionsAndRoundedOnce(): void
+    {
+        $profile = new EmployeePayrollProfile(1, dealKpiRateBps: 500);
+        $result = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000, userId: 42),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            $profile,
+            dealKpiDeals: [
+                new PayrollDealKpiDeal(1, 'Сделка 1', 100000, 'RUB', 100000, new DateTimeImmutable('2026-02-10')),
+            ],
+        ));
+
+        $this->assertSame(5000, $result->breakdown['bases']['dealKpi']);
+        $this->assertSame(1005000, $result->amount->gross);
+        $this->assertSame(130650, $result->amount->ndfl);
+        $this->assertSame(301500, $result->amount->contributions);
+        $this->assertSame(874350, $result->amount->net);
+        $this->assertSame(500, $result->breakdown['dealKpi']['rateBps']);
+        $this->assertSame(42, $result->breakdown['dealKpi']['userId']);
+        $this->assertSame(1, $result->breakdown['dealKpi']['dealsCount']);
+        $this->assertSame(100000, $result->breakdown['dealKpi']['dealsTotalKopecks']);
+        $this->assertSame(5000, $result->breakdown['dealKpi']['amountKopecks']);
+        $codes = array_column($result->breakdown['lines'], 'code');
+        $this->assertContains('deal_kpi', $codes);
+
+        $rounded = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000, userId: 42),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            $profile,
+            dealKpiDeals: [
+                new PayrollDealKpiDeal(2, 'Сделка 2', 111, 'RUB', 111, new DateTimeImmutable('2026-02-11')),
+                new PayrollDealKpiDeal(3, 'Сделка 3', 111, 'RUB', 111, new DateTimeImmutable('2026-02-12')),
+            ],
+        ));
+        // 5% от суммы 222 = 11.1 → 11 копеек (округление один раз, не 6+6=12).
+        $this->assertSame(11, $rounded->breakdown['dealKpi']['amountKopecks']);
+    }
+
+    public function testDealKpiUnavailableAndNoUserLinkWarnings(): void
+    {
+        $profile = new EmployeePayrollProfile(1, dealKpiRateBps: 500);
+        $noLink = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            $profile,
+            dealKpiNoUserLink: true,
+        ));
+        $this->assertSame(0, $noLink->breakdown['bases']['dealKpi']);
+        $this->assertSame(1000000, $noLink->amount->gross);
+        $this->assertContains('deal_kpi_no_user_link', $noLink->warnings);
+        $this->assertTrue($noLink->breakdown['dealKpi']['noUserLink']);
+
+        $unavailable = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            $profile,
+            dealKpiUnavailable: true,
+        ));
+        $this->assertSame(0, $unavailable->breakdown['bases']['dealKpi']);
+        $this->assertSame(1000000, $unavailable->amount->gross);
+        $this->assertContains('deal_kpi_unavailable', $unavailable->warnings);
+        $this->assertTrue($unavailable->breakdown['dealKpi']['unavailable']);
+
+        $missingRate = $this->calculator()->calculate(new PayrollCalculationInput(
+            $this->employee(1000000, userId: 42),
+            new DateTimeImmutable('2026-02-01'),
+            new DateTimeImmutable('2026-02-28'),
+            $this->policy(),
+            $this->allWorkingCalendar(2026),
+            $profile,
+            dealKpiDeals: [
+                new PayrollDealKpiDeal(4, 'Валютная сделка', 1000, 'USD', null, new DateTimeImmutable('2026-02-10')),
+            ],
+            dealKpiWarnings: ['deal_kpi_missing_currency_rate:4:USD'],
+        ));
+        $this->assertSame(0, $missingRate->breakdown['bases']['dealKpi']);
+        $this->assertContains('deal_kpi_missing_currency_rate:4:USD', $missingRate->warnings);
+    }
+
     public function testDistrictCoefficientAndAdjustmentsFlags(): void
     {
         $profile = new EmployeePayrollProfile(1, districtCoefficientBps: 11500);
@@ -592,7 +684,7 @@ final class PayrollCalculatorTest extends Unit
         return $policy;
     }
 
-    private function employee(int $salary, string $hireDate = '2025-01-01', string $ndflPayer = 'company'): Employee
+    private function employee(int $salary, string $hireDate = '2025-01-01', string $ndflPayer = 'company', ?int $userId = null): Employee
     {
         return new Employee(
             fullName: 'Тестов Сотрудник',
@@ -600,6 +692,7 @@ final class PayrollCalculatorTest extends Unit
             hireDate: new DateTimeImmutable($hireDate),
             salary: $salary,
             ndflPayer: $ndflPayer,
+            userId: $userId,
         );
     }
 

@@ -235,6 +235,24 @@ export interface PayrollBreakdown {
     adjustedMonthlyNetKopecks?: number;
     adjustedMonthlyGrossKopecks?: number;
   };
+  dealKpi?: {
+    rateBps?: number;
+    userId?: number | null;
+    available?: boolean;
+    unavailable?: boolean;
+    noUserLink?: boolean;
+    deals?: {
+      dealId: number;
+      title: string;
+      amountKopecks: number;
+      currency: string;
+      convertedAmountKopecks: number | null;
+      closedAt: string;
+    }[];
+    dealsCount?: number;
+    dealsTotalKopecks?: number;
+    amountKopecks?: number;
+  };
   salary?: {
     baseMonthlyKopecks?: number;
     adjustedMonthlyKopecks?: number;

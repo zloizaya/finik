@@ -246,6 +246,29 @@ final class CycleDealRepository extends AbstractCycleRepository implements DealR
         return $deals;
     }
 
+    public function findWonForResponsibleInPeriod(
+        int $responsibleId,
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+    ): array {
+        /** @var list<Deal> $deals */
+        $deals = iterator_to_array(
+            $this->repository()
+                ->select()
+                ->where('responsible_id', $responsibleId)
+                ->andWhere('status', DealStatus::Won->value)
+                ->andWhere('deleted_at', null)
+                ->andWhere('closed_at', '>=', $from)
+                ->andWhere('closed_at', '<=', $to)
+                ->orderBy('closed_at', 'ASC')
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+
+        return $deals;
+    }
+
     public function existsByExternalId(string $externalId, ?int $exceptId = null): bool
     {
         $select = $this->repository()

@@ -93,6 +93,7 @@ final readonly class PayrollProfileController
                 new OA\Property(property: 'contributionTariffCode', type: 'string'),
                 new OA\Property(property: 'monthlyNdflDeduction', type: 'integer', minimum: 0),
                 new OA\Property(property: 'regionalMrotKopecks', type: 'integer', nullable: true),
+                new OA\Property(property: 'dealKpiRateBps', type: 'integer', minimum: 0, maximum: 10000, description: 'Процент KPI от won-сделок в базисных пунктах (0 — выключен, 500 = 5%)'),
             ]),
         ),
         responses: [
@@ -128,6 +129,9 @@ final readonly class PayrollProfileController
         }
         if (array_key_exists('regionalMrotKopecks', $body) && $body['regionalMrotKopecks'] !== null) {
             $rules['regionalMrotKopecks'] = [new Integer(min: 0)];
+        }
+        if (array_key_exists('dealKpiRateBps', $body)) {
+            $rules['dealKpiRateBps'] = [new Integer(min: 0, max: 10000)];
         }
 
         $result = $this->validator->validate($body, $rules);
