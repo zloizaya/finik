@@ -6005,6 +6005,113 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       }
       return ok(route, LIST([sample]));
     }
+    if (method === 'GET' && pathname === '/payroll/debts/employees') {
+      const items = [
+        {
+          employeeId: 1,
+          employeeName: 'Смирнова Анна Сергеевна',
+          position: 'Главный бухгалтер',
+          departmentId: 1,
+          currency: 'RUB',
+          documentsCount: 2,
+          accruedAmount: 10440000,
+          paidAmount: 4000000,
+          remainingAmount: 6440000,
+          lastPaidAt: '2026-01-20',
+          lastPaymentAmount: 4000000,
+          hasOverdue: true,
+          hasPartial: true,
+          status: 'overdue',
+        },
+        {
+          employeeId: 2,
+          employeeName: 'Кузнецов Дмитрий Игоревич — очень длинное имя для проверки переноса',
+          position: 'Руководитель отдела продаж и развития партнёрской сети',
+          departmentId: 1,
+          currency: 'RUB',
+          documentsCount: 1,
+          accruedAmount: 5000000,
+          paidAmount: 0,
+          remainingAmount: 5000000,
+          lastPaidAt: null,
+          lastPaymentAmount: 0,
+          hasOverdue: false,
+          hasPartial: false,
+          status: 'has_debt',
+        },
+      ];
+      return ok(route, {
+        items,
+        totalsByCurrency: [{ currency: 'RUB', accrued: 15440000, paid: 4000000, remaining: 11440000, employeesCount: 2, documentsCount: 3 }],
+        total: 2,
+        documentsTotal: 3,
+        page: 1,
+        perPage: 20,
+        pages: 1,
+      });
+    }
+    const debtEmployeeMatch = pathname.match(/^\/payroll\/debts\/employees\/(\d+)$/);
+    if (method === 'GET' && debtEmployeeMatch) {
+      const employeeId = Number(debtEmployeeMatch[1]);
+      const isFirst = employeeId === 1;
+      return ok(route, {
+        employee: {
+          id: employeeId,
+          fullName: isFirst ? 'Смирнова Анна Сергеевна' : 'Кузнецов Дмитрий Игоревич',
+          position: isFirst ? 'Главный бухгалтер' : 'Руководитель отдела продаж',
+          departmentId: 1,
+          currency: 'RUB',
+        },
+        summary: {
+          employeeId,
+          employeeName: isFirst ? 'Смирнова Анна Сергеевна' : 'Кузнецов Дмитрий Игоревич',
+          position: isFirst ? 'Главный бухгалтер' : 'Руководитель отдела продаж',
+          departmentId: 1,
+          currency: 'RUB',
+          documentsCount: isFirst ? 2 : 1,
+          accruedAmount: isFirst ? 10440000 : 5000000,
+          paidAmount: isFirst ? 4000000 : 0,
+          remainingAmount: isFirst ? 6440000 : 5000000,
+          lastPaidAt: isFirst ? '2026-01-20' : null,
+          lastPaymentAmount: isFirst ? 4000000 : 0,
+          hasOverdue: isFirst,
+          hasPartial: isFirst,
+          status: isFirst ? 'overdue' : 'has_debt',
+        },
+        documents: [{
+          employeeId,
+          employeeName: isFirst ? 'Смирнова Анна Сергеевна' : 'Кузнецов Дмитрий Игоревич',
+          position: isFirst ? 'Главный бухгалтер' : 'Руководитель отдела продаж',
+          departmentId: 1,
+          currency: 'RUB',
+          sourceType: 'payroll',
+          sourceLabel: 'Начисление',
+          sourceId: 101,
+          documentDate: '2026-01-31',
+          periodStart: '2026-01-01',
+          periodEnd: '2026-01-31',
+          accruedAmount: isFirst ? 10440000 : 5000000,
+          paidAmount: isFirst ? 4000000 : 0,
+          remainingAmount: isFirst ? 6440000 : 5000000,
+          lastPaidAt: isFirst ? '2026-01-20' : null,
+          payouts: isFirst ? [{ id: 1, amount: 4000000, paidAt: '2026-01-20', walletId: 1, transactionId: 5001 }] : [],
+        }],
+        payments: isFirst ? [{
+          id: 1,
+          amount: 4000000,
+          paidAt: '2026-01-20',
+          sourceType: 'payroll',
+          sourceLabel: 'Начисление',
+          sourceId: 101,
+          documentLabel: 'Начисление #101',
+          walletId: 1,
+          walletName: 'Основной кошелёк',
+          transactionId: 5001,
+          authorName: null,
+        }] : [],
+        totalsByCurrency: [{ currency: 'RUB', accrued: isFirst ? 10440000 : 5000000, paid: isFirst ? 4000000 : 0, remaining: isFirst ? 6440000 : 5000000 }],
+      });
+    }
     if (method === 'GET' && pathname === '/payroll/debts') {
       return ok(route, {
         items: [
