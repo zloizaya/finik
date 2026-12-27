@@ -14,28 +14,24 @@ import {
 } from '../../../entities/task';
 import styles from './task-assignees.module.css';
 
-function initials(name: string | null): string {
-  if (!name) return '?';
-  const letters = name
+/** Отображает имя человека в задачах как «Фамилия Имя» (первые два слова). */
+export function formatTaskPersonName(name: string | null | undefined): string {
+  return (name ?? '')
+    .trim()
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
-  return letters || '?';
+    .join(' ');
 }
 
-export function TaskUserList({
-  users,
-  mode = 'avatars',
-  emptyLabel = '—',
-  qa,
-}: {
+export function TaskUserList(props: {
   users: TaskAssignee[];
+  /** Оставлено для обратной совместимости: имена всегда выводятся текстом. */
   mode?: 'avatars' | 'names';
   emptyLabel?: string;
   qa?: string;
 }) {
+  const { users, emptyLabel = '—', qa } = props;
   if (users.length === 0) {
     return (
       <Text color="secondary" qa={qa}>
@@ -43,30 +39,16 @@ export function TaskUserList({
       </Text>
     );
   }
-  const title = users.map((user) => user.name ?? `Пользователь #${user.id}`).join(', ');
+  const fullName = (user: TaskAssignee) => user.name ?? `Пользователь #${user.id}`;
+  const title = users.map(fullName).join(', ');
 
-  if (mode === 'names') {
-    return (
-      <span className={styles.names} title={title} data-qa={qa}>
-        {users.map((user) => (
-          <span key={user.id} className={styles.name}>
-            {user.name ?? `Пользователь #${user.id}`}
-          </span>
-        ))}
-      </span>
-    );
-  }
-
-  const visible = users.slice(0, 2);
-  const rest = users.length - visible.length;
   return (
-    <span className={styles.stack} title={title} data-qa={qa}>
-      {visible.map((user) => (
-        <span key={user.id} className={styles.avatar}>
-          {initials(user.name)}
+    <span className={styles.names} title={title} data-qa={qa}>
+      {users.map((user) => (
+        <span key={user.id} className={styles.name}>
+          {formatTaskPersonName(user.name) || `Пользователь #${user.id}`}
         </span>
       ))}
-      {rest > 0 ? <span className={styles.rest}>+{rest}</span> : null}
     </span>
   );
 }
@@ -74,7 +56,7 @@ export function TaskUserList({
 export function TaskAssignees({
   task,
   assigneeNames,
-  mode = 'avatars',
+  mode = 'names',
   emptyLabel = '—',
 }: {
   task: Pick<Task, 'id' | 'assignees' | 'assigneeId' | 'assigneeName'>;
@@ -117,7 +99,7 @@ export function TaskManager({
 export function TaskObservers({
   task,
   userNames,
-  mode = 'avatars',
+  mode = 'names',
   emptyLabel = '—',
 }: {
   task: Pick<Task, 'id' | 'observers'>;
