@@ -26,6 +26,7 @@ import {
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { apiDownload, apiRequest } from '../../../shared/api/http-client';
 import { withPagination, type PaginatedResponse } from '../../../shared/api/pagination';
+import { payrollDebtEmployeeReportFromApi, payrollDebtEmployeeDetailFromApi } from '../../../entities/payroll-debt';
 import { qk } from '../../../shared/api/query-keys';
 import {
   employeeFromApi,
@@ -1144,6 +1145,8 @@ function invalidateStage8(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.reports });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
   void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-debt-employees'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-debt-employee'] });
   void queryClient.invalidateQueries({ queryKey: ['payroll-employee-history'] });
 }
 
@@ -1161,6 +1164,8 @@ function invalidatePayroll(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: qk.payroll });
   void queryClient.invalidateQueries({ queryKey: qk.auditRoot });
   void queryClient.invalidateQueries({ queryKey: ['payroll-debts'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-debt-employees'] });
+  void queryClient.invalidateQueries({ queryKey: ['payroll-debt-employee'] });
   void queryClient.invalidateQueries({ queryKey: ['payroll-employee-history'] });
 }
 
@@ -1182,6 +1187,52 @@ export function usePayrollDebtsQuery(filters: PayrollDebtFilters = {}, enabled =
       return payrollDebtReportFromApi(raw);
     },
     enabled,
+  });
+}
+
+
+export interface PayrollDebtEmployeeFilters {
+  from?: string;
+  to?: string;
+  employeeId?: number;
+  departmentId?: number;
+  currency?: string;
+  status?: string;
+  search?: string;
+  sort?: string;
+  order?: 'asc' | 'desc';
+  page?: number;
+  perPage?: number;
+}
+
+export function usePayrollDebtEmployeesQuery(filters: PayrollDebtEmployeeFilters = {}, enabled = true) {
+  return useQuery({
+    queryKey: ['payroll-debt-employees', filters],
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollDebtEmployeeReportFromApi>[0]>('/payroll/debts/employees', {
+        params: cleanFilters(filters),
+      });
+      return payrollDebtEmployeeReportFromApi(raw);
+    },
+    enabled,
+  });
+}
+
+export function usePayrollDebtEmployeeQuery(
+  employeeId: number | null,
+  filters: { from?: string; to?: string; currency?: string; status?: string } = {},
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['payroll-debt-employee', employeeId, filters],
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof payrollDebtEmployeeDetailFromApi>[0]>(
+        `/payroll/debts/employees/${employeeId}`,
+        { params: cleanFilters(filters) },
+      );
+      return payrollDebtEmployeeDetailFromApi(raw);
+    },
+    enabled: enabled && employeeId !== null && employeeId > 0,
   });
 }
 

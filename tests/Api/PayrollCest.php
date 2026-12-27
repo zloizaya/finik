@@ -1629,7 +1629,51 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
-    /**
+        public function payrollDebtsEmployeesAggregationAndDetail(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $fullName = 'Долги по сотруднику ' . $this->token();
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => $fullName,
+            'salary' => 1000000,
+            'hireDate' => '2026-12-01',
+            'currency' => 'RUB',
+        ]);
+        $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+
+        $I->sendGET('/payroll/debts/employees?employeeId=' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'total' => 1,
+                'documentsTotal' => 1,
+                'items' => [[
+                    'employeeId' => $employeeId,
+                    'documentsCount' => 1,
+                    'remainingAmount' => 870000,
+                    'currency' => 'RUB',
+                ]],
+            ],
+        ]);
+
+        $I->sendGET('/payroll/debts/employees/' . $employeeId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'employee' => ['id' => $employeeId, 'fullName' => $fullName],
+                'summary' => ['documentsCount' => 1, 'remainingAmount' => 870000],
+            ],
+        ]);
+        $I->seeResponseJsonMatchesJsonPath('$.data.documents[0]');
+        $I->assertSame([], json_decode($I->grabResponse(), true)['data']['payments'] ?? null);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+/**
      * @param array<string, mixed> $fields
      */
     private function makeEmployee(ApiTester $I, array $fields = []): int

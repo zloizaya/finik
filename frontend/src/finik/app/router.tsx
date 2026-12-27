@@ -83,6 +83,7 @@ export type RouteName =
   | 'absences'
   | 'payroll'
   | 'payroll-employee-history'
+  | 'payroll-employee-debt'
   | 'sick-leave-new'
   | 'sick-leave-edit'
   | 'products'
@@ -286,6 +287,14 @@ export function payrollEmployeeHistoryIdFromPath(path: string): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+/** Parses numeric employee id of payroll debt detail page (`#/payroll/debts/123`). */
+export function payrollEmployeeDebtIdFromPath(path: string): number | null {
+  const match = /^payroll\/debts\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 /** Parses the numeric id of an employee card (`#/employees/123`). */
 export function employeeIdFromPath(path: string): number | null {
   const match = /^employees\/(\d+)$/.exec(path);
@@ -363,6 +372,7 @@ function parseHash(hash: string): RouteName {
   if (procurementBatchIdFromPath(raw) !== null) return 'procurement-batch';
   if (sickLeaveEditIdFromPath(raw) !== null) return 'sick-leave-edit';
   if (isSickLeaveNewPath(raw)) return 'sick-leave-new';
+  if (payrollEmployeeDebtIdFromPath(raw) !== null) return 'payroll-employee-debt';
   if (payrollEmployeeHistoryIdFromPath(raw) !== null) return 'payroll-employee-history';
   if (productIdFromPath(raw) !== null) return 'product';
   if (employeeIdFromPath(raw) !== null) return 'employee';
@@ -625,6 +635,14 @@ export function navigateToPayrollEmployeeHistory(id: number): void {
   window.location.hash = nextHash;
 }
 
+/** Navigates to employee payroll debt detail (`#/payroll/debts/{id}`). */
+export function navigateToPayrollEmployeeDebt(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/payroll/debts/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 /** Navigates to a purchase request detail page (`#/purchase-requests/{id}`). */
 export function navigateToPurchaseRequest(id: number): void {
   if (typeof window === 'undefined') return;
@@ -782,6 +800,12 @@ export function currentProductId(): number | null {
 export function currentPayrollEmployeeHistoryId(): number | null {
   if (typeof window === 'undefined') return null;
   return payrollEmployeeHistoryIdFromPath(hashPath(window.location.hash));
+}
+
+/** Reads employee id of current payroll debt detail page (`#/payroll/debts/{id}`). */
+export function currentPayrollEmployeeDebtId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return payrollEmployeeDebtIdFromPath(hashPath(window.location.hash));
 }
 
 /** Reads the id of the currently open employee card (`#/employees/{id}`). */
