@@ -606,6 +606,10 @@
 }
 
 @media (max-width: 1023px) {
+  .accordion {
+    grid-template-columns: 1fr;
+  }
+
   .gravityTableWrap {
     overflow-x: auto;
   }
@@ -803,9 +807,10 @@
 }
 
 .accordion {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--g-spacing-3);
+  align-items: start;
 }
 
 .accordionItem {
