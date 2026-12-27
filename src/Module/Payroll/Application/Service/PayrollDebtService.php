@@ -13,6 +13,9 @@ use App\Module\Payroll\Domain\Enum\PayrollPayoutSourceType;
 use App\Module\Payroll\Domain\Repository\EmployeeBenefitRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPaymentRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
+use App\Module\Payroll\Domain\Exception\EmployeeNotFoundException;
+use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
+use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\SeveranceCalculationRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\VacationCalculationRepositoryInterface;
 use App\Module\Payroll\Domain\Service\PayrollDebtServiceInterface;
@@ -21,7 +24,10 @@ use DateTimeImmutable;
 use function array_filter;
 use function array_map;
 use function array_values;
+use function ceil;
 use function max;
+use function mb_stripos;
+use function ksort;
 use function usort;
 
 final readonly class PayrollDebtService implements PayrollDebtServiceInterface
@@ -32,6 +38,8 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         private EmployeeBenefitRepositoryInterface $benefits,
         private SeveranceCalculationRepositoryInterface $severances,
         private PayrollPayoutRepositoryInterface $payouts,
+        private ?EmployeeRepositoryInterface $employees = null,
+        private ?WalletRepositoryInterface $wallets = null,
     ) {}
 
     public function report(
@@ -108,11 +116,230 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         ];
     }
 
+    /** @return array<string, mixed> */
+    public function employeesReport(
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?int $employeeId = null,
+        ?int $departmentId = null,
+        ?string $currency = null,
+        ?string $status = null,
+        ?string $search = null,
+        string $sort = 'employeeName',
+        string $order = 'asc',
+        int $page = 1,
+        int $perPage = 50,
+    ): array {
+        $report = $this->report($from, $to, $employeeId, $departmentId, $currency);
+        $items = $this->aggregateEmployees($report['items'], $status, $search);
+        usort($items, static function (array $left, array $right) use ($sort, $order): int {
+            $result = match ($sort) {
+                'documents' => $left['documentsCount'] <=> $right['documentsCount'],
+                'accrued' => $left['accruedAmount'] <=> $right['accruedAmount'],
+                'paid' => $left['paidAmount'] <=> $right['paidAmount'],
+                'remaining' => $left['remainingAmount'] <=> $right['remainingAmount'],
+                'lastPayment' => ($left['lastPaidAt'] ?? '') <=> ($right['lastPaidAt'] ?? ''),
+                default => strcasecmp((string) $left['employeeName'], (string) $right['employeeName']),
+            };
+            return $order === 'desc' ? -$result : $result;
+        });
+
+        $totals = [];
+        $documentsTotal = 0;
+        foreach ($items as $item) {
+            $cur = (string) $item['currency'];
+            $totals[$cur] ??= ['currency' => $cur, 'accrued' => 0, 'paid' => 0, 'remaining' => 0, 'employeesCount' => 0, 'documentsCount' => 0];
+            $totals[$cur]['accrued'] += (int) $item['accruedAmount'];
+            $totals[$cur]['paid'] += (int) $item['paidAmount'];
+            $totals[$cur]['remaining'] += (int) $item['remainingAmount'];
+            $totals[$cur]['employeesCount']++;
+            $totals[$cur]['documentsCount'] += (int) $item['documentsCount'];
+            $documentsTotal += (int) $item['documentsCount'];
+        }
+        ksort($totals);
+
+        $total = count($items);
+        $perPage = max(1, min(200, $perPage));
+        $page = max(1, $page);
+        $pages = $total === 0 ? 0 : (int) ceil($total / $perPage);
+        $slice = array_slice($items, ($page - 1) * $perPage, $perPage);
+
+        return [
+            'items' => $slice,
+            'totalsByCurrency' => array_values($totals),
+            'total' => $total,
+            'documentsTotal' => $documentsTotal,
+            'page' => $page,
+            'perPage' => $perPage,
+            'pages' => $pages,
+        ];
+    }
+
+    public function employeeDetail(
+        int $employeeId,
+        ?DateTimeImmutable $from = null,
+        ?DateTimeImmutable $to = null,
+        ?string $currency = null,
+        ?string $status = null,
+    ): array {
+        $employee = $this->employees?->findById($employeeId);
+        if ($this->employees !== null && $employee === null) {
+            throw EmployeeNotFoundException::forId($employeeId);
+        }
+
+        $report = $this->report($from, $to, $employeeId, null, $currency);
+        $documents = $report['items'];
+        $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+        $filteredDocuments = array_values(array_filter($documents, static function (array $doc) use ($status, $today): bool {
+            if ($status === 'overdue') {
+                $due = (string) ($doc['periodEnd'] ?? $doc['documentDate']);
+                return (int) $doc['remainingAmount'] > 0 && $due < $today;
+            }
+            if ($status === 'partially_paid') {
+                return (int) $doc['paidAmount'] > 0 && (int) $doc['remainingAmount'] > 0;
+            }
+            return true;
+        }));
+
+        $summary = $this->summarizeEmployee($filteredDocuments, $today);
+        $payments = [];
+        foreach ($filteredDocuments as $doc) {
+            foreach ($doc['payouts'] as $payout) {
+                $walletId = $payout['walletId'];
+                $wallet = $walletId !== null ? $this->wallets?->findById((int) $walletId) : null;
+                $payments[] = [
+                    'id' => $payout['id'],
+                    'amount' => $payout['amount'],
+                    'paidAt' => $payout['paidAt'],
+                    'sourceType' => $doc['sourceType'],
+                    'sourceLabel' => $doc['sourceLabel'],
+                    'sourceId' => $doc['sourceId'],
+                    'documentLabel' => $doc['sourceLabel'] . ' #' . $doc['sourceId'],
+                    'walletId' => $walletId,
+                    'walletName' => $wallet?->getName(),
+                    'transactionId' => $payout['transactionId'],
+                    'authorName' => null,
+                ];
+            }
+        }
+        usort($payments, static function (array $left, array $right): int {
+            return [$right['paidAt'], $right['id']] <=> [$left['paidAt'], $left['id']];
+        });
+
+        $first = $documents[0] ?? null;
+        return [
+            'employee' => [
+                'id' => $employee?->getId() ?? $employeeId,
+                'fullName' => $employee?->getFullName() ?? ($first['employeeName'] ?? ''),
+                'position' => $employee?->getPosition() ?? ($first['position'] ?? ''),
+                'departmentId' => $employee?->getDepartmentId() ?? ($first['departmentId'] ?? null),
+                'currency' => $currency ?? ($first['currency'] ?? $employee?->getCurrency()),
+            ],
+            'summary' => $summary,
+            'documents' => $filteredDocuments,
+            'payments' => $payments,
+            'totalsByCurrency' => $report['totalsByCurrency'],
+        ];
+    }
+
     /**
-     * @param array<string, list<PayrollPayout>> $payoutsBySource
-     *
-     * @return array<string, mixed>|null
+     * @param list<array<string, mixed>> $documents
+     * @return list<array<string, mixed>>
      */
+    private function aggregateEmployees(array $documents, ?string $status, ?string $search): array
+    {
+        $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+        $groups = [];
+        foreach ($documents as $doc) {
+            $key = $doc['employeeId'] . '|' . $doc['currency'];
+            $groups[$key][] = $doc;
+        }
+        $items = [];
+        foreach ($groups as $docs) {
+            $first = $docs[0];
+            $summary = $this->summarizeEmployee($docs, $today);
+            if ($status === 'overdue' && !$summary['hasOverdue']) {
+                continue;
+            }
+            if ($status === 'partially_paid' && !$summary['hasPartial']) {
+                continue;
+            }
+            if ($search !== null && $search !== '') {
+                $haystack = ((string) $first['employeeName']) . ' ' . ((string) $first['position']);
+                if (mb_stripos($haystack, $search) === false) {
+                    continue;
+                }
+            }
+            $items[] = [
+                'employeeId' => $first['employeeId'],
+                'employeeName' => $first['employeeName'],
+                'position' => $first['position'],
+                'departmentId' => $first['departmentId'],
+                'currency' => $first['currency'],
+                'documentsCount' => $summary['documentsCount'],
+                'accruedAmount' => $summary['accruedAmount'],
+                'paidAmount' => $summary['paidAmount'],
+                'remainingAmount' => $summary['remainingAmount'],
+                'lastPaidAt' => $summary['lastPaidAt'],
+                'lastPaymentAmount' => $summary['lastPaymentAmount'],
+                'hasOverdue' => $summary['hasOverdue'],
+                'hasPartial' => $summary['hasPartial'],
+                'status' => $summary['status'],
+            ];
+        }
+        return $items;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $documents
+     * @return array{accruedAmount:int, paidAmount:int, remainingAmount:int, documentsCount:int, lastPaidAt:?string, lastPaymentAmount:int, hasOverdue:bool, hasPartial:bool, status:string}
+     */
+    private function summarizeEmployee(array $documents, string $today): array
+    {
+        $accrued = 0;
+        $paid = 0;
+        $remaining = 0;
+        $hasOverdue = false;
+        $hasPartial = false;
+        $lastPaidAt = null;
+        $lastPaymentAmount = 0;
+        foreach ($documents as $doc) {
+            $docRemaining = (int) $doc['remainingAmount'];
+            $docPaid = (int) $doc['paidAmount'];
+            $accrued += (int) $doc['accruedAmount'];
+            $paid += $docPaid;
+            $remaining += $docRemaining;
+            if ($docRemaining > 0 && $docPaid > 0) {
+                $hasPartial = true;
+            }
+            $due = (string) ($doc['periodEnd'] ?? $doc['documentDate']);
+            if ($docRemaining > 0 && $due < $today) {
+                $hasOverdue = true;
+            }
+            foreach ($doc['payouts'] as $payout) {
+                $date = (string) $payout['paidAt'];
+                if ($lastPaidAt === null || $date > $lastPaidAt) {
+                    $lastPaidAt = $date;
+                    $lastPaymentAmount = (int) $payout['amount'];
+                } elseif ($date === $lastPaidAt) {
+                    $lastPaymentAmount += (int) $payout['amount'];
+                }
+            }
+        }
+        $status = $hasOverdue ? 'overdue' : ($hasPartial ? 'partially_paid' : 'has_debt');
+        return [
+            'accruedAmount' => $accrued,
+            'paidAmount' => $paid,
+            'remainingAmount' => $remaining,
+            'documentsCount' => count($documents),
+            'lastPaidAt' => $lastPaidAt,
+            'lastPaymentAmount' => $lastPaymentAmount,
+            'hasOverdue' => $hasOverdue,
+            'hasPartial' => $hasPartial,
+            'status' => $status,
+        ];
+    }
+
     private function paymentRow(
         PayrollPayment $payment,
         array $payoutsBySource,
