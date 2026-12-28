@@ -131,7 +131,7 @@ make up
    ```bash
    make yii user:seed
    ```
-   (эквивалент — вручную: `make yii user:create admin@finik.local secret123 admin` и т.д.)
+   (эквивалент — вручную: `make yii user:create demo@finik.local secret123 admin` и т.д.)
 
 4. Синхронизируйте права из маршрутов:
    ```bash
@@ -146,9 +146,9 @@ make up
    make yii currency:seed 2026-01-01 2026-12-31
    ```
 
-6. Откройте **http://localhost** и залогиньтесь (например, `admin@finik.local` / `secret123`).
+6. Откройте **http://localhost** и залогиньтесь (например, `demo@finik.local` / `secret123`).
 
-> **Демо-доступы** (`admin@finik.local`/`secret123`, `manager@finik.local`/`mng123`,
+> **Демо-доступы** (`demo@finik.local`/`secret123`, `manager@finik.local`/`mng123`,
 > `accountant@finik.local`/`acc123`) — только для локальной разработки. В проде
 > команды `db:seed` и `user:seed` отключены; пользователей создавать через
 > `make yii user:create <email> <password> [role]`.
