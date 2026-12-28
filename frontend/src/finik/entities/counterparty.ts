@@ -51,6 +51,14 @@ export interface Counterparty {
   directorName: string | null;
   /** ID канонического контрагента, если карточка объединена. */
   mergedIntoId: number | null;
+  /** Телефон (справочно). */
+  phone?: string | null;
+  /** E-mail. */
+  email?: string | null;
+  /** Покупатель. */
+  isCustomer?: boolean;
+  /** Поставщик. */
+  isSupplier?: boolean;
   /** Значения пользовательских полей `{code: value}`; приходят только из GET /counterparties/{id}. */
   customFields?: Record<string, unknown>;
 }
