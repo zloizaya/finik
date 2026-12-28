@@ -15,4 +15,5 @@ interface TaxCalendarRuleRepositoryInterface
     /** @return list<TaxCalendarRule> */
     public function findAll(): array;
     public function save(TaxCalendarRule $rule): void;
+    public function existsByProfileId(int $profileId): bool;
 }

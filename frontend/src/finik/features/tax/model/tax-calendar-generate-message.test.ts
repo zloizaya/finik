@@ -39,4 +39,12 @@ describe('taxCalendarGenerateNotification', () => {
       content: 'Нет активных правил налогового календаря',
     });
   });
+
+  it('explains missing active profile', () => {
+    expect(taxCalendarGenerateNotification({ created: 0, skipped: 0, reason: 'no_active_profiles' })).toEqual({
+      tone: 'error',
+      title: 'Календарь не сформирован',
+      content: 'Настройте налоговый профиль и сгенерируйте правила налогового календаря',
+    });
+  });
 });

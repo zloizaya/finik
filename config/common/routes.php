@@ -116,6 +116,7 @@ use App\Module\Payroll\Api\Controller\SickLeaveController;
 use App\Module\Payroll\Api\Controller\VacationController;
 use App\Module\Tax\Api\Controller\TaxController;
 use App\Module\Tax\Api\Controller\TaxCalendarController;
+use App\Module\Tax\Api\Controller\TaxProfileController;
 use App\Module\Tax\Api\Controller\TaxObligationController;
 use App\Module\Task\Api\Controller\TaskController;
 use App\Module\Task\Api\Controller\TaskStageController;
@@ -688,6 +689,30 @@ return [
         ->action([TaskController::class, 'assign'])
         ->name('task/assign'),
 
+    Route::get('/tax/profiles')
+        ->action([TaxProfileController::class, 'index'])
+        ->name('tax-profile/index'),
+    Route::post('/tax/profiles')
+        ->action([TaxProfileController::class, 'create'])
+        ->name('tax-profile/create'),
+    Route::post('/tax/profiles/{id}/archive')
+        ->action([TaxProfileController::class, 'archive'])
+        ->name('tax-profile/archive'),
+    Route::post('/tax/profiles/{id}/restore')
+        ->action([TaxProfileController::class, 'restore'])
+        ->name('tax-profile/restore'),
+    Route::post('/tax/profiles/{id}/generate-rules')
+        ->action([TaxProfileController::class, 'generateRules'])
+        ->name('tax-profile/generate-rules'),
+    Route::get('/tax/profiles/{id}')
+        ->action([TaxProfileController::class, 'view'])
+        ->name('tax-profile/view'),
+    Route::patch('/tax/profiles/{id}')
+        ->action([TaxProfileController::class, 'update'])
+        ->name('tax-profile/update'),
+    Route::delete('/tax/profiles/{id}')
+        ->action([TaxProfileController::class, 'delete'])
+        ->name('tax-profile/delete'),
     Route::get('/tax/profile')
         ->action([TaxController::class, 'profile'])
         ->name('tax/profile'),

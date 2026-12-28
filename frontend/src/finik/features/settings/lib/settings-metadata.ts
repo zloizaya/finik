@@ -60,9 +60,9 @@ const SETTINGS_METADATA: Record<string, SettingMetadata> = {
     key: 'vat.rate',
     label: 'Ставка НДС',
     description:
-      'Базовая ставка НДС в процентах. Применяется по умолчанию в документах и расчётах, пока не указана другая ставка.',
+      'Базовая ставка НДС в процентах (0–100). 0% допустим для операций, не облагаемых НДС, и экспортных операций.',
     control: 'percent',
-    min: 1,
+    min: 0,
     max: 100,
     valueLabel: 'Ставка НДС',
     suffix: '%',
@@ -421,6 +421,9 @@ export function validateSettingDraft(meta: SettingMetadata, draft: SettingDraft)
       if (draft.value === null || !Number.isFinite(draft.value)) return 'Введите целое число';
       if (!Number.isInteger(draft.value)) return 'Значение должно быть целым числом';
       const min = meta.min ?? 1;
+      if (min === 0 && draft.value < 0) {
+        return 'Значение не может быть отрицательным';
+      }
       if (draft.value < min) {
         return min === 1 ? 'Значение должно быть больше нуля' : `Минимальное значение — ${min}`;
       }

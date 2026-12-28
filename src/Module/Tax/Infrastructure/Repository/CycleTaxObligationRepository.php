@@ -40,6 +40,14 @@ final class CycleTaxObligationRepository extends AbstractCycleRepository impleme
         return $item;
     }
 
+    public function existsByProfileId(int $profileId): bool
+    {
+        return $this->repository()->select()
+            ->where('tax_profile_id', $profileId)
+            ->limit(1)
+            ->fetchOne() instanceof TaxObligation;
+    }
+
     public function save(TaxObligation $obligation): void
     {
         $this->persist($obligation);

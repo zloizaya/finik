@@ -29,6 +29,8 @@ class TaxCalendarRule
     private bool $isActive;
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $note;
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $profileId = null;
 
     public function __construct(
         TaxRegime $regime,
@@ -38,6 +40,7 @@ class TaxCalendarRule
         int $dueDay = 28,
         bool $isActive = true,
         ?string $note = null,
+        ?int $profileId = null,
     ) {
         $this->regime = $regime->value;
         $this->kind = $kind->value;
@@ -46,6 +49,7 @@ class TaxCalendarRule
         $this->dueDay = $dueDay;
         $this->isActive = $isActive;
         $this->note = $note;
+        $this->profileId = $profileId;
     }
 
     public function getId(): ?int { return $this->id; }
@@ -56,6 +60,8 @@ class TaxCalendarRule
     public function getDueDay(): int { return $this->dueDay; }
     public function isActive(): bool { return $this->isActive; }
     public function getNote(): ?string { return $this->note; }
+    public function getProfileId(): ?int { return $this->profileId; }
+    public function assignProfile(?int $profileId): void { $this->profileId = $profileId; }
     public function change(int $dueMonthOffset, int $dueDay, bool $isActive): void
     {
         $this->dueMonthOffset = $dueMonthOffset;
