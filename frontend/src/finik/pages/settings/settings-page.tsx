@@ -233,6 +233,8 @@ function persistSettingsTab(tab: SettingsTab): void {
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
   const [activeTab, setActiveTab] = useState(() => initialSettingsTab(initialTab));
+  const [wazzupDirty, setWazzupDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
   const modules = useAuthStore((s) => s.modules);
   const roles = useAuthStore((s) => s.roles);
   const permissions = useAuthStore((s) => s.permissions);
@@ -272,6 +274,27 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
     persistSettingsTab(currentTab);
   }, [currentTab, visibleTabs]);
 
+  const applyTab = (next: SettingsTab) => {
+    setActiveTab(next);
+    persistSettingsTab(next);
+  };
+
+  const selectTab = (next: SettingsTab) => {
+    if (next === currentTab) return;
+    if (currentTab === 'wazzup' && wazzupDirty) {
+      setPendingTab(next);
+      return;
+    }
+    applyTab(next);
+  };
+
+  const confirmLeaveWazzup = () => {
+    const next = pendingTab;
+    setPendingTab(null);
+    setWazzupDirty(false);
+    if (next !== null) applyTab(next);
+  };
+
   return (
     <div className={styles.page}>
       <PageHeader
@@ -284,9 +307,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         activeTab={currentTab}
         items={visibleTabs.map((tab) => ({ id: tab, title: TAB_LABELS[tab] }))}
         onSelectTab={(tabId) => {
-          const next = tabId as SettingsTab;
-          setActiveTab(next);
-          persistSettingsTab(next);
+          selectTab(tabId as SettingsTab);
         }}
         className={styles.tabs}
         qa="settings-tabs"
@@ -312,11 +333,28 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
       )}
       {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
-      {currentTab === 'wazzup' && <ModuleSlot module="wazzup" exportName="WazzupSettingsTab" />}
+      {currentTab === 'wazzup' && (
+        <ModuleSlot
+          module="wazzup"
+          exportName="WazzupSettingsTab"
+          props={{ onDirtyChange: setWazzupDirty }}
+        />
+      )}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}
       {currentTab === 'security' && <SecuritySettingsTab />}
       {currentTab === 'system' && <SystemSettingsTab />}
+      <ConfirmDialog
+        open={pendingTab !== null}
+        title="Выйти из настроек Wazzup?"
+        message="Введённый API-ключ не сохранён. Если выйти сейчас, изменения будут потеряны."
+        confirmLabel="Выйти без сохранения"
+        cancelLabel="Остаться"
+        danger
+        onConfirm={confirmLeaveWazzup}
+        onClose={() => setPendingTab(null)}
+        qa="wazzup-unsaved-confirm"
+      />
     </div>
   );
 }
