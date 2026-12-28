@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Avatar, Button, Checkbox, DropdownMenu, Icon, Label, Link, SegmentedRadioGroup, Select, Skeleton, Text, TextArea, TextInput, Tooltip } from '@gravity-ui/uikit';
 import { AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
@@ -49,6 +49,7 @@ import {
 } from '@gravity-ui/icons';
 import {
   downloadImboxAttachment,
+  fetchImboxMessages,
   useImboxBulkStatusMutation,
   useImboxConversationQuery,
   useImboxConversationsQuery,
@@ -110,6 +111,15 @@ import type {
 } from '@/finik/entities/imbox';
 import type { User } from '@/finik/entities/user';
 import { ImboxDealsPanel } from '../ui/imbox-deals-panel';
+import { ClientCreateDrawer } from '../ui/client-create-drawer';
+import {
+  buildMessageFeed,
+  deliveryStatusLabel,
+  isOutgoingMessageError,
+  mergeImboxMessages,
+  messageAuthorName,
+  type MessageGroupPosition,
+} from '../lib/message-feed';
 import styles from './imbox-page.module.css';
 
 /* -------------------------------------------------------------------------------------------------
@@ -139,6 +149,7 @@ const DEFAULT_IMBOX_URL_STATE: ImboxUrlState = {
 };
 
 const LIST_PAGE_STEP = 30;
+const MESSAGE_PAGE_SIZE = 50;
 const NOTE_MAX_LENGTH = 5000;
 function isImboxScope(value: string | null): value is ImboxScope {
   return value === 'inbox' || value === 'mine' || value === 'other';
@@ -303,23 +314,6 @@ function formatMessageTime(value: string): string {
   return date ? TIME_FORMATTER.format(date) : value;
 }
 
-function messageGroupKey(value: string): string {
-  const date = parseDateValue(value);
-  return date ? localDateKey(date) : value.slice(0, 10);
-}
-
-function messageGroupLabel(key: string): string {
-  const today = new Date();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-
-  if (key === localDateKey(today)) return 'Сегодня';
-  if (key === localDateKey(yesterday)) return 'Вчера';
-
-  const date = parseDateValue(`${key}T00:00:00`);
-  return date ? DATE_FORMATTER.format(date) : key;
-}
-
 function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
@@ -398,25 +392,6 @@ function messageMediaLabel(message: ImboxMessage): string {
       return 'Контакт';
     default:
       return 'Вложение';
-  }
-}
-
-function deliveryStatusLabel(message: ImboxMessage): string | null {
-  if (message.direction !== 'out') return null;
-  if (message.isRead) return 'Прочитано';
-
-  switch (message.deliveryStatus?.toLowerCase()) {
-    case 'sent':
-      return 'Отправлено';
-    case 'delivered':
-      return 'Доставлено';
-    case 'read':
-      return 'Прочитано';
-    case 'failed':
-    case 'error':
-      return 'Не доставлено';
-    default:
-      return message.deliveryStatus;
   }
 }
 
@@ -534,14 +509,21 @@ function MessageText({ text }: { text: string }) {
 
 function MessageBubble({
   message,
-  channelLabel,
+  groupPosition,
+  showAuthor,
+  onRetry,
+  retryPending = false,
 }: {
   message: ImboxMessage;
-  channelLabel: string;
+  groupPosition: MessageGroupPosition;
+  showAuthor: boolean;
+  onRetry?: (message: ImboxMessage) => void;
+  retryPending?: boolean;
 }) {
   const incoming = message.direction === 'in';
-  const author = message.senderName ?? (incoming ? 'Клиент' : 'Сотрудник');
+  const author = messageAuthorName(message);
   const delivery = deliveryStatusLabel(message);
+  const outgoingError = isOutgoingMessageError(message);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const downloadedAttachments = message.attachments.filter(
     (attachment) => attachment.status === 'downloaded' && attachment.downloadUrl !== null,
@@ -577,19 +559,37 @@ function MessageBubble({
     }
   };
 
+  const groupClass =
+    groupPosition === 'first' || groupPosition === 'single'
+      ? styles.messageGroupStart
+      : styles.messageGrouped;
+
   return (
     <article
-      className={`${styles.messageRow} ${incoming ? styles.messageIn : styles.messageOut}`}
+      className={`${styles.messageRow} ${incoming ? styles.messageIn : styles.messageOut} ${groupClass}`}
       aria-label={`Сообщение от ${author}`}
+      data-qa={`imbox-message-${message.id}`}
+      data-direction={message.direction}
     >
-      {avatar}
+      {showAuthor ? (
+        avatar
+      ) : (
+        <span className={styles.messageAvatarSpacer} aria-hidden="true" />
+      )}
       <div className={styles.messageBody}>
-        <div className={styles.messageAuthorLine}>
-          <span className={styles.messageAuthor}>{author}</span>
-          <span aria-hidden="true">·</span>
-          <span>{channelLabel}</span>
-        </div>
-        <div className={`${styles.messageBubble} ${incoming ? '' : styles.messageBubbleOut}`}>
+        {showAuthor ? (
+          <div className={styles.messageAuthorLine} data-qa={`imbox-author-${message.id}`}>
+            <Tooltip content={author}>
+              <span className={styles.messageAuthor} title={author}>
+                {author}
+              </span>
+            </Tooltip>
+          </div>
+        ) : null}
+        <div
+          className={`${styles.messageBubble} ${incoming ? '' : styles.messageBubbleOut}`}
+          data-qa={`imbox-bubble-${message.id}`}
+        >
           {message.text ? <MessageText text={message.text} /> : null}
           {downloadedAttachments.length > 0 ? (
             <div className={styles.messageAttachments}>
@@ -634,13 +634,31 @@ function MessageBubble({
           <time dateTime={message.createdAt} className={styles.messageTime}>
             {formatMessageTime(message.createdAt)}
           </time>
-          {delivery ? (
+          {outgoingError ? (
+            <span className={`${styles.delivery} ${styles.deliveryError}`}>
+              <Icon data={CircleExclamation} size={12} aria-hidden="true" />
+              Ошибка
+            </span>
+          ) : delivery ? (
             <span className={styles.delivery}>
               {delivery === 'Прочитано' ? <Icon data={CheckDouble} size={12} aria-hidden="true" /> : null}
               {delivery}
             </span>
           ) : incoming ? (
             <span className={styles.delivery}>Получено</span>
+          ) : null}
+          {outgoingError && onRetry ? (
+            <Button
+              view="flat"
+              size="s"
+              className={styles.messageRetry}
+              loading={retryPending}
+              disabled={retryPending}
+              onClick={() => onRetry(message)}
+              qa={`imbox-retry-${message.id}`}
+            >
+              Повторить
+            </Button>
           ) : null}
         </div>
       </div>
@@ -811,40 +829,34 @@ function ReplyComposer({ conversation }: { conversation: ImboxConversation }) {
   );
 }
 
-type MessageListRow =
-  | { type: 'date'; key: string; label: string }
-  | { type: 'message'; key: string; message: ImboxMessage };
-
-function buildMessageRows(messages: ImboxMessage[]): MessageListRow[] {
-  const rows: MessageListRow[] = [];
-  let previousKey: string | null = null;
-
-  for (const message of messages) {
-    const key = messageGroupKey(message.createdAt);
-    if (key !== previousKey) {
-      rows.push({ type: 'date', key: `date:${key}`, label: messageGroupLabel(key) });
-      previousKey = key;
-    }
-    rows.push({ type: 'message', key: `message:${message.id}`, message });
-  }
-
-  return rows;
-}
-
 function VirtualizedMessageList({
   messages,
-  channelLabel,
   conversationId,
+  hasOlder,
+  loadingOlder,
+  onLoadOlder,
+  onRetryMessage,
+  retryingMessageId,
 }: {
   messages: ImboxMessage[];
-  channelLabel: string;
   conversationId: number;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onLoadOlder: () => void;
+  onRetryMessage?: (message: ImboxMessage) => void;
+  retryingMessageId?: number | null;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const previousConversationRef = useRef<number | null>(null);
+  const pendingAnchorRef = useRef<{
+    scrollHeight: number;
+    scrollTop: number;
+    rowCount: number;
+  } | null>(null);
+  const skipNextAutoScrollRef = useRef(false);
   const [showJumpButton, setShowJumpButton] = useState(false);
-  const rows = useMemo(() => buildMessageRows(messages), [messages]);
+  const rows = useMemo(() => buildMessageFeed(messages), [messages]);
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -854,12 +866,43 @@ function VirtualizedMessageList({
     overscan: 6,
   });
 
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const pending = pendingAnchorRef.current;
+    if (!element || !pending) return;
+
+    if (rows.length > pending.rowCount) {
+      pendingAnchorRef.current = null;
+      skipNextAutoScrollRef.current = true;
+      requestAnimationFrame(() => {
+        virtualizer.measure();
+        requestAnimationFrame(() => {
+          const current = scrollRef.current;
+          if (!current) return;
+          const heightDelta = current.scrollHeight - pending.scrollHeight;
+          current.scrollTop = pending.scrollTop + Math.max(0, heightDelta);
+          nearBottomRef.current = false;
+        });
+      });
+      return;
+    }
+
+    if (!loadingOlder && rows.length <= pending.rowCount) {
+      pendingAnchorRef.current = null;
+    }
+  }, [loadingOlder, rows.length, virtualizer]);
+
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || rows.length === 0) return;
 
     const conversationChanged = previousConversationRef.current !== conversationId;
     previousConversationRef.current = conversationId;
+
+    if (skipNextAutoScrollRef.current) {
+      skipNextAutoScrollRef.current = false;
+      return;
+    }
 
     if (conversationChanged || nearBottomRef.current) {
       requestAnimationFrame(() => {
@@ -871,6 +914,18 @@ function VirtualizedMessageList({
       });
     }
   }, [conversationId, rows.length, virtualizer]);
+
+  const requestOlder = (): void => {
+    if (loadingOlder || !hasOlder || pendingAnchorRef.current !== null) return;
+    const element = scrollRef.current;
+    if (!element) return;
+    pendingAnchorRef.current = {
+      scrollHeight: element.scrollHeight,
+      scrollTop: element.scrollTop,
+      rowCount: rows.length,
+    };
+    onLoadOlder();
+  };
 
   const scrollToLatest = (): void => {
     if (rows.length === 0) return;
@@ -887,6 +942,9 @@ function VirtualizedMessageList({
     const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
     nearBottomRef.current = distance <= 120;
     setShowJumpButton(distance > 220);
+    if (element.scrollTop <= 24 && hasOlder && !loadingOlder && distance > 120) {
+      requestOlder();
+    }
   };
 
   return (
@@ -907,33 +965,56 @@ function VirtualizedMessageList({
             <Text color="complementary">Сообщений нет</Text>
           </div>
         ) : (
-          <div
-            className={styles.virtualMessageCanvas}
-            style={{ height: `${virtualizer.getTotalSize()}px` }}
-          >
-            {virtualizer.getVirtualItems().map((item) => {
-              const row = rows[item.index];
-              if (!row) return null;
-
-              return (
-                <div
-                  key={item.key}
-                  ref={virtualizer.measureElement}
-                  data-index={item.index}
-                  className={styles.virtualMessageRow}
-                  style={{ transform: `translateY(${item.start}px)` }}
+          <>
+            {hasOlder || loadingOlder ? (
+              <div className={styles.loadOlderWrap}>
+                <Button
+                  view="flat"
+                  size="s"
+                  loading={loadingOlder}
+                  disabled={loadingOlder}
+                  onClick={requestOlder}
+                  qa="imbox-load-older"
                 >
-                  {row.type === 'date' ? (
-                    <div className={styles.dateSeparator} role="separator" aria-label={row.label}>
-                      <span>{row.label}</span>
-                    </div>
-                  ) : (
-                    <MessageBubble message={row.message} channelLabel={channelLabel} />
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                  Загрузить ещё сообщения
+                </Button>
+              </div>
+            ) : null}
+            <div
+              className={styles.virtualMessageCanvas}
+              style={{ height: `${virtualizer.getTotalSize()}px` }}
+            >
+              {virtualizer.getVirtualItems().map((item) => {
+                const row = rows[item.index];
+                if (!row) return null;
+
+                return (
+                  <div
+                    key={item.key}
+                    ref={virtualizer.measureElement}
+                    data-index={item.index}
+                    data-row-key={row.key}
+                    className={`${styles.virtualMessageRow} ${row.type === 'date' ? styles.virtualMessageDateRow : ''}`}
+                    style={{ transform: `translateY(${item.start}px)` }}
+                  >
+                    {row.type === 'date' ? (
+                      <div className={styles.dateSeparator} role="separator" aria-label={row.label}>
+                        <span>{row.label}</span>
+                      </div>
+                    ) : (
+                      <MessageBubble
+                        message={row.message}
+                        groupPosition={row.groupPosition}
+                        showAuthor={row.showAuthor}
+                        onRetry={onRetryMessage}
+                        retryPending={retryingMessageId === row.message.id}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
       {showJumpButton ? (
@@ -1481,6 +1562,7 @@ function PropertiesPanel({
   statusUpdating?: boolean;
 }) {
   const canEditContact = useRoutePermission('contact/update');
+  const canCreateContact = useRoutePermission('contact/create');
   const canLink = useRoutePermission('imbox/conversation/link');
   const contactQuery = useContactQuery(conversation.contactId);
   const contact = contactQuery.data ?? null;
@@ -1488,6 +1570,8 @@ function PropertiesPanel({
   const counterpartyQuery = useCounterpartyQuery(companyId);
   const counterparty = counterpartyQuery.data ?? null;
   const unlinkMutation = useImboxUnlinkMutation(conversation.id);
+  const linkMutation = useImboxLinkMutation(conversation.id);
+  const [createClientOpen, setCreateClientOpen] = useState(false);
   const [unlinkTarget, setUnlinkTarget] = useState<{ type: ImboxLinkEntityType; label: string } | null>(null);
   const [copyingValue, setCopyingValue] = useState<string | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -1716,6 +1800,18 @@ function PropertiesPanel({
           <Text color="complementary" variant="caption-1">
             Контакт не привязан.
           </Text>
+          {canCreateContact ? (
+            <div className={styles.clientAddAction}>
+              <Button
+                view="action"
+                size="m"
+                onClick={() => setCreateClientOpen(true)}
+                qa="imbox-client-add"
+              >
+                Добавить
+              </Button>
+            </div>
+          ) : null}
         </>
       )}
 
@@ -1973,6 +2069,7 @@ function PropertiesPanel({
         tabIndex={0}
         role="tabpanel"
         id={`imbox-tabpanel-${activeTab}`}
+        data-qa={`imbox-tabpanel-${activeTab}`}
         aria-labelledby={`imbox-tab-${activeTab}`}
         aria-label="Прокрутка свойств обращения"
       >
@@ -1994,6 +2091,15 @@ function PropertiesPanel({
         onConfirm={confirmUnlink}
         onClose={() => setUnlinkTarget(null)}
       />
+      {createClientOpen ? (
+        <ClientCreateDrawer
+          open
+          onClose={() => setCreateClientOpen(false)}
+          onCreated={async (contact) => {
+            await linkMutation.mutateAsync({ entityType: 'contact', entityId: contact.id });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -2003,6 +2109,16 @@ export function ImboxPage() {
   const [urlState, updateUrlState] = useHashFilters(DEFAULT_IMBOX_URL_STATE, parseImboxUrlState);
   const [visibleLimit, setVisibleLimit] = useState(LIST_PAGE_STEP);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [olderState, setOlderState] = useState<{
+    conversationId: number | null;
+    messages: ImboxMessage[];
+    exhausted: boolean;
+  }>({ conversationId: null, messages: [], exhausted: false });
+  const [loadingOlderFor, setLoadingOlderFor] = useState<number | null>(null);
+  const [retryingMessage, setRetryingMessage] = useState<{
+    conversationId: number;
+    messageId: number;
+  } | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [listCollapsed, setListCollapsed] = useState(urlState.conversation !== null);
@@ -2075,20 +2191,87 @@ export function ImboxPage() {
   const conversationQuery = useImboxConversationQuery(enabled ? selectedId : null);
   const messagesQuery = useImboxMessagesQuery(enabled ? selectedId : null, {
     refetchInterval: 5000,
+    limit: MESSAGE_PAGE_SIZE,
   });
   const statusMutation = useImboxStatusMutation(selectedId ?? 0);
   const favoriteMutation = useImboxFavoriteMutation(selectedId ?? 0);
   const readMutation = useImboxReadMutation(selectedId ?? 0);
   const bulkMutation = useImboxBulkStatusMutation();
+  const retrySendMutation = useImboxSendWazzupMessageMutation(selectedId ?? 0);
 
   const conversation = conversationQuery.data ?? listConversation;
+  const olderMessages = olderState.conversationId === selectedId ? olderState.messages : [];
+  const olderExhausted = olderState.conversationId === selectedId ? olderState.exhausted : false;
+  const loadingOlder = loadingOlderFor === selectedId;
+  const hasOlder = olderExhausted
+    ? false
+    : olderMessages.length > 0 || (messagesQuery.data?.length ?? 0) >= MESSAGE_PAGE_SIZE;
+  const retryingMessageId =
+    retryingMessage !== null && retryingMessage.conversationId === selectedId
+      ? retryingMessage.messageId
+      : null;
   const messages = useMemo(
-    () =>
-      [...(messagesQuery.data ?? [])].sort((left, right) =>
-        left.createdAt.localeCompare(right.createdAt),
-      ),
-    [messagesQuery.data],
+    () => mergeImboxMessages(olderMessages, messagesQuery.data ?? []),
+    [olderMessages, messagesQuery.data],
   );
+
+  const loadOlder = async (): Promise<void> => {
+    if (selectedId === null || loadingOlder || !hasOlder) return;
+    const current = mergeImboxMessages(olderMessages, messagesQuery.data ?? []);
+    const oldest = current[0];
+    if (!oldest || oldest.id <= 0) {
+      setOlderState({ conversationId: selectedId, messages: olderMessages, exhausted: true });
+      return;
+    }
+    const conversationId = selectedId;
+    setLoadingOlderFor(conversationId);
+    try {
+      const page = await fetchImboxMessages(conversationId, {
+        beforeId: oldest.id,
+        limit: MESSAGE_PAGE_SIZE,
+      });
+      setOlderState((previous) => {
+        const base =
+          previous.conversationId === conversationId
+            ? previous
+            : { conversationId, messages: [], exhausted: false };
+        return {
+          conversationId,
+          messages: mergeImboxMessages(page, base.messages),
+          exhausted: page.length < MESSAGE_PAGE_SIZE,
+        };
+      });
+    } catch (error) {
+      notifyError('Не удалось загрузить историю', errorToMessage(error));
+    } finally {
+      setLoadingOlderFor((previous) => (previous === conversationId ? null : previous));
+    }
+  };
+
+  const retryMessage = (message: ImboxMessage): void => {
+    if (selectedId === null || retryingMessageId !== null) return;
+    const text = (message.text ?? '').trim();
+    if (text === '') {
+      notifyError('Не удалось повторить отправку', 'Сообщение не содержит текста');
+      return;
+    }
+    const conversationId = selectedId;
+    const messageId = message.id;
+    setRetryingMessage({ conversationId, messageId });
+    retrySendMutation
+      .mutateAsync({ text, crmMessageId: `retry-${messageId}-${Date.now()}` })
+      .then(() => notifySuccess('Сообщение отправлено'))
+      .catch((error: unknown) =>
+        notifyError('Не удалось отправить сообщение', errorToMessage(error)),
+      )
+      .finally(() =>
+        setRetryingMessage((previous) =>
+          previous?.conversationId === conversationId && previous.messageId === messageId
+            ? null
+            : previous,
+        ),
+      );
+  };
 
   const usersQuery = useUsersQuery(canListUsers);
   const responsibleUserId = conversation?.responsibleUserId ?? null;
@@ -2684,8 +2867,12 @@ export function ImboxPage() {
             ) : null}
             <VirtualizedMessageList
               messages={messages}
-              channelLabel={conversation.channelLabel}
               conversationId={conversation.id}
+              hasOlder={hasOlder}
+              loadingOlder={loadingOlder}
+              onLoadOlder={() => void loadOlder()}
+              onRetryMessage={retryMessage}
+              retryingMessageId={retryingMessageId}
             />
           </>
         )}
