@@ -31,6 +31,7 @@ import { formatDateRu } from '../../shared/lib/date';
 import { formatKopecks } from '../../shared/lib/money';
 import { DataPagination, EmptyState, ErrorState, SectionLoader } from '../../shared/ui';
 import { useEmployeePayrollHistoryQuery } from '../../features/payroll/api/payroll-api';
+import { usePayrollAmountDisplayMode } from '../../features/payroll/lib/amount-display';
 import { PayrollBadge } from '../../features/payroll/ui/payroll-ui';
 import type {
   PayrollHistoryItem,
@@ -69,6 +70,8 @@ function typeLabel(type: PayrollHistoryItemType): string {
 }
 
 export function PayrollEmployeeHistoryPage() {
+  const displayMode = usePayrollAmountDisplayMode();
+  const isGross = displayMode === 'gross';
   const employeeId = currentPayrollEmployeeHistoryId();
   const [pagination, setPagination] = useState({ page: 1, perPage: 20 });
   const query = useEmployeePayrollHistoryQuery(
@@ -123,7 +126,7 @@ export function PayrollEmployeeHistoryPage() {
         width: '20%',
         template: (item) => (
           <span className={styles.amountCell}>
-            {formatKopecks(item.amount, item.currency)}
+            {formatKopecks(isGross && item.type === 'accrual' ? item.grossAmount : item.amount, item.currency)}
           </span>
         ),
       },
@@ -138,7 +141,7 @@ export function PayrollEmployeeHistoryPage() {
         ),
       },
     ],
-    [],
+    [isGross],
   );
 
   if (employeeId === null) {
@@ -241,19 +244,19 @@ export function PayrollEmployeeHistoryPage() {
                   data-qa={`payroll-history-total-${total.currency}`}
                 >
                   <Text variant="caption-2" color="secondary">
-                    {total.currency} · к выплате (net)
+                    {total.currency} · к выплате ({displayMode})
                   </Text>
                   <Text variant="subheader-2">
-                    {formatKopecks(total.accrued, total.currency)}
+                    {formatKopecks(isGross ? total.grossAccrued : total.accrued, total.currency)}
                   </Text>
                   <Text variant="caption-2" color="secondary">
-                    Выплачено {formatKopecks(total.paid, total.currency)}
+                    Выплачено {formatKopecks(isGross ? total.grossPaid : total.paid, total.currency)}
                   </Text>
                   <Text
                     variant="body-1"
-                    className={total.remaining > 0 ? styles.totalRemaining : undefined}
+                    className={(isGross ? total.grossRemaining : total.remaining) > 0 ? styles.totalRemaining : undefined}
                   >
-                    Остаток к выплате {formatKopecks(total.remaining, total.currency)}
+                    Остаток к выплате {formatKopecks(isGross ? total.grossRemaining : total.remaining, total.currency)}
                   </Text>
                 </div>
               ))}

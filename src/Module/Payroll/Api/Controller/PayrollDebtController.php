@@ -42,6 +42,7 @@ final readonly class PayrollDebtController
             new OA\Parameter(name: 'employeeId', in: 'query', schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'departmentId', in: 'query', schema: new OA\Schema(type: 'integer')),
             new OA\Parameter(name: 'currency', in: 'query', schema: new OA\Schema(type: 'string')),
+            new OA\Parameter(name: 'display', in: 'query', schema: new OA\Schema(type: 'string', enum: ['gross', 'net'])),
         ],
     )]
     #[OA\Response(response: 200, description: 'Отчёт по задолженностям')]
@@ -54,12 +55,14 @@ final readonly class PayrollDebtController
             'employeeId' => $query['employeeId'] ?? null,
             'departmentId' => $query['departmentId'] ?? null,
             'currency' => isset($query['currency']) && $query['currency'] !== '' ? (string) $query['currency'] : null,
+            'display' => isset($query['display']) && $query['display'] !== '' ? (string) $query['display'] : null,
         ];
         $result = $this->validator->validate($data, [
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'employeeId' => [new Integer(min: 1, skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'display' => [new In(['gross', 'net'], skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -78,6 +81,7 @@ final readonly class PayrollDebtController
             isset($data['employeeId']) ? (int) $data['employeeId'] : null,
             isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             $data['currency'],
+            self::stringOrNull($query, 'display') ?? 'net',
         ));
     }
     #[OA\Get(
@@ -95,6 +99,7 @@ final readonly class PayrollDebtController
             new OA\Parameter(name: 'search', in: 'query', required: false, schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['employeeName', 'documents', 'accrued', 'paid', 'remaining', 'lastPayment'])),
             new OA\Parameter(name: 'order', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'])),
+            new OA\Parameter(name: 'display', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['gross', 'net'])),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50)),
         ],
@@ -115,6 +120,7 @@ final readonly class PayrollDebtController
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'currency' => [new StringValue(skipOnEmpty: true)],
             'status' => [new In(['has_debt', 'overdue', 'partially_paid'], skipOnEmpty: true)],
+            'display' => [new In(['gross', 'net'], skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true)],
             'sort' => [new In(['employeeName', 'documents', 'accrued', 'paid', 'remaining', 'lastPayment'], skipOnEmpty: true)],
             'order' => [new In(['asc', 'desc'], skipOnEmpty: true)],
@@ -140,6 +146,7 @@ final readonly class PayrollDebtController
             self::stringOrNull($query, 'order') ?? 'asc',
             $params->page,
             $params->perPage,
+            self::stringOrNull($query, 'display') ?? 'net',
         ));
     }
 
@@ -154,6 +161,7 @@ final readonly class PayrollDebtController
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'currency', in: 'query', required: false, schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'status', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['has_debt', 'overdue', 'partially_paid'])),
+            new OA\Parameter(name: 'display', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['gross', 'net'])),
         ],
         responses: [
             new OA\Response(response: 200, description: 'Детализация задолженности сотрудника'),
@@ -171,6 +179,7 @@ final readonly class PayrollDebtController
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'currency' => [new StringValue(skipOnEmpty: true)],
             'status' => [new In(['has_debt', 'overdue', 'partially_paid'], skipOnEmpty: true)],
+            'display' => [new In(['gross', 'net'], skipOnEmpty: true)],
         ]);
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
@@ -183,6 +192,7 @@ final readonly class PayrollDebtController
                 self::date($query['to'] ?? null),
                 self::stringOrNull($query, 'currency'),
                 self::stringOrNull($query, 'status'),
+                self::stringOrNull($query, 'display') ?? 'net',
             );
         } catch (EmployeeNotFoundException $e) {
             return $this->responseFactory->notFound($e->getMessage());

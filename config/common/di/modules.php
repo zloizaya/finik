@@ -355,6 +355,7 @@ use App\Module\Payroll\Application\Service\BenefitService;
 use App\Module\Payroll\Infrastructure\Repository\CyclePayrollPayoutRepository;
 use App\Module\Payroll\Domain\Service\PayrollPayoutServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollDebtServiceInterface;
+use App\Module\Payroll\Domain\Service\PayrollDefaultNdflPayerSynchronizerInterface;
 use App\Module\Payroll\Domain\Service\PayrollEmployeeHistoryServiceInterface;
 use App\Module\Payroll\Domain\Service\PayrollSalaryChangeRecalculatorInterface;
 use App\Module\Payroll\Domain\Service\PayrollSalaryStaleDetectorInterface;
@@ -363,6 +364,7 @@ use App\Module\Payroll\Application\Service\PayrollSalaryStaleDetector;
 use App\Module\Payroll\Domain\Repository\PayrollPayoutRepositoryInterface;
 use App\Module\Payroll\Application\Service\PayrollPayoutService;
 use App\Module\Payroll\Application\Service\PayrollDebtService;
+use App\Module\Payroll\Application\Service\PayrollDefaultNdflPayerSynchronizer;
 use App\Module\Payroll\Application\Service\PayrollEmployeeHistoryService;
 use App\Module\Payroll\Application\Service\EmployeeService;
 use App\Module\Payroll\Application\Service\EnforcementService;
@@ -845,9 +847,10 @@ return [
     PayrollServiceInterface::class => PayrollService::class,
     PayrollPayoutServiceInterface::class => PayrollPayoutService::class,
     PayrollDebtServiceInterface::class => PayrollDebtService::class,
+    PayrollDefaultNdflPayerSynchronizerInterface::class => PayrollDefaultNdflPayerSynchronizer::class,
     PayrollEmployeeHistoryServiceInterface::class => PayrollEmployeeHistoryService::class,
-        PayrollSalaryChangeRecalculatorInterface::class => PayrollSalaryChangeRecalculator::class,
-        PayrollSalaryStaleDetectorInterface::class => PayrollSalaryStaleDetector::class,
+    PayrollSalaryChangeRecalculatorInterface::class => PayrollSalaryChangeRecalculator::class,
+    PayrollSalaryStaleDetectorInterface::class => PayrollSalaryStaleDetector::class,
     InvoiceRepositoryInterface::class => CycleInvoiceRepository::class,
     InvoiceItemRepositoryInterface::class => CycleInvoiceItemRepository::class,
     InvoicePaymentRepositoryInterface::class => CycleInvoicePaymentRepository::class,
@@ -1118,7 +1121,7 @@ return [
     // Модуль MoyskladImport: импорт справочников и документов из МойСклад.
     MoyskladSettingsServiceInterface::class => MoyskladSettingsService::class,
     MoyskladImportMapRepositoryInterface::class => CycleMoyskladImportMapRepository::class,
-    MoyskladFileLogger::class => static fn (): MoyskladFileLogger => new MoyskladFileLogger(),
+    MoyskladFileLogger::class => static fn(): MoyskladFileLogger => new MoyskladFileLogger(),
     MoyskladClientInterface::class => static function (ContainerInterface $container): MoyskladClientInterface {
         return new MoyskladClient(
             $container->get(ClientInterface::class),

@@ -308,7 +308,7 @@ export function PayrollAccrualsPanel({
       .then((updated) => {
         notifySuccess(
           'Начисление пересчитано',
-          `${updated.employeeName}: начислено ${formatKopecks(updated.grossAmount, updated.currency)}, к выплате ${formatKopecks(updated.netAmount, updated.currency)}`,
+          `${updated.employeeName}: начислено ${formatKopecks(updated.grossAmount, updated.currency)}, к выплате (${displayMode}) ${formatKopecks(payrollDisplayPayableAmount(updated, displayMode), updated.currency)}`,
         );
         setRecalculating(null);
       })

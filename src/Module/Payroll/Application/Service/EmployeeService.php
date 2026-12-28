@@ -70,8 +70,7 @@ final class EmployeeService implements EmployeeServiceInterface
         private readonly ?EventDispatcherInterface $events = null,
         private readonly ?PayrollContractProviderInterface $contractProvider = null,
         private readonly ?PayrollSalaryChangeRecalculatorInterface $salaryRecalculator = null,
-    ) {
-    }
+    ) {}
 
     public function findPage(
         PaginationParams $params,
@@ -175,6 +174,7 @@ final class EmployeeService implements EmployeeServiceInterface
         $oldPosition = $employee->getPosition();
         $oldSalary = $employee->getSalary();
         $oldStatus = $employee->getStatus();
+        $oldNdflPayer = $employee->getNdflPayer();
 
         if (array_key_exists('departmentId', $fields)) {
             $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
@@ -237,9 +237,12 @@ final class EmployeeService implements EmployeeServiceInterface
 
         $this->employeeRepository->save($employee);
         $newSalary = $employee->getSalary();
+        $newNdflPayer = $employee->getNdflPayer();
         if ($oldSalary !== $newSalary) {
             $this->contractProvider?->syncActiveMainSalary((int) $employee->getId(), $newSalary);
             $this->salaryRecalculator?->recalculateCalculatedForEmployee((int) $employee->getId());
+        } elseif ($oldNdflPayer !== $newNdflPayer) {
+            $this->salaryRecalculator?->recalculateCalculatedForEmployee((int) $employee->getId(), 'ndfl_payer_changed');
         }
         $this->auditService->log(
             self::ENTITY_TYPE,

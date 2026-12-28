@@ -145,6 +145,50 @@ final class EmployeeSalaryContractSyncTest extends Unit
         $this->service($employees, $provider, $recalculator)->update(10, ['position' => 'Ведущий специалист']);
     }
 
+    public function testNdflPayerChangeRecalculatesCalculatedPayments(): void
+    {
+        $employee = $this->employee(10, 6000000);
+        $employees = $this->createMock(EmployeeRepositoryInterface::class);
+        $employees->method('findById')->with(10)->willReturn($employee);
+        $employees->expects($this->once())->method('save')->with($employee);
+
+        $provider = $this->createMock(PayrollContractProviderInterface::class);
+        $provider->expects($this->never())->method('syncActiveMainSalary');
+
+        $recalculator = $this->createMock(PayrollSalaryChangeRecalculatorInterface::class);
+        $recalculator
+            ->expects($this->once())
+            ->method('recalculateCalculatedForEmployee')
+            ->with(10, 'ndfl_payer_changed')
+            ->willReturn(1);
+
+        $updated = $this->service($employees, $provider, $recalculator)
+            ->update(10, ['ndflPayer' => 'employee']);
+
+        self::assertSame('employee', $updated->getNdflPayer());
+    }
+
+    public function testSalaryAndNdflPayerChangeRecalculatesOnceWithSalaryReason(): void
+    {
+        $employee = $this->employee(10, 6000000);
+        $employees = $this->createMock(EmployeeRepositoryInterface::class);
+        $employees->method('findById')->with(10)->willReturn($employee);
+        $employees->expects($this->once())->method('save')->with($employee);
+
+        $provider = $this->createMock(PayrollContractProviderInterface::class);
+        $provider->expects($this->once())->method('syncActiveMainSalary')->with(10, 3500000);
+
+        $recalculator = $this->createMock(PayrollSalaryChangeRecalculatorInterface::class);
+        $recalculator
+            ->expects($this->once())
+            ->method('recalculateCalculatedForEmployee')
+            ->with(10)
+            ->willReturn(1);
+
+        $this->service($employees, $provider, $recalculator)
+            ->update(10, ['salary' => 3500000, 'ndflPayer' => 'employee']);
+    }
+
     private function service(
         EmployeeRepositoryInterface $employees,
         PayrollContractProviderInterface $provider,

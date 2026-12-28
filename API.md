@@ -4199,7 +4199,10 @@ legacy-расчёт 13 %/30 % с предупреждением.
 Новые сотрудники получают значения по умолчанию из настроек `payroll.default_ndfl_payer`
 (`company|employee`), `payroll.default_payout_frequency` (`monthly|twice_monthly|weekly`),
 `payroll.default_payment_day`, `payroll.default_payment_day_2`, `payroll.default_payment_weekday`.
-Колонка «Начислено» всегда показывает сумму до НДФЛ (гросс). Настройка `payroll.amount_display` (`gross|net`, по умолчанию `gross`) определяет отображение колонки «К выплате»: `gross` — сумма до НДФЛ, `net` — сумма после НДФЛ и удержаний; подстроки «Выплачено» и «Остаток» также отображаются в выбранном режиме (в `gross` — пропорциональный гросс-эквивалент фактических выплат и остатка: без выплат остаток равен гроссу, при полной выплате — 0); изменить настройки можно в разделе
+При изменении или сбросе настройки `payroll.default_ndfl_payer` новый плательщик НДФЛ
+применяется ко всем существующим сотрудникам, а их начисления в статусе `calculated`
+пересчитываются автоматически (выплаченные, частично выплаченные и аннулированные не меняются).
+Колонка «Начислено» всегда показывает сумму до НДФЛ (гросс). Настройка `payroll.amount_display` (`gross|net`, по умолчанию `gross`) определяет отображение колонки «К выплате»: `gross` — сумма до НДФЛ, `net` — сумма после НДФЛ и удержаний; подстроки «Выплачено» и «Остаток» также отображаются в выбранном режиме (в `gross` — пропорциональный гросс-эквивалент фактических выплат и остатка: без выплат остаток равен гроссу, при полной выплате — 0); настройка применяется в начислениях, отчёте по ФОТ, деталях, разделе «Задолженности» и истории сотрудника. Изменить настройки можно в разделе
 «Настройки → Зарплата» или чекбоксом на вкладке «Начисления». Некорректная комбинация графика
 (например, `twice_monthly` без отличающегося `paymentDay2`) возвращает `422`.
 Для `ndflPayer=employee` компания не удерживает НДФЛ: оклад выплачивается
@@ -4333,9 +4336,9 @@ legacy-расчёт 13 %/30 % с предупреждением.
 | `PATCH` | `/payroll/{id}` | изменить период и пересчитать (только `calculated` без выплат; `paid`/`cancelled`/`partially_paid` — `409`) |
 | `POST` | `/payroll/{id}/recalculate` | пересчитать `calculated`-начисление по текущей политике/календарю (paid/cancelled/частично выплаченное — `409`, `Idempotency-Key`) |
 | `DELETE` | `/payroll/{id}` | удалить (`409`, если есть выплаты) |
-| `GET` | `/payroll/debts` | отчёт по задолженностям: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`; возвращает `{items, totalsByCurrency, total}` |
-| `GET` | `/payroll/debts/employees` | агрегированный отчёт по сотрудникам: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`, `status`, `search`, `sort`, `order`, `page`, `perPage`; возвращает `{items, totalsByCurrency, total, documentsTotal, page, perPage, pages}` |
-| `GET` | `/payroll/debts/employees/{employeeId}` | детализация долга сотрудника: `employee`, `summary`, `documents`, `payments`, `totalsByCurrency`; фильтры `from`, `to`, `currency`, `status`; `404` для неизвестного сотрудника |
+| `GET` | `/payroll/debts` | отчёт по задолженностям: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`, `display=gross\|net` (по умолчанию `net`); возвращает `{items, totalsByCurrency, total}`, в том числе gross-поля |
+| `GET` | `/payroll/debts/employees` | агрегированный отчёт по сотрудникам: фильтры `from`, `to`, `employeeId`, `departmentId`, `currency`, `status`, `search`, `sort`, `order`, `page`, `perPage`, `display=gross\|net` (в `gross` сортировка `accrued`/`paid`/`remaining` идёт по gross-полям); возвращает `{items, totalsByCurrency, total, documentsTotal, page, perPage, pages}` |
+| `GET` | `/payroll/debts/employees/{employeeId}` | детализация долга сотрудника: `employee`, `summary`, `documents`, `payments`, `totalsByCurrency`; фильтры `from`, `to`, `currency`, `status`, `display=gross\|net`; `404` для неизвестного сотрудника |
 | `GET` | `/payroll/employees/{employeeId}/history` | история начислений и выплат сотрудника (`page`, `perPage`; право `payroll/employee-history/index`, доступно ролям с префиксом `payroll/*`: администратору и бухгалтеру, менеджеру — `403`) |
 | `POST` | `/payroll/{id}/pay` | выплатить (тело: `{"walletId": 1, "date": "2026-09-30", "categoryId": 5, "amount": 50000}`; `amount` необязателен, копейки, `Idempotency-Key`) |
 | `POST` | `/payroll/{id}/cancel` | аннулировать (`409`, если есть выплаты, `Idempotency-Key`) |
@@ -4393,8 +4396,16 @@ legacy-расчёт 13 %/30 % с предупреждением.
 - `GET /payroll/debts` возвращает строки с `employeeId`, `employeeName`,
   `position`, `departmentId`, `currency`, `sourceType` (`payroll|vacation|benefit|severance`),
   `sourceLabel`, `sourceId`, `documentDate`, `periodStart`, `periodEnd`,
-  `accruedAmount`, `paidAmount`, `remainingAmount`, `lastPaidAt`, `payouts` и
-  итоги `totalsByCurrency: [{currency, accrued, paid, remaining}]`, `total`.
+  `accruedAmount`, `paidAmount`, `remainingAmount`, `grossAmount`,
+  `grossPaidAmount`, `grossRemainingAmount`, `lastPaidAt`, `payouts` и
+  итоги `totalsByCurrency: [{currency, accrued, paid, remaining,
+  grossAccrued, grossPaid, grossRemaining}]`, `total`. Агрегированный отчёт и
+  детализация дополнительно возвращают в summary/элементах `grossAccruedAmount`,
+  `grossPaidAmount`, `grossRemainingAmount`, а в `totalsByCurrency` —
+  `grossAccrued`, `grossPaid`, `grossRemaining`; существующие net-поля сохранены.
+  В истории сотрудника элементы-начисления содержат `grossAmount`,
+  `grossPaidAmount`, `grossRemainingAmount`, а итоги — `grossAccrued`,
+  `grossPaid`, `grossRemaining` (выплаты остаются фактическими суммами).
   Каждая строка — одно начисление или выплата источника: `accruedAmount` равен
   `payableAmount` этого начисления (один календарный месяц, без умножения на
   количество месяцев с даты приёма), `paidAmount` — фактически выплаченное,

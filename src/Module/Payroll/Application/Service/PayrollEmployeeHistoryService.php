@@ -68,7 +68,7 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
         $items = [];
         /** @var array<string, array{document: string, currency: string}> $sources */
         $sources = [];
-        /** @var array<string, array{currency: string, accrued: int, paid: int, remaining: int}> $totals */
+        /** @var array<string, array{currency: string, accrued: int, paid: int, remaining: int, grossAccrued: int, grossPaid: int, grossRemaining: int}> $totals */
         $totals = [];
 
         foreach ($this->payments->findAll($employeeId) as $payment) {
@@ -168,9 +168,24 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
     }
 
     /**
+     * @return array{grossPaidAmount: int, grossRemainingAmount: int}
+     */
+    private function grossBreakdown(int $gross, int $payable, int $paid, int $remaining): array
+    {
+        $grossRemaining = $remaining <= 0
+            ? 0
+            : (($payable <= 0 || $remaining >= $payable)
+                ? $gross
+                : intdiv($gross * $remaining + intdiv($payable, 2), $payable));
+        $grossPaid = $paid <= 0 ? 0 : max(0, $gross - $grossRemaining);
+
+        return ['grossPaidAmount' => $grossPaid, 'grossRemainingAmount' => $grossRemaining];
+    }
+
+    /**
      * @param list<array<string, mixed>> $items
      * @param array<string, array{document: string, currency: string}> $sources
-     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int}> $totals
+     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int, grossAccrued: int, grossPaid: int, grossRemaining: int}> $totals
      */
     private function addPayment(
         PayrollPayment $payment,
@@ -194,6 +209,9 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             'date' => $date,
             'type' => 'accrual',
             'amount' => $payment->getPayableAmount(),
+            'grossAmount' => $payment->getGrossAmount(),
+            'grossPaidAmount' => $this->grossBreakdown($payment->getGrossAmount(), $payment->getPayableAmount(), $payment->getPaidAmount(), $payment->getRemainingAmount())['grossPaidAmount'],
+            'grossRemainingAmount' => $this->grossBreakdown($payment->getGrossAmount(), $payment->getPayableAmount(), $payment->getPaidAmount(), $payment->getRemainingAmount())['grossRemainingAmount'],
             'currency' => $payment->getCurrency(),
             'status' => $payment->getStatus(),
             'sourceType' => $sourceType,
@@ -214,13 +232,16 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             $payment->getPayableAmount(),
             $payment->getPaidAmount(),
             $payment->getRemainingAmount(),
+            $payment->getGrossAmount(),
+            $this->grossBreakdown($payment->getGrossAmount(), $payment->getPayableAmount(), $payment->getPaidAmount(), $payment->getRemainingAmount())['grossPaidAmount'],
+            $this->grossBreakdown($payment->getGrossAmount(), $payment->getPayableAmount(), $payment->getPaidAmount(), $payment->getRemainingAmount())['grossRemainingAmount'],
         );
     }
 
     /**
      * @param list<array<string, mixed>> $items
      * @param array<string, array{document: string, currency: string}> $sources
-     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int}> $totals
+     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int, grossAccrued: int, grossPaid: int, grossRemaining: int}> $totals
      */
     private function addVacation(
         VacationCalculation $vacation,
@@ -247,6 +268,9 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             'date' => $date,
             'type' => 'accrual',
             'amount' => $vacation->getPayableAmount(),
+            'grossAmount' => $vacation->getGrossAmount(),
+            'grossPaidAmount' => $this->grossBreakdown($vacation->getGrossAmount(), $vacation->getPayableAmount(), $vacation->getPaidAmount(), $vacation->getRemainingAmount())['grossPaidAmount'],
+            'grossRemainingAmount' => $this->grossBreakdown($vacation->getGrossAmount(), $vacation->getPayableAmount(), $vacation->getPaidAmount(), $vacation->getRemainingAmount())['grossRemainingAmount'],
             'currency' => $currency,
             'status' => $vacation->getStatus(),
             'sourceType' => $sourceType,
@@ -267,13 +291,16 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             $vacation->getPayableAmount(),
             $vacation->getPaidAmount(),
             $vacation->getRemainingAmount(),
+            $vacation->getGrossAmount(),
+            $this->grossBreakdown($vacation->getGrossAmount(), $vacation->getPayableAmount(), $vacation->getPaidAmount(), $vacation->getRemainingAmount())['grossPaidAmount'],
+            $this->grossBreakdown($vacation->getGrossAmount(), $vacation->getPayableAmount(), $vacation->getPaidAmount(), $vacation->getRemainingAmount())['grossRemainingAmount'],
         );
     }
 
     /**
      * @param list<array<string, mixed>> $items
      * @param array<string, array{document: string, currency: string}> $sources
-     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int}> $totals
+     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int, grossAccrued: int, grossPaid: int, grossRemaining: int}> $totals
      */
     private function addBenefit(
         EmployeeBenefit $benefit,
@@ -296,6 +323,9 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             'date' => $date,
             'type' => 'accrual',
             'amount' => $benefit->getPayableAmount(),
+            'grossAmount' => $benefit->getGrossAmount(),
+            'grossPaidAmount' => $this->grossBreakdown($benefit->getGrossAmount(), $benefit->getPayableAmount(), $benefit->getPaidAmount(), $benefit->getRemainingAmount())['grossPaidAmount'],
+            'grossRemainingAmount' => $this->grossBreakdown($benefit->getGrossAmount(), $benefit->getPayableAmount(), $benefit->getPaidAmount(), $benefit->getRemainingAmount())['grossRemainingAmount'],
             'currency' => $currency,
             'status' => $benefit->getStatus(),
             'sourceType' => $sourceType,
@@ -316,13 +346,16 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             $benefit->getPayableAmount(),
             $benefit->getPaidAmount(),
             $benefit->getRemainingAmount(),
+            $benefit->getGrossAmount(),
+            $this->grossBreakdown($benefit->getGrossAmount(), $benefit->getPayableAmount(), $benefit->getPaidAmount(), $benefit->getRemainingAmount())['grossPaidAmount'],
+            $this->grossBreakdown($benefit->getGrossAmount(), $benefit->getPayableAmount(), $benefit->getPaidAmount(), $benefit->getRemainingAmount())['grossRemainingAmount'],
         );
     }
 
     /**
      * @param list<array<string, mixed>> $items
      * @param array<string, array{document: string, currency: string}> $sources
-     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int}> $totals
+     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int, grossAccrued: int, grossPaid: int, grossRemaining: int}> $totals
      */
     private function addSeverance(
         SeveranceCalculation $severance,
@@ -345,6 +378,9 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             'date' => $date,
             'type' => 'accrual',
             'amount' => $severance->getPayableAmount(),
+            'grossAmount' => $severance->getGrossAmount(),
+            'grossPaidAmount' => $this->grossBreakdown($severance->getGrossAmount(), $severance->getPayableAmount(), $severance->getPaidAmount(), $severance->getRemainingAmount())['grossPaidAmount'],
+            'grossRemainingAmount' => $this->grossBreakdown($severance->getGrossAmount(), $severance->getPayableAmount(), $severance->getPaidAmount(), $severance->getRemainingAmount())['grossRemainingAmount'],
             'currency' => $currency,
             'status' => $severance->getStatus(),
             'sourceType' => $sourceType,
@@ -365,11 +401,14 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
             $severance->getPayableAmount(),
             $severance->getPaidAmount(),
             $severance->getRemainingAmount(),
+            $severance->getGrossAmount(),
+            $this->grossBreakdown($severance->getGrossAmount(), $severance->getPayableAmount(), $severance->getPaidAmount(), $severance->getRemainingAmount())['grossPaidAmount'],
+            $this->grossBreakdown($severance->getGrossAmount(), $severance->getPayableAmount(), $severance->getPaidAmount(), $severance->getRemainingAmount())['grossRemainingAmount'],
         );
     }
 
     /**
-     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int}> $totals
+     * @param array<string, array{currency: string, accrued: int, paid: int, remaining: int, grossAccrued: int, grossPaid: int, grossRemaining: int}> $totals
      */
     private function accumulate(
         array &$totals,
@@ -377,16 +416,25 @@ final readonly class PayrollEmployeeHistoryService implements PayrollEmployeeHis
         int $accrued,
         int $paid,
         int $remaining,
+        int $grossAccrued = 0,
+        int $grossPaid = 0,
+        int $grossRemaining = 0,
     ): void {
         $totals[$currency] ??= [
             'currency' => $currency,
             'accrued' => 0,
             'paid' => 0,
             'remaining' => 0,
+            'grossAccrued' => 0,
+            'grossPaid' => 0,
+            'grossRemaining' => 0,
         ];
         $totals[$currency]['accrued'] += $accrued;
         $totals[$currency]['paid'] += $paid;
         $totals[$currency]['remaining'] += $remaining;
+        $totals[$currency]['grossAccrued'] += $grossAccrued;
+        $totals[$currency]['grossPaid'] += $grossPaid;
+        $totals[$currency]['grossRemaining'] += $grossRemaining;
     }
 
     private function sourceLabel(string $sourceType): string

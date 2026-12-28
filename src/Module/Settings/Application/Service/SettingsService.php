@@ -30,6 +30,8 @@ use App\Module\Settings\Domain\Exception\SettingInvalidValueException;
 use App\Module\Settings\Domain\Exception\UnknownSettingKeyException;
 use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
 use App\Module\Settings\Domain\Service\SettingsServiceInterface;
+use App\Shared\Event\BusinessEvent;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_map;
 use function in_array;
@@ -46,6 +48,7 @@ final class SettingsService implements SettingsServiceInterface
     public function __construct(
         private readonly SettingRepositoryInterface $settingRepository,
         private readonly AuditServiceInterface $auditService,
+        private readonly ?EventDispatcherInterface $events = null,
     ) {}
 
     public function getVatRate(): int
@@ -167,6 +170,17 @@ final class SettingsService implements SettingsServiceInterface
             null,
             ['value' => ['from' => $oldValue, 'to' => $stored]],
         );
+
+        if (
+            $settingKey === SettingKey::PayrollDefaultNdflPayer
+            && $this->events !== null
+        ) {
+            $this->events->dispatch(new BusinessEvent(
+                'payroll.default_ndfl_payer.changed',
+                ['ndflPayer' => $stored, 'oldNdflPayer' => $oldValue],
+                'payroll-default-ndfl-payer:' . $oldValue . ':' . $stored,
+            ));
+        }
     }
 
     public function reset(string $key): void
@@ -176,8 +190,10 @@ final class SettingsService implements SettingsServiceInterface
         $setting = $this->settingRepository->findByKey($settingKey->value);
 
         if ($setting !== null) {
+            $oldValue = $setting->getValue();
             $this->settingRepository->delete($setting);
 
+            $default = (string) $settingKey->default();
             $this->auditService->log(
                 self::ENTITY_TYPE,
                 $settingKey->value,
@@ -185,11 +201,22 @@ final class SettingsService implements SettingsServiceInterface
                 null,
                 [
                     'value' => [
-                        'from' => $setting->getValue(),
-                        'to' => (string) $settingKey->default(),
+                        'from' => $oldValue,
+                        'to' => $default,
                     ],
                 ],
             );
+
+            if (
+                $settingKey === SettingKey::PayrollDefaultNdflPayer
+                && $this->events !== null
+            ) {
+                $this->events->dispatch(new BusinessEvent(
+                    'payroll.default_ndfl_payer.changed',
+                    ['ndflPayer' => $default, 'oldNdflPayer' => $oldValue],
+                    'payroll-default-ndfl-payer:' . $oldValue . ':' . $default,
+                ));
+            }
         }
     }
 

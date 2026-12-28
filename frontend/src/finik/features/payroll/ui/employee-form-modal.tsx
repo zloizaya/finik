@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
@@ -37,6 +37,7 @@ import {
   useUpdateEmployeeUserMutation,
 } from '../api/payroll-api';
 import { useEmployeeContractsQuery } from '../../employee/api/employee-hr-api';
+import { useSettingsQuery } from '../../settings/api/settings-api';
 import { useUsersQuery } from '../../auth/api/auth-api';
 import { useAuthStore } from '../../auth/model/auth-store';
 import { UserViewModal } from '../../users/ui/user-view-modal';
@@ -55,18 +56,71 @@ import {
 } from '../lib/employee-form-schema';
 import styles from './employee-form-modal.module.css';
 
-function fromEmployee(employee?: Employee | null): EmployeeFormValues {
+type PayrollDefaults = {
+  ndflPayer: NdflPayer;
+  payoutFrequency: PayoutFrequency;
+  paymentDay: string;
+  paymentDay2: string;
+  paymentWeekday: string;
+};
+
+const DEFAULT_PAYROLL_DEFAULTS: PayrollDefaults = {
+  ndflPayer: 'company',
+  payoutFrequency: 'monthly',
+  paymentDay: '10',
+  paymentDay2: '25',
+  paymentWeekday: '5',
+};
+
+function settingValue(settings: Array<{ key: string; value: unknown }> | undefined, key: string): unknown {
+  return settings?.find((item) => item.key === key)?.value;
+}
+
+function normalizeNdflPayer(value: unknown): NdflPayer {
+  return value === 'employee' ? 'employee' : 'company';
+}
+
+function normalizePayoutFrequency(value: unknown): PayoutFrequency {
+  return value === 'twice_monthly' || value === 'weekly' ? value : 'monthly';
+}
+
+function normalizeDay(value: unknown, fallback: number): string {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 31 ? String(parsed) : String(fallback);
+}
+
+function normalizeWeekday(value: unknown, fallback: number): string {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 7 ? String(parsed) : String(fallback);
+}
+
+function payrollDefaultsFromSettings(
+  settings: Array<{ key: string; value: unknown }> | undefined,
+): PayrollDefaults {
+  return {
+    ndflPayer: normalizeNdflPayer(settingValue(settings, 'payroll.default_ndfl_payer')),
+    payoutFrequency: normalizePayoutFrequency(settingValue(settings, 'payroll.default_payout_frequency')),
+    paymentDay: normalizeDay(settingValue(settings, 'payroll.default_payment_day'), 10),
+    paymentDay2: normalizeDay(settingValue(settings, 'payroll.default_payment_day_2'), 25),
+    paymentWeekday: normalizeWeekday(settingValue(settings, 'payroll.default_payment_weekday'), 5),
+  };
+}
+
+function fromEmployee(
+  employee?: Employee | null,
+  defaults: PayrollDefaults = DEFAULT_PAYROLL_DEFAULTS,
+): EmployeeFormValues {
   return {
     fullName: employee?.fullName ?? '',
     position: employee?.position ?? '',
     hireDate: employee?.hireDate ?? today(),
     salary: employee ? kopecksToRubles(employee.salary).toFixed(2).replace('.', ',') : '',
     currency: employee?.currency ?? 'RUB',
-    paymentDay: employee ? String(employee.paymentDay) : '',
-    ndflPayer: employee?.ndflPayer ?? 'company',
-    payoutFrequency: employee?.payoutFrequency ?? 'monthly',
-    paymentDay2: employee?.paymentDay2 ? String(employee.paymentDay2) : '',
-    paymentWeekday: employee?.paymentWeekday ? String(employee.paymentWeekday) : '',
+    paymentDay: employee ? String(employee.paymentDay) : defaults.paymentDay,
+    ndflPayer: employee?.ndflPayer ?? defaults.ndflPayer,
+    payoutFrequency: employee?.payoutFrequency ?? defaults.payoutFrequency,
+    paymentDay2: employee ? (employee.paymentDay2 ? String(employee.paymentDay2) : '') : defaults.paymentDay2,
+    paymentWeekday: employee ? (employee.paymentWeekday ? String(employee.paymentWeekday) : '') : defaults.paymentWeekday,
     status: employee?.status === 'on_leave' ? 'on_leave' : 'active',
     departmentId: employee?.departmentId ? String(employee.departmentId) : '',
     phone: employee?.phone ?? '',
@@ -108,6 +162,11 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   const usersQuery = useUsersQuery(canManageUser);
   const employeesQuery = useAllEmployeesQuery(open);
   const contractsQuery = useEmployeeContractsQuery(employee?.id ?? 0, open && isEdit);
+  const settingsQuery = useSettingsQuery();
+  const payrollDefaults = useMemo(
+    () => payrollDefaultsFromSettings(settingsQuery.data),
+    [settingsQuery.data],
+  );
   const [mappedUserId, setMappedUserId] = useState<number | null>(employee?.userId ?? null);
   const [assigningUser, setAssigningUser] = useState(false);
   const [viewingUser, setViewingUser] = useState<User | null>(null);
@@ -115,15 +174,23 @@ export function EmployeeFormModal({ open, employee, onClose }: EmployeeFormModal
   const schema = useMemo(() => buildEmployeeFormSchema(employee?.id), [employee?.id]);
   const form = useForm<EmployeeFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: fromEmployee(employee),
+    defaultValues: fromEmployee(employee, isEdit ? undefined : payrollDefaults),
   });
   const saving = createMutation.isPending || updateMutation.isPending;
+  const lastResetKey = useRef<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      form.reset(fromEmployee(employee));
+    if (!open) {
+      lastResetKey.current = null;
+      return;
     }
-  }, [open, employee, form]);
+    const settingsReady = settingsQuery.data !== undefined;
+    const key = isEdit ? `edit:${employee?.id ?? 'new'}` : `create:${settingsReady ? 'ready' : 'pending'}`;
+    if (lastResetKey.current === key) return;
+    if (!isEdit && !settingsReady && form.formState.isDirty) return;
+    lastResetKey.current = key;
+    form.reset(fromEmployee(employee, isEdit ? undefined : payrollDefaults));
+  }, [open, employee, isEdit, settingsQuery.data, payrollDefaults, form]);
 
   useEffect(() => {
     if (open) {

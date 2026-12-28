@@ -25,7 +25,7 @@ namespace App\Module\Payroll\Domain\Service;
 interface PayrollSalaryChangeRecalculatorInterface
 {
     /** Пересчитать все открытые начисления сотрудника в статусе calculated. */
-    public function recalculateCalculatedForEmployee(int $employeeId): int;
+    public function recalculateCalculatedForEmployee(int $employeeId, string $reason = 'salary_changed'): int;
 
     /** Пересчитать все открытые начисления (бэкфилл старых расчётов). */
     public function recalculateAllCalculated(): int;

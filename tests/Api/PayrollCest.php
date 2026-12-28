@@ -1199,17 +1199,35 @@ final class PayrollCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
             'total' => 1,
-            'totalsByCurrency' => [['currency' => 'RUB', 'accrued' => 13050000, 'paid' => 0, 'remaining' => 13050000]],
+            'totalsByCurrency' => [[
+                'currency' => 'RUB',
+                'accrued' => 13050000,
+                'paid' => 0,
+                'remaining' => 13050000,
+                'grossAccrued' => 15000000,
+                'grossPaid' => 0,
+                'grossRemaining' => 15000000,
+            ]],
         ]]);
         $decemberDebt = $I->grabDataFromResponseByJsonPath('$.data.items[0]')[0] ?? [];
         Assert::assertSame('2026-12-01', $decemberDebt['periodStart'] ?? null);
         Assert::assertSame(13050000, $decemberDebt['accruedAmount'] ?? null);
         Assert::assertSame(13050000, $decemberDebt['remainingAmount'] ?? null);
+        Assert::assertSame(15000000, $decemberDebt['grossAmount'] ?? null);
+        Assert::assertSame(15000000, $decemberDebt['grossRemainingAmount'] ?? null);
 
         $I->sendGET('/payroll/employees/' . $employeeId . '/history');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => [
-            'totalsByCurrency' => [['currency' => 'RUB', 'accrued' => 26100000, 'paid' => 0, 'remaining' => 26100000]],
+            'totalsByCurrency' => [[
+                'currency' => 'RUB',
+                'accrued' => 26100000,
+                'paid' => 0,
+                'remaining' => 26100000,
+                'grossAccrued' => 30000000,
+                'grossPaid' => 0,
+                'grossRemaining' => 30000000,
+            ]],
             'total' => 2,
         ]]);
 
@@ -1629,7 +1647,7 @@ final class PayrollCest
         $this->purgeEmployee($I, $employeeId);
     }
 
-        public function payrollDebtsEmployeesAggregationAndDetail(ApiTester $I): void
+    public function payrollDebtsEmployeesAggregationAndDetail(ApiTester $I): void
     {
         $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
         $I->amBearerAuthenticated($token);
@@ -1654,28 +1672,100 @@ final class PayrollCest
                     'employeeId' => $employeeId,
                     'documentsCount' => 1,
                     'remainingAmount' => 870000,
+                    'grossAccruedAmount' => 1000000,
+                    'grossPaidAmount' => 0,
+                    'grossRemainingAmount' => 1000000,
                     'currency' => 'RUB',
+                ]],
+                'totalsByCurrency' => [[
+                    'currency' => 'RUB',
+                    'accrued' => 870000,
+                    'paid' => 0,
+                    'remaining' => 870000,
+                    'grossAccrued' => 1000000,
+                    'grossPaid' => 0,
+                    'grossRemaining' => 1000000,
                 ]],
             ],
         ]);
+
+        $I->sendGET('/payroll/debts/employees?employeeId=' . $employeeId . '&display=gross&sort=accrued&order=desc');
+        $I->seeResponseCodeIs(HttpCode::OK);
 
         $I->sendGET('/payroll/debts/employees/' . $employeeId);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson([
             'data' => [
                 'employee' => ['id' => $employeeId, 'fullName' => $fullName],
-                'summary' => ['documentsCount' => 1, 'remainingAmount' => 870000],
+                'summary' => [
+                    'documentsCount' => 1,
+                    'remainingAmount' => 870000,
+                    'grossAccruedAmount' => 1000000,
+                    'grossRemainingAmount' => 1000000,
+                ],
             ],
         ]);
+        $I->seeResponseContainsJson(['data' => ['documents' => [[
+            'grossAmount' => 1000000,
+            'accruedAmount' => 870000,
+            'grossRemainingAmount' => 1000000,
+        ]]]]);
         $I->seeResponseJsonMatchesJsonPath('$.data.documents[0]');
         $I->assertSame([], json_decode($I->grabResponse(), true)['data']['payments'] ?? null);
 
         $this->purgeEmployee($I, $employeeId);
     }
 
-/**
-     * @param array<string, mixed> $fields
-     */
+    public function defaultNdflPayerChangeUpdatesExistingEmployeesAndRecalculates(ApiTester $I): void
+    {
+        $token = $this->loginAs($I, 'admin@finik.local', 'secret123');
+        $I->amBearerAuthenticated($token);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $employeeId = $this->makeEmployee($I, [
+            'fullName' => 'Смена плательщика ' . $this->token(),
+            'salary' => 1000000,
+            'hireDate' => '2026-12-01',
+            'currency' => 'RUB',
+        ]);
+        $paymentId = $this->createPayroll($I, $employeeId, '2026-12-01', '2026-12-31');
+
+        $I->sendPATCH('/settings/payroll.default_ndfl_payer', ['value' => 'employee']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/employees/' . $employeeId);
+        $I->seeResponseContainsJson(['data' => ['ndflPayer' => 'employee']]);
+
+        $I->sendGET('/payroll/' . $paymentId);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 1000000,
+            'ndfl' => 0,
+            'netAmount' => 1000000,
+            'payableAmount' => 1000000,
+            'remainingAmount' => 1000000,
+        ]]);
+
+        $I->sendDELETE('/settings/payroll.default_ndfl_payer');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/employees/' . $employeeId);
+        $I->seeResponseContainsJson(['data' => ['ndflPayer' => 'company']]);
+
+        $I->sendGET('/payroll/' . $paymentId);
+        $I->seeResponseContainsJson(['data' => [
+            'grossAmount' => 1000000,
+            'ndfl' => 130000,
+            'netAmount' => 870000,
+            'payableAmount' => 870000,
+            'remainingAmount' => 870000,
+        ]]);
+
+        $this->purgeEmployee($I, $employeeId);
+    }
+
+    /**
+         * @param array<string, mixed> $fields
+         */
     private function makeEmployee(ApiTester $I, array $fields = []): int
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
