@@ -8,6 +8,7 @@ export interface TaxCalendarGenerateResult {
   year?: number;
   created: number;
   skipped: number;
+  reason?: string | null;
 }
 
 export interface TaxCalendarGenerateNotification {
@@ -24,6 +25,13 @@ export function taxCalendarGenerateNotification(
   const skipped = Math.max(0, result.skipped);
 
   if (created === 0 && skipped === 0) {
+    if (result.reason === 'no_active_profiles') {
+      return {
+        tone: 'error',
+        title: 'Календарь не сформирован',
+        content: 'Настройте налоговый профиль и сгенерируйте правила налогового календаря',
+      };
+    }
     return {
       tone: 'error',
       title: 'Календарь не сформирован',

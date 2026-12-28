@@ -1744,7 +1744,7 @@ Query-параметры:
 
 | Ключ | Тип | По умолчанию | Описание |
 |------|-----|--------------|----------|
-| `vat.rate` | int | `22` | Ставка НДС, % |
+| `vat.rate` | int | `22` | Ставка НДС, % (0–100; `0%` допустим для необлагаемых/экспортных операций) |
 | `currency.default` | string | `RUB` | Валюта по умолчанию (ISO-4217) |
 | `purchase.approval_threshold` | int | `100000000` | Порог суммы заявки на закупку в копейках, выше которого создаются два шага согласования; `0`/отрицательное через API не сохраняется |
 | `crm.managers_see_only_own_deals` | string | `0` | `1` — роль manager видит только сделки, где она ответственная; admin видит все. Допустимы только `0`/`1` |
@@ -3066,7 +3066,10 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 пересчитывает их при изменении `amount`, `vatRate` или `vatIncluded`. Без
 `vatRate` (`null`) `vatAmount` равен `null`, а `netAmount` = `grossAmount` =
 `amount`. Ставки, отличные от ставки НДС, применяются без проверки по
-настройке `vat.rate` (настройка используется только в UI/экспорте).
+настройке `vat.rate` (настройка используется только в UI/экспорте). Ставка `0`
+допустима и в `vat.rate`, и в `vatRate` операций/документов: НДС равен `0`,
+`netAmount = grossAmount = amount`; в налоговом календаре нулевое обязательство
+хранится как `amount: 0`, а не «не задано».
 
 ### 18.2. Счета-фактуры
 
@@ -5520,8 +5523,9 @@ mark-sent); accountant — чтение, `approve`/`reject`; buyer — чтен�
 
 ## 27. Tax — налоговые режимы и расчёт налога
 
-Хранение налогового профиля компании и расчёт налога по периоду. Активный профиль
-один: `POST /tax/profile` **удаляет** прежний активный профиль и создаёт новый.
+Хранение налоговых профилей компании и расчёт налога по периоду. Старый
+singleton-контракт `GET/POST /tax/profile` сохранён. Для управления несколькими
+профилями добавлены аддитивные endpoints `/tax/profiles`.
 
 Режимы (`TaxRegime`): `usn_income`, `usn_income_expense`, `patent`, `osno`.
 Значение `regime` в ответе — строка (`usn_income_expense`).
@@ -5558,6 +5562,28 @@ mark-sent); accountant — чтение, `approve`/`reject`; buyer — чтен�
 ### `GET /tax/profile`
 
 Активный профиль. Если профилей нет — `404`.
+
+### Налоговые профили (`/tax/profiles`)
+
+Новые endpoints (мутации только admin, чтение — admin и accountant):
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/tax/profiles` | Список с `search`, `regime`, `status` (`active`/`inactive`/`archived`), `legalEntityId`, `page`, `perPage`, `sort`, `order`; ответ `{items,total,page,perPage,pages}` |
+| GET | `/tax/profiles/{id}` | Профиль |
+| POST | `/tax/profiles` | Создать (`201`); обязательны `name`, `regime`, `rate` (`0..100`) |
+| PATCH | `/tax/profiles/{id}` | Изменить (частичное тело) |
+| POST | `/tax/profiles/{id}/archive` | Архивировать: `archivedAt`, `isActive=false`; профиль скрыт из выбора новых правил |
+| POST | `/tax/profiles/{id}/restore` | Восстановить из архива (неактивным) |
+| DELETE | `/tax/profiles/{id}` | Удалить; если профиль используется в правилах/обязательствах — `409` |
+| POST | `/tax/profiles/{id}/generate-rules` | Идемпотентно создать/активировать правила по режиму профиля; ответ `{profileId,regime,created,activated,skipped}` |
+
+Поля профиля: `name`, `regime`, `rate`, `region`, `legalEntityId`,
+`isActive`, `periodStart`, `periodEnd`, `archivedAt`, `note`, `createdAt`.
+В области (глобальной или юрлица) активен один профиль: активация нового через
+новый CRUD деактивирует остальные активные профили этой области. Архивные
+профили не участвуют в генерации новых правил и календаря, но остаются доступны
+по id для старых обязательств.
 
 ### `GET /tax/calculation?from=&to=`
 
@@ -5603,8 +5629,10 @@ half-up. `contributions` пока всегда `0`, `dueDates` — первый 
 
 `POST /tax/calendar/generate` (`Idempotency-Key`) — идемпотентная генерация по
 активным профилям; тело `{year, profile_id?}`; ответ
-`{year, created, skipped}` (повторный запуск возвращает `created: 0`).
-Сумма берётся из `TaxService::calculate` за период; `0` → `null`, копейки.
+`{year, created, skipped, reason}` (повторный запуск возвращает `created: 0`;
+`reason` — `no_active_profiles`/`no_active_rules`/`null`). Сумма берётся из
+`TaxService::calculate` за период; нулевая сумма сохраняется как `0`, а не `null`;
+при заданном периоде профиля учитываются только периоды правил внутри него.
 
 `POST /tax/obligations` (`Idempotency-Key`), `GET/PATCH/DELETE
 /tax/obligations/{id}`, `POST /tax/obligations/{id}/pay` (транзакция должна быть

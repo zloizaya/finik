@@ -11,7 +11,7 @@ use DateTimeImmutable;
 interface TaxCalendarServiceInterface
 {
     /** @return array<string, mixed> */
-    /** @return array{created: int, skipped: int, year: int} */
+    /** @return array{created: int, skipped: int, year: int, reason: ?string} */
     public function generateForYear(int $year, ?int $profileId = null): array;
     /** @param array<string, mixed> $filters */
     public function list(int $year, array $filters = []): array;

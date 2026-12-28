@@ -47,12 +47,21 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
 
     public function generateForYear(int $year, ?int $profileId = null): array
     {
+        $hasActiveProfiles = $profileId !== null || $this->profiles->findAllActive() !== [];
         $profiles = $this->profilesForGeneration($profileId);
         $created = 0;
         $skipped = 0;
+        $hadRules = false;
         foreach ($profiles as $profile) {
             foreach ($this->rules->findByRegime($profile['regime']) as $rule) {
+                $hadRules = true;
                 foreach ($this->periods($rule, $year) as [$start, $end, $due]) {
+                    if ($profile['periodStart'] !== null && $start < $profile['periodStart']) {
+                        continue;
+                    }
+                    if ($profile['periodEnd'] !== null && $end > $profile['periodEnd']) {
+                        continue;
+                    }
                     if ($this->obligations->findExisting($profile['id'], $rule->getKind(), $start, $end, $due) !== null) {
                         $skipped++;
                         continue;
@@ -60,8 +69,7 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
                     $amount = null;
                     if ($profile['legalEntityId'] !== null) {
                         $calculation = $this->taxService->calculate($start->format('Y-m-d'), $end->format('Y-m-d'), $profile['legalEntityId']);
-                        $tax = (int) ($calculation['taxAmount'] ?? 0);
-                        $amount = $tax > 0 ? $tax : null;
+                        $amount = (int) ($calculation['taxAmount'] ?? 0);
                     }
                     $this->obligations->save(new TaxObligation(
                         $rule->getKind(), $start, $end, $due, $amount, $profile['id'], $rule->getNote(),
@@ -71,7 +79,16 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
             }
         }
 
-        return ['year' => $year, 'created' => $created, 'skipped' => $skipped];
+        $reason = null;
+        if ($created === 0 && $skipped === 0) {
+            if (!$hasActiveProfiles) {
+                $reason = 'no_active_profiles';
+            } elseif (!$hadRules) {
+                $reason = 'no_active_rules';
+            }
+        }
+
+        return ['year' => $year, 'created' => $created, 'skipped' => $skipped, 'reason' => $reason];
     }
 
     public function list(int $year, array $filters = []): array
@@ -236,20 +253,36 @@ final readonly class TaxCalendarService implements TaxCalendarServiceInterface
         return $this->obligations->findById($id) ?? throw TaxObligationNotFoundException::forId($id);
     }
 
-    /** @return list<array{id: ?int, regime: TaxRegime, legalEntityId: ?int}> */
+    /** @return list<array{id: ?int, regime: TaxRegime, legalEntityId: ?int, periodStart: ?DateTimeImmutable, periodEnd: ?DateTimeImmutable}> */
     private function profilesForGeneration(?int $profileId): array
     {
         if ($profileId !== null) {
             $profile = $this->profiles->findById($profileId) ?? throw TaxObligationNotFoundException::forId($profileId);
-            return [['id' => $profile->getId(), 'regime' => $profile->getRegime(), 'legalEntityId' => $profile->getLegalEntityId()]];
+            return [[
+                'id' => $profile->getId(),
+                'regime' => $profile->getRegime(),
+                'legalEntityId' => $profile->getLegalEntityId(),
+                'periodStart' => $profile->getPeriodStart(),
+                'periodEnd' => $profile->getPeriodEnd(),
+            ]];
         }
         $profiles = $this->profiles->findAllActive();
         if ($profiles === []) {
-            return [['id' => null, 'regime' => TaxRegime::USN_INCOME, 'legalEntityId' => null]];
+            return [[
+                'id' => null,
+                'regime' => TaxRegime::USN_INCOME,
+                'legalEntityId' => null,
+                'periodStart' => null,
+                'periodEnd' => null,
+            ]];
         }
 
         return array_values(array_map(static fn (TaxProfile $p): array => [
-            'id' => $p->getId(), 'regime' => $p->getRegime(), 'legalEntityId' => $p->getLegalEntityId(),
+            'id' => $p->getId(),
+            'regime' => $p->getRegime(),
+            'legalEntityId' => $p->getLegalEntityId(),
+            'periodStart' => $p->getPeriodStart(),
+            'periodEnd' => $p->getPeriodEnd(),
         ], $profiles));
     }
 

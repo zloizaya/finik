@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Select, Text, TextInput } from '@gravity-ui/uikit';
 import type { SelectOption } from '@gravity-ui/uikit';
@@ -22,15 +22,17 @@ import { TAX_STATUS_LABELS, type TaxCalendarRule, type TaxObligation, type TaxOb
 import {
   useCancelTaxMutation,
   useGenerateTaxCalendarMutation,
+  useGenerateTaxProfileRulesMutation,
   usePayTaxMutation,
   useTaxCalendarQuery,
+  useTaxProfilesQuery,
   useTaxRulesQuery,
   useUpdateTaxRuleMutation,
 } from '../../features/tax/api/tax-api';
-import { TaxObligationsTable, TaxRulesTable } from '../../features/tax/ui';
+import { TaxObligationsTable, TaxProfilesTab, TaxRulesTable } from '../../features/tax/ui';
 import styles from '../../features/tax/ui/tax-calendar.module.css';
 
-type TaxTab = 'obligations' | 'rules';
+type TaxTab = 'obligations' | 'rules' | 'profiles';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -47,27 +49,96 @@ const STATUS_OPTIONS: SelectOption[] = [
   { value: 'cancelled', content: TAX_STATUS_LABELS.cancelled },
 ];
 
-const TAB_ITEMS: TabsItemProps[] = [
-  { id: 'obligations', title: 'Обязательства' },
-  { id: 'rules', title: 'Правила' },
-];
+function readTaxTab(canViewProfiles: boolean, isAdmin: boolean): TaxTab {
+  if (typeof window === 'undefined') return 'obligations';
+  const rawHash = window.location.hash.replace(/^#\/?/, '');
+  const [path, query = ''] = rawHash.split('?');
+  const params = new URLSearchParams(query);
+  const value = params.get('tab');
+  if (path === 'tax/profiles' && canViewProfiles) return 'profiles';
+  if (value === 'profiles' && canViewProfiles) return 'profiles';
+  if (value === 'rules' && isAdmin) return 'rules';
+  return 'obligations';
+}
+
+function writeTaxTab(tab: TaxTab): void {
+  if (typeof window === 'undefined') return;
+  const nextHash =
+    tab === 'obligations'
+      ? '#/tax'
+      : tab === 'rules'
+        ? '#/tax?tab=rules'
+        : '#/tax?tab=profiles';
+  if (window.location.hash !== nextHash) {
+    window.history.replaceState(null, '', nextHash);
+  }
+}
 
 export function TaxPage() {
   const [year, setYear] = useState(CURRENT_YEAR);
   const [status, setStatus] = useState<TaxObligationStatus | ''>('');
-  const [tab, setTab] = useState<TaxTab>('obligations');
   const [payTarget, setPayTarget] = useState<TaxObligation | null>(null);
   const [payTransactionId, setPayTransactionId] = useState('');
   const [ruleTarget, setRuleTarget] = useState<TaxCalendarRule | null>(null);
   const [ruleDueDay, setRuleDueDay] = useState('');
+  const [generateIssue, setGenerateIssue] = useState<{ year: number; reason: string | null } | null>(null);
+
+  const roles = useAuthStore((s) => s.roles);
+  const permissions = useAuthStore((s) => s.permissions);
+  const isAdmin = roles.includes('admin') || permissions.includes('setting/index');
+  const canViewProfiles = isAdmin || permissions.includes('tax-profile/index');
+
+  const [tab, setTab] = useState<TaxTab>(() => readTaxTab(canViewProfiles, isAdmin));
+
+  useEffect(() => {
+    const onHashChange = () => setTab(readTaxTab(canViewProfiles, isAdmin));
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [canViewProfiles, isAdmin]);
+
+  const changeTab = (next: TaxTab) => {
+    setTab(next);
+    writeTaxTab(next);
+  };
 
   const query = useTaxCalendarQuery(year, status);
   const generate = useGenerateTaxCalendarMutation();
+  const generateProfileRules = useGenerateTaxProfileRulesMutation();
   const pay = usePayTaxMutation();
   const cancel = useCancelTaxMutation();
-  const isAdmin = useAuthStore((s) => s.grants.settings === true);
   const rules = useTaxRulesQuery(isAdmin);
+  const activeProfilesQuery = useTaxProfilesQuery({ status: 'active', page: 1, perPage: 50 }, canViewProfiles);
+  const activeProfiles = activeProfilesQuery.data?.items ?? [];
   const updateRule = useUpdateTaxRuleMutation();
+
+  const tabItems = useMemo<TabsItemProps[]>(
+    () => [
+      { id: 'obligations', title: 'Обязательства' },
+      ...(isAdmin ? [{ id: 'rules', title: 'Правила' }] : []),
+      ...(canViewProfiles ? [{ id: 'profiles', title: 'Профили' }] : []),
+    ],
+    [canViewProfiles, isAdmin],
+  );
+  const currentTab: TaxTab = tabItems.some((item) => item.id === tab) ? tab : 'obligations';
+
+  const handleGenerateRulesByProfile = async () => {
+    const profile = activeProfiles[0];
+    if (!profile) {
+      notifyError('Нет активного налогового профиля', 'Создайте и активируйте профиль.');
+      changeTab('profiles');
+      return;
+    }
+    try {
+      const result = await generateProfileRules.mutateAsync(profile.id);
+      setGenerateIssue(null);
+      notifySuccess(
+        'Правила по профилю сгенерированы',
+        `Создано: ${result.created}, активировано: ${result.activated}, пропущено: ${result.skipped}`,
+      );
+    } catch (error) {
+      notifyError('Не удалось сгенерировать правила', error instanceof Error ? error.message : undefined);
+    }
+  };
 
   const handlePay = (item: TaxObligation) => {
     setPayTransactionId('');
@@ -147,22 +218,59 @@ export function TaxPage() {
   } else if (rules.isError) {
     rulesContent = <ErrorState message={rules.error.message} onRetry={() => void rules.refetch()} />;
   } else if (!rules.data || rules.data.length === 0) {
+    const hasActiveProfile = activeProfiles.length > 0;
     rulesContent = (
       <div className={styles.empty} data-qa="empty-state">
         <span className={styles.emptyIcon}><Pencil width={40} height={40} aria-hidden /></span>
         <Text variant="subheader-2">Правил нет</Text>
-        <Text color="secondary">Правила появятся после настройки налогового профиля</Text>
+        <Text color="secondary">
+          {hasActiveProfile
+            ? 'Активный налоговый профиль настроен. Сгенерируйте правила по профилю.'
+            : 'Настройте налоговый профиль — на его основе будут созданы правила налогового календаря.'}
+        </Text>
+        <div className={styles.emptyActions}>
+          <Button view="outlined" onClick={() => changeTab('profiles')} qa="tax-rules-setup-profile">
+            Настроить налоговый профиль
+          </Button>
+          {hasActiveProfile ? (
+            <Button
+              view="action"
+              loading={generateProfileRules.isPending}
+              onClick={() => void handleGenerateRulesByProfile()}
+              qa="tax-rules-empty-generate"
+            >
+              Сгенерировать правила по профилю
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   } else {
     rulesContent = (
-      <TaxRulesTable
-        rules={rules.data}
-        onEdit={handleEditRule}
-        editingRuleId={updateRule.isPending ? updateRule.variables?.id : undefined}
-      />
+      <>
+        {activeProfiles.length > 0 ? (
+          <div className={styles.rulesToolbar}>
+            <Button
+              view="outlined"
+              size="m"
+              loading={generateProfileRules.isPending}
+              onClick={() => void handleGenerateRulesByProfile()}
+              qa="tax-rules-generate-by-profile"
+            >
+              Сгенерировать правила по профилю
+            </Button>
+          </div>
+        ) : null}
+        <TaxRulesTable
+          rules={rules.data}
+          onEdit={handleEditRule}
+          editingRuleId={updateRule.isPending ? updateRule.variables?.id : undefined}
+        />
+      </>
     );
   }
+
+  const issueNeedsProfile = activeProfiles.length === 0 || generateIssue?.reason === 'no_active_profiles';
 
   return (
     <div className={styles.page}>
@@ -197,8 +305,10 @@ export function TaxPage() {
                 onSuccess: (result) => {
                   const notification = taxCalendarGenerateNotification(result);
                   if (notification.tone === 'error') {
+                    setGenerateIssue({ year, reason: result.reason ?? null });
                     notifyError(notification.title, notification.content);
                   } else {
+                    setGenerateIssue(null);
                     notifySuccess(notification.title, notification.content);
                   }
                 },
@@ -212,25 +322,74 @@ export function TaxPage() {
         }
       />
 
-      {isAdmin ? (
+      {tabItems.length > 1 ? (
         <Tabs
           size="m"
-          activeTab={tab}
-          items={TAB_ITEMS}
-          onSelectTab={(tabId) => setTab(tabId as TaxTab)}
+          activeTab={currentTab}
+          items={tabItems}
+          onSelectTab={(tabId) => changeTab(tabId as TaxTab)}
           qa="tax-tabs"
         />
       ) : null}
 
-      {tab === 'obligations' ? (
+      {generateIssue ? (
+        <div className={styles.issueCallout} role="alert" data-qa="tax-generate-issue">
+          <div className={styles.issueText}>
+            <Text variant="subheader-2">Календарь на {generateIssue.year} год не сформирован</Text>
+            <Text color="secondary">
+              {issueNeedsProfile
+                ? 'Создайте и активируйте налоговый профиль, затем сгенерируйте правила по профилю.'
+                : 'Нет активных правил налогового календаря. Сгенерируйте правила по активному профилю.'}
+            </Text>
+          </div>
+          <div className={styles.issueActions}>
+            <Button
+              view="action"
+              size="m"
+              onClick={() => changeTab('profiles')}
+              qa="tax-issue-setup-profile"
+            >
+              {issueNeedsProfile ? 'Настроить налоговый профиль' : 'Открыть профили'}
+            </Button>
+            {!issueNeedsProfile && isAdmin ? (
+              <Button
+                view="outlined"
+                size="m"
+                loading={generateProfileRules.isPending}
+                onClick={() => void handleGenerateRulesByProfile()}
+                qa="tax-issue-generate-rules"
+              >
+                Сгенерировать правила
+              </Button>
+            ) : null}
+            {isAdmin ? (
+              <Button
+                view="flat"
+                size="m"
+                onClick={() => changeTab('rules')}
+                qa="tax-issue-open-rules"
+              >
+                Открыть правила
+              </Button>
+            ) : null}
+            <Button view="flat" size="m" onClick={() => setGenerateIssue(null)}>
+              Скрыть
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {currentTab === 'obligations' ? (
         <ContentCard ariaLabel="Налоговые обязательства" className={styles.card}>
           {obligationsContent}
         </ContentCard>
-      ) : (
+      ) : null}
+      {currentTab === 'rules' ? (
         <ContentCard ariaLabel="Правила календаря" className={styles.card}>
           {rulesContent}
         </ContentCard>
-      )}
+      ) : null}
+      {currentTab === 'profiles' ? <TaxProfilesTab /> : null}
 
       <AppDialog
         open={payTarget !== null}

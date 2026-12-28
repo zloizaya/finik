@@ -13,6 +13,7 @@ interface TaxObligationRepositoryInterface
 {
     public function findById(int $id): ?TaxObligation;
     public function findExisting(?int $profileId, TaxObligationKind $kind, DateTimeImmutable $start, DateTimeImmutable $end, DateTimeImmutable $due): ?TaxObligation;
+    public function existsByProfileId(int $profileId): bool;
     public function save(TaxObligation $obligation): void;
     public function delete(TaxObligation $obligation): void;
     /** @return list<TaxObligation> */

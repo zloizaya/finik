@@ -136,6 +136,7 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   counterparties: 'counterparties',
   documents: 'documents',
   tax: 'tax',
+  'tax/profiles': 'tax',
   tasks: 'tasks',
   contracts: 'contracts',
   invoices: 'invoices',

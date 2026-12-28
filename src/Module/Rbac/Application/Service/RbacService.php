@@ -103,6 +103,8 @@ final class RbacService implements RbacServiceInterface
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
                 'vat/retro-analyze',
                 'vat/retro-apply',
+                'tax-profile/index',
+                'tax-profile/view',
                 'counterparty/index',
                 'counterparty/view',
                 'counterparty/enrich',

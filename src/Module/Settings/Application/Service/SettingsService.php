@@ -271,6 +271,14 @@ final class SettingsService implements SettingsServiceInterface
 
     private function validateValue(SettingKey $key, int|string $value): void
     {
+        if ($key === SettingKey::VatRate) {
+            if (!is_numeric($value) || (string) (int) $value !== trim((string) $value) || (int) $value < 0 || (int) $value > 100) {
+                throw SettingInvalidValueException::forKey($key->value, 'must be an integer between 0 and 100');
+            }
+
+            return;
+        }
+
         if ($key->isInt()) {
             if (!is_numeric($value) || (int) $value <= 0) {
                 throw SettingInvalidValueException::forKey($key->value, 'must be a positive integer');

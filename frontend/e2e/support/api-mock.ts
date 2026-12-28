@@ -471,6 +471,14 @@ export interface ApiMockOptions {
   absenceTypes?: MockAbsenceType[];
   /** Имитировать недоступность списка типов отсутствий (503). */
   absenceTypesError?: boolean;
+  /** Настройки системы для in-memory мока `/settings`. */
+  settings?: Array<Record<string, unknown>>;
+  /** Налоговые профили для in-memory мока `/tax/profiles`. */
+  taxProfiles?: Array<Record<string, unknown>>;
+  /** Правила налогового календаря для in-memory мока `/tax/calendar/rules`. */
+  taxRules?: Array<Record<string, unknown>>;
+  /** Налоговые обязательства для in-memory мока `/tax/calendar`. */
+  taxObligations?: Array<Record<string, unknown>>;
   /** Процессы Supervisor для вкладки «Supervisor» в аудите. */
   supervisorProcesses?: Array<Record<string, unknown>>;
   /** Содержимое activity-лога Supervisor. */
@@ -611,6 +619,8 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'staffing/coverage',
   ],
   accountant: [
+    'tax-profile/index',
+    'tax-profile/view',
     'task-type/index',
     'task-workspace/index',
     'task-stage/index',
@@ -1224,6 +1234,29 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     },
     supervisorError = false,
   } = options;
+
+  const mockSettings: Array<Record<string, unknown>> = (options.settings ?? []).map((setting) => ({ ...setting }));
+  const mockTaxProfiles: Array<Record<string, unknown>> = (options.taxProfiles ?? []).map((profile) => ({
+    id: Number(profile.id ?? 0),
+    name: null,
+    regime: 'usn_income',
+    rate: 6,
+    region: null,
+    legalEntityId: null,
+    isActive: true,
+    periodStart: null,
+    periodEnd: null,
+    archivedAt: null,
+    note: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    ...profile,
+  }));
+  let nextTaxProfileId = Math.max(0, ...mockTaxProfiles.map((profile) => Number(profile.id ?? 0))) + 1;
+  const mockTaxRules: Array<Record<string, unknown>> = (options.taxRules ?? []).map((rule) => ({ ...rule }));
+  let nextTaxRuleId = Math.max(0, ...mockTaxRules.map((rule) => Number(rule.id ?? 0))) + 1;
+  const mockTaxObligations: Array<Record<string, unknown>> = (options.taxObligations ?? []).map((item) => ({ ...item }));
+  let nextTaxObligationId = Math.max(0, ...mockTaxObligations.map((item) => Number(item.id ?? 0))) + 1;
+
   const mockContacts = contacts.map((contact) => ({
     position: null,
     phone: null,
@@ -4771,15 +4804,204 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, { items: [], total: 0 });
     }
 
-    // Налоговый календарь
+    // Налоговый календарь и профили
+    if (method === 'GET' && pathname === '/tax/profiles') {
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const regime = url.searchParams.get('regime');
+      const status = url.searchParams.get('status');
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.max(1, Number(url.searchParams.get('perPage') ?? 20) || 20);
+      const sort = url.searchParams.get('sort') ?? 'name';
+      const order = url.searchParams.get('order') === 'desc' ? -1 : 1;
+      let filtered = mockTaxProfiles.filter((profile) => {
+        if (search !== '' && !String(profile.name ?? '').toLowerCase().includes(search)) return false;
+        if (regime && profile.regime !== regime) return false;
+        if (status === 'active') return profile.isActive === true && !profile.archivedAt;
+        if (status === 'inactive') return profile.isActive !== true && !profile.archivedAt;
+        if (status === 'archived') return Boolean(profile.archivedAt);
+        return true;
+      });
+      filtered = [...filtered].sort((left, right) => {
+        if (sort === 'regime') return String(left.regime ?? '').localeCompare(String(right.regime ?? ''), 'ru') * order;
+        if (sort === 'createdAt') return String(left.createdAt ?? '').localeCompare(String(right.createdAt ?? '')) * order;
+        return String(left.name ?? '').localeCompare(String(right.name ?? ''), 'ru') * order;
+      });
+      const total = filtered.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      return ok(route, {
+        items: filtered.slice((page - 1) * perPage, page * perPage),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+    if (method === 'POST' && pathname === '/tax/profiles') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      if (!body.name || !body.regime || body.rate === undefined || body.rate === null) {
+        return json(route, 422, { status: 'failed', error_message: 'Validation failed.' });
+      }
+      const created = {
+        id: nextTaxProfileId++,
+        name: body.name,
+        regime: body.regime,
+        rate: Number(body.rate),
+        region: body.region ?? null,
+        legalEntityId: body.legalEntityId ?? null,
+        isActive: body.isActive !== false,
+        periodStart: body.periodStart ?? null,
+        periodEnd: body.periodEnd ?? null,
+        archivedAt: null,
+        note: body.note ?? null,
+        createdAt: '2026-01-01T00:00:00+00:00',
+      };
+      if (created.isActive) {
+        for (const profile of mockTaxProfiles) {
+          if (profile.isActive === true && !profile.archivedAt && (profile.legalEntityId ?? null) === (created.legalEntityId ?? null)) {
+            profile.isActive = false;
+          }
+        }
+      }
+      mockTaxProfiles.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const taxProfileArchive = pathname.match(/^\/tax\/profiles\/(\d+)\/archive$/);
+    if (method === 'POST' && taxProfileArchive) {
+      const profile = mockTaxProfiles.find((item) => Number(item.id) === Number(taxProfileArchive[1]));
+      if (!profile) return json(route, 404, { status: 'failed', error_message: 'Tax profile not found.' });
+      profile.archivedAt = '2026-12-28T10:00:00+00:00';
+      profile.isActive = false;
+      return ok(route, profile);
+    }
+    const taxProfileRestore = pathname.match(/^\/tax\/profiles\/(\d+)\/restore$/);
+    if (method === 'POST' && taxProfileRestore) {
+      const profile = mockTaxProfiles.find((item) => Number(item.id) === Number(taxProfileRestore[1]));
+      if (!profile) return json(route, 404, { status: 'failed', error_message: 'Tax profile not found.' });
+      profile.archivedAt = null;
+      profile.isActive = false;
+      return ok(route, profile);
+    }
+    const taxProfileGenerate = pathname.match(/^\/tax\/profiles\/(\d+)\/generate-rules$/);
+    if (method === 'POST' && taxProfileGenerate) {
+      const profile = mockTaxProfiles.find((item) => Number(item.id) === Number(taxProfileGenerate[1]));
+      if (!profile) return json(route, 404, { status: 'failed', error_message: 'Tax profile not found.' });
+      if (profile.archivedAt) return json(route, 409, { status: 'failed', error_message: 'Archived tax profile cannot generate rules.' });
+      const regime = String(profile.regime ?? 'usn_income');
+      const definitions = [
+        { kind: 'usn_advance', periodicity: 'quarterly', dueMonthOffset: 1, dueDay: 28, note: 'УСН: авансовые платежи' },
+        { kind: 'usn_year', periodicity: 'yearly', dueMonthOffset: 3, dueDay: 28, note: 'УСН: годовой налог' },
+        { kind: 'ndfl', periodicity: 'monthly', dueMonthOffset: 1, dueDay: 28, note: 'НДФЛ' },
+        { kind: 'insurance', periodicity: 'monthly', dueMonthOffset: 1, dueDay: 28, note: 'Страховые взносы' },
+      ];
+      let created = 0;
+      let activated = 0;
+      let skipped = 0;
+      for (const def of definitions) {
+        const existing = mockTaxRules.find(
+          (rule) => rule.regime === regime && rule.kind === def.kind && rule.periodicity === def.periodicity,
+        );
+        if (existing) {
+          if (existing.isActive === false) {
+            existing.isActive = true;
+            activated += 1;
+          } else {
+            skipped += 1;
+          }
+          if (!existing.profileId) existing.profileId = profile.id;
+        } else {
+          mockTaxRules.push({ id: nextTaxRuleId++, regime, ...def, isActive: true, profileId: profile.id });
+          created += 1;
+        }
+      }
+      return ok(route, { profileId: profile.id, regime, created, activated, skipped });
+    }
+    const taxProfileById = pathname.match(/^\/tax\/profiles\/(\d+)$/);
+    if (taxProfileById) {
+      const index = mockTaxProfiles.findIndex((item) => Number(item.id) === Number(taxProfileById[1]));
+      if (index === -1) return json(route, 404, { status: 'failed', error_message: 'Tax profile not found.' });
+      if (method === 'GET') return ok(route, mockTaxProfiles[index]);
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        mockTaxProfiles[index] = { ...mockTaxProfiles[index], ...body, id: mockTaxProfiles[index].id };
+        return ok(route, mockTaxProfiles[index]);
+      }
+      if (method === 'DELETE') {
+        const id = Number(taxProfileById[1]);
+        const used =
+          mockTaxRules.some((rule) => Number(rule.profileId) === id) ||
+          mockTaxObligations.some((item) => Number(item.taxProfileId) === id);
+        if (used) {
+          return json(route, 409, { status: 'failed', error_message: 'Tax profile is used and cannot be deleted.' });
+        }
+        mockTaxProfiles.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+    if (method === 'POST' && pathname === '/tax/calendar/generate') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const year = Number(body.year ?? new Date().getFullYear());
+      const activeProfiles = mockTaxProfiles.filter((profile) => profile.isActive === true && !profile.archivedAt);
+      if (activeProfiles.length === 0) {
+        return json(route, 201, { status: 'success', data: { year, created: 0, skipped: 0, reason: 'no_active_profiles' } });
+      }
+      const activeRules = mockTaxRules.filter((rule) => rule.isActive !== false);
+      if (activeRules.length === 0) {
+        return json(route, 201, { status: 'success', data: { year, created: 0, skipped: 0, reason: 'no_active_rules' } });
+      }
+      let created = 0;
+      let skipped = 0;
+      for (const profile of activeProfiles) {
+        const rules = activeRules.filter((rule) => rule.regime === profile.regime);
+        for (const rule of rules) {
+          const periodStart = `${year}-01-01`;
+          const periodEnd = `${year}-12-31`;
+          const dueDate = `${year}-12-28`;
+          const exists = mockTaxObligations.some(
+            (item) =>
+              Number(item.taxProfileId) === Number(profile.id) &&
+              item.kind === rule.kind &&
+              item.periodStart === periodStart &&
+              item.periodEnd === periodEnd,
+          );
+          if (exists) {
+            skipped += 1;
+            continue;
+          }
+          const rate = Number(profile.rate ?? 0);
+          mockTaxObligations.push({
+            id: nextTaxObligationId++,
+            taxProfileId: profile.id,
+            kind: rule.kind,
+            periodStart,
+            periodEnd,
+            dueDate,
+            amount: rate === 0 ? 0 : 100000,
+            status: 'planned',
+            paidAt: null,
+            transactionId: null,
+            note: rule.note ?? null,
+          });
+          created += 1;
+        }
+      }
+      return json(route, 201, { status: 'success', data: { year, created, skipped, reason: null } });
+    }
     if (method === 'GET' && pathname === '/tax/calendar') {
-      return ok(route, { year: 2026, dueDates: [], obligations: [], total: 0, upcoming: [] });
+      const year = Number(url.searchParams.get('year') ?? new Date().getFullYear());
+      const obligations = mockTaxObligations.filter((item) => String(item.dueDate ?? '').startsWith(String(year)));
+      return ok(route, {
+        year,
+        dueDates: [...new Set(obligations.map((item) => String(item.dueDate ?? '')))],
+        obligations,
+        total: obligations.length,
+        upcoming: [],
+      });
     }
     if (method === 'GET' && pathname === '/tax/calendar/rules') {
-      return ok(route, []);
+      return ok(route, mockTaxRules);
     }
     if (method === 'GET' && pathname === '/tax/obligations') {
-      return ok(route, LIST([]));
+      return ok(route, LIST(mockTaxObligations));
     }
 
     // CRM Automation: meta, action-types, templates
@@ -6766,9 +6988,32 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, { messageId: created.id, status: 'sent' });
     }
 
-    // Настройки — пустой список (дефолты подставляются в коде)
+    // Настройки — in-memory состояние, если задано options.settings
     if (method === 'GET' && pathname === '/settings') {
-      return ok(route, []);
+      return ok(route, mockSettings);
+    }
+    const settingMatch = pathname.match(/^\/settings\/(.+)$/);
+    if (settingMatch) {
+      const key = decodeURIComponent(settingMatch[1]);
+      const index = mockSettings.findIndex((setting) => setting.key === key);
+      if (method === 'GET') {
+        return index === -1 ? json(route, 404, { status: 'failed', error_message: 'Setting not found.' }) : ok(route, mockSettings[index]);
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (index !== -1) {
+          mockSettings[index] = { ...mockSettings[index], value: body.value };
+          return ok(route, mockSettings[index]);
+        }
+        return json(route, 404, { status: 'failed', error_message: 'Setting not found.' });
+      }
+      if (method === 'DELETE') {
+        if (index !== -1) {
+          mockSettings[index] = { ...mockSettings[index], value: mockSettings[index].default };
+          return ok(route, mockSettings[index]);
+        }
+        return json(route, 404, { status: 'failed', error_message: 'Setting not found.' });
+      }
     }
 
     // PUT/POST-мутации — без особых правил

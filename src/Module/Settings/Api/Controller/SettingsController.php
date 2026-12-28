@@ -30,9 +30,8 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
-use Yiisoft\Validator\Rule\Required;
-use Yiisoft\Validator\ValidatorInterface;
 
+use function array_key_exists;
 use function is_array;
 
 use OpenApi\Attributes as OA;
@@ -42,7 +41,6 @@ final readonly class SettingsController
     public function __construct(
         private SettingsServiceInterface $settingsService,
         private ResponseFactory $responseFactory,
-        private ValidatorInterface $validator,
     ) {
     }
 
@@ -121,12 +119,11 @@ final readonly class SettingsController
         $body = $request->getParsedBody();
         $data = is_array($body) ? $body : [];
 
-        $result = $this->validator->validate($data, [
-            'value' => [new Required()],
-        ]);
-
-        if (!$result->isValid()) {
-            return $this->responseFactory->failValidation($result);
+        if (!array_key_exists('value', $data)) {
+            return $this->responseFactory->fail(
+                'Field "value" is required.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
         }
 
         $value = $data['value'];
