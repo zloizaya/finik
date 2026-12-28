@@ -20,6 +20,7 @@
 | Переменная | Назначение |
 |---|---|
 | `APP_ENV`, `APP_DEBUG` | Окружение |
+| `APP_PUBLIC_BASE_URL` | Публичный URL Finik (например `https://demo.finikerp.ru`) для webhook Wazzup/UIS и ссылок; пробрасывается в `app`/`migrate` из stack/`.env` |
 | `DB_HOST`, `POSTGRES_DB/USER/PASSWORD` | БД |
 | `APP_PORT=8080`, `POSTGRES_PORT=5432`, `FRONTEND_PORT=80` | Порты |
 | `MAX_REQUESTS` | Максимум запросов воркера FrankenPHP |
