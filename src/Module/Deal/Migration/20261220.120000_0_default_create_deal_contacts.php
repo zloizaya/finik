@@ -29,11 +29,9 @@ use Cycle\Migrations\Migration;
  * основным контактом, а здесь хранятся все связи (amoCRM допускает несколько
  * контактов у одной сделки).
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateDealContactsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

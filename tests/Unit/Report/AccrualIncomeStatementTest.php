@@ -626,6 +626,7 @@ final class FakePayrollPaymentRepository implements \App\Module\Payroll\Domain\R
     public function deleteAll(): void {}
     public function aggregateOverlapping(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null, ?int $departmentId = null): array { return []; }
     public function aggregateUnpaidNet(DateTimeImmutable $from, DateTimeImmutable $to, ?array $legalEntityFilter = null): array { return []; }
+    public function findByEmployeeForUpdate(int $employeeId): array { return []; }
 }
 
 final class FakeTaxService implements TaxServiceInterface

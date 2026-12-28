@@ -8,8 +8,6 @@ use DateTimeImmutable;
 
 /**
  * Действующий исполнительный документ для расчёта удержания.
- *
- * @psalm-immutable
  */
 final readonly class EnforcementDocumentInfo
 {

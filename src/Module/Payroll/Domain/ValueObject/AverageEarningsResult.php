@@ -6,8 +6,6 @@ namespace App\Module\Payroll\Domain\ValueObject;
 
 /**
  * Результат расчёта среднего заработка.
- *
- * @psalm-immutable
  */
 final readonly class AverageEarningsResult
 {

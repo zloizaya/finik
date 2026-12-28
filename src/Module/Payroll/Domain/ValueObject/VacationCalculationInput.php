@@ -9,8 +9,6 @@ use App\Module\Payroll\Domain\Entity\EmployeePayrollProfile;
 
 /**
  * Вход расчёта отпускных.
- *
- * @psalm-immutable
  */
 final readonly class VacationCalculationInput
 {

@@ -40,7 +40,7 @@
 | `Each(new StringValue(), skipOnEmpty: true)` | Без `skipOnEmpty` отсутствие поля → 422 «must be array or iterable» |
 | `getSettingFields()` → TYPE_BOOLEAN | JSON-булево нормализовать в `"1"`/`"0"` до валидации (`is_bool`) |
 
-## Psalm / PHPStan
+## PHPStan
 | Грабля | Решение |
 |---|---|
 | `@var list<T>` на iterable | Ставить **на результат** `iterator_to_array(...)`, не на вход |
@@ -51,8 +51,6 @@
 | Сравнение счётчика после `yield` | PHPStan сворачивает в always-false — вынести в метод вне генератора |
 | `$this->assert*` в Cest | Не существует — `PHPUnit\Framework\Assert::assert*` |
 | `seeResponseCodeIs([...])` | Только `int` (массив → TypeError) |
-| `final readonly` с методами | Импурные методы в Psalm — значения в конструкторе |
-| `array_values` в `toArray()` коллектора | Psalm RedundantFunctionCall — лишний |
 | `@param array<int>` cross-курс | `array<array-key,int>`, не `list<int>` |
 
 ## Тесты и окружение
@@ -106,7 +104,6 @@
 | `array<int>` в `@param` при cross-курсе | Это `array<array-key,int>`, не `list<int>` |
 | Кэш курсов в `ReportService` в свойстве | FrankenPHP-воркер — переживает запрос → курс чужой даты |
 | `itemsCount` в warnings | Передавать 1 **только первому** `toBase()` из нескольких полей, иначе позиция посчитается трижды |
-| `array_values` в `toArray()` коллектора | Psalm RedundantFunctionCall |
 | `mb_stripos` (contains) | Подстрока, не основа: `Аренда` ≠ `Оплата аренды` |
 | `updateRuleObject`/`findAll` по колонке | Ключ — имя свойства, не колонка |
 | `rowActions()` при `paid` начислении | Пустой `DropdownMenu` — пунктов нет |

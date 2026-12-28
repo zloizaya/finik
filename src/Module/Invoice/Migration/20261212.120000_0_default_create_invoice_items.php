@@ -27,11 +27,9 @@ use Cycle\Migrations\Migration;
 /**
  * Строки счёта. НДС включён в сумму строки.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateInvoiceItemsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

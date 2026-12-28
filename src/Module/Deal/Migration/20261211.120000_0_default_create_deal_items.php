@@ -27,11 +27,9 @@ use Cycle\Migrations\Migration;
 /**
  * Строки сделки. Сумма и НДС хранятся в копейках, количество — numeric(15,4).
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateDealItemsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

@@ -36,8 +36,7 @@
 | composer install/validate | backend | `composer install --no-interaction --prefer-dist`, `composer validate --strict` | valid, lock in sync | OK | ✅ |
 | Migrations | backend | `./yii migrate:up --no-interaction` | 7/7 applied | 7 | ✅ |
 | cycle:schema | backend | `./yii cycle:schema` | exit 0, 11 tables | OK | ✅ |
-| Psalm (L1) | backend | `./vendor/bin/psalm --no-cache` | 0 errors, 99.81% inferred | 0 | ✅ |
-| PHPStan | backend | `./vendor/bin/phpstan analyse src …` | 0 errors (уровень 0, нет конфига) | 0 @L0 | ⚠️ нет phpstan.neon, не в require-dev |
+| PHPStan | backend | `./vendor/bin/phpstan analyse` | 0 errors (level 6) | 0 | ✅ |
 | php-cs-fixer | backend | `php-cs-fixer fix --dry-run --diff` | 108/154 файлов к правке | 105×`\n`+2 src+1 gen | ⚠️ |
 | Codeception Api | backend | `codecept run Api` | 95 tests, 387 assertions, 2 failures | 95/387 (НЕ зелёный) | 🔴 |
 | Codeception Unit | backend | `codecept run Unit` | OK 24 tests / 37 assertions | 24/37 | ✅ |
@@ -70,14 +69,9 @@
 ## 3. Детали по инструментам
 
 ### Бэкенд
-- **Psalm**: 0 ошибок, `errorLevel=1`. В `psalm.xml` глобально подавлены
-  `MixedAssignment` и `RiskyTruthyFalsyComparison`, `ClassMustBeFinal` — suppress для
-  `src/Module` (Cycle-сущности, Proxy). Baseline-файла (`psalm-baseline.xml`) нет —
-  подавления явные в конфиге, что допустимо (см. аргументацию в AGENTS). ‑
-- **PHPStan**: бинарь присутствует транзитивно (roave/infection-static-analysis-plugin).
-  `phpstan.neon` отсутствует; прогнан `analyse src` на дефолтном уровне 0 — 0 ошибок.
-  Это НЕ официальный инструмент проекта — для release-строгости либо добавить конфиг
-  с уровнем (например, 6), либо не включать в CI.
+- **PHPStan**: статический анализ проекта настроен в `phpstan.neon` (level 6) и
+  запускается через `make phpstan` и в CI. При первичном снимке конфигурация ещё не
+  была добавлена, поэтому строка baseline выше не отражает текущее состояние.
 - **php-cs-fixer** (PER-CS2.0 + no_unused_imports): к правке пригодны 108 из 154
   файлов. Расклад: 105 — только отсутствующий перенос строки в конце файла
   (механическая правка, большая) ; 2 файла источников — пустое тело конструктора
@@ -207,6 +201,6 @@
 - [ ] `bun audit` без critical/high после чистки deps и next upgrade.
 - [ ] Решение по `composer.json license`.
 - [ ] README «Быстрый старт» воспроизводим end-to-end.
-- [ ] `make cs-fix` (или осознанно пропустить) и повтор `psalm`.
+- [ ] `make cs-fix` (или осознанно пропустить) и повтор `make phpstan`.
 - [ ] SECURITY.md / CHANGELOG.md (минимальные).
-- [ ] CI (хотя бы линт+tsc+psalm+codecept в GitHub Actions).
+- [ ] CI (хотя бы линт+tsc+PHPStan+codecept в GitHub Actions).

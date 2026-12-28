@@ -9,8 +9,6 @@ use InvalidArgumentException;
 /**
  * Результат расчёта пособия: информационная или выплачиваемая работодателем
  * часть, график по месяцам и налоги (только для employer_paid).
- *
- * @psalm-immutable
  */
 final readonly class BenefitCalculationResult
 {

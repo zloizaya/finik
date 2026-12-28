@@ -62,9 +62,7 @@ abstract class AbstractBankProvider implements BankProviderInterface
 
             // Переменная присваивается внутри try, но код после блока
             // выполняется только если try завершился успешно: все ветки catch
-            // либо пробрасывают исключение, либо делают continue. Psalm этого
-            // не выводит (PossiblyUndefinedVariable) — подавлено точечно в
-            // psalm.xml, зато PHPStan не считает ветку «null» достижимой.
+            // либо пробрасывают исключение, либо делают continue.
             try {
                 $response = $client->sendRequest($request);
             } catch (ClientExceptionInterface $e) {

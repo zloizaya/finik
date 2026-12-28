@@ -27,11 +27,9 @@ use Cycle\Migrations\Migration;
 /**
  * Архив покупателей и каталогов amoCRM.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateCrmCustomersCatalogsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

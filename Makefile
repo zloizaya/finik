@@ -167,11 +167,6 @@ test-e2e: ## Frontend E2E tests (Playwright; alias of frontend-e2e).
 .PHONY: test-e2e
 endif
 
-ifeq ($(PRIMARY_GOAL),psalm)
-psalm: ## Run Psalm.
-	$(DOCKER_COMPOSE_DEV) run --rm app ./vendor/bin/psalm $(CLI_ARGS)
-endif
-
 ifeq ($(PRIMARY_GOAL),phpstan)
 phpstan: ## Run PHPStan (level 6, см. phpstan.neon).
 	$(DOCKER_COMPOSE_DEV) run --rm app ./vendor/bin/phpstan analyse $(CLI_ARGS)

@@ -8,8 +8,6 @@ use DateTimeImmutable;
 
 /**
  * Начисление, участвующее в расчёте среднего заработка.
- *
- * @psalm-immutable
  */
 final readonly class PayrollAveragePayment
 {

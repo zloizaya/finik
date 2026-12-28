@@ -63,15 +63,11 @@ final class AmoSdkReadApi implements AmoReadApiInterface
     {
         $limit = max(1, min(250, $limit));
 
-        /** @psalm-suppress UndefinedDocblockClass */
         $filter = new PagesFilter();
-        /** @psalm-suppress UndefinedDocblockClass */
         $filter->setPage(max(1, $page));
-        /** @psalm-suppress UndefinedDocblockClass */
         $filter->setLimit($limit);
 
         try {
-            /** @psalm-suppress MixedArgument */
             if ($type === AmoImportEntityType::CALLS) {
                 return $this->fetchCalls($page, $limit);
             }
@@ -107,13 +103,11 @@ final class AmoSdkReadApi implements AmoReadApiInterface
     {
         $limit = max(1, min(250, $limit));
 
-        /** @psalm-suppress MixedAssignment */
         $response = $this->client->getRequest()->get('api/v4/calls', [
             'page' => max(1, $page),
             'limit' => $limit,
         ]);
 
-        /** @psalm-suppress MixedArrayAccess */
         $rawItems = $response['_embedded']['calls'] ?? [];
         if (!is_array($rawItems)) {
             return new AmoPage([], false);
@@ -127,7 +121,6 @@ final class AmoSdkReadApi implements AmoReadApiInterface
             }
         }
 
-        /** @psalm-suppress MixedArrayAccess */
         $pageCount = isset($response['_page_count']) && is_numeric($response['_page_count'])
             ? (int) $response['_page_count']
             : null;
@@ -140,7 +133,6 @@ final class AmoSdkReadApi implements AmoReadApiInterface
     {
         $limit = max(1, min(250, $limit));
 
-        /** @psalm-suppress MixedAssignment */
         $response = $this->client->getRequest()->get('api/v4/talks', [
             'page' => max(1, $page),
             'limit' => $limit,
@@ -168,7 +160,6 @@ final class AmoSdkReadApi implements AmoReadApiInterface
             $params['filter[created_at][to]'] = $toTimestamp;
         }
 
-        /** @psalm-suppress MixedAssignment */
         $response = $this->client->getRequest()->get(
             'api/v4/talks/' . $talkId . '/messages',
             $params,
@@ -180,15 +171,11 @@ final class AmoSdkReadApi implements AmoReadApiInterface
     public function fetchCatalogElements(int $catalogId, int $page, int $limit): AmoPage
     {
         $limit = max(1, min(250, $limit));
-        /** @psalm-suppress UndefinedDocblockClass */
         $filter = new PagesFilter();
-        /** @psalm-suppress UndefinedDocblockClass */
         $filter->setPage(max(1, $page));
-        /** @psalm-suppress UndefinedDocblockClass */
         $filter->setLimit($limit);
 
         try {
-            /** @psalm-suppress MixedArgument */
             $collection = $this->client->catalogElements($catalogId)->get($filter);
         } catch (AmoCRMApiNoContentException) {
             return new AmoPage([], false);
@@ -251,7 +238,6 @@ final class AmoSdkReadApi implements AmoReadApiInterface
         }
 
         try {
-            /** @psalm-suppress MixedAssignment */
             $response = $this->client->getRequest()->get(
                 'api/v4/' . $entityType . '/' . $entityId . '/links',
             );
@@ -259,7 +245,6 @@ final class AmoSdkReadApi implements AmoReadApiInterface
             return [];
         }
 
-        /** @psalm-suppress MixedArrayAccess */
         $rawLinks = $response['_embedded']['links'] ?? [];
         if (!is_array($rawLinks)) {
             return [];
@@ -294,7 +279,6 @@ final class AmoSdkReadApi implements AmoReadApiInterface
         }
 
         try {
-            /** @psalm-suppress MixedMethodCall */
             $collection = $this->client->notes($entityType)->getByParentId($parentId);
         } catch (AmoCRMApiNoContentException) {
             return [];

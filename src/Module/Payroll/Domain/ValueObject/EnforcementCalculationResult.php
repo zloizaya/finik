@@ -8,8 +8,6 @@ use InvalidArgumentException;
 
 /**
  * Результат расчёта удержаний по исполнительным документам.
- *
- * @psalm-immutable
  */
 final readonly class EnforcementCalculationResult
 {

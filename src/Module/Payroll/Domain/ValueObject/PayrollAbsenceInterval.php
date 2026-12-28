@@ -26,8 +26,6 @@ use DateTimeImmutable;
 
 /**
  * Отсутствие сотрудника, полученное через опциональный провайдер модуля Absence.
- *
- * @psalm-immutable
  */
 final readonly class PayrollAbsenceInterval
 {

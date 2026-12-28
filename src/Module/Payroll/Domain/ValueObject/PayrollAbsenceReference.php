@@ -8,8 +8,6 @@ use DateTimeImmutable;
 
 /**
  * Снимок отсутствия для проверки/автозаполнения отпуска.
- *
- * @psalm-immutable
  */
 final readonly class PayrollAbsenceReference
 {

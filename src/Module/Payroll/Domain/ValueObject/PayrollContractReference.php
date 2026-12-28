@@ -8,8 +8,6 @@ use DateTimeImmutable;
 
 /**
  * Снимок трудового договора для расчёта при увольнении.
- *
- * @psalm-immutable
  */
 final readonly class PayrollContractReference
 {

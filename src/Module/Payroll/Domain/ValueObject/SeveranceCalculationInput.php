@@ -9,8 +9,6 @@ use App\Module\Payroll\Domain\Entity\EmployeePayrollProfile;
 
 /**
  * Вход расчёта при увольнении.
- *
- * @psalm-immutable
  */
 final readonly class SeveranceCalculationInput
 {

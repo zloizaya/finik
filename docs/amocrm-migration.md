@@ -174,7 +174,7 @@ make yii crm:amocrm:verify
 make yii crm:amocrm:verify-links --limit=20
 make test -- Api AmoConnectionCest   # предварительно остановить app/frontend
 make test -- Api CrmUserMappingCest
-make psalm && make phpstan
+make phpstan
 ```
 
 Перед продуктивным запуском сделайте резервную копию БД и сначала прогоните

@@ -76,7 +76,7 @@ Finik — это open-source платформа для контроля дене
 | Бэкенд: RBAC | yiisoft/rbac + yiisoft/rbac-cycle-db |
 | Бэкенд: миграции | cycle/migrations |
 | Бэкенд: тесты | Codeception (functional API) |
-| Бэкенд: стат. анализ | Psalm (level 1), PHPStan (level 6) |
+| Бэкенд: стат. анализ | PHPStan (level 6) |
 | Фронтенд: фреймворк | Next.js 16 (App Router), React 19, TypeScript (strict) |
 | Фронтенд: UI | Gravity UI (`@gravity-ui/uikit/navigation/charts/…`) |
 | Фронтенд: данные | TanStack Query 5, Zustand, React Hook Form + Zod |
@@ -190,7 +190,7 @@ bun run dev          # http://localhost:3000 (требуется бэкенд н
 | `make yii db:seed` | Засеять демо-данные: категории, контрагенты, договоры, счета, сделки, типы задач и пользовательские поля (идемпотентно) |
 | `make yii currency:seed [from] [to] [--step=7]` | Импортировать курсы ЦБ РФ за диапазон (по умолчанию — 6 месяцев с шагом неделя) |
 | `make yii currency:rates:clear` | Удалить все курсы валют |
-| `make psalm` | Статический анализ |
+| `make phpstan` | Статический анализ (PHPStan, level 6) |
 | `make test` | Функциональные тесты Codeception |
 | `make coverage` | Покрытие кода (Xdebug, Unit-сьют) → HTML-отчёт `tests/_output/coverage/` |
 | `make test-frontend` | Фронтенд: юнит-тесты Vitest + Testing Library (сервис `frontend-test`, node) |
@@ -326,7 +326,7 @@ frontend/                   # фронтенд (Next.js, в том же git-ре
 make test -- Api
 
 # Статический анализ
-make psalm
+make phpstan
 
 # Фронтенд: линтер и проверка типов
 cd frontend && bun run lint && bunx tsc --noEmit

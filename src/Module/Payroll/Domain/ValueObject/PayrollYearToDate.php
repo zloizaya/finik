@@ -25,8 +25,6 @@ namespace App\Module\Payroll\Domain\ValueObject;
 /**
  * Накопленные показатели прошлых неаннулированных начислений сотрудника
  * в календарном году (для прогрессивного НДФЛ и предела базы взносов).
- *
- * @psalm-immutable
  */
 final readonly class PayrollYearToDate
 {

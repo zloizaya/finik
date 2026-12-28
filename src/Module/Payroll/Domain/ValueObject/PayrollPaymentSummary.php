@@ -24,8 +24,6 @@ namespace App\Module\Payroll\Domain\ValueObject;
 
 /**
  * Строка итога расчёта начислений.
- *
- * @psalm-immutable
  */
 final readonly class PayrollPaymentSummary
 {
