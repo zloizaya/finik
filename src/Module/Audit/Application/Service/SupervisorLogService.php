@@ -50,7 +50,7 @@ final readonly class SupervisorLogService implements SupervisorLogServiceInterfa
     public function processes(): array
     {
         try {
-            $raw = $this->rpc->call('getAllProcessInfo');
+            $raw = $this->rpc->call('supervisor.getAllProcessInfo');
         } catch (SupervisorLogException $exception) {
             throw $exception;
         } catch (Throwable $exception) {
@@ -91,7 +91,7 @@ final readonly class SupervisorLogService implements SupervisorLogServiceInterfa
         if ($tail !== null) {
             $tail = max(1, $tail);
             try {
-                $raw = $this->readRpcLogTail('readLog', [], $tail);
+                $raw = $this->readRpcLogTail('supervisor.readLog', [], $tail);
                 $normalized = $this->normalizeTail($raw['content'], $tail, $raw['clipped']);
                 $content = $normalized['content'];
                 $start = max(0, strlen($raw['content']) - strlen($content));
@@ -116,7 +116,7 @@ final readonly class SupervisorLogService implements SupervisorLogServiceInterfa
         }
 
         try {
-            $content = $this->rpc->call('readLog', [$offset, $length]);
+            $content = $this->rpc->call('supervisor.readLog', [$offset, $length]);
             $content = is_string($content) ? $content : '';
             $hasMore = strlen($content) >= $length;
             $total = $offset + strlen($content) + ($hasMore ? 1 : 0);
@@ -168,8 +168,8 @@ final readonly class SupervisorLogService implements SupervisorLogServiceInterfa
 
         $offset = max(0, $offset);
         $length = min(max(1, $length), self::MAX_LENGTH);
-        $method = $stream === 'stdout' ? 'readProcessStdoutLog' : 'readProcessStderrLog';
-        $tailMethod = $stream === 'stdout' ? 'tailProcessStdoutLog' : 'tailProcessStderrLog';
+        $method = $stream === 'stdout' ? 'supervisor.readProcessStdoutLog' : 'supervisor.readProcessStderrLog';
+        $tailMethod = $stream === 'stdout' ? 'supervisor.tailProcessStdoutLog' : 'supervisor.tailProcessStderrLog';
 
         if ($tail !== null) {
             $tail = max(1, $tail);
@@ -237,7 +237,7 @@ final readonly class SupervisorLogService implements SupervisorLogServiceInterfa
     private function findProcess(string $name): ?array
     {
         try {
-            $raw = $this->rpc->call('getAllProcessInfo');
+            $raw = $this->rpc->call('supervisor.getAllProcessInfo');
         } catch (Throwable) {
             return null;
         }
@@ -287,7 +287,7 @@ final readonly class SupervisorLogService implements SupervisorLogServiceInterfa
         $total = 0;
 
         if ($isProcess) {
-            $tailMethod = $method === 'readProcessStdoutLog' ? 'tailProcessStdoutLog' : 'tailProcessStderrLog';
+            $tailMethod = $method === 'supervisor.readProcessStdoutLog' ? 'supervisor.tailProcessStdoutLog' : 'supervisor.tailProcessStderrLog';
             try {
                 $info = $this->rpc->call($tailMethod, [$params[0], 0, 0]);
                 if (is_array($info) && isset($info[1])) {
