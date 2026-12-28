@@ -9,4 +9,5 @@ return array (
   2 => 'modules/backend/imbox/migrations',
   3 => 'modules/backend/salebot/migrations',
   4 => 'modules/backend/uis/migrations',
+  5 => 'modules/backend/wazzup/migrations',
 );

@@ -14,6 +14,7 @@
         "@finik/feature-imbox": "workspace:*",
         "@finik/feature-salebot": "workspace:*",
         "@finik/feature-uis": "workspace:*",
+        "@finik/feature-wazzup": "workspace:*",
         "@gravity-ui/charts": "^1.59.1",
         "@gravity-ui/date-components": "^4.1.0",
         "@gravity-ui/date-utils": "^2.7.2",
@@ -120,6 +121,17 @@
     },
     "packages/feature-uis": {
       "name": "@finik/feature-uis",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "@gravity-ui/icons": "^2.22.0",
+        "@gravity-ui/uikit": "^7.49.0",
+        "@tanstack/react-query": "^5.103.2",
+        "react": "^19.3.0",
+        "react-dom": "^19.3.0",
+      },
+    },
+    "packages/feature-wazzup": {
+      "name": "@finik/feature-wazzup",
       "version": "0.1.0",
       "peerDependencies": {
         "@gravity-ui/icons": "^2.22.0",
@@ -277,6 +289,8 @@
     "@finik/feature-salebot": ["@finik/feature-salebot@workspace:packages/feature-salebot"],
 
     "@finik/feature-uis": ["@finik/feature-uis@workspace:packages/feature-uis"],
+
+    "@finik/feature-wazzup": ["@finik/feature-wazzup@workspace:packages/feature-wazzup"],
 
     "@floating-ui/core": ["@floating-ui/core@1.8.0", "", { "dependencies": { "@floating-ui/utils": "^0.2.12" } }, "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="],
 

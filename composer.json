@@ -44,6 +44,7 @@
         "finik/module-imbox": "^0.1",
         "finik/module-salebot": "^0.1",
         "finik/module-uis": "^0.1",
+        "finik/module-wazzup": "^0.1",
         "guzzlehttp/psr7": "^2.13",
         "httpsoft/http-message": "^1.1.6",
         "mpdf/mpdf": "^8.2",
@@ -187,6 +188,13 @@
         "finik-module-uis": {
             "type": "path",
             "url": "modules/backend/uis",
+            "options": {
+                "symlink": true
+            }
+        },
+        "finik-module-wazzup": {
+            "type": "path",
+            "url": "modules/backend/wazzup",
             "options": {
                 "symlink": true
             }

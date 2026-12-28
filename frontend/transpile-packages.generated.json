@@ -3,5 +3,6 @@
     "@finik/feature-crm",
     "@finik/feature-imbox",
     "@finik/feature-salebot",
-    "@finik/feature-uis"
+    "@finik/feature-uis",
+    "@finik/feature-wazzup"
 ]

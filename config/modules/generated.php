@@ -255,4 +255,53 @@ return array (
       'frontendPath' => 'packages/feature-uis',
     ),
   ),
+  'wazzup' =>
+  array (
+    'key' => 'wazzup',
+    'title' => 'Wazzup',
+    'description' => 'Интеграция Wazzup24: входящие и исходящие сообщения в Imbox.',
+    'group' => 'Коммуникации',
+    'core' => false,
+    'backendModules' =>
+    array (
+      0 => 'Wazzup',
+    ),
+    'frontendFeatures' =>
+    array (
+      0 => 'wazzup',
+    ),
+    'routePrefixes' =>
+    array (
+      0 => 'wazzup',
+    ),
+    'routeNames' =>
+    array (
+    ),
+    'sections' =>
+    array (
+      0 => 'settings',
+    ),
+    'softDeps' =>
+    array (
+      0 => 'counterparty',
+      1 => 'contact',
+      2 => 'deal',
+      3 => 'imbox',
+    ),
+    'hardDeps' =>
+    array (
+    ),
+    'package' =>
+    array (
+      'name' => 'finik/module-wazzup',
+      'version' => '0.1.0',
+      'ref' => '',
+      'frontendPackage' => '@finik/feature-wazzup',
+      'slots' =>
+      array (
+      ),
+      'migrations' => 'modules/backend/wazzup/migrations',
+      'frontendPath' => 'packages/feature-wazzup',
+    ),
+  ),
 );

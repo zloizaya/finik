@@ -209,6 +209,16 @@ class ImboxMessage
         return $this->updatedAt;
     }
 
+    public function changeDeliveryStatus(string $status): void
+    {
+        $status = trim($status);
+        if ($status === '' || $this->deliveryStatus === $status) {
+            return;
+        }
+        $this->deliveryStatus = $status;
+        $this->touch();
+    }
+
     public function markRead(): void
     {
         if ($this->readAt !== null) {

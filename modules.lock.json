@@ -30,6 +30,12 @@
             "version": "0.1.0",
             "ref": "",
             "hash": "6af96946001b0df9ecee518759605bffbe05cb7ddac2ea6588f0041d129281ae"
+        },
+        "wazzup": {
+            "package": "finik/module-wazzup",
+            "version": "0.1.0",
+            "ref": "",
+            "hash": "98ddd52134120ac6d1c85f89ace4816b9b5dcb49feeb99049cb886fb53ba0a90"
         }
     }
 }

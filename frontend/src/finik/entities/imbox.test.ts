@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { imboxMessageFromApi } from './imbox';
+import { imboxConversationFromApi, imboxMessageFromApi } from './imbox';
 
 describe('imboxMessageFromApi', () => {
   it('maps downloaded and pending attachments', () => {
@@ -82,5 +82,21 @@ describe('imboxMessageFromApi', () => {
     });
 
     expect(message.attachments).toEqual([]);
+  });
+
+  it('maps Wazzup chat metadata and reply flag', () => {
+    const conversation = imboxConversationFromApi({
+      id: 5,
+      provider: 'wazzup',
+      channel: 'whatsapp',
+      externalConversationId: 'ch:chat',
+      chatId: 'chat',
+      chatType: 'whatsapp',
+      canReply: true,
+    });
+
+    expect(conversation.chatId).toBe('chat');
+    expect(conversation.chatType).toBe('whatsapp');
+    expect(conversation.canReply).toBe(true);
   });
 });
