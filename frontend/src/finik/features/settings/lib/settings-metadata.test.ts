@@ -36,6 +36,7 @@ describe('settings metadata', () => {
     );
     expect(formatSettingValue(setting('dividend.safe_ratio', '0.5'))).toBe('50%');
     expect(formatSettingValue(setting('vat.rate', 22, 'int'))).toBe('22%');
+    expect(formatSettingValue(setting('vat.rate', 0, 'int'))).toBe('0%');
     expect(
       formatSettingValue(setting('purchase.approval_threshold', 100000000, 'int')).replace(
         /\u00a0/g,
@@ -54,6 +55,17 @@ describe('settings metadata', () => {
         },
       ]),
     ).toBe('RUB — Российский рубль');
+  });
+
+
+  it('allows zero VAT rate and rejects negative/empty values', () => {
+    const meta = resolveSettingMetadata(setting('vat.rate', 22, 'int'));
+    expect(meta.min).toBe(0);
+    expect(makeInitialDraft(setting('vat.rate', 0, 'int'))).toEqual({ control: 'percent', value: 0 });
+    expect(validateSettingDraft(meta, { control: 'percent', value: 0 })).toBeNull();
+    expect(serializeSettingDraft(meta, { control: 'percent', value: 0 })).toBe(0);
+    expect(validateSettingDraft(meta, { control: 'percent', value: -1 })).not.toBeNull();
+    expect(validateSettingDraft(meta, { control: 'percent', value: null })).not.toBeNull();
   });
 
   it('prepares drafts, validates them and serializes payloads', () => {

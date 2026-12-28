@@ -96,9 +96,12 @@ final readonly class SettingsCest
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
 
-        $I->sendPATCH('/settings/vat.rate', ['value' => 0]);
+        $I->sendPATCH('/settings/vat.rate', ['value' => -1]);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
         $I->seeResponseContainsJson(['status' => 'failed']);
+
+        $I->sendPATCH('/settings/vat.rate', ['value' => 101]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
 
         $I->sendPATCH('/settings/vat.rate', ['value' => 'abc']);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
@@ -111,6 +114,27 @@ final readonly class SettingsCest
 
         $I->sendPATCH('/settings/vat.rate', ['value' => []]);
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+    }
+
+    public function updateVatRateZeroIsStoredAndReturnedAsZero(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendPATCH('/settings/vat.rate', ['value' => 0]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['key' => 'vat.rate', 'value' => 0]]);
+
+        $I->sendGET('/settings/vat.rate');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['key' => 'vat.rate', 'value' => 0]]);
+
+        $I->sendGET('/settings');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [['key' => 'vat.rate', 'value' => 0]]]);
+
+        $I->sendDELETE('/settings/vat.rate');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['key' => 'vat.rate', 'value' => 22]]);
     }
 
     public function updateIntegersAsNumbers(ApiTester $I): void

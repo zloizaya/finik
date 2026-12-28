@@ -6,6 +6,7 @@
 
 export { TaxObligationsTable } from './tax-obligations-table';
 export type { TaxObligationsTableProps } from './tax-obligations-table';
+export { TaxProfilesTab } from './tax-profiles-tab';
 export { TaxRulesTable } from './tax-rules-table';
 export type { TaxRulesTableProps } from './tax-rules-table';
 export { taxKindLabel, taxPeriodicityLabel, taxRegimeLabel } from './tax-labels';

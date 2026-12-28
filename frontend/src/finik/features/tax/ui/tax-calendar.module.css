@@ -305,3 +305,53 @@
     padding: var(--g-spacing-3) var(--g-spacing-4);
   }
 }
+
+.emptyActions,
+.issueActions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.rulesToolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: var(--g-spacing-3);
+}
+
+.issueCallout {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-warning);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-warning-light);
+}
+
+.issueText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+}
+
+.issueActions {
+  justify-content: flex-start;
+}
+
+@media (max-width: 767px) {
+  .issueCallout {
+    padding: var(--g-spacing-3);
+  }
+
+  .issueActions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .issueActions button {
+    width: 100%;
+  }
+}

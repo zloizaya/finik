@@ -43,6 +43,14 @@ final class CycleTaxCalendarRuleRepository extends AbstractCycleRepository imple
         return $items;
     }
 
+    public function existsByProfileId(int $profileId): bool
+    {
+        return $this->repository()->select()
+            ->where('profile_id', $profileId)
+            ->limit(1)
+            ->fetchOne() instanceof TaxCalendarRule;
+    }
+
     public function save(TaxCalendarRule $rule): void
     {
         $this->persist($rule);

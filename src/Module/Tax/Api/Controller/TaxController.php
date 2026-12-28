@@ -223,6 +223,11 @@ final readonly class TaxController
             'region' => $p->getRegion(),
             'legalEntityId' => $p->getLegalEntityId(),
             'isActive' => $p->isActive(),
+            'name' => $p->getName(),
+            'periodStart' => $p->getPeriodStart()?->format('Y-m-d'),
+            'periodEnd' => $p->getPeriodEnd()?->format('Y-m-d'),
+            'archivedAt' => $p->getArchivedAt()?->format(DATE_ATOM),
+            'note' => $p->getNote(),
             'createdAt' => $p->getCreatedAt()->format('c'),
         ];
     }

@@ -1302,6 +1302,7 @@ return [
     App\Module\Tax\Domain\Repository\TaxCalendarRuleRepositoryInterface::class => App\Module\Tax\Infrastructure\Repository\CycleTaxCalendarRuleRepository::class,
     App\Module\Tax\Domain\Service\TaxCalendarServiceInterface::class => App\Module\Tax\Application\Service\TaxCalendarService::class,
     App\Module\Tax\Application\Service\TaxServiceInterface::class => App\Module\Tax\Application\Service\TaxService::class,
+    App\Module\Tax\Domain\Service\TaxProfileServiceInterface::class => App\Module\Tax\Application\Service\TaxProfileService::class,
 
     // Approval
     App\Module\Approval\Domain\Repository\ApprovalRequestRepositoryInterface::class => App\Module\Approval\Infrastructure\Repository\CycleApprovalRequestRepository::class,
