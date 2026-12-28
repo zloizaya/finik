@@ -30,6 +30,13 @@ use App\Module\Imbox\Domain\Entity\ImboxConversation;
 use App\Module\Imbox\Domain\Enum\ConversationStatus;
 use App\Module\Imbox\Domain\Enum\ImboxChannel;
 use App\Module\Imbox\Domain\Enum\ImboxProvider;
+use App\Module\Settings\Domain\Repository\SettingRepositoryInterface;
+
+use function getenv;
+use function is_array;
+use function is_scalar;
+use function is_string;
+use function trim;
 
 /**
  * @implements PresenterInterface<ImboxConversation>
@@ -49,6 +56,7 @@ final class ImboxConversationPresenter implements PresenterInterface
         private readonly DealRepositoryInterface $deals,
         private readonly ContactRepositoryInterface $contacts,
         private readonly CounterpartyRepositoryInterface $counterparties,
+        private readonly SettingRepositoryInterface $settings,
     ) {
     }
 
@@ -64,6 +72,13 @@ final class ImboxConversationPresenter implements PresenterInterface
         $counterpartyId = $value->getCounterpartyId();
         $contactId = $value->getContactId();
         $dealId = $value->getDealId();
+        $rawData = $value->getRawData();
+        $chatId = is_array($rawData) && isset($rawData['chatId']) && is_scalar($rawData['chatId'])
+            ? (string) $rawData['chatId']
+            : null;
+        $chatType = is_array($rawData) && isset($rawData['chatType']) && is_scalar($rawData['chatType'])
+            ? (string) $rawData['chatType']
+            : null;
 
         return [
             'id' => $value->getId(),
@@ -72,6 +87,8 @@ final class ImboxConversationPresenter implements PresenterInterface
             'channel' => $channel->value,
             'channelLabel' => $channel->label(),
             'externalConversationId' => $value->getExternalConversationId(),
+            'chatId' => $chatId,
+            'chatType' => $chatType,
             'status' => $status->value,
             'statusLabel' => $status->label(),
             'subject' => $value->getSubject(),
@@ -86,10 +103,24 @@ final class ImboxConversationPresenter implements PresenterInterface
             'dealId' => $dealId,
             'dealTitle' => $dealId === null ? null : $this->dealTitle($dealId),
             'responsibleUserId' => $value->getResponsibleUserId(),
-            'canReply' => false,
+            'canReply' => $this->canReply($value),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];
+    }
+
+    private function canReply(ImboxConversation $conversation): bool
+    {
+        if ($conversation->getProvider() !== ImboxProvider::WAZZUP) {
+            return false;
+        }
+        $raw = $this->settings->findByKey('wazzup.api_key')?->getValue();
+        if ($raw !== null && trim($raw) !== '') {
+            return true;
+        }
+        $env = getenv('WAZZUP_API_KEY');
+
+        return is_string($env) && trim($env) !== '';
     }
 
     private function dealTitle(int $id): ?string

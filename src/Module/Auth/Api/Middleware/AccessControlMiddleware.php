@@ -72,6 +72,7 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
         // (проверку делает SalebotWebhookController).
         'salebot/webhook',
         'uis/webhook',
+        'wazzup/webhook',
     ];
 
     /**
@@ -113,6 +114,7 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
      */
     private const ROUTE_PERMISSION_OVERRIDES = [
         'payroll-calendar/source-preview' => 'payroll-calendar/sync',
+        'wazzup/message' => 'imbox/conversation/status',
     ];
 
     private const OBJECT_ROUTES = [

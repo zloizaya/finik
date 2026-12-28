@@ -32,6 +32,8 @@ export interface ImboxConversation {
   channel: ImboxChannel;
   channelLabel: string;
   externalConversationId: string;
+  chatId: string | null;
+  chatType: string | null;
   status: ImboxConversationStatus;
   statusLabel: string;
   subject: string;
@@ -168,6 +170,8 @@ export function imboxConversationFromApi(raw: Record<string, unknown>): ImboxCon
     channel: String(raw.channel ?? 'other') as ImboxChannel,
     channelLabel: String(raw.channelLabel ?? ''),
     externalConversationId: String(raw.externalConversationId ?? ''),
+    chatId: nullableString(raw.chatId),
+    chatType: nullableString(raw.chatType),
     status: String(raw.status ?? 'open') as ImboxConversationStatus,
     statusLabel: String(raw.statusLabel ?? ''),
     subject: String(raw.subject ?? ''),

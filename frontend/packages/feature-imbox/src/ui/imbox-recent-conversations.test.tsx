@@ -25,6 +25,8 @@ const CONVERSATION: ImboxConversation = {
   channel: 'telegram',
   channelLabel: 'Telegram',
   externalConversationId: 'chat-42',
+  chatId: null,
+  chatType: null,
   status: 'open',
   statusLabel: 'Открыт',
   subject: 'Вопрос по счёту',

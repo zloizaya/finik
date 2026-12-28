@@ -123,6 +123,7 @@ export type SettingsTab =
   | 'salebot'
   | 'bizon365'
   | 'uis'
+  | 'wazzup'
   | 'currency'
   | 'templates'
   | 'security';
@@ -141,6 +142,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   'salebot',
   'bizon365',
   'uis',
+  'wazzup',
   'currency',
   'templates',
   'security',
@@ -157,6 +159,7 @@ const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
   salebot: 'salebot',
   bizon365: 'bizon365',
   uis: 'uis',
+  wazzup: 'wazzup',
   templates: 'document-template',
 };
 
@@ -174,6 +177,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   salebot: 'Salebot',
   bizon365: 'Bizon365',
   uis: 'UIS Телефония',
+  wazzup: 'Wazzup',
   currency: 'Валюты',
   templates: 'Шаблоны документов',
   security: 'Безопасность',
@@ -308,6 +312,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
       )}
       {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
+      {currentTab === 'wazzup' && <ModuleSlot module="wazzup" exportName="WazzupSettingsTab" />}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}
       {currentTab === 'security' && <SecuritySettingsTab />}

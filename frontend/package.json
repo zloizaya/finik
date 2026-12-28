@@ -27,6 +27,7 @@
     "@finik/feature-imbox": "workspace:*",
     "@finik/feature-salebot": "workspace:*",
     "@finik/feature-uis": "workspace:*",
+    "@finik/feature-wazzup": "workspace:*",
     "@gravity-ui/charts": "^1.59.1",
     "@gravity-ui/date-components": "^4.1.0",
     "@gravity-ui/date-utils": "^2.7.2",
