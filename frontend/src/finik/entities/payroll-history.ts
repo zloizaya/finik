@@ -21,8 +21,11 @@ export interface PayrollHistoryEmployee {
 export interface PayrollHistoryTotals {
   currency: string;
   accrued: Kopecks;
+  grossAccrued: Kopecks;
   paid: Kopecks;
+  grossPaid: Kopecks;
   remaining: Kopecks;
+  grossRemaining: Kopecks;
 }
 
 export interface PayrollHistoryItem {
@@ -30,6 +33,9 @@ export interface PayrollHistoryItem {
   date: string;
   type: PayrollHistoryItemType;
   amount: Kopecks;
+  grossAmount: Kopecks;
+  grossPaidAmount: Kopecks;
+  grossRemainingAmount: Kopecks;
   currency: string;
   status: string;
   sourceType: PayrollPayoutSourceType;
@@ -57,6 +63,9 @@ interface RawPayrollHistoryItem {
   date?: string;
   type?: string;
   amount?: number;
+  grossAmount?: number;
+  grossPaidAmount?: number;
+  grossRemainingAmount?: number;
   currency?: string;
   status?: string;
   sourceType?: string;
@@ -82,7 +91,7 @@ interface RawPayrollHistory {
     currency?: string;
     accrued?: number;
     paid?: number;
-    remaining?: number;
+    remaining?: number; grossAccrued?: number; grossPaid?: number; grossRemaining?: number;
   }>;
   items?: RawPayrollHistoryItem[];
   total?: number;
@@ -105,14 +114,20 @@ export function payrollEmployeeHistoryFromApi(raw: RawPayrollHistory): PayrollEm
     totalsByCurrency: (raw.totalsByCurrency ?? []).map((total) => ({
       currency: total.currency ?? 'RUB',
       accrued: asKopecks(Number(total.accrued ?? 0)),
+      grossAccrued: asKopecks(Number(total.grossAccrued ?? total.accrued ?? 0)),
       paid: asKopecks(Number(total.paid ?? 0)),
+      grossPaid: asKopecks(Number(total.grossPaid ?? total.paid ?? 0)),
       remaining: asKopecks(Number(total.remaining ?? 0)),
+      grossRemaining: asKopecks(Number(total.grossRemaining ?? total.remaining ?? 0)),
     })),
     items: (raw.items ?? []).map((item) => ({
       id: String(item.id ?? ''),
       date: item.date ?? '',
       type: item.type === 'payment' ? 'payment' : 'accrual',
       amount: asKopecks(Number(item.amount ?? 0)),
+      grossAmount: asKopecks(Number(item.grossAmount ?? item.amount ?? 0)),
+      grossPaidAmount: asKopecks(Number(item.grossPaidAmount ?? (item.type === 'payment' ? item.amount ?? 0 : 0))),
+      grossRemainingAmount: asKopecks(Number(item.grossRemainingAmount ?? (item.type === 'payment' ? 0 : item.amount ?? 0))),
       currency: item.currency ?? employee.currency ?? 'RUB',
       status: item.status ?? '',
       sourceType: (item.sourceType ?? 'payroll') as PayrollPayoutSourceType,

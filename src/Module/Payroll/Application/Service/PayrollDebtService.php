@@ -22,7 +22,6 @@ use App\Module\Payroll\Domain\Service\PayrollDebtServiceInterface;
 use DateTimeImmutable;
 
 use function array_filter;
-use function array_map;
 use function array_values;
 use function ceil;
 use function max;
@@ -48,6 +47,7 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         ?int $employeeId = null,
         ?int $departmentId = null,
         ?string $currency = null,
+        string $display = 'net',
     ): array {
         $payouts = $this->payouts->findAll();
         $payoutsBySource = [];
@@ -102,10 +102,16 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
                 'accrued' => 0,
                 'paid' => 0,
                 'remaining' => 0,
+                'grossAccrued' => 0,
+                'grossPaid' => 0,
+                'grossRemaining' => 0,
             ];
             $totals[$code]['accrued'] += $item['accruedAmount'];
             $totals[$code]['paid'] += $item['paidAmount'];
             $totals[$code]['remaining'] += $item['remainingAmount'];
+            $totals[$code]['grossAccrued'] += $item['grossAmount'];
+            $totals[$code]['grossPaid'] += $item['grossPaidAmount'];
+            $totals[$code]['grossRemaining'] += $item['grossRemainingAmount'];
         }
         ksort($totals);
 
@@ -129,15 +135,17 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         string $order = 'asc',
         int $page = 1,
         int $perPage = 50,
+        string $display = 'net',
     ): array {
         $report = $this->report($from, $to, $employeeId, $departmentId, $currency);
         $items = $this->aggregateEmployees($report['items'], $status, $search);
-        usort($items, static function (array $left, array $right) use ($sort, $order): int {
+        usort($items, static function (array $left, array $right) use ($sort, $order, $display): int {
+            $isGross = $display === 'gross';
             $result = match ($sort) {
                 'documents' => $left['documentsCount'] <=> $right['documentsCount'],
-                'accrued' => $left['accruedAmount'] <=> $right['accruedAmount'],
-                'paid' => $left['paidAmount'] <=> $right['paidAmount'],
-                'remaining' => $left['remainingAmount'] <=> $right['remainingAmount'],
+                'accrued' => $isGross ? ($left['grossAccruedAmount'] <=> $right['grossAccruedAmount']) : ($left['accruedAmount'] <=> $right['accruedAmount']),
+                'paid' => $isGross ? ($left['grossPaidAmount'] <=> $right['grossPaidAmount']) : ($left['paidAmount'] <=> $right['paidAmount']),
+                'remaining' => $isGross ? ($left['grossRemainingAmount'] <=> $right['grossRemainingAmount']) : ($left['remainingAmount'] <=> $right['remainingAmount']),
                 'lastPayment' => ($left['lastPaidAt'] ?? '') <=> ($right['lastPaidAt'] ?? ''),
                 default => strcasecmp((string) $left['employeeName'], (string) $right['employeeName']),
             };
@@ -148,10 +156,13 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         $documentsTotal = 0;
         foreach ($items as $item) {
             $cur = (string) $item['currency'];
-            $totals[$cur] ??= ['currency' => $cur, 'accrued' => 0, 'paid' => 0, 'remaining' => 0, 'employeesCount' => 0, 'documentsCount' => 0];
+            $totals[$cur] ??= ['currency' => $cur, 'accrued' => 0, 'paid' => 0, 'remaining' => 0, 'grossAccrued' => 0, 'grossPaid' => 0, 'grossRemaining' => 0, 'employeesCount' => 0, 'documentsCount' => 0];
             $totals[$cur]['accrued'] += (int) $item['accruedAmount'];
             $totals[$cur]['paid'] += (int) $item['paidAmount'];
             $totals[$cur]['remaining'] += (int) $item['remainingAmount'];
+            $totals[$cur]['grossAccrued'] += (int) $item['grossAccruedAmount'];
+            $totals[$cur]['grossPaid'] += (int) $item['grossPaidAmount'];
+            $totals[$cur]['grossRemaining'] += (int) $item['grossRemainingAmount'];
             $totals[$cur]['employeesCount']++;
             $totals[$cur]['documentsCount'] += (int) $item['documentsCount'];
             $documentsTotal += (int) $item['documentsCount'];
@@ -181,13 +192,14 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         ?DateTimeImmutable $to = null,
         ?string $currency = null,
         ?string $status = null,
+        string $display = 'net',
     ): array {
         $employee = $this->employees?->findById($employeeId);
         if ($this->employees !== null && $employee === null) {
             throw EmployeeNotFoundException::forId($employeeId);
         }
 
-        $report = $this->report($from, $to, $employeeId, null, $currency);
+        $report = $this->report($from, $to, $employeeId, null, $currency, $display);
         $documents = $report['items'];
         $today = (new DateTimeImmutable('today'))->format('Y-m-d');
         $filteredDocuments = array_values(array_filter($documents, static function (array $doc) use ($status, $today): bool {
@@ -280,6 +292,9 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
                 'accruedAmount' => $summary['accruedAmount'],
                 'paidAmount' => $summary['paidAmount'],
                 'remainingAmount' => $summary['remainingAmount'],
+                'grossAccruedAmount' => $summary['grossAccruedAmount'],
+                'grossPaidAmount' => $summary['grossPaidAmount'],
+                'grossRemainingAmount' => $summary['grossRemainingAmount'],
                 'lastPaidAt' => $summary['lastPaidAt'],
                 'lastPaymentAmount' => $summary['lastPaymentAmount'],
                 'hasOverdue' => $summary['hasOverdue'],
@@ -292,13 +307,16 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
 
     /**
      * @param list<array<string, mixed>> $documents
-     * @return array{accruedAmount:int, paidAmount:int, remainingAmount:int, documentsCount:int, lastPaidAt:?string, lastPaymentAmount:int, hasOverdue:bool, hasPartial:bool, status:string}
+     * @return array{accruedAmount:int, paidAmount:int, remainingAmount:int, grossAccruedAmount:int, grossPaidAmount:int, grossRemainingAmount:int, documentsCount:int, lastPaidAt:?string, lastPaymentAmount:int, hasOverdue:bool, hasPartial:bool, status:string}
      */
     private function summarizeEmployee(array $documents, string $today): array
     {
         $accrued = 0;
         $paid = 0;
         $remaining = 0;
+        $grossAccrued = 0;
+        $grossPaid = 0;
+        $grossRemaining = 0;
         $hasOverdue = false;
         $hasPartial = false;
         $lastPaidAt = null;
@@ -309,6 +327,9 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
             $accrued += (int) $doc['accruedAmount'];
             $paid += $docPaid;
             $remaining += $docRemaining;
+            $grossAccrued += (int) $doc['grossAmount'];
+            $grossPaid += (int) $doc['grossPaidAmount'];
+            $grossRemaining += (int) $doc['grossRemainingAmount'];
             if ($docRemaining > 0 && $docPaid > 0) {
                 $hasPartial = true;
             }
@@ -331,6 +352,9 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
             'accruedAmount' => $accrued,
             'paidAmount' => $paid,
             'remainingAmount' => $remaining,
+            'grossAccruedAmount' => $grossAccrued,
+            'grossPaidAmount' => $grossPaid,
+            'grossRemainingAmount' => $grossRemaining,
             'documentsCount' => count($documents),
             'lastPaidAt' => $lastPaidAt,
             'lastPaymentAmount' => $lastPaymentAmount,
@@ -530,6 +554,9 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
         array $payouts,
     ): array {
         $employee = $source->getEmployee();
+        $gross = $source->getGrossAmount();
+        $payable = $source->getPayableAmount();
+        $grossParts = $this->grossBreakdown($gross, $payable, $paidAmount, $remainingAmount);
         $rows = [];
         $lastPaidAt = null;
         foreach ($payouts as $payout) {
@@ -558,11 +585,32 @@ final readonly class PayrollDebtService implements PayrollDebtServiceInterface
             'documentDate' => $documentDate,
             'periodStart' => $periodStart,
             'periodEnd' => $periodEnd,
-            'accruedAmount' => $source->getPayableAmount(),
+            'accruedAmount' => $payable,
+            'grossAmount' => $gross,
+            'grossPaidAmount' => $grossParts['grossPaidAmount'],
+            'grossRemainingAmount' => $grossParts['grossRemainingAmount'],
             'paidAmount' => $paidAmount,
             'remainingAmount' => $remainingAmount,
             'lastPaidAt' => $lastPaidAt,
             'payouts' => $rows,
+        ];
+    }
+
+    /**
+     * @return array{grossPaidAmount:int,grossRemainingAmount:int}
+     */
+    private function grossBreakdown(int $gross, int $payable, int $paid, int $remaining): array
+    {
+        $grossRemaining = $remaining <= 0
+            ? 0
+            : (($payable <= 0 || $remaining >= $payable)
+                ? $gross
+                : intdiv($gross * $remaining + intdiv($payable, 2), $payable));
+        $grossPaid = $paid <= 0 ? 0 : max(0, $gross - $grossRemaining);
+
+        return [
+            'grossPaidAmount' => $grossPaid,
+            'grossRemainingAmount' => $grossRemaining,
         ];
     }
 

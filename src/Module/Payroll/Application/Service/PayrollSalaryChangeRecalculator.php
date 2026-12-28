@@ -43,10 +43,9 @@ final readonly class PayrollSalaryChangeRecalculator implements PayrollSalaryCha
         private PayrollPolicyRepositoryInterface $policies,
         private EnforcementServiceInterface $enforcement,
         private NdflReportServiceInterface $ndfl,
-    ) {
-    }
+    ) {}
 
-    public function recalculateCalculatedForEmployee(int $employeeId): int
+    public function recalculateCalculatedForEmployee(int $employeeId, string $reason = 'salary_changed'): int
     {
         $payments = $this->paymentRepository->findAll(
             $employeeId,
@@ -54,7 +53,7 @@ final readonly class PayrollSalaryChangeRecalculator implements PayrollSalaryCha
         );
         $count = 0;
         foreach ($payments as $payment) {
-            if ($this->recalculatePayment($payment)) {
+            if ($this->recalculatePayment($payment, $reason)) {
                 $count++;
             }
         }
@@ -78,7 +77,7 @@ final readonly class PayrollSalaryChangeRecalculator implements PayrollSalaryCha
         return $count;
     }
 
-    private function recalculatePayment(PayrollPayment $payment): bool
+    private function recalculatePayment(PayrollPayment $payment, string $reason = 'salary_changed'): bool
     {
         if ($payment->getStatusEnum() !== PayrollPaymentStatus::CALCULATED
             || $payment->isPaid()
@@ -105,7 +104,7 @@ final readonly class PayrollSalaryChangeRecalculator implements PayrollSalaryCha
             null,
             [
                 'recalculated' => true,
-                'reason' => 'salary_changed',
+                'reason' => $reason,
                 'period' => $payment->getPeriodStart()->format('Y-m'),
                 'gross' => $payment->getGrossAmount(),
                 'ndfl' => $payment->getNdfl(),
