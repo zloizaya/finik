@@ -36,9 +36,34 @@
 | `TELEGRAM_WEBHOOK_SECRET`, `MAX_BOT_TOKEN` | Секреты webhook-ов |
 | `PRODUCTION_CALENDAR_TOKEN` | Токен платного источника production-calendar.ru (пусто — источник пропускается); альтернатива — настройка `payroll.calendar.production_calendar_token` |
 | `FINIK_API_URL`, `NEXT_PUBLIC_API_URL` | URL бэкенда для фронта |
+| `SUPERVISOR_RPC_URL` | XML-RPC endpoint Supervisor (дефолт `http://127.0.0.1:9001/RPC2`) для вкладки «Аудит → Supervisor» |
+| `SUPERVISOR_RPC_USER`, `SUPERVISOR_RPC_PASS` | Basic-auth для Supervisor XML-RPC, если включён `[inet_http_server]` |
+| `SUPERVISOR_ACTIVITY_LOG` | Путь к activity-логу supervisord при fallback без RPC (дефолт `/var/log/supervisor/supervisord.log`) |
+| `SUPERVISOR_CHILDLOG_DIR` | Каталог stdout/stderr-логов дочерних процессов при fallback без RPC (дефолт `/var/log/supervisor`) |
 
 Генерация master key: `docker compose exec app php yii bank:credentials:generate-key`,
 результат — в `CREDENTIALS_MASTER_KEY` в `.env`. **Хардкода в коде нет**; тестовый ключ — только в `Makefile` `TEST_ENV`.
+
+## Supervisor: вкладка аудита и RPC
+
+Страница `#/audit?tab=supervisor` (право `audit/supervisor-view`, только admin)
+показывает процессы supervisord и читает activity-лог и stdout/stderr-логи
+процессов по запросу, не сохраняя их в БД. Приоритетный источник —
+Supervisor XML-RPC (`getAllProcessInfo`, `readLog`,
+`readProcessStdoutLog`/`readProcessStderrLog`); при недоступности RPC
+используется файловый fallback по путям из `getAllProcessInfo()` и env
+`SUPERVISOR_ACTIVITY_LOG`/`SUPERVISOR_CHILDLOG_DIR`.
+
+На хосте с supervisord добавьте в `/etc/supervisor/conf.d/` секцию
+`[inet_http_server]` с `port=...`, `username=...`, `password=...` (порт не
+публиковать наружу; доступ только из доверенной сети/контейнера) и выполните
+`supervisorctl reread && supervisorctl update`. В контейнере `app` задайте
+`SUPERVISOR_RPC_URL`, `SUPERVISOR_RPC_USER`, `SUPERVISOR_RPC_PASS`; для
+доступа к RPC на хосте из Docker добавьте
+`extra_hosts: ["host.docker.internal:host-gateway"]` и firewall-правило,
+разрешающее порт только сети контейнеров. Если RPC не используется,
+смонтируйте каталог логов в контейнер и задайте пути через env. При
+недоступности обоих источников API возвращает `503`.
 
 ## Внешние источники производственного календаря
 Загрузка календаря (`GET /payroll/calendars/{year}/source-preview`, `POST

@@ -115,6 +115,9 @@ final readonly class AccessControlMiddleware implements MiddlewareInterface
     private const ROUTE_PERMISSION_OVERRIDES = [
         'payroll-calendar/source-preview' => 'payroll-calendar/sync',
         'wazzup/message' => 'imbox/conversation/status',
+        'audit/supervisor-processes' => 'audit/supervisor-view',
+        'audit/supervisor-log' => 'audit/supervisor-view',
+        'audit/supervisor-process-log' => 'audit/supervisor-view',
     ];
 
     private const OBJECT_ROUTES = [

@@ -457,6 +457,14 @@ export interface ApiMockOptions {
   absenceTypes?: MockAbsenceType[];
   /** Имитировать недоступность списка типов отсутствий (503). */
   absenceTypesError?: boolean;
+  /** Процессы Supervisor для вкладки «Supervisor» в аудите. */
+  supervisorProcesses?: Array<Record<string, unknown>>;
+  /** Содержимое activity-лога Supervisor. */
+  supervisorActivityLog?: string;
+  /** Логи процессов Supervisor по имени: stdout/stderr. */
+  supervisorProcessLogs?: Record<string, { stdout?: string; stderr?: string }>;
+  /** Имитировать недоступность Supervisor (503) для e2e состояния ошибки. */
+  supervisorError?: boolean;
 }
 
 /** Префиксы путей, на которые роль отвечает 403 (зеркало RbacService::DEFAULT_ROLES). */
@@ -1183,6 +1191,24 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     contacts = [],
     conversionRate = null,
     sickLeaves = [],
+    supervisorProcesses = [
+      {
+        name: 'finik-crm-queue',
+        state: 'RUNNING',
+        pid: 1234,
+        uptime: 3661,
+        stdoutLogfile: '/var/log/supervisor/finik-crm-queue.log',
+        stderrLogfile: '/var/log/supervisor/finik-crm-queue.err.log',
+      },
+    ],
+    supervisorActivityLog = '2026-12-28 10:00:00 supervisord started\n2026-12-28 10:01:00 finik-crm-queue entered RUNNING state\n',
+    supervisorProcessLogs = {
+      'finik-crm-queue': {
+        stdout: 'processed notification batch\nqueue:listen ready\n',
+        stderr: 'warning: retry later\n',
+      },
+    },
+    supervisorError = false,
   } = options;
   const mockContacts = contacts.map((contact) => ({
     position: null,
@@ -2501,6 +2527,48 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/users') {
       return ok(route, DEMO_USERS);
     }
+
+    // Audit → Supervisor: процессы и логи (администратор; остальным ролям /audit закрыт выше)
+    if (method === 'GET' && pathname.startsWith('/audit/supervisor/')) {
+      if (supervisorError) {
+        return json(route, 503, { status: 'failed', error_message: 'Supervisor недоступен' });
+      }
+      if (pathname === '/audit/supervisor/processes') {
+        return ok(route, { items: supervisorProcesses });
+      }
+      if (pathname === '/audit/supervisor/log') {
+        const tail = Number(url.searchParams.get('tail') ?? 200);
+        const content = supervisorActivityLog.trimEnd().split('\n').slice(-tail).join('\n');
+        return ok(route, {
+          content,
+          offset: Math.max(0, supervisorActivityLog.length - content.length),
+          length: content.length,
+          totalSize: supervisorActivityLog.length,
+          truncated: content.length < supervisorActivityLog.length,
+          source: 'rpc',
+        });
+      }
+      const processLogMatch = pathname.match(/^\/audit\/supervisor\/process\/([^/]+)\/log$/);
+      if (processLogMatch) {
+        const name = decodeURIComponent(processLogMatch[1]);
+        if (!supervisorProcesses.some((process) => process.name === name)) {
+          return json(route, 404, { status: 'failed', error_message: 'Процесс не найден' });
+        }
+        const stream = url.searchParams.get('stream') === 'stderr' ? 'stderr' : 'stdout';
+        const tail = Number(url.searchParams.get('tail') ?? 200);
+        const full = supervisorProcessLogs[name]?.[stream] ?? '';
+        const content = full.trimEnd().split('\n').slice(-tail).join('\n');
+        return ok(route, {
+          content,
+          offset: Math.max(0, full.length - content.length),
+          length: content.length,
+          totalSize: full.length,
+          truncated: content.length < full.length,
+          source: 'rpc',
+        });
+      }
+    }
+
 
     // Справочники
     if (method === 'GET' && pathname === '/wallets') {

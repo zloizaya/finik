@@ -40,6 +40,7 @@ use App\Module\Employee\Api\Controller\StaffingController;
 use App\Module\Employee\Api\Controller\EmployeeDocumentKindController;
 use App\Module\Fund\Api\Controller\FundController;
 use App\Module\Audit\Api\Controller\AuditController;
+use App\Module\Audit\Api\Controller\SupervisorLogController;
 use App\Module\Attachment\Api\Controller\AttachmentController;
 use App\Module\Bot\Api\Controller\BotLinkController;
 use App\Module\Bot\Api\Controller\BotSettingsController;
@@ -246,6 +247,15 @@ return [
     Route::get('/audit')
         ->action([AuditController::class, 'index'])
         ->name('audit/index'),
+    Route::get('/audit/supervisor/processes')
+        ->action([SupervisorLogController::class, 'processes'])
+        ->name('audit/supervisor-processes'),
+    Route::get('/audit/supervisor/log')
+        ->action([SupervisorLogController::class, 'log'])
+        ->name('audit/supervisor-log'),
+    Route::get('/audit/supervisor/process/{name}/log')
+        ->action([SupervisorLogController::class, 'processLog'])
+        ->name('audit/supervisor-process-log'),
     Route::get('/audit/{id}')
         ->action([AuditController::class, 'view'])
         ->name('audit/view'),
