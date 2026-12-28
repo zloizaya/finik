@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test/render';
 import { asKopecks } from '../../../shared/lib/money';
 import { PayrollAccrualsPanel } from './payroll-accruals-panel';
@@ -13,6 +13,9 @@ import { PayrollAccrualsPanel } from './payroll-accruals-panel';
 const mocks = vi.hoisted(() => ({
   amountDisplay: 'gross' as string,
   updateSetting: vi.fn(),
+  recalculate: vi.fn(),
+  notifySuccess: vi.fn(),
+  notifyError: vi.fn(),
   payments: {
     data: null as unknown,
     isLoading: false,
@@ -40,7 +43,7 @@ vi.mock('../api/payroll-api', () => ({
   usePayrollPaymentsQuery: () => mocks.payments,
   useCancelPayrollMutation: () => ({ mutate: vi.fn(), isPending: false }),
   useDeletePayrollMutation: () => ({ mutate: vi.fn(), isPending: false }),
-  useRecalculatePayrollMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useRecalculatePayrollMutation: () => ({ mutate: vi.fn(), mutateAsync: mocks.recalculate, isPending: false }),
 }));
 
 vi.mock('../../../shared/lib/permissions', async (importOriginal) => ({
@@ -49,8 +52,8 @@ vi.mock('../../../shared/lib/permissions', async (importOriginal) => ({
 }));
 
 vi.mock('../../../shared/lib/toasts', () => ({
-  notifyError: vi.fn(),
-  notifySuccess: vi.fn(),
+  notifyError: mocks.notifyError,
+  notifySuccess: mocks.notifySuccess,
 }));
 
 vi.mock('./payroll-details-modal', () => ({ PayrollDetailsModal: () => null }));
@@ -95,6 +98,9 @@ describe('PayrollAccrualsPanel amounts', () => {
   beforeEach(() => {
     mocks.amountDisplay = 'gross';
     mocks.updateSetting.mockClear();
+    mocks.recalculate.mockReset();
+    mocks.notifySuccess.mockReset();
+    mocks.notifyError.mockReset();
     mocks.payments.data = {
       items: [makePayment()],
       total: 1,
@@ -204,4 +210,23 @@ describe('PayrollAccrualsPanel amounts', () => {
     expect(document.querySelector('[data-qa^="payroll-stale-badge-mobile-"]')).not.toBeNull();
   });
 
+  it('shows payable amount in configured display mode in recalculation toast', async () => {
+    mocks.recalculate.mockResolvedValue(makePayment());
+    renderWithProviders(<PayrollAccrualsPanel onCalculate={() => {}} onNavigateTab={() => {}} />);
+
+    fireEvent.click(document.querySelector<HTMLElement>('[data-qa="payroll-row-actions-1"]') as HTMLElement);
+    await waitFor(() => {
+      expect(screen.getByText('Пересчитать')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('Пересчитать'));
+    const confirm = await screen.findAllByRole('button', { name: 'Пересчитать' });
+    fireEvent.click(confirm[confirm.length - 1]);
+
+    await waitFor(() => {
+      expect(mocks.recalculate).toHaveBeenCalledWith(1);
+      expect(mocks.notifySuccess).toHaveBeenCalledTimes(1);
+    });
+    const message = normalize(String(mocks.notifySuccess.mock.calls[0][1] ?? ''));
+    expect(message).toContain('начислено 180 000,00 ₽, к выплате (gross) 180 000,00 ₽');
+  });
 });

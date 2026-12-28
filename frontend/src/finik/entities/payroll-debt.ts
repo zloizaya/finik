@@ -29,6 +29,9 @@ export interface PayrollDebtItem {
   periodStart: string | null;
   periodEnd: string | null;
   accruedAmount: Kopecks;
+  grossAmount: Kopecks;
+  grossPaidAmount: Kopecks;
+  grossRemainingAmount: Kopecks;
   paidAmount: Kopecks;
   remainingAmount: Kopecks;
   lastPaidAt: string | null;
@@ -38,6 +41,9 @@ export interface PayrollDebtItem {
 export interface PayrollDebtTotals {
   currency: string;
   accrued: Kopecks;
+  grossAccrued: Kopecks;
+  grossPaid: Kopecks;
+  grossRemaining: Kopecks;
   paid: Kopecks;
   remaining: Kopecks;
 }
@@ -69,6 +75,9 @@ interface RawPayrollDebtItem {
   periodStart?: string | null;
   periodEnd?: string | null;
   accruedAmount?: number;
+  grossAmount?: number;
+  grossPaidAmount?: number;
+  grossRemainingAmount?: number;
   paidAmount?: number;
   remainingAmount?: number;
   lastPaidAt?: string | null;
@@ -81,7 +90,7 @@ interface RawPayrollDebtReport {
     currency?: string;
     accrued?: number;
     paid?: number;
-    remaining?: number;
+    remaining?: number; grossAccrued?: number; grossPaid?: number; grossRemaining?: number;
   }>;
   total?: number;
 }
@@ -103,6 +112,9 @@ export function payrollDebtReportFromApi(raw: RawPayrollDebtReport): PayrollDebt
       accruedAmount: asKopecks(Number(item.accruedAmount ?? 0)),
       paidAmount: asKopecks(Number(item.paidAmount ?? 0)),
       remainingAmount: asKopecks(Number(item.remainingAmount ?? 0)),
+      grossAmount: asKopecks(Number(item.grossAmount ?? item.accruedAmount ?? 0)),
+      grossPaidAmount: asKopecks(Number(item.grossPaidAmount ?? item.paidAmount ?? 0)),
+      grossRemainingAmount: asKopecks(Number(item.grossRemainingAmount ?? item.remainingAmount ?? 0)),
       lastPaidAt: item.lastPaidAt ?? null,
       payouts: (item.payouts ?? []).map((payout) => ({
         id: Number(payout.id ?? 0),
@@ -115,8 +127,11 @@ export function payrollDebtReportFromApi(raw: RawPayrollDebtReport): PayrollDebt
     totalsByCurrency: (raw.totalsByCurrency ?? []).map((total) => ({
       currency: total.currency ?? 'RUB',
       accrued: asKopecks(Number(total.accrued ?? 0)),
+      grossAccrued: asKopecks(Number(total.grossAccrued ?? total.accrued ?? 0)),
       paid: asKopecks(Number(total.paid ?? 0)),
+      grossPaid: asKopecks(Number(total.grossPaid ?? total.paid ?? 0)),
       remaining: asKopecks(Number(total.remaining ?? 0)),
+      grossRemaining: asKopecks(Number(total.grossRemaining ?? total.remaining ?? 0)),
     })),
     total: Number(raw.total ?? 0),
   };
@@ -133,6 +148,9 @@ export interface PayrollDebtEmployeeSummary {
   currency: string;
   documentsCount: number;
   accruedAmount: Kopecks;
+  grossAccruedAmount: Kopecks;
+  grossPaidAmount: Kopecks;
+  grossRemainingAmount: Kopecks;
   paidAmount: Kopecks;
   remainingAmount: Kopecks;
   lastPaidAt: string | null;
@@ -145,6 +163,9 @@ export interface PayrollDebtEmployeeSummary {
 export interface PayrollDebtEmployeeTotals {
   currency: string;
   accrued: Kopecks;
+  grossAccrued: Kopecks;
+  grossPaid: Kopecks;
+  grossRemaining: Kopecks;
   paid: Kopecks;
   remaining: Kopecks;
   employeesCount: number;
@@ -197,6 +218,9 @@ interface RawPayrollDebtEmployeeSummary {
   currency?: string;
   documentsCount?: number;
   accruedAmount?: number;
+  grossAccruedAmount?: number;
+  grossPaidAmount?: number;
+  grossRemainingAmount?: number;
   paidAmount?: number;
   remainingAmount?: number;
   lastPaidAt?: string | null;
@@ -212,7 +236,7 @@ interface RawPayrollDebtEmployeeReport {
     currency?: string;
     accrued?: number;
     paid?: number;
-    remaining?: number;
+    remaining?: number; grossAccrued?: number; grossPaid?: number; grossRemaining?: number;
     employeesCount?: number;
     documentsCount?: number;
   }>;
@@ -232,8 +256,11 @@ function mapEmployeeSummary(raw: RawPayrollDebtEmployeeSummary): PayrollDebtEmpl
     currency: raw.currency ?? 'RUB',
     documentsCount: Number(raw.documentsCount ?? 0),
     accruedAmount: asKopecks(Number(raw.accruedAmount ?? 0)),
+    grossAccruedAmount: asKopecks(Number(raw.grossAccruedAmount ?? raw.accruedAmount ?? 0)),
     paidAmount: asKopecks(Number(raw.paidAmount ?? 0)),
+    grossPaidAmount: asKopecks(Number(raw.grossPaidAmount ?? raw.paidAmount ?? 0)),
     remainingAmount: asKopecks(Number(raw.remainingAmount ?? 0)),
+    grossRemainingAmount: asKopecks(Number(raw.grossRemainingAmount ?? raw.remainingAmount ?? 0)),
     lastPaidAt: raw.lastPaidAt ?? null,
     lastPaymentAmount: asKopecks(Number(raw.lastPaymentAmount ?? 0)),
     hasOverdue: raw.hasOverdue === true,
@@ -248,8 +275,11 @@ export function payrollDebtEmployeeReportFromApi(raw: RawPayrollDebtEmployeeRepo
     totalsByCurrency: (raw.totalsByCurrency ?? []).map((total) => ({
       currency: total.currency ?? 'RUB',
       accrued: asKopecks(Number(total.accrued ?? 0)),
+      grossAccrued: asKopecks(Number(total.grossAccrued ?? total.accrued ?? 0)),
       paid: asKopecks(Number(total.paid ?? 0)),
+      grossPaid: asKopecks(Number(total.grossPaid ?? total.paid ?? 0)),
       remaining: asKopecks(Number(total.remaining ?? 0)),
+      grossRemaining: asKopecks(Number(total.grossRemaining ?? total.remaining ?? 0)),
       employeesCount: Number(total.employeesCount ?? 0),
       documentsCount: Number(total.documentsCount ?? 0),
     })),
@@ -295,6 +325,9 @@ export function payrollDebtEmployeeDetailFromApi(raw: Record<string, unknown>): 
         accrued: asKopecks(Number(row.accrued ?? 0)),
         paid: asKopecks(Number(row.paid ?? 0)),
         remaining: asKopecks(Number(row.remaining ?? 0)),
+        grossAccrued: asKopecks(Number(row.grossAccrued ?? row.accrued ?? 0)),
+        grossPaid: asKopecks(Number(row.grossPaid ?? row.paid ?? 0)),
+        grossRemaining: asKopecks(Number(row.grossRemaining ?? row.remaining ?? 0)),
       };
     }),
   };

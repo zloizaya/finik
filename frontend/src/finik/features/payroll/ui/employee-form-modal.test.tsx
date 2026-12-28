@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   useAllEmployeesQuery: vi.fn(),
   useEmployeeContractsQuery: vi.fn(),
   updateUser: vi.fn(),
+  createEmployee: vi.fn(),
+  updateEmployee: vi.fn(),
+  useSettingsQuery: vi.fn(),
   notifySuccess: vi.fn(),
   notifyError: vi.fn(),
 }));
@@ -31,8 +34,8 @@ vi.mock('../../auth/api/auth-api', () => ({
 }));
 
 vi.mock('../api/payroll-api', () => ({
-  useCreateEmployeeMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateEmployeeMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCreateEmployeeMutation: () => ({ mutateAsync: mocks.createEmployee, isPending: false }),
+  useUpdateEmployeeMutation: () => ({ mutateAsync: mocks.updateEmployee, isPending: false }),
   useRecalculatePayrollMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useUpdateEmployeeUserMutation: () => ({
     mutateAsync: mocks.updateUser,
@@ -43,6 +46,10 @@ vi.mock('../api/payroll-api', () => ({
 
 vi.mock('../../employee/api/employee-hr-api', () => ({
   useEmployeeContractsQuery: mocks.useEmployeeContractsQuery,
+}));
+
+vi.mock('../../settings/api/settings-api', () => ({
+  useSettingsQuery: mocks.useSettingsQuery,
 }));
 
 vi.mock('../../../shared/lib/toasts', () => ({
@@ -136,8 +143,12 @@ describe('EmployeeFormModal user mapping', () => {
     mocks.useAllEmployeesQuery.mockReset();
     mocks.useEmployeeContractsQuery.mockReset();
     mocks.updateUser.mockReset();
+    mocks.createEmployee.mockReset();
+    mocks.updateEmployee.mockReset();
+    mocks.useSettingsQuery.mockReset();
     mocks.notifySuccess.mockReset();
     mocks.notifyError.mockReset();
+    mocks.useSettingsQuery.mockReturnValue(queryResult([]));
     mocks.useUsersQuery.mockReturnValue(queryResult(USERS));
     mocks.useAllEmployeesQuery.mockReturnValue(
       queryResult([employee({ id: 8, userId: 2, userName: 'Занятый Пётр' })]),
@@ -288,5 +299,75 @@ describe('EmployeeFormModal user mapping', () => {
 
     expect(screen.queryByText('Доступ в систему')).toBeNull();
     expect(mocks.useUsersQuery).toHaveBeenLastCalledWith(false);
+  });
+  it('prefills new employee payroll defaults from settings and submits them', async () => {
+    mocks.useSettingsQuery.mockReturnValue(
+      queryResult([
+        { key: 'payroll.default_ndfl_payer', value: 'employee', label: '', type: 'string', default: 'company' },
+        { key: 'payroll.default_payout_frequency', value: 'twice_monthly', label: '', type: 'string', default: 'monthly' },
+        { key: 'payroll.default_payment_day', value: 12, label: '', type: 'int', default: 10 },
+        { key: 'payroll.default_payment_day_2', value: 26, label: '', type: 'int', default: 25 },
+      ]),
+    );
+    mocks.createEmployee.mockResolvedValue(employee({ id: 99 }));
+
+    renderWithProviders(<EmployeeFormModal open employee={null} onClose={vi.fn()} />);
+
+    await waitFor(() => {
+      const day = document.querySelector<HTMLInputElement>('[data-qa="employee-payment-day-input"] input');
+      const day2 = document.querySelector<HTMLInputElement>('[data-qa="employee-payment-day2-input"] input');
+      expect(day?.value).toBe('12');
+      expect(day2?.value).toBe('26');
+    });
+
+    const name = document.querySelector<HTMLInputElement>('[data-qa="employee-name-input"] input');
+    const position = document.querySelector<HTMLInputElement>('[data-qa="employee-position-input"] input');
+    const salary = document.querySelector<HTMLInputElement>('[data-qa="employee-salary-input"] input');
+    fireEvent.change(name as HTMLInputElement, { target: { value: 'Новый Сотрудник' } });
+    fireEvent.change(position as HTMLInputElement, { target: { value: 'Специалист' } });
+    fireEvent.change(salary as HTMLInputElement, { target: { value: '150 000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+
+    await waitFor(() => {
+      expect(mocks.createEmployee).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.createEmployee.mock.calls[0][0]).toMatchObject({
+      ndflPayer: 'employee',
+      payoutFrequency: 'twice_monthly',
+      paymentDay: 12,
+      paymentDay2: 26,
+      paymentWeekday: null,
+    });
+  });
+
+  it('keeps employee payroll settings when editing despite different global defaults', async () => {
+    mocks.useSettingsQuery.mockReturnValue(
+      queryResult([
+        { key: 'payroll.default_ndfl_payer', value: 'employee', label: '', type: 'string', default: 'company' },
+        { key: 'payroll.default_payout_frequency', value: 'twice_monthly', label: '', type: 'string', default: 'monthly' },
+        { key: 'payroll.default_payment_day', value: 12, label: '', type: 'int', default: 10 },
+      ]),
+    );
+    mocks.updateEmployee.mockResolvedValue(employee({ id: 7 }));
+    const current = employee({
+      ndflPayer: 'company',
+      payoutFrequency: 'monthly',
+      paymentDay: 10,
+    });
+
+    renderWithProviders(<EmployeeFormModal open employee={current} onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => {
+      expect(mocks.updateEmployee).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.updateEmployee.mock.calls[0][0]).toMatchObject({
+      id: 7,
+      payload: {
+        ndflPayer: 'company',
+        payoutFrequency: 'monthly',
+        paymentDay: 10,
+      },
+    });
   });
 });

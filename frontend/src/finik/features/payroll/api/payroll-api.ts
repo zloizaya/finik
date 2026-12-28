@@ -1175,6 +1175,7 @@ export interface PayrollDebtFilters {
   employeeId?: number;
   departmentId?: number;
   currency?: string;
+  display?: 'gross' | 'net';
 }
 
 export function usePayrollDebtsQuery(filters: PayrollDebtFilters = {}, enabled = true) {
@@ -1203,6 +1204,7 @@ export interface PayrollDebtEmployeeFilters {
   order?: 'asc' | 'desc';
   page?: number;
   perPage?: number;
+  display?: 'gross' | 'net';
 }
 
 export function usePayrollDebtEmployeesQuery(filters: PayrollDebtEmployeeFilters = {}, enabled = true) {
@@ -1220,7 +1222,7 @@ export function usePayrollDebtEmployeesQuery(filters: PayrollDebtEmployeeFilters
 
 export function usePayrollDebtEmployeeQuery(
   employeeId: number | null,
-  filters: { from?: string; to?: string; currency?: string; status?: string } = {},
+  filters: { from?: string; to?: string; currency?: string; status?: string; display?: 'gross' | 'net' } = {},
   enabled = true,
 ) {
   return useQuery({

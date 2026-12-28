@@ -19,6 +19,7 @@ import {
   usePayrollDebtEmployeeQuery,
   type PayrollDebtEmployeeFilters,
 } from '../../features/payroll/api/payroll-api';
+import { usePayrollAmountDisplayMode } from '../../features/payroll/lib/amount-display';
 import type {
   PayrollDebtEmployeeStatus,
   PayrollDebtItem,
@@ -86,6 +87,8 @@ function csvCell(value: unknown): string {
 }
 
 export function PayrollEmployeeDebtPage() {
+  const displayMode = usePayrollAmountDisplayMode();
+  const isGross = displayMode === 'gross';
   const employeeId = currentPayrollEmployeeDebtId();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -98,11 +101,12 @@ export function PayrollEmployeeDebtPage() {
 
   const filters = useMemo<PayrollDebtEmployeeFilters>(
     () => ({
+      display: displayMode,
       from: from || undefined,
       to: to || undefined,
       status: status === 'all' ? undefined : status,
     }),
-    [from, to, status],
+    [displayMode, from, to, status],
   );
   const query = usePayrollDebtEmployeeQuery(employeeId, filters, employeeId !== null);
   const detail = query.data;
@@ -110,12 +114,14 @@ export function PayrollEmployeeDebtPage() {
   const sortedDocuments = useMemo(() => {
     const docs = [...(detail?.documents ?? [])];
     docs.sort((left, right) => {
-      if (docSort === 'remaining_desc') return right.remainingAmount - left.remainingAmount;
+      if (docSort === 'remaining_desc') {
+        return (isGross ? right.grossRemainingAmount : right.remainingAmount) - (isGross ? left.grossRemainingAmount : left.remainingAmount);
+      }
       if (docSort === 'date_asc') return left.documentDate.localeCompare(right.documentDate);
       return right.documentDate.localeCompare(left.documentDate);
     });
     return docs;
-  }, [detail?.documents, docSort]);
+  }, [detail?.documents, docSort, isGross]);
 
   const sortedPayments = useMemo(() => {
     const payments = [...(detail?.payments ?? [])];
@@ -139,14 +145,14 @@ export function PayrollEmployeeDebtPage() {
       ['Сотрудник', detail.employee.fullName],
       ['Период', `${from || 'весь период'} — ${to || 'весь период'}`],
       [],
-      ['Документ', 'Период', 'Дата долга', 'К выплате (net)', 'Выплачено', 'Остаток', 'Статус'],
+      ['Документ', 'Период', 'Дата долга', `К выплате (${displayMode})`, 'Выплачено', 'Остаток', 'Статус'],
       ...sortedDocuments.map((item) => [
         `${item.sourceLabel} #${item.sourceId}`,
         periodLabel(item.periodStart, item.periodEnd),
         formatDate(item.documentDate),
-        formatKopecks(item.accruedAmount, item.currency),
-        formatKopecks(item.paidAmount, item.currency),
-        formatKopecks(item.remainingAmount, item.currency),
+        formatKopecks(isGross ? item.grossAmount : item.accruedAmount, item.currency),
+        formatKopecks(isGross ? item.grossPaidAmount : item.paidAmount, item.currency),
+        formatKopecks(isGross ? item.grossRemainingAmount : item.remainingAmount, item.currency),
         documentStatus(item).label,
       ]),
     ];
@@ -170,9 +176,9 @@ export function PayrollEmployeeDebtPage() {
         ),
       },
       { id: 'date', name: 'Дата долга', template: (item) => formatDate(item.documentDate) },
-      { id: 'accrued', name: 'К выплате (net)', align: 'end', template: (item) => <span className={styles.moneyCell}>{formatKopecks(item.accruedAmount, item.currency)}</span> },
-      { id: 'paid', name: 'Выплачено', align: 'end', template: (item) => <span className={styles.moneyCell}>{formatKopecks(item.paidAmount, item.currency)}</span> },
-      { id: 'remaining', name: 'Остаток', align: 'end', template: (item) => <span className={`${styles.moneyCell} ${styles.remaining}`}>{formatKopecks(item.remainingAmount, item.currency)}</span> },
+      { id: 'accrued', name: `К выплате (${displayMode})`, align: 'end', template: (item) => <span className={styles.moneyCell}>{formatKopecks(isGross ? item.grossAmount : item.accruedAmount, item.currency)}</span> },
+      { id: 'paid', name: 'Выплачено', align: 'end', template: (item) => <span className={styles.moneyCell}>{formatKopecks(isGross ? item.grossPaidAmount : item.paidAmount, item.currency)}</span> },
+      { id: 'remaining', name: 'Остаток', align: 'end', template: (item) => <span className={`${styles.moneyCell} ${styles.remaining}`}>{formatKopecks(isGross ? item.grossRemainingAmount : item.remainingAmount, item.currency)}</span> },
       {
         id: 'status',
         name: 'Статус',
@@ -182,7 +188,7 @@ export function PayrollEmployeeDebtPage() {
         },
       },
     ],
-    [],
+    [displayMode, isGross],
   );
 
   const paymentColumns = useMemo<TableColumnConfig<PayrollDebtPaymentHistoryItem>[]>(
@@ -260,15 +266,15 @@ export function PayrollEmployeeDebtPage() {
       <div className={styles.totals}>
         <div className={styles.totalCard}>
           <Text className={styles.totalLabel}>Общий остаток</Text>
-          <Text className={styles.totalRemaining}>{formatKopecks(summary.remainingAmount, currency)}</Text>
+          <Text className={styles.totalRemaining}>{formatKopecks(isGross ? summary.grossRemainingAmount : summary.remainingAmount, currency)}</Text>
         </div>
         <div className={styles.totalCard}>
-          <Text className={styles.totalLabel}>К выплате (net)</Text>
-          <Text className={styles.totalValue}>{formatKopecks(summary.accruedAmount, currency)}</Text>
+          <Text className={styles.totalLabel}>К выплате ({displayMode})</Text>
+          <Text className={styles.totalValue}>{formatKopecks(isGross ? summary.grossAccruedAmount : summary.accruedAmount, currency)}</Text>
         </div>
         <div className={styles.totalCard}>
           <Text className={styles.totalLabel}>Выплачено</Text>
-          <Text className={styles.totalValue}>{formatKopecks(summary.paidAmount, currency)}</Text>
+          <Text className={styles.totalValue}>{formatKopecks(isGross ? summary.grossPaidAmount : summary.paidAmount, currency)}</Text>
         </div>
         <div className={styles.totalCard}>
           <Text className={styles.totalLabel}>Документов с долгом</Text>

@@ -171,7 +171,7 @@ test.describe('Задолженности: читаемая таблица бе�
       expect(geometry.headers.map((header) => header.text)).toEqual([
         'Сотрудник',
         'Документов',
-        'К выплате (net)',
+        'К выплате (gross)',
         'Выплачено',
         'Остаток',
         'Последняя выплата',
@@ -192,9 +192,9 @@ test.describe('Задолженности: читаемая таблица бе�
             'Смирнова Анна Сергеевна',
             'Главный бухгалтер',
             '2',
-            '999 999,99 ₽',
-            '130 500,00 ₽',
-            '869 499,99 ₽',
+            '1 150 000,00 ₽',
+            '150 000,00 ₽',
+            '1 000 000,00 ₽',
             '130 500,00 ₽',
             'Просрочено',
           ],
@@ -207,9 +207,9 @@ test.describe('Задолженности: читаемая таблица бе�
             'Кузнецов Дмитрий Игоревич',
             'Руководитель отдела продаж',
             '1',
-            '500 000,00 ₽',
+            '575 000,00 ₽',
             '0,00 ₽',
-            '500 000,00 ₽',
+            '575 000,00 ₽',
             '—',
             'Есть задолженность',
           ],
@@ -222,9 +222,9 @@ test.describe('Задолженности: читаемая таблица бе�
             'Петров Иван Алексеевич',
             'Менеджер',
             '1',
-            '123 456,78 ₽',
-            '61 728,39 ₽',
-            '61 728,39 ₽',
+            '142 000,00 ₽',
+            '71 000,00 ₽',
+            '71 000,00 ₽',
             '61 728,39 ₽',
             'Частично выплачено',
           ],
@@ -388,9 +388,9 @@ test.describe('Задолженности: читаемая таблица бе�
     expect(firstCardInfo.text).toContain('Смирнова Анна Сергеевна');
     expect(firstCardInfo.text).toContain('Главный бухгалтер');
     expect(firstCardInfo.text).toContain('Документов');
-    expect(firstCardInfo.text).toMatch(/999\s+999,99\s+₽/);
-    expect(firstCardInfo.text).toMatch(/130\s+500,00\s+₽/);
-    expect(firstCardInfo.text).toMatch(/869\s+499,99\s+₽/);
+    expect(firstCardInfo.text).toMatch(/1\s+150\s+000,00\s+₽/);
+    expect(firstCardInfo.text).toMatch(/150\s+000,00\s+₽/);
+    expect(firstCardInfo.text).toMatch(/1\s+000\s+000,00\s+₽/);
     expect(firstCardInfo.text).toContain('Последняя выплата');
     expect(firstCardInfo.statusText).toBe('Просрочено');
     expect(firstCardInfo.statusInsideCard).toBe(true);

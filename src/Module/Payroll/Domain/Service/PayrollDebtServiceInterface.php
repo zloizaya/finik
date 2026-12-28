@@ -21,6 +21,7 @@ interface PayrollDebtServiceInterface
         ?int $employeeId = null,
         ?int $departmentId = null,
         ?string $currency = null,
+        string $display = 'net',
     ): array;
     /**
      * Агрегированный отчёт по задолженности в разрезе сотрудников.
@@ -47,6 +48,7 @@ interface PayrollDebtServiceInterface
         string $order = 'asc',
         int $page = 1,
         int $perPage = 50,
+        string $display = 'net',
     ): array;
 
     /**
@@ -60,6 +62,7 @@ interface PayrollDebtServiceInterface
         ?DateTimeImmutable $to = null,
         ?string $currency = null,
         ?string $status = null,
+        string $display = 'net',
     ): array;
 
 }

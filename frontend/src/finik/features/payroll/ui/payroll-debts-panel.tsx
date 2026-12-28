@@ -13,7 +13,8 @@ import {
   usePayrollDebtEmployeesQuery,
   type PayrollDebtEmployeeFilters,
 } from '../api/payroll-api';
-import type { PayrollDebtEmployeeSummary, PayrollDebtTotals } from '../../../entities/payroll-debt';
+import type { PayrollDebtEmployeeSummary } from '../../../entities/payroll-debt';
+import { usePayrollAmountDisplayMode } from '../lib/amount-display';
 import styles from './payroll-debts-panel.module.css';
 
 const STATUS_OPTIONS = [
@@ -24,7 +25,7 @@ const STATUS_OPTIONS = [
 const SORT_OPTIONS = [
   { value: 'employeeName', content: 'Сотрудник' },
   { value: 'documents', content: 'Документов' },
-  { value: 'accrued', content: 'К выплате (net)' },
+  { value: 'accrued', content: 'К выплате' },
   { value: 'paid', content: 'Выплачено' },
   { value: 'remaining', content: 'Остаток' },
   { value: 'lastPayment', content: 'Последняя выплата' },
@@ -124,6 +125,8 @@ function csvCell(value: string): string {
 
 /** Задолженности перед сотрудниками: агрегация по сотруднику и переход к детализации. */
 export function PayrollDebtsPanel() {
+  const displayMode = usePayrollAmountDisplayMode();
+  const isGross = displayMode === 'gross';
   const initial = useMemo(() => readHashParams(), []);
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
@@ -139,6 +142,7 @@ export function PayrollDebtsPanel() {
   const employeesQuery = useAllEmployeesQuery(true);
   const filters: PayrollDebtEmployeeFilters = useMemo(
     () => ({
+      display: displayMode,
       from: from || undefined,
       to: to || undefined,
       employeeId: employeeId === '' ? undefined : Number(employeeId),
@@ -150,7 +154,7 @@ export function PayrollDebtsPanel() {
       page,
       perPage: 20,
     }),
-    [from, to, employeeId, currency, status, search, sort, order, page],
+    [displayMode, from, to, employeeId, currency, status, search, sort, order, page],
   );
   const query = usePayrollDebtEmployeesQuery(filters);
 
@@ -185,14 +189,14 @@ export function PayrollDebtsPanel() {
   };
 
   const exportCsv = () => {
-    const header = ['Сотрудник', 'Должность', 'Документов', 'К выплате (net)', 'Выплачено', 'Остаток', 'Последняя выплата', 'Валюта'];
+    const header = ['Сотрудник', 'Должность', 'Документов', `К выплате (${displayMode})`, 'Выплачено', 'Остаток', 'Последняя выплата', 'Валюта'];
     const rows = employees.map((item) => [
       item.employeeName,
       item.position ?? '',
       String(item.documentsCount),
-      formatKopecks(item.accruedAmount, item.currency),
-      formatKopecks(item.paidAmount, item.currency),
-      formatKopecks(item.remainingAmount, item.currency),
+      formatKopecks(isGross ? item.grossAccruedAmount : item.accruedAmount, item.currency),
+      formatKopecks(isGross ? item.grossPaidAmount : item.paidAmount, item.currency),
+      formatKopecks(isGross ? item.grossRemainingAmount : item.remainingAmount, item.currency),
       item.lastPaidAt ? `${formatDebtDate(item.lastPaidAt)} ${formatKopecks(item.lastPaymentAmount, item.currency)}` : '',
       item.currency,
     ]);
@@ -245,26 +249,26 @@ export function PayrollDebtsPanel() {
     },
     {
       id: 'accrued',
-      name: 'К выплате (net)',
-      width: 116,
+      name: `К выплате (${displayMode})`,
+      width: 132,
       align: 'end',
-      template: (item) => <span className={styles.moneyCell}>{formatKopecks(item.accruedAmount, item.currency)}</span>,
+      template: (item) => <span className={styles.moneyCell}>{formatKopecks(isGross ? item.grossAccruedAmount : item.accruedAmount, item.currency)}</span>,
     },
     {
       id: 'paid',
       name: 'Выплачено',
-      width: 104,
+      width: 124,
       align: 'end',
-      template: (item) => <span className={styles.moneyCell}>{formatKopecks(item.paidAmount, item.currency)}</span>,
+      template: (item) => <span className={styles.moneyCell}>{formatKopecks(isGross ? item.grossPaidAmount : item.paidAmount, item.currency)}</span>,
     },
     {
       id: 'remaining',
       name: 'Остаток',
-      width: 104,
+      width: 124,
       align: 'end',
       template: (item) => (
-        <span className={`${styles.moneyCell} ${styles.remaining}`} title={`Остаток долга: ${formatKopecks(item.remainingAmount, item.currency)}`}>
-          {formatKopecks(item.remainingAmount, item.currency)}
+        <span className={`${styles.moneyCell} ${styles.remaining}`} title={`Остаток долга: ${formatKopecks(isGross ? item.grossRemainingAmount : item.remainingAmount, item.currency)}`}>
+          {formatKopecks(isGross ? item.grossRemainingAmount : item.remainingAmount, item.currency)}
         </span>
       ),
     },
@@ -336,9 +340,14 @@ export function PayrollDebtsPanel() {
     },
   ];
 
-  const totalValue = (field: keyof Pick<PayrollDebtTotals, 'accrued' | 'paid' | 'remaining'>): string => {
+  const totalValue = (field: 'accrued' | 'paid' | 'remaining'): string => {
     if (totals.length === 0) return '—';
-    return totals.map((item) => formatKopecks(item[field], item.currency)).join(' · ');
+    return totals
+      .map((item) => {
+        const grossField = field === 'accrued' ? 'grossAccrued' : field === 'paid' ? 'grossPaid' : 'grossRemaining';
+        return formatKopecks(isGross ? item[grossField] : item[field], item.currency);
+      })
+      .join(' · ');
   };
 
   return (
@@ -431,7 +440,9 @@ export function PayrollDebtsPanel() {
               <Select
                 width="max"
                 value={[sort]}
-                options={SORT_OPTIONS}
+                options={SORT_OPTIONS.map((option) =>
+                  option.value === 'accrued' ? { ...option, content: `К выплате (${displayMode})` } : option,
+                )}
                 onUpdate={(values) => { setSort(values[0] ?? 'employeeName'); setPage(1); }}
                 qa="payroll-debts-sort"
               />
@@ -465,7 +476,7 @@ export function PayrollDebtsPanel() {
               <Text variant="subheader-1">{totalValue('remaining')}</Text>
             </div>
             <div className={styles.kpiCard}>
-              <Text color="secondary">К выплате (net)</Text>
+              <Text color="secondary">К выплате ({displayMode})</Text>
               <Text variant="subheader-1">{totalValue('accrued')}</Text>
             </div>
             <div className={styles.kpiCard}>
@@ -483,9 +494,9 @@ export function PayrollDebtsPanel() {
             {totals.map((total) => (
               <div key={total.currency} className={styles.totalCard} data-qa={`payroll-debt-total-${total.currency}`}>
                 <Text color="secondary">{total.currency}</Text>
-                <Text variant="subheader-2">Остаток: {formatKopecks(total.remaining, total.currency)}</Text>
+                <Text variant="subheader-2">Остаток: {formatKopecks(isGross ? total.grossRemaining : total.remaining, total.currency)}</Text>
                 <Text color="secondary">
-                  К выплате: {formatKopecks(total.accrued, total.currency)} · Выплачено: {formatKopecks(total.paid, total.currency)}
+                  К выплате ({displayMode}): {formatKopecks(isGross ? total.grossAccrued : total.accrued, total.currency)} · Выплачено: {formatKopecks(isGross ? total.grossPaid : total.paid, total.currency)}
                 </Text>
                 <Text color="secondary">Сотрудников: {total.employeesCount} · Документов: {total.documentsCount}</Text>
               </div>
@@ -521,9 +532,9 @@ export function PayrollDebtsPanel() {
               </div>
                 <Text color="secondary">{item.position ?? '—'} · {item.currency}</Text>
                 <div className={styles.mobileRow}><Text color="secondary">Документов</Text><Text>{item.documentsCount}</Text></div>
-                <div className={styles.mobileRow}><Text color="secondary">К выплате (net)</Text><Text>{formatKopecks(item.accruedAmount, item.currency)}</Text></div>
-                <div className={styles.mobileRow}><Text color="secondary">Выплачено</Text><Text>{formatKopecks(item.paidAmount, item.currency)}</Text></div>
-                <div className={styles.mobileRow}><Text color="secondary">Остаток</Text><Text className={styles.remaining}>{formatKopecks(item.remainingAmount, item.currency)}</Text></div>
+                <div className={styles.mobileRow}><Text color="secondary">К выплате ({displayMode})</Text><Text>{formatKopecks(isGross ? item.grossAccruedAmount : item.accruedAmount, item.currency)}</Text></div>
+                <div className={styles.mobileRow}><Text color="secondary">Выплачено</Text><Text>{formatKopecks(isGross ? item.grossPaidAmount : item.paidAmount, item.currency)}</Text></div>
+                <div className={styles.mobileRow}><Text color="secondary">Остаток</Text><Text className={styles.remaining}>{formatKopecks(isGross ? item.grossRemainingAmount : item.remainingAmount, item.currency)}</Text></div>
                 <div className={styles.mobileRow}>
                   <Text color="secondary">Последняя выплата</Text>
                   <Text className={styles.mobileValue}>
