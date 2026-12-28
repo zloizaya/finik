@@ -57,6 +57,23 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('./module-exports.generated', () => ({
   MODULE_EXPORTS: {
+    wazzup: {
+      WazzupSettingsTab: ({
+        onDirtyChange,
+      }: {
+        onDirtyChange?: (dirty: boolean) => void;
+      }) => (
+        <div data-qa="slot-wazzup-settings">
+          <button
+            type="button"
+            data-qa="slot-wazzup-dirty"
+            onClick={() => onDirtyChange?.(true)}
+          >
+            dirty
+          </button>
+        </div>
+      ),
+    },
     uis: {
       UisSettingsTab: () => <div data-qa="slot-uis-settings" />,
       UisCallButton: () => <div data-qa="slot-uis-call-button" />,
@@ -338,6 +355,7 @@ describe('module slots on core pages', () => {
         imbox: true,
         salebot: true,
         uis: true,
+        wazzup: true,
       },
       grants: {
         ...useAuthStore.getState().grants,
@@ -365,6 +383,7 @@ describe('module slots on core pages', () => {
         imbox: true,
         salebot: true,
         uis: true,
+        wazzup: true,
       },
     });
     mocks.probeAllSections.mockImplementation(async () => {
@@ -420,6 +439,25 @@ describe('module slots on core pages', () => {
     fireEvent.click(screen.getByText('Звонки'));
 
     expect(document.querySelector('[data-qa="slot-uis-counterparty-calls"]')).not.toBeNull();
+  });
+
+  it('renders Wazzup settings slot and confirms leaving with unsaved key', () => {
+    window.history.replaceState(null, '', '#/settings?tab=wazzup');
+
+    renderWithProviders(<SettingsPage initialTab="wazzup" />);
+
+    expect(document.querySelector('[data-qa="slot-wazzup-settings"]')).not.toBeNull();
+    fireEvent.click(document.querySelector('[data-qa="slot-wazzup-dirty"]') as HTMLElement);
+    fireEvent.click(screen.getByText('UIS Телефония'));
+    expect(document.querySelector('[data-qa="wazzup-unsaved-confirm"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Остаться' }));
+    expect(document.querySelector('[data-qa="slot-wazzup-settings"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByText('UIS Телефония'));
+    fireEvent.click(screen.getByRole('button', { name: 'Выйти без сохранения' }));
+    expect(document.querySelector('[data-qa="slot-uis-settings"]')).not.toBeNull();
+    expect(window.localStorage.getItem('finik.settings.tab')).toBe('uis');
   });
 
   it('renders the CRM settings slot on the settings page', () => {
