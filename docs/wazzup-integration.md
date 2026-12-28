@@ -34,10 +34,17 @@ Fallback для окружения: `WAZZUP_API_KEY` и `WAZZUP_WEBHOOK_SECRET` 
 ### Публичный адрес и Portainer
 
 `APP_PUBLIC_BASE_URL` должен содержать публичный адрес Finik со схемой и без
-завершающего слэша, например `https://demo.finikerp.ru` (не путь `/finik-api`
+завершающего слэша, например `https://crm.svetona.com` (не путь `/finik-api`
 и не внутренний адрес контейнера `http://app`). В `docker-compose.prod.yaml`
 и `docker-compose.portainer.yaml` переменная пробрасывается в контейнеры
 `app`/`migrate`; задайте её в переменных stack в Portainer или в `.env`.
+
+Публичный путь `/wazzup/webhook/:path*` проксируется фронтендом Next.js на
+backend (`FINIK_API_URL`, по умолчанию `http://localhost:8080`), поэтому при
+схеме «Nginx Proxy Manager → frontend → backend» отдельный путь `/finik-api`
+в `APP_PUBLIC_BASE_URL` не нужен. Если внешний reverse proxy направляет
+webhook напрямую в `app`, тот же путь `/wazzup/webhook/<secret>` также
+работает без дополнительной настройки.
 
 После изменения адреса или обновления контейнера откройте **Настройки →
 Wazzup** и нажмите **«Сохранить и подключить»** с пустым полем API-ключа —
@@ -49,18 +56,16 @@ Finik перерегистрирует webhook с актуальным публ�
 
 ```text
 POST /wazzup/webhook/{secret}
-Authorization: Bearer <apiKey или webhookSecret>
 Content-Type: application/json
 ```
 
-Маршрут публичный (без пользовательской сессии), но защищён одновременно:
-- секрет в URL сравнивается с сохранённым `wazzup.webhook_secret` через
-  `hash_equals`;
-- заголовок `Authorization: Bearer ...` должен совпадать с webhook-секретом
-  или текущим API-ключом Wazzup.
-
-Неверный секрет или заголовок → `401`. Payload с `{"test": true}`
-обрабатывается как проверочный и возвращает `{"ok": true}`.
+Маршрут публичный (без пользовательской сессии) и защищён секретом в URL:
+он сравнивается с сохранённым `wazzup.webhook_secret` через `hash_equals`.
+Заголовок `Authorization` не требуется — Wazzup при проверке URL может его не
+передавать. Неверный секрет или отсутствие сохранённого секрета → `401`.
+Payload с `{"test": true}` обрабатывается как проверочный и возвращает
+`{"ok": true, "test": true, ...}` (HTTP `200`), чтобы Wazzup успешно
+завершил регистрацию webhook.
 
 Поддерживаются события Wazzup API v3:
 - `messages` — входящие и echo-сообщения (`text`, `image`, `video`, `audio`,
@@ -120,7 +125,7 @@ admin). Finik отправляет запрос в Wazzup:
 
 | Метод | Путь | Доступ | Назначение |
 |---|---|---|---|
-| `POST` | `/wazzup/webhook/{secret}` | публичный + secret/Bearer | события Wazzup |
+| `POST` | `/wazzup/webhook/{secret}` | публичный + secret в URL | события Wazzup |
 | `GET` | `/wazzup/settings` | admin | статус ключа, webhook, каналов |
 | `PUT` | `/wazzup/settings` | admin | сохранить API-ключ и зарегистрировать webhook |
 | `GET` | `/wazzup/channels` | admin | список каналов |

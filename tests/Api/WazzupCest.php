@@ -109,7 +109,7 @@ final class WazzupCest
     public function webhookStoresIncomingMatchesContactAndUpdatesStatus(ApiTester $I): void
     {
         $this->loginAs($I, 'admin@finik.local', 'secret123');
-        [$secret, $apiKey] = $this->enableWazzup($I);
+        [$secret] = $this->enableWazzup($I);
 
         $phone = '+7999' . random_int(1000000, 9999999);
         $I->sendPOST('/counterparties', [
@@ -155,17 +155,12 @@ final class WazzupCest
             ]],
         ];
         $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->deleteHeader('Authorization');
         $I->sendPOST('/wazzup/webhook/wrong-secret', $payload);
         $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
-        $I->deleteHeader('Authorization');
-        $I->sendPOST('/wazzup/webhook/' . $secret, $payload);
-        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
-        $I->deleteHeader('Authorization');
-        $I->amBearerAuthenticated('wrong-token');
-        $I->sendPOST('/wazzup/webhook/' . $secret, $payload);
-        $I->seeResponseCodeIs(HttpCode::UNAUTHORIZED);
-        $I->deleteHeader('Authorization');
-        $I->amBearerAuthenticated($apiKey);
+        $I->sendPOST('/wazzup/webhook/' . $secret, ['test' => true]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['ok' => true, 'test' => true]]);
         $I->sendPOST('/wazzup/webhook/' . $secret, $payload);
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['ok' => true, 'messages' => 1, 'channels' => 1]]);
@@ -194,7 +189,6 @@ final class WazzupCest
         ]]]);
 
         $I->deleteHeader('Authorization');
-        $I->amBearerAuthenticated($apiKey);
         $I->sendPOST('/wazzup/webhook/' . $secret, [
             'statuses' => [['messageId' => $messageId, 'status' => 'delivered', 'timestamp' => time() * 1000]],
         ]);
@@ -205,7 +199,6 @@ final class WazzupCest
         $I->seeResponseContainsJson(['data' => [['externalMessageId' => $messageId, 'deliveryStatus' => 'delivered']]]);
 
         $I->deleteHeader('Authorization');
-        $I->amBearerAuthenticated($apiKey);
         $I->sendPOST('/wazzup/webhook/' . $secret, ['messages' => $payload['messages']]);
         $I->seeResponseCodeIs(HttpCode::OK);
         $this->loginAs($I, 'admin@finik.local', 'secret123');
@@ -234,8 +227,8 @@ final class WazzupCest
     {
         WazzupClientStub::configure([]);
         $this->loginAs($I, 'admin@finik.local', 'secret123');
-        [$secret, $apiKey] = $this->enableWazzup($I);
-        $conversationId = $this->createIncomingConversation($I, $secret, $apiKey);
+        [$secret] = $this->enableWazzup($I);
+        $conversationId = $this->createIncomingConversation($I, $secret);
 
         $this->loginAs($I, 'manager@finik.local', 'mng123');
         $crmMessageId = 'crm-' . $this->suffix;
@@ -283,13 +276,12 @@ final class WazzupCest
         return [$secret, $apiKey];
     }
 
-    private function createIncomingConversation(ApiTester $I, string $secret, string $apiKey): int
+    private function createIncomingConversation(ApiTester $I, string $secret): int
     {
         $channelId = 'ch-out-' . $this->suffix;
         $chatId = 'chat-' . $this->suffix;
         $I->haveHttpHeader('Content-Type', 'application/json');
         $I->deleteHeader('Authorization');
-        $I->amBearerAuthenticated($apiKey);
         $I->sendPOST('/wazzup/webhook/' . $secret, [
             'messages' => [[
                 'messageId' => 'wz-in-' . $this->suffix,

@@ -26,6 +26,9 @@ const nextConfig: NextConfig = {
   },
   rewrites: async () => [
     { source: '/imbox/amocrm/oauth/callback', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/imbox/amocrm/oauth/callback` },
+    // Публичный webhook Wazzup: NPM проксирует домен на frontend, а backend
+    // доступен только через rewrite-ы. Путь /wazzup/webhook/* обслуживает app.
+    { source: '/wazzup/webhook/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/wazzup/webhook/:path*` },
     { source: '/finik-api/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/:path*` },
     { source: '/swagger/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/swagger/:path*` },
     { source: '/assets/:path*', destination: `${process.env.FINIK_API_URL || 'http://localhost:8080'}/assets/:path*` },
