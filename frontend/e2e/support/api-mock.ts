@@ -427,6 +427,8 @@ export interface ApiMockOptions {
   imboxConversations?: Array<Record<string, unknown>>;
   /** Сообщения Imbox (in-memory, мутируют POST /wazzup/message). */
   imboxMessages?: Array<Record<string, unknown>>;
+  /** Участники Imbox для предзаполнения формы клиента. */
+  imboxParticipants?: Array<Record<string, unknown>>;
   /** Ошибка webhook Wazzup для e2e-сценария настроек. */
   wazzupWebhookError?: string | null;
   /** Настройки мока внешнего производственного календаря. */
@@ -1206,6 +1208,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   );
   const mockImboxMessages: Array<Record<string, unknown>> = (options.imboxMessages ?? []).map(
     (message) => ({ ...message }),
+  );
+  const mockImboxParticipants: Array<Record<string, unknown>> = (options.imboxParticipants ?? []).map(
+    (participant) => ({ ...participant }),
   );
   let imboxMessageNextId =
     Math.max(0, ...mockImboxMessages.map((message) => Number(message.id ?? 0))) + 1;
@@ -6398,7 +6403,15 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     const imboxParticipantsMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/participants$/);
     if (method === 'GET' && imboxParticipantsMatch) {
-      return ok(route, []);
+      const conversationId = Number(imboxParticipantsMatch[1]);
+      return ok(
+        route,
+        mockImboxParticipants.filter(
+          (participant) =>
+            participant.conversationId == null ||
+            Number(participant.conversationId) === conversationId,
+        ),
+      );
     }
     const imboxConversationMatch = pathname.match(/^\/imbox\/conversations\/(\d+)$/);
     if (method === 'GET' && imboxConversationMatch) {
@@ -6438,6 +6451,28 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       };
       conversation.status = status;
       conversation.statusLabel = labels[status] ?? status;
+      return ok(route, conversation);
+    }
+    const imboxResponsibleMatch = pathname.match(
+      /^\/imbox\/conversations\/(\d+)\/responsible$/,
+    );
+    if (method === 'PATCH' && imboxResponsibleMatch) {
+      const conversationId = Number(imboxResponsibleMatch[1]);
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (!conversation) {
+        return json(route, 404, { status: 'failed', error_message: 'Conversation not found.' });
+      }
+      const raw = body.responsibleUserId;
+      if (raw !== null && (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Field "responsibleUserId" must be a positive integer or null.',
+        });
+      }
+      conversation.responsibleUserId = raw;
       return ok(route, conversation);
     }
     const imboxFavoriteMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/favorite$/);

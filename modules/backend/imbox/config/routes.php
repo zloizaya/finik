@@ -72,6 +72,9 @@ return [
     Route::patch('/imbox/conversations/{id}/status')
         ->action([ImboxConversationController::class, 'status'])
         ->name('imbox/conversation/status'),
+    Route::patch('/imbox/conversations/{id}/responsible')
+        ->action([ImboxConversationController::class, 'responsible'])
+        ->name('imbox/conversation/responsible'),
     Route::patch('/imbox/conversations/{id}/favorite')
         ->action([ImboxConversationController::class, 'favorite'])
         ->name('imbox/conversation/favorite'),

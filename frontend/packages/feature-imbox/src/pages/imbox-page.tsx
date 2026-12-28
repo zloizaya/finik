@@ -26,7 +26,6 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRotateRight,
-  ArrowUpRight,
   CheckDouble,
   CircleExclamation,
   Comment,
@@ -56,7 +55,9 @@ import {
   useImboxFavoriteMutation,
   useImboxLinkMutation,
   useImboxMessagesQuery,
+  useImboxParticipantsQuery,
   useImboxReadMutation,
+  useImboxResponsibleMutation,
   useImboxSendWazzupMessageMutation,
   useImboxStatusMutation,
   useImboxUnlinkMutation,
@@ -234,12 +235,6 @@ const COUNTERPARTY_STATUS_LABELS: Record<Counterparty['status'], string> = {
   bankrupt: 'Банкрот',
 };
 
-const CATEGORY_REASON =
-  'Imbox API не отдаёт категорию обращения и не поддерживает её изменение. Поле доступно только в CRM-карточке.';
-const PRIORITY_REASON =
-  'Imbox API не отдаёт приоритет обращения и не поддерживает его изменение. Поле доступно только в CRM-карточке.';
-const RESPONSIBLE_REASON =
-  'Imbox API хранит только идентификатор ответственного и не поддерживает назначение из этого экрана.';
 const CONTACT_PERMISSION_REASON = 'Нет права contact/update на редактирование карточки контакта.';
 const LINK_PERMISSION_REASON = 'Нет права imbox/conversation/link на изменение связей обращения.';
 const STATUS_PERMISSION_REASON = 'Нет права imbox/conversation/status на изменение статуса.';
@@ -1047,42 +1042,6 @@ function InlineError({ message, onRetry }: { message: string; onRetry: () => voi
   );
 }
 
-function UnsupportedField({
-  label,
-  reason,
-  qa,
-}: {
-  label: string;
-  reason: string;
-  qa: string;
-}) {
-  return (
-    <div className={styles.propertyField}>
-      <span className={styles.propertyFieldLabel}>{label}</span>
-      <Tooltip content={reason}>
-        <span
-          className={styles.controlWrap}
-          tabIndex={0}
-          aria-label={`${label}: не поддерживается API Imbox`}
-        >
-          <span
-            className={styles.readonlyField}
-            role="textbox"
-            aria-readonly="true"
-            aria-label={`${label}: не поддерживается API Imbox`}
-            data-qa={qa}
-          >
-            Не поддерживается
-          </span>
-        </span>
-      </Tooltip>
-      <Text color="complementary" variant="caption-2">
-        Поле не поддерживается API Imbox.
-      </Text>
-    </div>
-  );
-}
-
 function PropertyRow({
   label,
   children,
@@ -1132,108 +1091,25 @@ function UnlinkButton({
   );
 }
 
+/** Телефон из chatId, только если значение явно похоже на номер. */
+function phoneFromChatId(chatId: string | null | undefined): string | null {
+  if (chatId == null) return null;
+  const trimmed = chatId.trim();
+  if (trimmed === '') return null;
+  if (/^\+\d[\d\s()-]{8,}$/.test(trimmed)) return trimmed;
+  if (/^[78]\d{10}$/.test(trimmed)) return trimmed;
+  return null;
+}
+
+function nonEmpty(value: string | null | undefined): string | null {
+  if (value == null) return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 /* -------------------------------------------------------------------------------------------------
  * Client note
  * ------------------------------------------------------------------------------------------------ */
-
-function AmoBindingBlock({
-  contactName,
-  isLinked,
-  channelLabel,
-  provider,
-  canLink,
-  onLink,
-  onUnlink,
-}: {
-  contactName: string | null;
-  isLinked: boolean;
-  channelLabel: string;
-  provider: ImboxConversation['provider'];
-  canLink: boolean;
-  onLink: () => void;
-  onUnlink: () => void;
-}) {
-  const linked = isLinked && contactName !== null;
-  const entityName = contactName ?? 'Сущность не привязана';
-  const linkUrl = 'https://www.amocrm.ru/';
-
-  return (
-    <div className={styles.amoBindingBlock}>
-      <div className={styles.amoBindingRow}>
-        <span className={styles.amoBindingChannel} title={channelLabel}>
-          <Icon data={Globe} size={16} aria-hidden="true" />
-          <Text variant="caption-1" color="complementary">
-            {channelLabel}
-          </Text>
-        </span>
-        <span className={styles.amoBindingEntity} title={entityName}>
-          {entityName}
-        </span>
-        <Label size="xs" theme={linked ? 'success' : 'warning'}>
-          {linked ? 'Привязано' : 'Не привязано'}
-        </Label>
-        {linked ? (
-          <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
-            <span className={styles.tooltipAnchor}>
-              <DropdownMenu
-                size="s"
-                disabled={!canLink}
-                items={[
-                  {
-                    text: 'Отвязать',
-                    action: onUnlink,
-                    disabled: !canLink,
-                    title: canLink ? undefined : LINK_PERMISSION_REASON,
-                    qa: 'imbox-amo-unlink',
-                  },
-                ]}
-                renderSwitcher={(props) => (
-                  <Button
-                    {...props}
-                    view="flat"
-                    size="s"
-                    aria-label="Действия привязки amoCRM"
-                    qa="imbox-amo-binding-menu"
-                  >
-                    <Icon data={EllipsisVertical} size={16} aria-hidden="true" />
-                  </Button>
-                )}
-              />
-            </span>
-          </Tooltip>
-        ) : null}
-        <Tooltip content={LINK_PERMISSION_REASON} disabled={canLink}>
-          <span className={styles.tooltipAnchor}>
-            <Button
-              view="action"
-              size="s"
-              disabled={!canLink}
-              onClick={onLink}
-              qa="imbox-open-link-form"
-            >
-              Привязать
-            </Button>
-          </span>
-        </Tooltip>
-      </div>
-
-      {provider === 'amocrm' ? (
-        <div className={styles.amoBindingLinkRow}>
-          <Icon data={ArrowUpRight} size={14} aria-hidden="true" />
-          <a
-            href={linkUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.amoBindingLink}
-            title={linkUrl}
-          >
-            {linkUrl}
-          </a>
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 function ClientNote({ contact, canEdit }: { contact: Contact; canEdit: boolean }) {
   const patch = usePatchContactMutation();
@@ -1542,6 +1418,10 @@ function PropertiesPanel({
   conversation,
   messagesCount,
   responsibleName,
+  responsibleUserId,
+  users,
+  canAssignResponsible,
+  fallbackClientName,
   onClose,
   variant = 'column',
   activeTab,
@@ -1553,6 +1433,10 @@ function PropertiesPanel({
   conversation: ImboxConversation;
   messagesCount: number;
   responsibleName: string | null;
+  responsibleUserId: number | null;
+  users: User[];
+  canAssignResponsible: boolean;
+  fallbackClientName?: string | null;
   onClose?: () => void;
   variant?: 'column' | 'drawer';
   activeTab: ImboxTab;
@@ -1571,6 +1455,8 @@ function PropertiesPanel({
   const counterparty = counterpartyQuery.data ?? null;
   const unlinkMutation = useImboxUnlinkMutation(conversation.id);
   const linkMutation = useImboxLinkMutation(conversation.id);
+  const responsibleMutation = useImboxResponsibleMutation(conversation.id);
+  const participantsQuery = useImboxParticipantsQuery(conversation.id);
   const [createClientOpen, setCreateClientOpen] = useState(false);
   const [unlinkTarget, setUnlinkTarget] = useState<{ type: ImboxLinkEntityType; label: string } | null>(null);
   const [copyingValue, setCopyingValue] = useState<string | null>(null);
@@ -1584,6 +1470,64 @@ function PropertiesPanel({
   const companyStatus = counterparty ? COUNTERPARTY_STATUS_LABELS[counterparty.status] : null;
   const clientLoading = conversation.contactId !== null && contactQuery.isLoading && !contact;
   const channelLabel = conversation.channelLabel || conversation.providerLabel || conversation.channel;
+
+  const responsibleDraft =
+    responsibleMutation.isPending && responsibleMutation.variables !== undefined
+      ? responsibleMutation.variables === null
+        ? 'none'
+        : String(responsibleMutation.variables)
+      : responsibleUserId === null
+        ? 'none'
+        : String(responsibleUserId);
+
+  const responsibleOptions = useMemo(() => {
+    const options = [{ value: 'none', content: 'Не назначен' }];
+    const seen = new Set<string>();
+    for (const user of users) {
+      seen.add(user.userId);
+      options.push({ value: user.userId, content: userDisplayName(user) });
+    }
+    if (responsibleUserId !== null && !seen.has(String(responsibleUserId))) {
+      options.push({
+        value: String(responsibleUserId),
+        content: responsibleName ?? `ID ${responsibleUserId}`,
+      });
+    }
+    return options;
+  }, [users, responsibleUserId, responsibleName]);
+
+  const handleResponsibleChange = (values: string[]): void => {
+    const raw = values[0] ?? 'none';
+    const next = raw === 'none' ? null : Number(raw);
+    if (raw !== 'none' && !Number.isFinite(next)) return;
+    if (next === responsibleUserId) return;
+    responsibleMutation.mutate(next, {
+      onSuccess: () => {
+        notifySuccess(next === null ? 'Ответственный снят' : 'Ответственный назначен');
+      },
+      onError: (error) => {
+        notifyError('Не удалось назначить ответственного', errorToMessage(error));
+      },
+    });
+  };
+
+  const clientParticipant = useMemo(
+    () => (participantsQuery.data ?? []).find((participant) => participant.participantType === 'client') ?? null,
+    [participantsQuery.data],
+  );
+
+  const clientInitialValues = useMemo(
+    () => ({
+      fullName:
+        nonEmpty(clientParticipant?.name) ??
+        nonEmpty(conversation.contactName) ??
+        nonEmpty(fallbackClientName),
+      phone: nonEmpty(clientParticipant?.phone) ?? phoneFromChatId(conversation.chatId),
+      email: nonEmpty(clientParticipant?.email),
+      counterpartyId: conversation.counterpartyId,
+    }),
+    [clientParticipant, conversation.contactName, conversation.chatId, conversation.counterpartyId, fallbackClientName],
+  );
 
   const confirmUnlink = (): void => {
     if (unlinkTarget === null) {
@@ -1612,16 +1556,6 @@ function PropertiesPanel({
     } finally {
       setCopyingValue(null);
     }
-  };
-
-  const focusLinkForm = (): void => {
-    const form = document.getElementById('imbox-link-form');
-    if (form === null) {
-      return;
-    }
-    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    const field = form.querySelector<HTMLElement>('input, button, select');
-    field?.focus();
   };
 
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number): void => {
@@ -1697,25 +1631,20 @@ function PropertiesPanel({
                     {clientStatus}
                   </Label>
                 ) : null}
+                <UnlinkButton
+                  label="клиента"
+                  disabled={!canLink}
+                  disabledReason={LINK_PERMISSION_REASON}
+                  onClick={() => setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })}
+                />
               </div>
               {contact?.position ? (
                 <Text color="complementary" variant="caption-1" className={styles.clientPosition}>
                   {contact.position}
                 </Text>
               ) : null}
-              <AmoBindingBlock
-                contactName={contactName}
-                isLinked={conversation.contactId !== null}
-                channelLabel={channelLabel}
-                provider={conversation.provider}
-                canLink={canLink}
-                onLink={focusLinkForm}
-                onUnlink={() =>
-                  setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })
-                }
-              />
               {conversation.contactId !== null ? (
-                <div className={styles.amoBindingFooter}>
+                <div className={styles.clientFooter}>
                   <Button
                     view="outlined"
                     size="s"
@@ -1786,20 +1715,6 @@ function PropertiesPanel({
         </>
       ) : (
         <>
-          <AmoBindingBlock
-            contactName={contactName}
-            isLinked={conversation.contactId !== null}
-            channelLabel={channelLabel}
-            provider={conversation.provider}
-            canLink={canLink}
-            onLink={focusLinkForm}
-            onUnlink={() =>
-              setUnlinkTarget({ type: 'contact', label: contactName ?? 'Контакт' })
-            }
-          />
-          <Text color="complementary" variant="caption-1">
-            Контакт не привязан.
-          </Text>
           {canCreateContact ? (
             <div className={styles.clientAddAction}>
               <Button
@@ -1937,14 +1852,17 @@ function PropertiesPanel({
           </Label>
         </PropertyRow>
         <PropertyRow label="Ответственный">
-          <Tooltip content={RESPONSIBLE_REASON}>
-            <span className={styles.valueWithHint} tabIndex={0} title={RESPONSIBLE_REASON}>
-              {responsibleName ?? 'Не назначен'}
-            </span>
-          </Tooltip>
+          <Select
+            size="s"
+            width="max"
+            value={[responsibleDraft]}
+            options={responsibleOptions}
+            disabled={!canAssignResponsible || responsibleMutation.isPending}
+            onUpdate={handleResponsibleChange}
+            aria-label="Ответственный"
+            qa="imbox-responsible-select"
+          />
         </PropertyRow>
-        <UnsupportedField label="Категория" reason={CATEGORY_REASON} qa="imbox-category" />
-        <UnsupportedField label="Приоритет" reason={PRIORITY_REASON} qa="imbox-priority" />
         <PropertyRow label="Открыт">
           <Text variant="caption-1">{formatDateDisplay(conversation.createdAt)}</Text>
         </PropertyRow>
@@ -2094,6 +2012,7 @@ function PropertiesPanel({
       {createClientOpen ? (
         <ClientCreateDrawer
           open
+          initialValues={clientInitialValues}
           onClose={() => setCreateClientOpen(false)}
           onCreated={async (contact) => {
             await linkMutation.mutateAsync({ entityType: 'contact', entityId: contact.id });
@@ -2287,6 +2206,17 @@ export function ImboxPage() {
         : responsibleUser
           ? userDisplayName(responsibleUser)
           : `ID ${responsibleUserId}`;
+
+  const fallbackClientName = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      const message = messages[index];
+      if (message?.direction === 'in') {
+        const name = message.senderName?.trim();
+        if (name) return name;
+      }
+    }
+    return null;
+  }, [messages]);
 
   useEffect(() => {
     if (!conversation || conversation.unreadCount <= 0 || !canRead) return;
@@ -3047,6 +2977,10 @@ export function ImboxPage() {
                 conversation={conversation}
                 messagesCount={messages.length}
                 responsibleName={responsibleName}
+                responsibleUserId={responsibleUserId}
+                users={usersQuery.data ?? []}
+                canAssignResponsible={canManage && canListUsers}
+                fallbackClientName={fallbackClientName}
                 activeTab={activeTab}
                 onTabChange={setActiveTab}
                 canManage={canManage}
@@ -3089,6 +3023,10 @@ export function ImboxPage() {
               conversation={conversation}
               messagesCount={messages.length}
               responsibleName={responsibleName}
+              responsibleUserId={responsibleUserId}
+              users={usersQuery.data ?? []}
+              canAssignResponsible={canManage && canListUsers}
+              fallbackClientName={fallbackClientName}
               variant="drawer"
               onClose={() => setPropertiesOpen(false)}
               activeTab={activeTab}

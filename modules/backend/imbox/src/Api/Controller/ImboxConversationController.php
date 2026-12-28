@@ -43,6 +43,7 @@ use Throwable;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
 
+use function array_key_exists;
 use function array_unique;
 use function array_values;
 use function filter_var;
@@ -204,6 +205,50 @@ final readonly class ImboxConversationController
             $conversation = $this->service->updateStatus(
                 $id,
                 $status,
+                $this->scopeFactory->forCurrentUser(),
+                $this->currentUser->get(),
+            );
+        } catch (ImboxException $exception) {
+            return $this->fail($exception);
+        }
+
+        return $this->responseFactory->success($conversation, $this->presenter);
+    }
+
+    #[OA\Patch(
+        path: '/imbox/conversations/{id}/responsible',
+        summary: 'Назначить ответственного',
+        tags: ['Imbox'],
+        responses: [new OA\Response(response: 200, description: 'Ответственный изменён')],
+    )]
+    public function responsible(ServerRequestInterface $request, #[RouteArgument] int $id): ResponseInterface
+    {
+        $body = $this->body($request);
+        if (!array_key_exists('responsibleUserId', $body)) {
+            return $this->responseFactory->fail(
+                'Field "responsibleUserId" must be a positive integer or null.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $raw = $body['responsibleUserId'];
+        if ($raw === null) {
+            $userId = null;
+        } else {
+            $parsed = $this->int($raw);
+            if ($parsed === null || $parsed < 1) {
+                return $this->responseFactory->fail(
+                    'Field "responsibleUserId" must be a positive integer or null.',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+            $userId = $parsed;
+        }
+
+        try {
+            $conversation = $this->service->updateResponsible(
+                $id,
+                $userId,
                 $this->scopeFactory->forCurrentUser(),
                 $this->currentUser->get(),
             );

@@ -81,6 +81,11 @@ class ImboxException extends DomainException
         return (new self('Связанная сущность ' . $type . ' #' . $id . ' не найдена.'))->withStatus(404);
     }
 
+    public static function assigneeNotFound(int $id): self
+    {
+        return (new self('Ответственный #' . $id . ' не найден.'))->withStatus(422);
+    }
+
     public static function invalidLinkType(string $type): self
     {
         return (new self('Неизвестный тип связи: ' . $type . '.'))->withStatus(422);

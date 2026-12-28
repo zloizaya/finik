@@ -185,6 +185,19 @@ export function useImboxBulkStatusMutation() {
   });
 }
 
+/** PATCH /imbox/conversations/{id}/responsible */
+export function useImboxResponsibleMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (responsibleUserId: number | null) =>
+      apiRequest<Record<string, unknown>>(`/imbox/conversations/${id}/responsible`, {
+        method: 'PATCH',
+        body: { responsibleUserId },
+      }),
+    onSuccess: () => invalidateImbox(queryClient),
+  });
+}
+
 /** PATCH /imbox/conversations/{id}/favorite */
 export function useImboxFavoriteMutation(id: number) {
   const queryClient = useQueryClient();
