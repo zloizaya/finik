@@ -164,26 +164,26 @@ $value = static function (mixed $v) use (&$value): string {
     return '<value><string>' . htmlspecialchars((string) $v, ENT_XML1) . '</string></value>';
 };
 
-if ($method === 'getAllProcessInfo') {
+if ($method === 'supervisor.getAllProcessInfo') {
     $result = [[
         'name' => 'finik-crm-queue', 'statename' => 'RUNNING', 'state' => 20,
         'pid' => 1234, 'start' => time() - 60,
         'stdout_logfile' => '/tmp/nonexistent-stdout.log',
         'stderr_logfile' => '/tmp/nonexistent-stderr.log',
     ]];
-} elseif ($method === 'tailProcessStdoutLog') {
+} elseif ($method === 'supervisor.tailProcessStdoutLog') {
     $result = ['', strlen($out), false];
-} elseif ($method === 'readProcessStdoutLog') {
+} elseif ($method === 'supervisor.readProcessStdoutLog') {
     preg_match_all('#<value>(?:<int>)?(-?\d+)#', $body, $nums);
     $offset = (int) ($nums[1][0] ?? 0);
     $length = (int) ($nums[1][1] ?? 0);
     $result = $offset < 0 ? substr($out, $offset) : ($length === 0 ? substr($out, $offset) : substr($out, $offset, $length));
-} elseif ($method === 'readProcessStderrLog') {
+} elseif ($method === 'supervisor.readProcessStderrLog') {
     preg_match_all('#<value>(?:<int>)?(-?\d+)#', $body, $nums);
     $offset = (int) ($nums[1][0] ?? 0);
     $length = (int) ($nums[1][1] ?? 0);
     $result = $offset < 0 ? substr($err, $offset) : ($length === 0 ? substr($err, $offset) : substr($err, $offset, $length));
-} elseif ($method === 'readLog') {
+} elseif ($method === 'supervisor.readLog') {
     preg_match_all('#<value>(?:<int>)?(-?\d+)#', $body, $nums);
     $offset = (int) ($nums[1][0] ?? 0);
     $length = (int) ($nums[1][1] ?? 0);
@@ -192,7 +192,7 @@ if ($method === 'getAllProcessInfo') {
     $result = null;
 }
 
-if ($method === 'tailProcessStdoutLog') {
+if ($method === 'supervisor.tailProcessStdoutLog') {
     echo '<?xml version="1.0"?><methodResponse><params><param>' . $value($result) . '</param></params></methodResponse>';
     exit;
 }
