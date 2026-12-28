@@ -89,15 +89,29 @@ export function useImboxConversationQuery(id: number | null) {
 }
 
 /** GET /imbox/conversations/{id}/messages */
+export async function fetchImboxMessages(
+  id: number,
+  params: { beforeId?: number; limit?: number } = {},
+): Promise<ImboxMessage[]> {
+  const raw = await apiRequest<Record<string, unknown>[]>(`/imbox/conversations/${id}/messages`, {
+    params: {
+      beforeId: params.beforeId,
+      limit: params.limit,
+    },
+  });
+  return raw.map(imboxMessageFromApi);
+}
+
+/** GET /imbox/conversations/{id}/messages (последние сообщения, автообновление). */
 export function useImboxMessagesQuery(
   id: number | null,
-  options: { enabled?: boolean; refetchInterval?: number | false } = {},
+  options: { enabled?: boolean; refetchInterval?: number | false; limit?: number } = {},
 ) {
   return useQuery({
     queryKey: qk.imboxMessages(id ?? 0),
     queryFn: async () => {
-      const raw = await apiRequest<Record<string, unknown>[]>(`/imbox/conversations/${id}/messages`);
-      return raw.map(imboxMessageFromApi);
+      if (id === null) return [];
+      return fetchImboxMessages(id, { limit: options.limit });
     },
     enabled: (options.enabled ?? true) && id !== null,
     refetchInterval: options.refetchInterval ?? false,

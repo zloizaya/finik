@@ -1515,3 +1515,124 @@
     align-items: center;
   }
 }
+
+/* -------------------------------------------------------------------------------------------------
+ * Message feed: стабильная лента, группировка авторов, ошибки и история
+ * ------------------------------------------------------------------------------------------------ */
+
+.messagesScroll {
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+.virtualMessageRow {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.messageRow {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding-top: var(--g-spacing-1);
+}
+
+.messageIn {
+  align-self: stretch;
+  justify-content: flex-start;
+}
+
+.messageOut {
+  align-self: stretch;
+  justify-content: flex-start;
+  flex-direction: row-reverse;
+}
+
+.messageGroupStart {
+  padding-top: var(--g-spacing-4);
+}
+
+.messageGrouped {
+  padding-top: var(--g-spacing-1);
+}
+
+.messageAvatar {
+  width: var(--g-spacing-7);
+  height: var(--g-spacing-7);
+}
+
+.messageAvatarSpacer {
+  flex: none;
+  width: var(--g-spacing-7);
+  min-width: var(--g-spacing-7);
+  height: var(--g-spacing-7);
+}
+
+.messageBody {
+  max-width: min(72ch, calc(100% - var(--g-spacing-9)));
+  min-width: 0;
+}
+
+.messageAuthorLine {
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.messageAuthor {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.messageMeta {
+  flex-wrap: wrap;
+  row-gap: var(--g-spacing-1);
+  max-width: 100%;
+}
+
+.deliveryError {
+  color: var(--g-color-text-danger);
+}
+
+.messageRetry {
+  flex: none;
+  min-height: var(--g-spacing-7);
+  padding-inline: var(--g-spacing-2);
+}
+
+.loadOlderWrap {
+  display: flex;
+  justify-content: center;
+  padding-bottom: var(--g-spacing-3);
+}
+
+.loadOlderWrap button {
+  min-height: var(--g-spacing-8);
+}
+
+.clientAddAction {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.clientAddAction > * {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .messageBody {
+    max-width: calc(100% - var(--g-spacing-9));
+  }
+
+  .messageRetry,
+  .loadOlderWrap button {
+    min-height: 44px;
+  }
+}

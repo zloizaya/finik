@@ -423,6 +423,10 @@ export interface ApiMockOptions {
   requestLog?: string[];
   /** Состояние модулей, возвращаемое в GET /auth/me. */
   modules?: Record<string, boolean>;
+  /** Обращения Imbox для e2e сценариев ленты и свойств. */
+  imboxConversations?: Array<Record<string, unknown>>;
+  /** Сообщения Imbox (in-memory, мутируют POST /wazzup/message). */
+  imboxMessages?: Array<Record<string, unknown>>;
   /** Ошибка webhook Wazzup для e2e-сценария настроек. */
   wazzupWebhookError?: string | null;
   /** Настройки мока внешнего производственного календаря. */
@@ -1197,6 +1201,14 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     customFields: { ...(contact.customFields ?? {}) },
   }));
   let contactNextId = Math.max(0, ...mockContacts.map((contact) => contact.id)) + 1;
+  const mockImboxConversations: Array<Record<string, unknown>> = (options.imboxConversations ?? []).map(
+    (conversation) => ({ ...conversation }),
+  );
+  const mockImboxMessages: Array<Record<string, unknown>> = (options.imboxMessages ?? []).map(
+    (message) => ({ ...message }),
+  );
+  let imboxMessageNextId =
+    Math.max(0, ...mockImboxMessages.map((message) => Number(message.id ?? 0))) + 1;
   const mockCounterparties = counterparties.map((counterparty) => ({
     inn: null,
     kpp: null,
@@ -6352,6 +6364,193 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'POST' && pathname === '/wazzup/channels/sync') {
       return ok(route, wazzupChannels);
+    }
+
+    // Imbox: список, свойства, сообщения и привязка клиента для e2e
+    if (method === 'GET' && pathname === '/imbox/conversations') {
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const filtered = search === ''
+        ? mockImboxConversations
+        : mockImboxConversations.filter((conversation) =>
+            [conversation.contactName, conversation.subject, conversation.counterpartyName].some(
+              (value) => String(value ?? '').toLowerCase().includes(search),
+            ),
+          );
+      return ok(route, LIST(filtered));
+    }
+    if (method === 'GET' && pathname === '/imbox/conversations/recent') {
+      return ok(route, []);
+    }
+    const imboxMessagesMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/messages$/);
+    if (method === 'GET' && imboxMessagesMatch) {
+      const conversationId = Number(imboxMessagesMatch[1]);
+      let items = mockImboxMessages.filter(
+        (message) => Number(message.conversationId) === conversationId,
+      );
+      const beforeId = url.searchParams.get('beforeId');
+      if (beforeId !== null) {
+        items = items.filter((message) => Number(message.id) < Number(beforeId));
+      }
+      items.sort((left, right) => Number(left.id) - Number(right.id));
+      const rawLimit = Number(url.searchParams.get('limit') ?? '50');
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 50;
+      return ok(route, items.slice(-limit));
+    }
+    const imboxParticipantsMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/participants$/);
+    if (method === 'GET' && imboxParticipantsMatch) {
+      return ok(route, []);
+    }
+    const imboxConversationMatch = pathname.match(/^\/imbox\/conversations\/(\d+)$/);
+    if (method === 'GET' && imboxConversationMatch) {
+      const conversationId = Number(imboxConversationMatch[1]);
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      return conversation
+        ? ok(route, conversation)
+        : json(route, 404, { status: 'failed', error_message: 'Conversation not found.' });
+    }
+    const imboxReadMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/read$/);
+    if (method === 'POST' && imboxReadMatch) {
+      const conversationId = Number(imboxReadMatch[1]);
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (conversation) conversation.unreadCount = 0;
+      return ok(route, null);
+    }
+    const imboxStatusMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/status$/);
+    if (method === 'PATCH' && imboxStatusMatch) {
+      const conversationId = Number(imboxStatusMatch[1]);
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (!conversation) {
+        return json(route, 404, { status: 'failed', error_message: 'Conversation not found.' });
+      }
+      const status = String(body.status ?? conversation.status ?? 'open');
+      const labels: Record<string, string> = {
+        open: 'Открыто',
+        needs_reply: 'Требует ответа',
+        no_reply_needed: 'Не требует ответа',
+        closed: 'Закрыто',
+      };
+      conversation.status = status;
+      conversation.statusLabel = labels[status] ?? status;
+      return ok(route, conversation);
+    }
+    const imboxFavoriteMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/favorite$/);
+    if (method === 'PATCH' && imboxFavoriteMatch) {
+      const conversationId = Number(imboxFavoriteMatch[1]);
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (conversation) conversation.isFavorite = Boolean(body.isFavorite);
+      return conversation
+        ? ok(route, conversation)
+        : json(route, 404, { status: 'failed', error_message: 'Conversation not found.' });
+    }
+    const imboxLinkMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/link$/);
+    if (method === 'POST' && imboxLinkMatch) {
+      const conversationId = Number(imboxLinkMatch[1]);
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (!conversation) {
+        return json(route, 404, { status: 'failed', error_message: 'Conversation not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const entityType = String(body.entityType ?? '');
+      const entityId = Number(body.entityId ?? 0);
+      if (entityType === 'contact') {
+        const contact = mockContacts.find((item) => item.id === entityId);
+        if (!contact) {
+          return json(route, 404, { status: 'failed', error_message: 'Contact not found.' });
+        }
+        conversation.contactId = contact.id;
+        conversation.contactName = contact.fullName;
+        if (contact.counterpartyId != null) {
+          conversation.counterpartyId = contact.counterpartyId;
+          const counterparty = mockCounterparties.find(
+            (item) => item.id === Number(contact.counterpartyId),
+          );
+          conversation.counterpartyName = counterparty?.name ?? null;
+        }
+      } else if (entityType === 'counterparty') {
+        conversation.counterpartyId = entityId;
+        const counterparty = mockCounterparties.find((item) => item.id === entityId);
+        conversation.counterpartyName = counterparty?.name ?? null;
+      } else if (entityType === 'deal') {
+        conversation.dealId = entityId;
+        conversation.dealTitle = `Сделка #${entityId}`;
+      }
+      return ok(route, conversation);
+    }
+    const imboxUnlinkMatch = pathname.match(
+      /^\/imbox\/conversations\/(\d+)\/link\/(deal|contact|counterparty)$/,
+    );
+    if (method === 'DELETE' && imboxUnlinkMatch) {
+      const conversationId = Number(imboxUnlinkMatch[1]);
+      const entityType = imboxUnlinkMatch[2];
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (conversation) {
+        if (entityType === 'contact') {
+          conversation.contactId = null;
+          conversation.contactName = null;
+        } else if (entityType === 'counterparty') {
+          conversation.counterpartyId = null;
+          conversation.counterpartyName = null;
+        } else if (entityType === 'deal') {
+          conversation.dealId = null;
+          conversation.dealTitle = null;
+        }
+      }
+      return ok(route, null);
+    }
+    if (method === 'POST' && pathname === '/wazzup/message') {
+      const body = (request.postDataJSON() ?? {}) as {
+        conversationId?: number;
+        text?: string;
+        crmMessageId?: string;
+      };
+      const conversationId = Number(body.conversationId ?? 0);
+      const conversation = mockImboxConversations.find(
+        (item) => Number(item.id) === conversationId,
+      );
+      if (!conversation) {
+        return json(route, 404, { status: 'failed', error_message: 'Conversation not found.' });
+      }
+      const createdAt = new Date().toISOString();
+      const created = {
+        id: imboxMessageNextId++,
+        conversationId,
+        externalMessageId: `local-${body.crmMessageId ?? createdAt}`,
+        direction: 'out',
+        directionLabel: 'Исходящее',
+        senderType: 'user',
+        senderTypeLabel: 'Сотрудник',
+        senderName:
+          role === 'admin' ? 'Абрамов Алексей' : role === 'manager' ? 'Борисов Борис' : 'Волков Виктор',
+        senderAvatarUrl: null,
+        text: body.text ?? '',
+        mediaUrl: null,
+        mediaType: null,
+        mediaMetadata: null,
+        attachments: [],
+        deliveryStatus: 'sent',
+        createdAt,
+        readAt: null,
+        isRead: false,
+        updatedAt: null,
+      };
+      mockImboxMessages.push(created);
+      conversation.lastMessageAt = createdAt;
+      conversation.lastMessagePreview = created.text;
+      return ok(route, { messageId: created.id, status: 'sent' });
     }
 
     // Настройки — пустой список (дефолты подставляются в коде)
