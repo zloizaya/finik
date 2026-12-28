@@ -423,6 +423,8 @@ export interface ApiMockOptions {
   requestLog?: string[];
   /** Состояние модулей, возвращаемое в GET /auth/me. */
   modules?: Record<string, boolean>;
+  /** Ошибка webhook Wazzup для e2e-сценария настроек. */
+  wazzupWebhookError?: string | null;
   /** Настройки мока внешнего производственного календаря. */
   payrollCalendar?: MockPayrollCalendarOptions;
   /** Больничные листы для in-memory мока `/payroll/sick-leaves`. */
@@ -6281,6 +6283,75 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     // Отчёты — объектная форма для дашборда
     if (method === 'GET' && pathname in REPORT_DATA) {
       return ok(route, REPORT_DATA[pathname]);
+    }
+
+    // Wazzup: настройки и каналы для e2e вкладки «Wazzup»
+    const wazzupSettings = {
+      apiKeyConfigured: true,
+      webhookRegistered: !options.wazzupWebhookError,
+      webhookRegisteredAt: '2026-12-28T10:00:00+00:00',
+      webhookUri: 'https://finik.example.test/wazzup/webhook/mJr8EJn5pv6ysni76NhxFw_VWWcRv1V3',
+      webhookPath: '/wazzup/webhook/mJr8EJn5pv6ysni76NhxFw_VWWcRv1V3',
+      webhookUrl: 'https://finik.example.test/wazzup/webhook/mJr8EJn5pv6ysni76NhxFw_VWWcRv1V3',
+      webhookError: options.wazzupWebhookError ?? null,
+      lastSyncAt: '2026-12-28T10:05:00+00:00',
+    };
+    const wazzupChannels = {
+      items: [
+        {
+          id: 1,
+          channelId: 'ch-whatsapp-01',
+          transport: 'whatsapp',
+          name: 'Основной WhatsApp',
+          status: 'active',
+          statusLabel: 'Подключён',
+          reason: null,
+          needsAttention: false,
+          hasQr: false,
+          createdAt: '2026-12-28T10:00:00+00:00',
+          updatedAt: '2026-12-28T10:05:00+00:00',
+        },
+        {
+          id: 2,
+          channelId: 'ch-telegram-02',
+          transport: 'telegram',
+          name: 'Telegram-бот поддержки',
+          status: 'qr',
+          statusLabel: 'Требуется QR-код',
+          reason: null,
+          needsAttention: true,
+          hasQr: true,
+          createdAt: '2026-12-28T10:00:00+00:00',
+          updatedAt: '2026-12-28T10:06:00+00:00',
+        },
+        {
+          id: 3,
+          channelId: 'ch-max-03',
+          transport: 'max',
+          name: 'MAX для заявок',
+          status: 'unauthorized',
+          statusLabel: 'Не авторизован',
+          reason: 'Сессия истекла',
+          needsAttention: true,
+          hasQr: false,
+          createdAt: '2026-12-28T10:00:00+00:00',
+          updatedAt: '2026-12-28T10:07:00+00:00',
+        },
+      ],
+      total: 3,
+      lastSyncAt: '2026-12-28T10:05:00+00:00',
+    };
+    if (method === 'GET' && pathname === '/wazzup/settings') {
+      return ok(route, wazzupSettings);
+    }
+    if (method === 'PUT' && pathname === '/wazzup/settings') {
+      return ok(route, wazzupSettings);
+    }
+    if (method === 'GET' && pathname === '/wazzup/channels') {
+      return ok(route, wazzupChannels);
+    }
+    if (method === 'POST' && pathname === '/wazzup/channels/sync') {
+      return ok(route, wazzupChannels);
     }
 
     // Настройки — пустой список (дефолты подставляются в коде)

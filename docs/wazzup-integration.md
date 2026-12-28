@@ -31,6 +31,20 @@ Fallback для окружения: `WAZZUP_API_KEY` и `WAZZUP_WEBHOOK_SECRET` 
 значение не сохранено в настройках). Мастер-ключ шифрования —
 `CREDENTIALS_MASTER_KEY`.
 
+### Публичный адрес и Portainer
+
+`APP_PUBLIC_BASE_URL` должен содержать публичный адрес Finik со схемой и без
+завершающего слэша, например `https://demo.finikerp.ru` (не путь `/finik-api`
+и не внутренний адрес контейнера `http://app`). В `docker-compose.prod.yaml`
+и `docker-compose.portainer.yaml` переменная пробрасывается в контейнеры
+`app`/`migrate`; задайте её в переменных stack в Portainer или в `.env`.
+
+После изменения адреса или обновления контейнера откройте **Настройки →
+Wazzup** и нажмите **«Сохранить и подключить»** с пустым полем API-ключа —
+Finik перерегистрирует webhook с актуальным публичным URL. В production без
+`APP_PUBLIC_BASE_URL` настройки показывают ошибку, а не внутренний адрес
+`http://app`.
+
 ## Webhook
 
 ```text

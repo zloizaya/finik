@@ -1,14 +1,14 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--g-spacing-4);
   min-width: 0;
 }
 
 .tabs {
   /* Неактивные вкладки Gravity используют secondary (≈4.0:1); для AA — complementary. */
   --g-color-text-secondary: var(--g-color-text-complementary);
-  margin-bottom: 8px;
+  margin-bottom: var(--g-spacing-2);
 }
 
 .tableCard {

@@ -416,7 +416,11 @@ function WazzupSettingsForm({
                 theme="danger"
                 view="outlined"
                 title="Ошибка подключения Wazzup"
-                message={settings.webhookError}
+                message={
+                  <div className={styles.errorMessage} data-qa="wazzup-error-message">
+                    {settings.webhookError}
+                  </div>
+                }
                 actions={
                   <div className={styles.alertActions}>
                     <Button
@@ -496,7 +500,11 @@ function WazzupSettingsForm({
                 theme={saveFeedback.theme}
                 view="outlined"
                 title={saveFeedback.title}
-                message={saveFeedback.message}
+                message={
+                  <div className={styles.errorMessage} data-qa="wazzup-save-feedback-message">
+                    {saveFeedback.message}
+                  </div>
+                }
                 qa="wazzup-save-feedback"
               />
             ) : null}
@@ -579,14 +587,16 @@ function WazzupSettingsForm({
                 title="Webhook не зарегистрирован"
                 message="Сохраните API-ключ и подключите интеграцию, чтобы Wazzup начал присылать события."
                 actions={
-                  <Button
-                    view="outlined"
-                    size="m"
-                    onClick={focusConnection}
-                    qa="wazzup-webhook-connect"
-                  >
-                    Сохранить и подключить
-                  </Button>
+                  <div className={styles.alertActions}>
+                    <Button
+                      view="outlined"
+                      size="m"
+                      onClick={focusConnection}
+                      qa="wazzup-webhook-connect"
+                    >
+                      Сохранить и подключить
+                    </Button>
+                  </div>
                 }
                 qa="wazzup-webhook-warning"
               />
@@ -842,17 +852,23 @@ function WazzupChannelsSection({
               theme="danger"
               view="outlined"
               title="Не удалось синхронизировать каналы"
-              message={syncError}
+              message={
+                <div className={styles.errorMessage} data-qa="wazzup-sync-error-message">
+                  {syncError}
+                </div>
+              }
               actions={
-                <Button
-                  view="outlined"
-                  size="s"
-                  loading={syncMutation.isPending}
-                  onClick={onSync}
-                  qa="wazzup-sync-retry"
-                >
-                  Повторить
-                </Button>
+                <div className={styles.alertActions}>
+                  <Button
+                    view="outlined"
+                    size="s"
+                    loading={syncMutation.isPending}
+                    onClick={onSync}
+                    qa="wazzup-sync-retry"
+                  >
+                    Повторить
+                  </Button>
+                </div>
               }
               qa="wazzup-sync-error"
             />
