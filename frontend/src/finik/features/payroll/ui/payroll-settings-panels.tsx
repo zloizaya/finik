@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FocusEvent } from 'react';
 import { Button, Checkbox, Select, TextInput } from '@gravity-ui/uikit';
 import { Dialog } from '@/finik/shared/ui/app-dialog';
 import { DatePicker } from '@gravity-ui/date-components';
@@ -54,6 +54,14 @@ import type {
 } from '../../../entities/payroll';
 import { humanizePayrollError } from '../lib/payroll-errors';
 import {
+  coefficientFromBps,
+  defaultPolicyConfig,
+  rateBpsToInput,
+  validatePayrollPolicyForm,
+  type PolicyBracketInput,
+  type PolicyTariffInput,
+} from '../lib/payroll-policy-form';
+import {
   EmployeeSearchSelect,
   MoneyOrEmpty,
   PayrollBadge,
@@ -93,32 +101,6 @@ function percentLabel(bps: number): string {
   return `${Number.isInteger(value) ? value : value.toFixed(2).replace('.', ',')} %`;
 }
 
-function rateBpsToInput(bps: number): string {
-  return minorUnitsToInput(asKopecks(bps), 2);
-}
-
-function inputToRateBps(value: string): number | null {
-  const parsed = parseRublesInput(value);
-  return parsed === null ? null : Number(parsed);
-}
-
-function coefficientFromBps(bps: number | undefined): string {
-  if (bps === undefined) return '1.0';
-  const whole = Math.floor(bps / 10000);
-  const fraction = bps % 10000;
-  if (fraction === 0) return `${whole}.0`;
-  return `${whole}.${String(fraction).padStart(4, '0').replace(/0+$/, '')}`;
-}
-
-function coefficientToBps(value: string): number | null {
-  const trimmed = value.trim().replace(',', '.');
-  if (trimmed === '') return 10000;
-  if (!/^\d+(?:\.\d{1,4})?$/.test(trimmed)) return null;
-  const [whole, fraction = ''] = trimmed.split('.');
-  const bps = Number(whole) * 10000 + Number((fraction + '0000').slice(0, 4));
-  return bps >= 1 && bps <= 100000 ? bps : null;
-}
-
 function policyConfigSummary(config: PayrollPolicyConfig): { ndfl: string; tariffs: string; limits: string } {
   const brackets = (config.ndflBrackets ?? [])
     .map((bracket) =>
@@ -142,29 +124,8 @@ function policyConfigSummary(config: PayrollPolicyConfig): { ndfl: string; tarif
 
 /* ===== Политики ФОТ ===== */
 
-interface TariffRow {
-  code: string;
-  within: string;
-  above: string;
-}
-
-interface BracketRow {
-  upTo: string;
-  rate: string;
-}
-
-function defaultPolicyConfig(): PayrollPolicyConfig {
-  return {
-    ndflBrackets: [
-      { upToKopecks: 240_000_000, rateBps: 1300 },
-      { upToKopecks: null, rateBps: 1300 },
-    ],
-    contributionBaseLimitKopecks: 0,
-    contributionTariffs: [{ code: 'default', withinLimitBps: 3000, aboveLimitBps: 1510 }],
-    mrotKopecks: 0,
-    districtCoefficientBps: 10000,
-    nonResidentNdflBps: 3000,
-  };
+function selectOnFocus(event: FocusEvent<HTMLInputElement>): void {
+  event.currentTarget.select();
 }
 
 function PayrollPolicyModal({
@@ -184,13 +145,13 @@ function PayrollPolicyModal({
   const [mrot, setMrot] = useState(minorUnitsToInput(asKopecks(baseConfig.mrotKopecks ?? 0), 2));
   const [coefficient, setCoefficient] = useState(coefficientFromBps(baseConfig.districtCoefficientBps));
   const [nonResidentRate, setNonResidentRate] = useState(rateBpsToInput(baseConfig.nonResidentNdflBps ?? 3000));
-  const [brackets, setBrackets] = useState<BracketRow[]>(() =>
+  const [brackets, setBrackets] = useState<PolicyBracketInput[]>(() =>
     (baseConfig.ndflBrackets ?? []).map((bracket) => ({
       upTo: bracket.upToKopecks === null ? '' : minorUnitsToInput(asKopecks(bracket.upToKopecks), 2),
       rate: rateBpsToInput(bracket.rateBps),
     })),
   );
-  const [tariffs, setTariffs] = useState<TariffRow[]>(() =>
+  const [tariffs, setTariffs] = useState<PolicyTariffInput[]>(() =>
     (baseConfig.contributionTariffs ?? []).map((tariff) => ({
       code: tariff.code,
       within: rateBpsToInput(tariff.withinLimitBps),
@@ -202,75 +163,19 @@ function PayrollPolicyModal({
 
   const save = async (): Promise<void> => {
     setServerError(null);
-    const nextErrors: Record<string, string> = {};
-    if (name.trim() === '') nextErrors.name = 'Укажите название политики';
-    if (effectiveFrom === '') nextErrors.effectiveFrom = 'Укажите дату начала действия';
-    if (brackets.length === 0) nextErrors.brackets = 'Добавьте хотя бы один диапазон НДФЛ';
-    const lastBracket = brackets[brackets.length - 1];
-    if (lastBracket && lastBracket.upTo.trim() !== '') {
-      nextErrors.brackets = 'Последний диапазон НДФЛ должен быть «свыше» (пустой порог)';
-    }
-    const normalizedBrackets: PayrollPolicyConfig['ndflBrackets'] = [];
-    for (const [index, bracket] of brackets.entries()) {
-      const rate = inputToRateBps(bracket.rate);
-      if (rate === null) {
-        nextErrors[`bracket-${index}`] = 'Введите ставку в процентах, например 13 или 15,1';
-        continue;
-      }
-      let upTo: number | null = null;
-      if (bracket.upTo.trim() !== '') {
-        const parsed = parseRublesInput(bracket.upTo);
-        if (parsed === null) {
-          nextErrors[`bracket-${index}`] = 'Введите порог дохода в рублях или оставьте пустым для «свыше»';
-          continue;
-        }
-        upTo = Number(parsed);
-      }
-      normalizedBrackets.push({ upToKopecks: upTo, rateBps: rate });
-    }
-    const limitKopecks = parseRublesInput(limit);
-    if (limitKopecks === null) nextErrors.limit = 'Введите сумму в рублях, например 2 225 000';
-    const mrotKopecks = mrot.trim() === '' ? 0 : parseRublesInput(mrot);
-    if (mrotKopecks === null) nextErrors.mrot = 'Введите сумму МРОТ в рублях';
-    const coefficientBps = coefficientToBps(coefficient);
-    if (coefficientBps === null) {
-      nextErrors.coefficient = 'Введите коэффициент, например 1.0 или 1.15';
-    }
-    const nonResidentBps = inputToRateBps(nonResidentRate);
-    if (nonResidentBps === null) {
-      nextErrors.nonResident = 'Введите ставку нерезидента в процентах, например 30';
-    }
-    if (tariffs.length === 0) nextErrors.tariffs = 'Добавьте хотя бы один тариф взносов';
-    const normalizedTariffs: PayrollPolicyConfig['contributionTariffs'] = [];
-    for (const [index, tariff] of tariffs.entries()) {
-      if (tariff.code.trim() === '') {
-        nextErrors[`tariff-${index}`] = 'Укажите код тарифа';
-        continue;
-      }
-      const within = inputToRateBps(tariff.within);
-      const above = inputToRateBps(tariff.above);
-      if (within === null || above === null) {
-        nextErrors[`tariff-${index}`] = 'Введите ставки в процентах, например 30 и 15,1';
-        continue;
-      }
-      normalizedTariffs.push({
-        code: tariff.code.trim(),
-        withinLimitBps: within,
-        aboveLimitBps: above,
-      });
-    }
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
-
-    const config: PayrollPolicyConfig = {
-      ...baseConfig,
-      ndflBrackets: normalizedBrackets,
-      contributionBaseLimitKopecks: Number(limitKopecks),
-      contributionTariffs: normalizedTariffs,
-      mrotKopecks: Number(mrotKopecks),
-      districtCoefficientBps: coefficientBps ?? 10000,
-      nonResidentNdflBps: nonResidentBps ?? 3000,
-    };
+    const validation = validatePayrollPolicyForm(baseConfig, {
+      name,
+      effectiveFrom,
+      limit,
+      mrot,
+      coefficient,
+      nonResidentRate,
+      brackets,
+      tariffs,
+    });
+    setErrors(validation.errors);
+    if (validation.config === null) return;
+    const config = validation.config;
     try {
       if (policy) {
         await updateMutation.mutateAsync({
@@ -364,7 +269,7 @@ function PayrollPolicyModal({
                       )
                     }
                     endContent={<span aria-hidden>₽</span>}
-                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                     qa={`payroll-policy-bracket-upto-${index}`}
                   />
                 </PayrollField>
@@ -378,7 +283,7 @@ function PayrollPolicyModal({
                       )
                     }
                     endContent={<span aria-hidden>%</span>}
-                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                     qa={`payroll-policy-bracket-rate-${index}`}
                   />
                 </PayrollField>
@@ -424,7 +329,7 @@ function PayrollPolicyModal({
                   value={limit}
                   onUpdate={setLimit}
                   endContent={<span aria-hidden>₽</span>}
-                  controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                  controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                   validationState={errors.limit ? 'invalid' : undefined}
                 />
               </PayrollField>
@@ -434,7 +339,7 @@ function PayrollPolicyModal({
                   value={mrot}
                   onUpdate={setMrot}
                   endContent={<span aria-hidden>₽</span>}
-                  controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                  controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                   validationState={errors.mrot ? 'invalid' : undefined}
                 />
               </PayrollField>
@@ -464,7 +369,7 @@ function PayrollPolicyModal({
                 value={nonResidentRate}
                 onUpdate={setNonResidentRate}
                 endContent={<span aria-hidden>%</span>}
-                controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                 validationState={errors.nonResident ? 'invalid' : undefined}
               />
             </PayrollField>
@@ -499,7 +404,7 @@ function PayrollPolicyModal({
                       )
                     }
                     endContent={<span aria-hidden>%</span>}
-                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                    controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                   />
                 </PayrollField>
                 <PayrollField label="Сверх лимита" htmlFor={`policy-tariff-above-${index}`} error={errors[`tariff-${index}`]}>
@@ -513,7 +418,7 @@ function PayrollPolicyModal({
                         )
                       }
                       endContent={<span aria-hidden>%</span>}
-                      controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' } }}
+                      controlProps={{ inputMode: 'decimal', style: { textAlign: 'right' }, onFocus: selectOnFocus }}
                     />
                     {tariffs.length > 1 ? (
                       <Button
