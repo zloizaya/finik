@@ -6,6 +6,7 @@ namespace App\Module\Wazzup\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
 use App\Module\Wazzup\Application\Service\WazzupClientInterface;
+use App\Module\Wazzup\Application\Service\WazzupPublicBaseUrlResolver;
 use App\Module\Wazzup\Application\Service\WazzupSettingsServiceInterface;
 use App\Module\Wazzup\Domain\Exception\WazzupException;
 use App\Shared\Security\MissingSecretBoxKeyException;
@@ -16,7 +17,6 @@ use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 
 use function array_key_exists;
-use function getenv;
 use function is_array;
 use function is_string;
 use function rtrim;
@@ -28,6 +28,7 @@ final readonly class WazzupSettingsController
         private WazzupSettingsServiceInterface $settings,
         private WazzupClientInterface $client,
         private ResponseFactory $responseFactory,
+        private ?WazzupPublicBaseUrlResolver $baseUrls = null,
     ) {
     }
 
@@ -94,6 +95,9 @@ final readonly class WazzupSettingsController
         $path = $secret === null ? null : '/wazzup/webhook/' . $secret;
         $base = $this->baseUrl($request);
         $url = $base !== null && $path !== null ? $base . $path : null;
+        if ($base === null && $path !== null) {
+            $webhookError ??= 'Не настроен APP_PUBLIC_BASE_URL — публичный адрес Finik для webhook.';
+        }
 
         return [
             'apiKeyConfigured' => $this->settings->hasApiKey(),
@@ -109,19 +113,6 @@ final readonly class WazzupSettingsController
 
     private function baseUrl(ServerRequestInterface $request): ?string
     {
-        foreach (['APP_PUBLIC_BASE_URL', 'APP_URL'] as $key) {
-            $base = getenv($key);
-            if (is_string($base) && trim($base) !== '') {
-                return rtrim($base, '/');
-            }
-        }
-
-        $uri = $request->getUri();
-        if ($uri->getHost() !== '') {
-            $scheme = $uri->getScheme() !== '' ? $uri->getScheme() : 'http';
-            return rtrim($scheme . '://' . $uri->getAuthority(), '/');
-        }
-
-        return null;
+        return ($this->baseUrls ?? new WazzupPublicBaseUrlResolver())->resolve($request);
     }
 }
