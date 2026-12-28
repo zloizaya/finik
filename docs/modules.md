@@ -37,6 +37,8 @@
 
 - `modules/backend/crm` (`finik/module-crm`) — CRM: события и коммуникации с
   клиентами;
+- `modules/backend/wazzup` (`finik/module-wazzup`) — интеграция Wazzup24
+  (входящие/исходящие сообщения Wazzup в Imbox, каналы, webhook);
 - `modules/backend/imbox` (`finik/module-imbox`) — единая лента диалогов из
   внешних каналов;
 - `modules/backend/uis` (`finik/module-uis`) — виртуальная АТС;
@@ -73,6 +75,8 @@ TypeScript/TSX-исходники через `transpilePackages`. Импорты
   правил автоматизации, конструктор правила, журнал срабатываний и dry-run;
 - `@finik/feature-bizon365` (`packages/feature-bizon365`) — настройки
   Bizon365, вкладка контрагента и страница вебинаров;
+- `@finik/feature-wazzup` (`packages/feature-wazzup`) — настройки интеграции
+  Wazzup24, статус webhook и синхронизация каналов;
 - `@finik/feature-imbox` (`packages/feature-imbox`) — лента диалогов Imbox и
   блок последних диалогов в карточках;
 - `@finik/feature-salebot` (`packages/feature-salebot`) — настройки Salebot,

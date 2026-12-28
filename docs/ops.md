@@ -23,7 +23,9 @@
 | `DB_HOST`, `POSTGRES_DB/USER/PASSWORD` | БД |
 | `APP_PORT=8080`, `POSTGRES_PORT=5432`, `FRONTEND_PORT=80` | Порты |
 | `MAX_REQUESTS` | Максимум запросов воркера FrankenPHP |
-| `CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM, UIS, DaData, Imbox); deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY` |
+| `CREDENTIALS_MASTER_KEY` | Master key (base64 32B) для SecretBox (Bank, Bot, CRM, UIS, DaData, Imbox, Wazzup); deprecated fallback — `BANK_CREDENTIALS_MASTER_KEY` |
+| `WAZZUP_API_KEY` | Fallback API-ключа Wazzup24, если ключ не сохранён в настройках (основное хранение — SecretBox) |
+| `WAZZUP_WEBHOOK_SECRET` | Fallback секрета webhook Wazzup, если он не сгенерирован в настройках |
 | `ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений (дефолт `/data/attachments`) |
 | `IMBOX_ATTACHMENT_STORAGE_PATH` | Корень хранилища вложений Imbox (дефолт `/data/attachments/imbox`) |
 | `IMBOX_ATTACHMENT_MAX_SIZE` | Максимальный размер скачиваемого вложения Imbox в байтах (дефолт 50 МБ) |

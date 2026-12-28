@@ -81,6 +81,20 @@ export const INSTALLED_MODULES: InstalledModuleManifest[] = [
         "routePrefixes": [
             "uis"
         ]
+    },
+    {
+        "key": "wazzup",
+        "title": "Wazzup",
+        "group": "Коммуникации",
+        "frontendPackage": "@finik/feature-wazzup",
+        "frontendPath": "packages/feature-wazzup",
+        "frontendFeatures": [
+            "wazzup"
+        ],
+        "slots": [],
+        "routePrefixes": [
+            "wazzup"
+        ]
     }
 ];
 

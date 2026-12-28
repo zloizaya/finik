@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     '@finik/feature-imbox',
     '@finik/feature-salebot',
     '@finik/feature-uis',
+    '@finik/feature-wazzup',
   ],
   turbopack: {},
   experimental: {

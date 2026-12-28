@@ -423,6 +423,9 @@ export const qk = {
   imboxSync: ['imbox', 'sync'] as const,
   imboxAmoOAuthStatus: ['imbox', 'amocrm-oauth-status'] as const,
 
+  wazzupSettings: ['wazzup', 'settings'] as const,
+  wazzupChannels: ['wazzup', 'channels'] as const,
+
   attachments: (entityType: string, entityId: string) => ['attachments', entityType, entityId] as const,
 
   imports: (filters: { page?: number; perPage?: number }) => ['imports', filters] as const,

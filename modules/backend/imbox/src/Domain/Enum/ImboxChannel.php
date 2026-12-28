@@ -37,12 +37,12 @@ enum ImboxChannel: string
         $normalized = strtolower(trim((string) $value));
 
         return match ($normalized) {
-            'telegram', 'tg' => self::TELEGRAM,
-            'whatsapp', 'wa', 'wazzup', 'com.wazzup24.wz', 'wazzup24.wz' => self::WHATSAPP,
+            'telegram', 'tg', 'telegroup' => self::TELEGRAM,
+            'whatsapp', 'wa', 'wazzup', 'com.wazzup24.wz', 'wazzup24.wz', 'whatsgroup' => self::WHATSAPP,
             'viber' => self::VIBER,
             'website', 'site', 'web' => self::WEBSITE,
             'amocrm', 'amo', 'kommo' => self::AMOCRM,
-            'max', 'maxbot', 'ru.mobilon.services', 'mobilon.services', 'ru.mobilon.max' => self::MAX,
+            'max', 'maxbot', 'maxgroup', 'ru.mobilon.services', 'mobilon.services', 'ru.mobilon.max' => self::MAX,
             default => self::OTHER,
         };
     }

@@ -56,6 +56,7 @@ import {
   useImboxLinkMutation,
   useImboxMessagesQuery,
   useImboxReadMutation,
+  useImboxSendWazzupMessageMutation,
   useImboxStatusMutation,
   useImboxUnlinkMutation,
 } from '../api/imbox-api';
@@ -139,9 +140,6 @@ const DEFAULT_IMBOX_URL_STATE: ImboxUrlState = {
 
 const LIST_PAGE_STEP = 30;
 const NOTE_MAX_LENGTH = 5000;
-/** The Imbox API is read-only; there is no send endpoint to wire the composer to. */
-const SEND_SUPPORTED = false;
-
 function isImboxScope(value: string | null): value is ImboxScope {
   return value === 'inbox' || value === 'mine' || value === 'other';
 }
@@ -657,9 +655,9 @@ function ReplyPanel({
   conversation: ImboxConversation;
   onOpenTab?: (tab: ImboxTab) => void;
 }) {
-  if (!conversation.canReply || !SEND_SUPPORTED) {
-    const reason = conversation.canReply
-      ? 'Отправка из интерфейса ещё не подключена: API Imbox не предоставляет метод отправки и загрузки вложений.'
+  if (!conversation.canReply) {
+    const reason = conversation.provider === 'wazzup'
+      ? 'Канал работает в режиме только для чтения: проверьте API-ключ Wazzup в настройках.'
       : 'Канал работает в режиме только для чтения: API Imbox не поддерживает исходящие сообщения и загрузку вложений.';
 
     return (
@@ -711,6 +709,7 @@ function ReplyPanel({
 }
 
 function ReplyComposer({ conversation }: { conversation: ImboxConversation }) {
+  const sendMutation = useImboxSendWazzupMessageMutation(conversation.id);
   const draftKey = `imbox.replyDraft.${conversation.id}`;
   const [text, setText] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -734,6 +733,23 @@ function ReplyComposer({ conversation }: { conversation: ImboxConversation }) {
       // localStorage can be unavailable in private mode; the composer still works.
     }
   }, [draftKey, text]);
+
+  const send = async () => {
+    const trimmed = text.trim();
+    if (trimmed === '') return;
+    const crmMessageId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `finik-${conversation.id}-${Date.now()}`;
+    try {
+      await sendMutation.mutateAsync({ text: trimmed, crmMessageId });
+      setText('');
+      setConfirmOpen(false);
+      notifySuccess('Сообщение отправлено');
+    } catch (error) {
+      notifyError('Не удалось отправить сообщение', errorToMessage(error));
+    }
+  };
 
   return (
     <section className={styles.replyPanel} aria-labelledby="imbox-reply-title">
@@ -770,7 +786,8 @@ function ReplyComposer({ conversation }: { conversation: ImboxConversation }) {
           <Button
             view="action"
             size="m"
-            disabled={text.trim() === ''}
+            disabled={text.trim() === '' || sendMutation.isPending}
+            loading={sendMutation.isPending}
             onClick={() => setConfirmOpen(true)}
             qa="imbox-reply-send"
           >
@@ -784,12 +801,11 @@ function ReplyComposer({ conversation }: { conversation: ImboxConversation }) {
         title="Отправить сообщение?"
         message="Проверьте текст перед отправкой. Отменить отправку после подтверждения будет нельзя."
         confirmLabel="Отправить"
-        loading={false}
-        onConfirm={() => {
-          setConfirmOpen(false);
-          notifyError('Отправка пока не подключена', 'API Imbox не предоставляет метод отправки сообщений.');
+        loading={sendMutation.isPending}
+        onConfirm={() => void send()}
+        onClose={() => {
+          if (!sendMutation.isPending) setConfirmOpen(false);
         }}
-        onClose={() => setConfirmOpen(false)}
       />
     </section>
   );
@@ -2615,6 +2631,13 @@ export function ImboxPage() {
             >
               {conversation.channelLabel}
             </Label>
+            {conversation.chatId ? (
+              <span data-qa="imbox-chat-id" className={styles.threadMetaItem}>
+                <Text color="complementary" variant="caption-1">
+                  Чат: {conversation.chatId}
+                </Text>
+              </span>
+            ) : null}
             <Label size="s" theme={statusTheme(conversation.status)}>
               {conversation.statusLabel}
             </Label>

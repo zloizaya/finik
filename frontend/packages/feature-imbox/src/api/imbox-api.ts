@@ -244,3 +244,20 @@ export function downloadImboxAttachment(
 }
 
 export type { ImboxAttachment, ImboxConversation, ImboxMessage, ImboxParticipant };
+
+/** POST /wazzup/message — отправка ответа в канал Wazzup. */
+export function useImboxSendWazzupMessageMutation(conversationId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { text: string; crmMessageId: string }) =>
+      apiRequest<Record<string, unknown>>('/wazzup/message', {
+        method: 'POST',
+        body: {
+          conversationId,
+          text: payload.text,
+          crmMessageId: payload.crmMessageId,
+        },
+      }),
+    onSuccess: () => invalidateImbox(queryClient),
+  });
+}
