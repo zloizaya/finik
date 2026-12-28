@@ -436,6 +436,10 @@ export const qk = {
   auditLogs: (filters: AuditFilters & { page?: number; perPage?: number }) => ['audit', filters] as const,
   auditLog: (id: number) => ['audit', 'log', id] as const,
   auditHistory: (entityType: string, entityId: string) => ['audit', 'history', entityType, entityId] as const,
+  auditSupervisorProcesses: () => ['audit', 'supervisor', 'processes'] as const,
+  auditSupervisorLog: (tail: number) => ['audit', 'supervisor', 'log', tail] as const,
+  auditSupervisorProcessLog: (name: string, stream: string, tail: number) =>
+    ['audit', 'supervisor', 'process', name, stream, tail] as const,
 
   absences: (filters: AbsenceFilters) => ['absences', filters] as const,
   absenceCalendar: (from: string, to: string) => ['absences', 'calendar', from, to] as const,

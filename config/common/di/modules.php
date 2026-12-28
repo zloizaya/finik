@@ -63,6 +63,11 @@ use App\Module\Fund\Domain\Service\FundServiceInterface;
 use App\Module\Fund\Infrastructure\Repository\CycleFundAllocationRepository;
 use App\Module\Fund\Infrastructure\Repository\CycleFundRepository;
 use App\Module\Audit\Application\Service\AuditService;
+use App\Module\Audit\Application\Service\SupervisorConfig;
+use App\Module\Audit\Application\Service\SupervisorLogService;
+use App\Module\Audit\Domain\Service\SupervisorLogServiceInterface;
+use App\Module\Audit\Infrastructure\Rpc\SupervisorXmlRpcClient;
+use App\Module\Audit\Application\Service\SupervisorRpcClientInterface;
 use App\Module\Audit\Domain\Repository\AuditRepositoryInterface;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
 use App\Module\Audit\Infrastructure\Repository\CycleAuditRepository;
@@ -664,6 +669,9 @@ return [
     AbsenceTypeServiceInterface::class => AbsenceTypeService::class,
     AuditRepositoryInterface::class => CycleAuditRepository::class,
     AuditServiceInterface::class => AuditService::class,
+    SupervisorConfig::class => static fn (): SupervisorConfig => SupervisorConfig::fromEnvironment(),
+    SupervisorRpcClientInterface::class => SupervisorXmlRpcClient::class,
+    SupervisorLogServiceInterface::class => SupervisorLogService::class,
     WalletRepositoryInterface::class => CycleWalletRepository::class,
     WalletServiceInterface::class => WalletService::class,
     CategoryRepositoryInterface::class => CycleCategoryRepository::class,
