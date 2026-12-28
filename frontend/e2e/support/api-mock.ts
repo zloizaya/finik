@@ -473,6 +473,12 @@ export interface ApiMockOptions {
   absenceTypesError?: boolean;
   /** Настройки системы для in-memory мока `/settings`. */
   settings?: Array<Record<string, unknown>>;
+  /** Переопределить ответы `/reports/income-statement` (или функцию от URL). */
+  reportIncomeStatement?: Record<string, unknown> | ((url: URL) => Record<string, unknown>);
+  /** Имитировать ошибку загрузки P&L (503). */
+  reportIncomeStatementError?: boolean;
+  /** Задержка ответа P&L для e2e проверки загрузки/обновления. */
+  reportIncomeStatementDelayMs?: number;
   /** Налоговые профили для in-memory мока `/tax/profiles`. */
   taxProfiles?: Array<Record<string, unknown>>;
   /** Правила налогового календаря для in-memory мока `/tax/calendar/rules`. */
@@ -6695,6 +6701,22 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         ],
         warnings: [],
       });
+    }
+
+    if (method === 'GET' && pathname === '/reports/income-statement') {
+      if (options.reportIncomeStatementDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.reportIncomeStatementDelayMs));
+      }
+      if (options.reportIncomeStatementError) {
+        return json(route, 503, { status: 'failed', error_message: 'Отчёт временно недоступен' });
+      }
+      const override =
+        typeof options.reportIncomeStatement === 'function'
+          ? options.reportIncomeStatement(url)
+          : options.reportIncomeStatement;
+      if (override) {
+        return ok(route, { ...(REPORT_DATA['/reports/income-statement'] as Record<string, unknown>), ...override });
+      }
     }
 
     // Отчёты — объектная форма для дашборда

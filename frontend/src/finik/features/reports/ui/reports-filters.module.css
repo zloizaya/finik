@@ -1,0 +1,122 @@
+.filterCard {
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.resetAnchor {
+  display: inline-flex;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-3);
+}
+
+.chip {
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-generic-ultralight);
+  padding-inline: var(--g-spacing-2);
+  gap: var(--g-spacing-1);
+}
+
+.chipLabel {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: start;
+  gap: var(--g-spacing-4);
+  margin-top: var(--g-spacing-4);
+}
+
+.filterGridHidden {
+  display: none;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.filterLabel {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+  align-self: flex-start;
+}
+
+.presetGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+}
+
+.disabledWrap {
+  display: block;
+  min-width: 0;
+}
+
+.filterCard :focus-visible,
+.chip:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 1px;
+}
+
+.filterLabel:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+  border-radius: var(--g-border-radius-xs);
+}
+
+@media (max-width: 767px) {
+  .filterCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .filterGrid {
+    grid-template-columns: 1fr;
+    gap: var(--g-spacing-3);
+  }
+
+  .chips {
+    gap: var(--g-spacing-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filterCard *,
+  .filterCard *::before,
+  .filterCard *::after {
+    transition: none;
+    animation: none;
+  }
+}
