@@ -24,9 +24,6 @@ namespace App\Module\Inventory\Migration;
 
 use Cycle\Migrations\Migration;
 
-/**
- * @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null).
- */
 class OrmDefaultAddStockMovementDeal extends Migration
 {
     protected const DATABASE = 'default';

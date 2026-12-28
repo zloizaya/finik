@@ -27,11 +27,9 @@ use Cycle\Migrations\Migration;
 /**
  * Архив элементов каталогов и связь с товарами Finik.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateCrmCatalogElementsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

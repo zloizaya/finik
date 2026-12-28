@@ -54,7 +54,6 @@ use const JSON_THROW_ON_ERROR;
  */
 class OrmDefaultRecalculatePayrollNetSalary extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     /**

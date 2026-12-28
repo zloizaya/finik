@@ -56,7 +56,6 @@ final readonly class ModuleAwareListenerCollectionFactory
 
     /**
      * @param array<array-key, mixed> $eventListeners
-     * @psalm-suppress InternalMethod — CallableFactory::create is internal to yii-event.
      */
     public function create(array $eventListeners): ListenerCollection
     {

@@ -26,8 +26,6 @@ use DateTimeImmutable;
 
 /**
  * Итог расчёта начисления: суммы + детальный снимок для payroll_payments.breakdown.
- *
- * @psalm-immutable
  */
 final readonly class PayrollCalculationResult
 {

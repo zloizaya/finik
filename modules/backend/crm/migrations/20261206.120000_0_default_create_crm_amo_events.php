@@ -28,11 +28,9 @@ use Cycle\Migrations\Migration;
  * Архив истории amoCRM. Не пересекается с `crm_events`: там финансовые
  * события, здесь — аудит изменений сущностей amoCRM.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateCrmAmoEventsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

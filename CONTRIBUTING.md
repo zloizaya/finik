@@ -332,11 +332,10 @@ class CycleWalletRepository extends AbstractCycleRepository implements WalletRep
 
 ### Форматирование и статический анализ
 
-Backend (PHP CS Fixer, Psalm, PHPStan):
+Backend (PHP CS Fixer, PHPStan):
 
 ```bash
 make cs-fix                         # PHP CS Fixer (конфиг .php-cs-fixer.php)
-make psalm                          # Psalm, errorLevel=1 (psalm.xml)
 make phpstan                        # PHPStan, level 6 (phpstan.neon)
 make composer-dependency-analyser   # проверка зависимостей Composer
 ```
@@ -423,7 +422,7 @@ GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) зап
 - **backend:** `composer validate --strict`, `composer install`, `php bin/finik-modules check`, `composer yii-config-rebuild`, `php -l` по исходникам, `composer-dependency-analyser`, PHPStan (level 6), наборы модулей `core`/`core+uis`/`core+all`;
 - **frontend:** `bun install --frozen-lockfile`, `bun run typecheck`, `bun run lint`, `bun run test` (Vitest), production-сборку `bun run build`.
 
-Обратите внимание: CI не запускает PHP-Codeception (Unit/Api), Psalm, PHP-CS-Fixer и Playwright E2E — их нужно прогонять локально перед PR. Workflow `publish-images` также запускается только для `main`: на push в `main` после ручного merge `dev -> main` либо вручную из `main`, и собирает/публикует production-образы в GHCR.
+Обратите внимание: CI не запускает PHP-Codeception (Unit/Api), PHP-CS-Fixer и Playwright E2E — их нужно прогонять локально перед PR. Workflow `publish-images` также запускается только для `main`: на push в `main` после ручного merge `dev -> main` либо вручную из `main`, и собирает/публикует production-образы в GHCR.
 
 ## Процесс pull request
 
@@ -433,7 +432,7 @@ GitHub Actions workflow `modules-ci` (`.github/workflows/modules-ci.yml`) зап
 2. Запустите релевантные тесты:
    - backend: `make codecept -- run Unit` и `make test -- Api <Cest> --filter <name>` (после `docker compose stop app frontend`);
    - frontend: `make test-frontend` (и `make test-e2e` при изменениях UI/навигации).
-3. Запустите статический анализ и форматирование: `make psalm`, `make phpstan`, `make cs-fix`, а для фронтенда — `bun run typecheck` и `bun run lint`.
+3. Запустите статический анализ и форматирование: `make phpstan`, `make cs-fix`, а для фронтенда — `bun run typecheck` и `bun run lint`.
 4. Если менялись маршруты — выполните `make yii admin:sync`.
 5. Если менялись сущности/схема — примените миграцию и проверьте `make yii cycle:schema`.
 6. Обновите документацию (`API.md`, `CHANGELOG.md`, `docs/*.md`), если изменилось поведение или API.

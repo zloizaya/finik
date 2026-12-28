@@ -28,11 +28,9 @@ use Cycle\Migrations\Migration;
  * Архив звонков amoCRM. Записи разговоров добавляются отдельно в
  * `crm_amocrm_files`, здесь хранятся метаданные и ссылка на запись.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateCrmCallsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

@@ -85,7 +85,7 @@ final readonly class PlaceholderValuesBuilder
     {
         $currency = $invoice->getCurrency();
         $outstanding = $invoice->getOutstanding();
-        // Psalm не сужает тип повторным вызовом геттера — держим значение в переменной.
+        // Держим значение геттера в переменной, чтобы не зависеть от повторного вызова.
         $dueAt = $invoice->getDueAt();
 
         $values = [

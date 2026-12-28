@@ -54,7 +54,7 @@
 - Контракты — в `Domain/Repository`, реализации — `Infrastructure/Repository`.
 - `Cycle\ORM\Select::fetchAll()` и `Select\Repository::findAll()` возвращают
   `iterable` — конвертировать `iterator_to_array(..., false)` с
-  `/** @var list<T> $var */` (иначе Psalm level 1 ругается).
+  `/** @var list<T> $var */` (для явного типа элементов коллекции).
 - `Cycle\ORM\Select` не имеет `whereNull` — `where('col', null)`.
 
 ## Контроллеры

@@ -1,4 +1,4 @@
-# PHPStan — второй статический анализатор (первый — Psalm, psalm.xml, errorLevel 1).
+# PHPStan — статический анализатор проекта (level 6).
 #
 # Запуск: make phpstan  (или docker compose run --rm app ./vendor/bin/phpstan analyse)
 #
@@ -28,12 +28,11 @@ parameters:
 
     ignoreErrors:
         # --- Полнота PHPDoc-аннотаций -----------------------------------------
-        # Проект написан под Psalm (level 1, type inference 99.7%) и использует
-        # generics-коллекции вида `list<Foo>`/`array<string, Foo>`. PHPStan level 6
-        # требует value-type и у `@var array`, и у «сырых» array-сигнатур, которые
-        # Psalm выводит по фактическому возврату. Это аннотационная, а не дефектная
-        # проблема: 112 файлов, сплошная механическая правка без выигрыша в
-        # безопасности. Проверка типов при этом остаётся включённой на уровне 6.
+        # Проект использует generics-коллекции вида `list<Foo>`/`array<string, Foo>`.
+        # PHPStan level 6 требует value-type и у `@var array`, и у «сырых»
+        # array-сигнатур. Это аннотационная, а не дефектная проблема: сплошная
+        # механическая правка без выигрыша в безопасности. Проверка типов при
+        # этом остаётся включённой на уровне 6.
         -
             identifier: missingType.iterableValue
         -

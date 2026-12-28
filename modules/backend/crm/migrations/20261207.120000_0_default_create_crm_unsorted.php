@@ -27,11 +27,9 @@ use Cycle\Migrations\Migration;
 /**
  * Архив неразобранного и связь с созданной сделкой Finik.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateCrmUnsortedMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

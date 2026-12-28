@@ -8,10 +8,6 @@ use Cycle\Migrations\Migration;
 
 class OrmDefaultAddEmployeePayrollSettings extends Migration
 {
-    /**
-     * @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null).
-     * @psalm-suppress MissingClassConstType
-     */
     protected const DATABASE = 'default';
 
     public function up(): void

@@ -26,8 +26,6 @@ use InvalidArgumentException;
 
 /**
  * Итог массового расчёта начислений за период.
- *
- * @psalm-immutable
  */
 final readonly class PayrollRunResult
 {

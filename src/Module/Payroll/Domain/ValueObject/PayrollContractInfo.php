@@ -26,8 +26,6 @@ use DateTimeImmutable;
 
 /**
  * Активный трудовой договор из модуля Employee (read-only снимок для расчёта).
- *
- * @psalm-immutable
  */
 final readonly class PayrollContractInfo
 {

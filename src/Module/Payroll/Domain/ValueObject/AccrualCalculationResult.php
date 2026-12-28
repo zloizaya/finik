@@ -9,8 +9,6 @@ use InvalidArgumentException;
 /**
  * Универсальный результат начисления (отпускные, расчёт при увольнении).
  * net = gross − НДФЛ; удержания по исполнительным листам применяются отдельно.
- *
- * @psalm-immutable
  */
 final readonly class AccrualCalculationResult
 {

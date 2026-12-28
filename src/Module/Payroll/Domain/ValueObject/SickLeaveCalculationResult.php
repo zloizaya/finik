@@ -27,8 +27,6 @@ use InvalidArgumentException;
 /**
  * Итог расчёта больничного: доли работодателя/СФР, НДФЛ по частям, взносы
  * только на долю работодателя. Все суммы — целые копейки.
- *
- * @psalm-immutable
  */
 final readonly class SickLeaveCalculationResult
 {

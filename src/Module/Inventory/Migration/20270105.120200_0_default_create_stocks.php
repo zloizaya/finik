@@ -24,11 +24,8 @@ namespace App\Module\Inventory\Migration;
 
 use Cycle\Migrations\Migration;
 
-/**
- */
 class OrmDefaultCreateStocks extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

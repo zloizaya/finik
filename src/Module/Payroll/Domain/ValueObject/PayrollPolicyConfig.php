@@ -39,8 +39,6 @@ use function usort;
  *
  * Все суммы — копейки, ставки — базисные пункты (basis points, 10000 = 100 %).
  * Никаких float: JSON-конфиг нормализуется в int-структуры.
- *
- * @psalm-immutable
  */
 final readonly class PayrollPolicyConfig
 {

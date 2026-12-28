@@ -30,7 +30,6 @@ use Cycle\Migrations\Migration;
  */
 class OrmDefaultCrmAutomationPr2 extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void
