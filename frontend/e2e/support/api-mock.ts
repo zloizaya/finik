@@ -409,6 +409,18 @@ export interface ApiMockOptions {
     inn?: string | null;
     kpp?: string | null;
     ogrn?: string | null;
+    accountNumber?: string | null;
+    phone?: string | null;
+    email?: string | null;
+    isCustomer?: boolean;
+    isSupplier?: boolean;
+    responsibleUserId?: number | null;
+    responsibleUserName?: string | null;
+    isAvailableForAll?: boolean;
+    syncedAt?: string | null;
+    dadataSyncedAt?: string | null;
+    status?: string;
+    legalEntityId?: number | null;
     customFields?: Record<string, unknown>;
   }>;
   contacts?: Array<{
@@ -417,6 +429,8 @@ export interface ApiMockOptions {
     counterpartyId?: number | null;
     customFields?: Record<string, unknown>;
   }>;
+  /** Имитировать ошибку загрузки справочника контрагентов (503). */
+  counterpartiesError?: boolean;
   /** Курс конвертации pair (USD->RUB на выбранную дату). */
   conversionRate?: number | null;
   /** Куда записываются URL запросов — удобно для ассертов в тестах. */
@@ -1251,6 +1265,10 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     externalId: null,
     syncedAt: null,
     legalEntityId: null,
+    phone: null,
+    email: null,
+    isCustomer: false,
+    isSupplier: false,
     responsibleUserId: null,
     responsibleUserName: null,
     isAvailableForAll: true,
@@ -2580,7 +2598,79 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, LIST(filtered));
     }
     if (method === 'GET' && pathname === '/counterparties') {
-      return ok(route, LIST(mockCounterparties));
+      if (options.counterpartiesError) {
+        return json(route, 503, { status: 'failed', error_message: 'Counterparties unavailable' });
+      }
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const role = url.searchParams.get('role');
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50));
+      let filtered = mockCounterparties.filter((item) => !item.mergedIntoId);
+      if (role === 'customer') filtered = filtered.filter((item) => item.isCustomer === true);
+      if (role === 'supplier') filtered = filtered.filter((item) => item.isSupplier === true);
+      if (search !== '') {
+        filtered = filtered.filter((item) =>
+          [item.name, item.inn ?? '', item.accountNumber ?? '']
+            .join(' ')
+            .toLowerCase()
+            .includes(search),
+        );
+      }
+      const total = filtered.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      const itemsPage = filtered.slice((page - 1) * perPage, page * perPage);
+      return ok(route, { items: itemsPage, total, page, perPage, pages });
+    }
+    if (method === 'POST' && pathname === '/counterparties/enrich') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const ids = Array.isArray(body.ids)
+        ? body.ids.map((id) => Number(id)).filter((id) => Number.isFinite(id))
+        : [];
+      const apply = body.apply === true;
+      if (apply) {
+        const now = '2026-12-28T10:00:00+00:00';
+        for (const item of mockCounterparties) {
+          if (ids.length === 0 || ids.includes(item.id)) item.dadataSyncedAt = now;
+        }
+      }
+      return ok(route, {
+        applied: apply ? (ids.length > 0 ? ids.length : mockCounterparties.length) : 0,
+        skipped: 0,
+        errors: [],
+        candidates: ids.map((id) => {
+          const item = mockCounterparties.find((entry) => entry.id === id);
+          return {
+            id,
+            name: item?.name ?? '',
+            inn: item?.inn ?? null,
+            hasInn: Boolean(item?.inn),
+          };
+        }),
+      });
+    }
+    if (method === 'POST' && pathname === '/counterparties/deduplicate') {
+      return ok(route, { groups: [] });
+    }
+    if (method === 'POST' && pathname === '/counterparties/merge') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const canonicalId = Number(body.canonical_id);
+      const mergedId = Number(body.merged_id);
+      const mergedIndex = mockCounterparties.findIndex((item) => item.id === mergedId);
+      if (mergedIndex !== -1) {
+        mockCounterparties[mergedIndex] = {
+          ...mockCounterparties[mergedIndex],
+          mergedIntoId: canonicalId,
+        } as unknown as (typeof mockCounterparties)[number];
+      }
+      return ok(route, { canonicalId, mergedId });
+    }
+    const counterpartyEnrich = pathname.match(/^\/counterparties\/(\d+)\/enrich$/);
+    if (method === 'POST' && counterpartyEnrich) {
+      const id = Number(counterpartyEnrich[1]);
+      const item = mockCounterparties.find((entry) => entry.id === id);
+      if (!item) return json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
+      item.dadataSyncedAt = '2026-12-28T10:00:00+00:00';
+      return ok(route, { enriched: true, changes: [] });
     }
     const counterpartyById = pathname.match(/^\/counterparties\/(\d+)$/);
     if (method === 'GET' && counterpartyById) {
@@ -2635,14 +2725,34 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       for (const [code, value] of Object.entries(nextCustomFields)) {
         if (value === null) delete nextCustomFields[code];
       }
+      let responsibleUserName = current.responsibleUserName;
+      if (Object.prototype.hasOwnProperty.call(body, 'responsibleUserId')) {
+        const rid = body.responsibleUserId === null ? null : Number(body.responsibleUserId);
+        if (rid === null || !Number.isFinite(rid)) {
+          responsibleUserName = null;
+        } else {
+          const user = DEMO_USERS.find((entry) => Number(entry.userId) === rid);
+          responsibleUserName = user
+            ? [user.lastName, user.firstName, user.middleName].filter(Boolean).join(' ') || user.email
+            : null;
+        }
+      }
       mockCounterparties[index] = {
         ...current,
         ...body,
         id,
+        responsibleUserName,
         customFields: nextCustomFields,
         updatedAt: '2026-12-02T10:00:00+00:00',
       } as unknown as (typeof mockCounterparties)[number];
       return ok(route, mockCounterparties[index]);
+    }
+    if (method === 'DELETE' && counterpartyById) {
+      const id = Number(counterpartyById[1]);
+      const index = mockCounterparties.findIndex((item) => item.id === id);
+      if (index === -1) return json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
+      mockCounterparties.splice(index, 1);
+      return ok(route, { deleted: true });
     }
     const counterpartyTransactions = pathname.match(
       /^\/counterparties\/(\d+)\/transactions$/,

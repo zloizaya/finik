@@ -49,6 +49,40 @@ export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}, en
   });
 }
 
+/** Загружает весь справочник (все страницы) для клиентских фильтров, сортировки и поиска дублей. */
+export function useCounterpartiesDirectoryQuery(legalEntityId?: number | null) {
+  return useQuery({
+    queryKey: ['counterparties', 'directory', legalEntityId ?? null],
+    queryFn: async () => {
+      const perPage = 200;
+      const baseParams = {
+        page: 1,
+        perPage,
+        ...(legalEntityId ? { legalEntityId } : {}),
+      };
+      const first = await apiRequest<PaginatedResponse<Record<string, unknown>>>('/counterparties', {
+        params: baseParams,
+      });
+      const pages = Math.max(1, Number(first.pages) || 1);
+      const rest =
+        pages > 1
+          ? await Promise.all(
+              Array.from({ length: pages - 1 }, (_, index) =>
+                apiRequest<PaginatedResponse<Record<string, unknown>>>('/counterparties', {
+                  params: { ...baseParams, page: index + 2 },
+                }),
+              ),
+            )
+          : [];
+      const rawItems = [first.items, ...rest.map((page) => page.items)].flat();
+      return {
+        items: rawItems.map(counterpartyFromApi),
+        total: first.total,
+      };
+    },
+  });
+}
+
 /** GET /counterparties/{id} */
 export function useCounterpartyQuery(
   id: number | null,
@@ -149,16 +183,67 @@ export interface CounterpartyBulkEnrichResult {
   candidates: CounterpartyBulkEnrichCandidate[];
 }
 
-/** POST /counterparties/enrich-bulk */
+/** POST /counterparties/enrich */
 export function useBulkEnrichCounterpartiesMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: { apply: boolean; force?: boolean; filter?: string; limit?: number; ids?: number[] }) =>
-      apiRequest<CounterpartyBulkEnrichResult>('/counterparties/enrich-bulk', { method: 'POST', body: payload }),
+      apiRequest<CounterpartyBulkEnrichResult>('/counterparties/enrich', { method: 'POST', body: payload }),
     onSuccess: (result) => {
       if (result.applied > 0) {
         void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
       }
+    },
+  });
+}
+
+export interface CounterpartyBulkAssignResult {
+  updated: number;
+  failed: Array<{ id: number; message: string }>;
+}
+
+/** Назначает ответственного выбранным карточкам через существующий PATCH /counterparties/{id}. */
+export function useBulkAssignCounterpartiesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { ids: number[]; responsibleUserId: number | null; isAvailableForAll: boolean }) => {
+      const result: CounterpartyBulkAssignResult = { updated: 0, failed: [] };
+      for (const id of payload.ids) {
+        try {
+          await apiRequest<Record<string, unknown>>(`/counterparties/${id}`, {
+            method: 'PATCH',
+            body: {
+              responsibleUserId: payload.responsibleUserId,
+              isAvailableForAll: payload.isAvailableForAll,
+            },
+          });
+          result.updated += 1;
+        } catch (error) {
+          result.failed.push({ id, message: error instanceof Error ? error.message : 'Ошибка обновления' });
+        }
+      }
+      return result;
+    },
+    onSuccess: (result) => {
+      if (result.updated > 0) {
+        void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+      }
+    },
+  });
+}
+
+/** POST /counterparties/{id}/enrich для быстрой синхронизации строки списка. */
+export function useEnrichCounterpartyByIdMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, force = false }: { id: number; force?: boolean }) =>
+      apiRequest<CounterpartyEnrichResult>(`/counterparties/${id}/enrich`, {
+        method: 'POST',
+        body: { force },
+      }),
+    onSuccess: (_result, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ['counterparties'] });
+      void queryClient.invalidateQueries({ queryKey: qk.counterparty(variables.id) });
     },
   });
 }
