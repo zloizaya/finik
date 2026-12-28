@@ -6,7 +6,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button, Icon, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
 import { Xmark } from '@gravity-ui/icons';
@@ -18,26 +18,93 @@ import { useCounterpartiesQuery } from '@/finik/features/counterparties/api/coun
 import type { Contact } from '@/finik/entities/contact';
 import styles from './client-create-drawer.module.css';
 
+export interface ClientCreateFormValues {
+  fullName?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  position?: string | null;
+  counterpartyId?: number | null;
+  notes?: string | null;
+}
+
 export interface ClientCreateDrawerProps {
   open: boolean;
   onClose: () => void;
   /** Вызывается после создания контакта; здесь диалог привязывается к новому клиенту. */
   onCreated: (contact: Contact) => Promise<void> | void;
+  /** Известные данные из диалога (участники, чат), которыми заполняется форма. */
+  initialValues?: ClientCreateFormValues;
 }
 
 /** Offcanvas создания клиента из карточки свойств диалога Imbox. */
-export function ClientCreateDrawer({ open, onClose, onCreated }: ClientCreateDrawerProps) {
+export function ClientCreateDrawer({
+  open,
+  onClose,
+  onCreated,
+  initialValues,
+}: ClientCreateDrawerProps) {
   const titleId = useId();
   const createMutation = useCreateContactMutation();
   const counterpartiesQuery = useCounterpartiesQuery({ page: 1, perPage: 100 });
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [position, setPosition] = useState('');
-  const [counterpartyId, setCounterpartyId] = useState('none');
-  const [notes, setNotes] = useState('');
+  const [fullName, setFullName] = useState(initialValues?.fullName ?? '');
+  const [phone, setPhone] = useState(initialValues?.phone ?? '');
+  const [email, setEmail] = useState(initialValues?.email ?? '');
+  const [position, setPosition] = useState(initialValues?.position ?? '');
+  const [counterpartyId, setCounterpartyId] = useState(
+    initialValues?.counterpartyId == null ? 'none' : String(initialValues.counterpartyId),
+  );
+  const [notes, setNotes] = useState(initialValues?.notes ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
+  const touched = useRef(new Set<string>());
+  const wasOpen = useRef(false);
   const pending = createMutation.isPending;
+
+  useEffect(() => {
+    if (!open) {
+      wasOpen.current = false;
+      return;
+    }
+    if (!wasOpen.current) {
+      wasOpen.current = true;
+      touched.current.clear();
+      setFullName(initialValues?.fullName ?? '');
+      setPhone(initialValues?.phone ?? '');
+      setEmail(initialValues?.email ?? '');
+      setPosition(initialValues?.position ?? '');
+      setCounterpartyId(
+        initialValues?.counterpartyId == null ? 'none' : String(initialValues.counterpartyId),
+      );
+      setNotes(initialValues?.notes ?? '');
+      setNameError(null);
+      return;
+    }
+    if (initialValues?.fullName && !touched.current.has('fullName')) {
+      setFullName(initialValues.fullName);
+    }
+    if (initialValues?.phone && !touched.current.has('phone')) {
+      setPhone(initialValues.phone);
+    }
+    if (initialValues?.email && !touched.current.has('email')) {
+      setEmail(initialValues.email);
+    }
+    if (initialValues?.position && !touched.current.has('position')) {
+      setPosition(initialValues.position);
+    }
+    if (initialValues?.counterpartyId != null && !touched.current.has('counterpartyId')) {
+      setCounterpartyId(String(initialValues.counterpartyId));
+    }
+    if (initialValues?.notes && !touched.current.has('notes')) {
+      setNotes(initialValues.notes);
+    }
+  }, [
+    open,
+    initialValues?.fullName,
+    initialValues?.phone,
+    initialValues?.email,
+    initialValues?.position,
+    initialValues?.counterpartyId,
+    initialValues?.notes,
+  ]);
 
   const counterpartyOptions = useMemo(
     () => [
@@ -125,6 +192,7 @@ export function ClientCreateDrawer({ open, onClose, onCreated }: ClientCreateDra
                 placeholder="Иванов Иван Иванович"
                 value={fullName}
                 onUpdate={(value) => {
+                  touched.current.add('fullName');
                   setFullName(value);
                   if (nameError) setNameError(null);
                 }}
@@ -136,7 +204,10 @@ export function ClientCreateDrawer({ open, onClose, onCreated }: ClientCreateDra
                 label="Телефон"
                 placeholder="+7 (999) 123-45-67"
                 value={phone}
-                onUpdate={setPhone}
+                onUpdate={(value) => {
+                  touched.current.add('phone');
+                  setPhone(value);
+                }}
                 qa="imbox-client-phone"
               />
             </div>
@@ -145,14 +216,20 @@ export function ClientCreateDrawer({ open, onClose, onCreated }: ClientCreateDra
               type="email"
               placeholder="mail@example.com"
               value={email}
-              onUpdate={setEmail}
+              onUpdate={(value) => {
+                touched.current.add('email');
+                setEmail(value);
+              }}
               qa="imbox-client-email"
             />
             <TextInput
               label="Должность"
               placeholder="Директор"
               value={position}
-              onUpdate={setPosition}
+              onUpdate={(value) => {
+                touched.current.add('position');
+                setPosition(value);
+              }}
               qa="imbox-client-position"
             />
             <Select
@@ -160,7 +237,10 @@ export function ClientCreateDrawer({ open, onClose, onCreated }: ClientCreateDra
               width="max"
               value={[counterpartyId]}
               options={counterpartyOptions}
-              onUpdate={(value) => setCounterpartyId(value[0] ?? 'none')}
+              onUpdate={(value) => {
+                touched.current.add('counterpartyId');
+                setCounterpartyId(value[0] ?? 'none');
+              }}
               placeholder="Выберите контрагента"
               qa="imbox-client-counterparty"
             />
@@ -169,7 +249,10 @@ export function ClientCreateDrawer({ open, onClose, onCreated }: ClientCreateDra
               aria-label="Заметки о клиенте"
               minRows={3}
               value={notes}
-              onUpdate={setNotes}
+              onUpdate={(value) => {
+                touched.current.add('notes');
+                setNotes(value);
+              }}
               qa="imbox-client-notes"
             />
           </div>

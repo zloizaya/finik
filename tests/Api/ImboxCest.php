@@ -177,6 +177,23 @@ final class ImboxCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['isFavorite' => true]]);
 
+        $I->sendPATCH('/imbox/conversations/' . $conversationId . '/responsible', ['responsibleUserId' => 1]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['responsibleUserId' => 1]]);
+
+        $I->sendPATCH('/imbox/conversations/' . $conversationId . '/responsible', ['responsibleUserId' => null]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['responsibleUserId' => null]]);
+
+        $I->sendPATCH('/imbox/conversations/' . $conversationId . '/responsible', ['responsibleUserId' => 0]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH('/imbox/conversations/' . $conversationId . '/responsible', []);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH('/imbox/conversations/' . $conversationId . '/responsible', ['responsibleUserId' => 99999999]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
         $I->sendPOST('/imbox/conversations/bulk-status', [
             'ids' => [$conversationId],
             'status' => 'needs_reply',

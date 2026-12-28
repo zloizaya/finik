@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Imbox\Application\Service;
 
+use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
@@ -54,6 +55,7 @@ final readonly class ImboxService implements ImboxServiceInterface
         private CounterpartyRepositoryInterface $counterparties,
         private ImboxAttachmentRepositoryInterface $attachments,
         private ImboxAttachmentStorageInterface $attachmentStorage,
+        private UserRepositoryInterface $users,
     ) {
     }
 
@@ -200,6 +202,23 @@ final readonly class ImboxService implements ImboxServiceInterface
         if ($unread !== []) {
             $this->messages->saveMany($unread);
         }
+
+        return $conversation;
+    }
+
+    public function updateResponsible(
+        int $id,
+        ?int $userId,
+        ImboxAccessScope $scope,
+        ?int $actorId = null,
+    ): ImboxConversation {
+        $conversation = $this->requireVisible($id, $scope);
+        if ($userId !== null && $this->users->findById($userId) === null) {
+            throw ImboxException::assigneeNotFound($userId);
+        }
+
+        $conversation->changeResponsibleUser($userId);
+        $this->conversations->save($conversation);
 
         return $conversation;
     }

@@ -268,6 +268,18 @@ test('Imbox client tab creates client in offcanvas and auto-links conversation',
     modules: { imbox: true },
     imboxConversations: [conversation],
     imboxMessages: [message(7001, 'in', 'Здравствуйте', '2026-12-28T13:00:00+00:00', { conversationId: 977 })],
+    imboxParticipants: [
+      {
+        id: 1,
+        conversationId: 977,
+        participantType: 'client',
+        participantTypeLabel: 'Клиент',
+        externalParticipantId: 'client-977',
+        name: 'Сергей Предзаполненный',
+        phone: '+7 999 555-44-33',
+        email: 'sergey@example.com',
+      },
+    ],
     requestLog,
   });
   await page.goto('/#/imbox?conversation=977&tab=client');
@@ -275,8 +287,21 @@ test('Imbox client tab creates client in offcanvas and auto-links conversation',
   const addButton = page.locator('[data-qa="imbox-client-add"]');
   await expect(addButton).toBeVisible();
   await addButton.click();
+  await expect(page.locator('[data-qa="imbox-tabpanel-client"]')).not.toContainText('Не привязано');
+  await expect(page.locator('[data-qa="imbox-tabpanel-client"]')).not.toContainText(
+    'Сущность не привязана',
+  );
   const drawer = page.locator('[data-qa="imbox-client-drawer"]');
   await expect(drawer).toBeVisible();
+  await expect(drawer.locator('[data-qa="imbox-client-full-name"] input')).toHaveValue(
+    'Сергей Предзаполненный',
+  );
+  await expect(drawer.locator('[data-qa="imbox-client-phone"] input')).toHaveValue(
+    '+7 999 555-44-33',
+  );
+  await expect(drawer.locator('[data-qa="imbox-client-email"] input')).toHaveValue(
+    'sergey@example.com',
+  );
   await drawer.locator('[data-qa="imbox-client-full-name"] input').fill('Новый Клиент');
   await drawer.locator('[data-qa="imbox-client-phone"] input').fill('+7 999 123-45-67');
   await drawer.locator('[data-qa="imbox-client-submit"]').click();
@@ -286,6 +311,68 @@ test('Imbox client tab creates client in offcanvas and auto-links conversation',
     .toBe(true);
   await expect(page.locator('[data-qa="imbox-tabpanel-client"]')).toContainText('Новый Клиент');
   await expect(page.locator('[data-qa="imbox-client-add"]')).toHaveCount(0);
+  await expect(page.locator('[data-qa="imbox-tabpanel-client"]')).not.toContainText('Привязано');
+  await expect(page.getByRole('button', { name: 'Отвязать клиента' })).toBeVisible();
+});
+
+test('Imbox client tab prefills from chat fallback and hides binding block', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const conversation = {
+    ...BASE_CONVERSATION,
+    id: 978,
+    chatId: '+79990001122',
+    subject: 'Fallback диалог',
+  };
+  await login(page, 'admin', {
+    modules: { imbox: true },
+    imboxConversations: [conversation],
+    imboxMessages: [
+      message(7101, 'in', 'Здравствуйте', '2026-12-28T13:00:00+00:00', {
+        conversationId: 978,
+        senderName: 'Иван Фолбэк',
+      }),
+    ],
+  });
+  await page.goto('/#/imbox?conversation=978&tab=client');
+  await expect(qa(page, 'imbox-messages')).toBeVisible();
+  await page.locator('[data-qa="imbox-client-add"]').click();
+  const drawer = page.locator('[data-qa="imbox-client-drawer"]');
+  await expect(drawer.locator('[data-qa="imbox-client-full-name"] input')).toHaveValue(
+    'Иван Фолбэк',
+  );
+  await expect(drawer.locator('[data-qa="imbox-client-phone"] input')).toHaveValue('+79990001122');
+});
+
+test('Imbox conversation tab assigns responsible and hides empty fields', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const requestLog: string[] = [];
+  const conversation = { ...BASE_CONVERSATION, id: 979, responsibleUserId: null };
+  await login(page, 'admin', {
+    modules: { imbox: true },
+    imboxConversations: [conversation],
+    imboxMessages: [
+      message(7201, 'in', 'Вопрос', '2026-12-28T13:00:00+00:00', { conversationId: 979 }),
+    ],
+    requestLog,
+  });
+  await page.goto('/#/imbox?conversation=979&tab=conversation');
+  await expect(qa(page, 'imbox-messages')).toBeVisible();
+  const panel = page.locator('[data-qa="imbox-tabpanel-conversation"]');
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toContainText('Категория');
+  await expect(panel).not.toContainText('Приоритет');
+  const select = panel.locator('[data-qa="imbox-responsible-select"]');
+  await expect(select).toBeVisible();
+  await select.click();
+  await page.getByText('Борисов Борис', { exact: true }).last().click();
+  await expect
+    .poll(() =>
+      requestLog.some(
+        (entry) => entry.startsWith('PATCH /imbox/conversations/979/responsible'),
+      ),
+    )
+    .toBe(true);
+  await expect(select).toContainText('Борисов Борис');
 });
 
 const VIEWPORTS = [

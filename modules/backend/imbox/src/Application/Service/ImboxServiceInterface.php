@@ -86,6 +86,8 @@ interface ImboxServiceInterface
 
     public function markRead(int $id, ImboxAccessScope $scope, ?int $actorId = null): ImboxConversation;
 
+    public function updateResponsible(int $id, ?int $userId, ImboxAccessScope $scope, ?int $actorId = null): ImboxConversation;
+
     public function link(int $id, ImboxLinkEntityType $type, int $entityId, ImboxAccessScope $scope): ImboxConversation;
 
     public function unlink(int $id, ImboxLinkEntityType $type, ImboxAccessScope $scope): ImboxConversation;
