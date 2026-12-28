@@ -84,6 +84,7 @@ export function useIncomeStatementQuery(
       return incomeStatementFromApi(raw) as IncomeStatement;
     },
     enabled,
+    placeholderData: (previousData) => previousData,
   });
 }
 

@@ -24,17 +24,7 @@ import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import { Chart } from '@gravity-ui/charts';
 import type { ChartData } from '@gravity-ui/charts';
-import { DatePicker, RangeDatePicker } from '@gravity-ui/date-components';
-import type { RangeValue } from '@gravity-ui/date-components';
-import { isValid as isDateTimeValid } from '@gravity-ui/date-utils';
-import type { DateTime } from '@gravity-ui/date-utils';
-import {
-  UI_DATE_FORMAT,
-  formatDateRu,
-  fromApiDate,
-  isRangeValid,
-  toApiDate,
-} from '../../shared/lib/date';
+import { formatDateRu } from '../../shared/lib/date';
 import { asKopecks, formatKopecks, kopecksToRubles, type Kopecks } from '../../shared/lib/money';
 import { triggerBlobDownload } from '../../shared/lib/download';
 import {
@@ -54,8 +44,6 @@ import type {
   BalanceSheet,
   BalanceSheetWallet,
   CashFlow,
-  CategorySplit,
-  IncomeStatement,
   ReportMethod,
 } from '../../entities/report';
 import type { TrialBalanceRow } from '../../entities/trial-balance';
@@ -64,7 +52,6 @@ import {
   useArApQuery,
   useBalanceSheetQuery,
   useCashFlowQuery,
-  useIncomeStatementQuery,
 } from '../../features/reports/api/report-api';
 import { useTrialBalanceQuery } from '../../features/reports/api/trial-balance-api';
 import { AccountCardModal } from '../../features/reports/ui/account-card-modal';
@@ -75,15 +62,17 @@ import {
 } from '../../features/customer-analytics/api/customer-analytics-api';
 import { useReportMethodStore } from '../../features/reports/model/report-method-store';
 import { useReportDepartmentStore } from '../../features/reports/model/report-department-store';
+import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
+import { PnlSection } from '../../features/reports/ui/pnl-section';
+import { ReportsFiltersCard } from '../../features/reports/ui/reports-filters-card';
 import {
   formatReportsPeriod,
   useReportsViewState,
+  type ReportsBaseline,
 } from '../../features/reports/model/reports-view-state';
-import { DepartmentSelect } from '../../features/departments/ui/department-select';
 import { navigateToCounterparty } from '../../app/router';
 import { VatRetroModal } from '../../features/vat/ui/vat-retro-modal';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
-import { ProjectSelect } from '../../features/projects/ui/project-select';
 import {
   isReportTab,
   visibleReportTabs,
@@ -91,12 +80,6 @@ import {
 } from '../../features/reports/model/report-registry';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import styles from './reports-page.module.css';
-
-/** Опции переключателя метода учёта (этап N6). */
-const METHOD_OPTIONS: { value: ReportMethod; content: string }[] = [
-  { value: 'cash', content: 'Кассовый' },
-  { value: 'accrual', content: 'Начисления' },
-];
 
 interface PeriodRange {
   from: string;
@@ -179,119 +162,6 @@ function CardCaption({ children }: { children: React.ReactNode }) {
     <Text variant="body-1" color="secondary" className={styles.cardCaption}>
       {children}
     </Text>
-  );
-}
-
-/** Table for a P&L category split (income or expense). */
-function SplitTableCard({
-  title,
-  splits,
-  qa,
-  emptyDescription,
-  resetAction,
-}: {
-  title: string;
-  splits: CategorySplit[];
-  qa: string;
-  emptyDescription: string;
-  resetAction?: React.ReactNode;
-}) {
-  const columns: TableColumnConfig<CategorySplit>[] = [
-    {
-      id: 'categoryName',
-      name: 'Категория',
-    },
-    {
-      id: 'amount',
-      name: 'Сумма',
-      align: 'end',
-      template: (row) => <span className={styles.amount}>{formatKopecks(row.amount)}</span>,
-    },
-  ];
-
-  return (
-    <Card view="raised" className={styles.tableCard}>
-      <div className={styles.tableCardHeader}>
-        <CardTitle>{title}</CardTitle>
-      </div>
-      {splits.length === 0 ? (
-        <div className={styles.tableCardEmpty}>
-          <EmptyState title="Нет данных" description={emptyDescription} action={resetAction} />
-        </div>
-      ) : (
-        <Table columns={columns} data={splits} qa={qa} width="max" />
-      )}
-    </Card>
-  );
-}
-
-/** GET /reports/income-statement — totals plus income/expense tables by category. */
-function PnlSection({ from, to, projectId, resetAction }: PeriodRange & { projectId: number | null; resetAction?: React.ReactNode }) {
-  const query = useIncomeStatementQuery(from, to, true, projectId);
-
-  if (query.isLoading) {
-    return <TableSkeleton rows={5} columns={4} label="Загрузка отчёта о прибылях и убытках" />;
-  }
-  if (query.isError) {
-    return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-  }
-  if (!query.data) {
-    return <EmptyState title="Нет данных" description="За выбранный период операций не было" action={resetAction} />;
-  }
-
-  const data: IncomeStatement = query.data;
-  const profitTone: 'success' | 'danger' = data.profit >= 0 ? 'success' : 'danger';
-  const ebitdaTone: 'success' | 'danger' = data.ebitda >= 0 ? 'success' : 'danger';
-  const ebitdaMargin =
-    data.ebitdaMarginPercent === null ? '—' : `${data.ebitdaMarginPercent}%`;
-  const methodologyText = data.methodology
-    ? `EBITDA = прибыль + амортизация + налоги. Амортизация: ${
-        data.methodology.amortizationIncluded ? 'включена' : 'не включена'
-      }; налоги: ${data.methodology.taxesIncluded ? 'включены' : 'не включены'} (база: ${
-        data.methodology.taxesBasis === 'cash' ? 'кассовый метод' : data.methodology.taxesBasis
-      }); проценты: ${data.methodology.interestsIncluded ? 'включены' : 'не включены'}.`
-    : 'EBITDA = прибыль + амортизация + налоги.';
-
-  return (
-    <div className={styles.section}>
-      <Card view="raised" className={styles.paddedCard}>
-        <CardTitle>Итоги за период</CardTitle>
-        <CardCaption>
-          {formatDateRu(data.period.from)} — {formatDateRu(data.period.to)}
-        </CardCaption>
-        <div className={styles.statList}>
-          <StatRow label="Доходы" value={`+${formatKopecks(data.income)}`} tone="success" />
-          <StatRow label="Расходы" value={`−${formatKopecks(data.expense)}`} tone="danger" />
-          <StatRow label="Прибыль" value={formatKopecks(data.profit)} tone={profitTone} />
-          <StatRow label="EBITDA" value={formatKopecks(data.ebitda)} tone={ebitdaTone} />
-        </div>
-        <Tooltip content={methodologyText} placement="bottom">
-          <span className={styles.ebitdaMargin} data-qa="pnl-ebitda-margin">
-            ≈ EBITDA margin: {ebitdaMargin}
-          </span>
-        </Tooltip>
-      </Card>
-
-      <ReportWarnings warnings={data.warnings} qa="pnl-report-warnings" />
-
-      <div className={styles.tablesGrid}>
-        <SplitTableCard
-          title="Доходы по категориям"
-          splits={data.incomeByCategory}
-          qa="pnl-table-income"
-          emptyDescription="Нет доходов за выбранный период"
-          resetAction={resetAction}
-        />
-        <SplitTableCard
-          title="Расходы по категориям"
-          splits={data.expenseByCategory}
-          qa="pnl-table-expense"
-          emptyDescription="Нет расходов за выбранный период"
-          resetAction={resetAction}
-        />
-      </div>
-
-    </div>
   );
 }
 
@@ -1454,6 +1324,7 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   const setMethod = useReportMethodStore((s) => s.setMethod);
   const reportDepartmentId = useReportDepartmentStore((state) => state.departmentId);
   const setReportDepartmentId = useReportDepartmentStore((state) => state.setDepartmentId);
+  const legalEntityId = useLegalEntityScopeStore((state) => state.legalEntityId);
 
   const availableTabs = useMemo(
     () => visibleReportTabs(modules).map((item) => item.id as ReportTab),
@@ -1466,7 +1337,7 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
     initialMethod: method,
   });
   const { filters, activeTab, activeFilterCount, canResetFilters } = view;
-  const rangeValid = isRangeValid(filters.from, filters.to);
+  const departmentDisabled = legalEntityId === null && filters.projectId === null;
 
   // URL — источник истины: синхронизируем персистентные сторы, которые
   // используются API-хуками отчётов (метод и подразделение).
@@ -1475,45 +1346,14 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
     if (reportDepartmentId !== filters.departmentId) setReportDepartmentId(filters.departmentId);
   }, [filters.method, filters.departmentId, method, reportDepartmentId, setMethod, setReportDepartmentId]);
 
-  const rangePickerValue = useMemo<{ start: DateTime; end: DateTime } | null>(() => {
-    const start = fromApiDate(filters.from);
-    const end = fromApiDate(filters.to);
-    if (!start || !end) return null;
-    return { start, end };
-  }, [filters.from, filters.to]);
-
-  const asOfValue = useMemo(() => fromApiDate(filters.asOf), [filters.asOf]);
-
   const handleTabSelect = (tabId: string) => {
     if (isReportTab(tabId)) view.setTab(tabId);
   };
 
-  const handleRangeUpdate = (value: RangeValue<DateTime> | null) => {
-    const start = value?.start && isDateTimeValid(value.start) ? toApiDate(value.start) : null;
-    const end = value?.end && isDateTimeValid(value.end) ? toApiDate(value.end) : null;
-    if (!start || !end) return;
-    view.updateFilters({ from: start, to: end });
-  };
-
-  const handleAsOfUpdate = (value: DateTime | null) => {
-    if (!value || !isDateTimeValid(value)) return;
-    view.updateFilters({ asOf: toApiDate(value) });
-  };
-
-  const handleProjectChange = (value: number | null) => {
-    view.updateFilters({ projectId: value });
-  };
-
-  const handleDepartmentUpdate = (value: string) => {
-    const next = value === '' ? null : Number(value);
-    setReportDepartmentId(next);
-    view.updateFilters({ departmentId: next });
-  };
-
-  const handleMethodUpdate = (value: string) => {
-    if (value !== 'cash' && value !== 'accrual') return;
-    setMethod(value);
-    view.updateFilters({ method: value });
+  const updateFilterPatch = (patch: Partial<ReportsBaseline>) => {
+    if (patch.method !== undefined) setMethod(patch.method);
+    if (patch.departmentId !== undefined) setReportDepartmentId(patch.departmentId);
+    view.updateFilters(patch);
   };
 
   const resetAllFilters = () => {
@@ -1564,105 +1404,18 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
       </div>
 
       <div data-qa="reports-filters">
-        <Card view="raised" className={styles.filterCard}>
-          <div className={styles.filterHeader}>
-            <div className={styles.filterTitleRow}>
-              <Text variant="subheader-2">
-                Фильтры{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ''}
-              </Text>
-              {activeFilterCount > 0 ? (
-                <Label theme="info" size="xs" qa="reports-active-filters-count">
-                  Активно: {activeFilterCount}
-                </Label>
-              ) : null}
-            </div>
-            <Tooltip
-              content={
-                canResetFilters
-                  ? 'Сбросить все фильтры отчёта'
-                  : 'Все фильтры уже установлены по умолчанию'
-              }
-            >
-              <span className={styles.resetAnchor} tabIndex={canResetFilters ? undefined : 0}>
-                <Button
-                  view="flat"
-                  size="s"
-                  onClick={resetAllFilters}
-                  disabled={!canResetFilters}
-                  qa="reports-reset-filters"
-                >
-                  Сбросить фильтры
-                </Button>
-              </span>
-            </Tooltip>
-          </div>
-
-          <div className={styles.filterGrid}>
-            {isPeriodTab ? (
-              <div className={styles.filterField} data-qa="report-range-picker">
-                <span className={styles.filterLabel}>Период отчёта</span>
-                <RangeDatePicker
-                  value={rangePickerValue}
-                  onUpdate={handleRangeUpdate}
-                  format={UI_DATE_FORMAT}
-                  validationState={rangeValid ? undefined : 'invalid'}
-                  errorMessage={rangeValid ? undefined : 'Дата начала позже даты окончания'}
-                  aria-label="Период отчёта"
-                />
-              </div>
-            ) : null}
-
-            {isAsOfTab ? (
-              <div className={styles.filterField} data-qa="report-asof-picker">
-                <span className={styles.filterLabel}>На дату</span>
-                <DatePicker
-                  value={asOfValue}
-                  onUpdate={handleAsOfUpdate}
-                  format={UI_DATE_FORMAT}
-                  aria-label="На дату"
-                />
-              </div>
-            ) : null}
-
-            {projectEnabled ? (
-              <>
-                <div className={styles.filterField} data-qa="report-project-select">
-                  <span className={styles.filterLabel}>Проект</span>
-                  <ProjectSelect
-                    value={filters.projectId}
-                    onChange={handleProjectChange}
-                    emptyLabel="Все проекты"
-                    width="max"
-                  />
-                </div>
-                <div className={styles.filterField} data-qa="report-department-select">
-                  <span className={styles.filterLabel}>Подразделение</span>
-                  <DepartmentSelect
-                    value={
-                      filters.departmentId === null ? '' : String(filters.departmentId)
-                    }
-                    onUpdate={handleDepartmentUpdate}
-                    placeholder="Все подразделения"
-                    qa="report-department-select-input"
-                    hideLabel
-                  />
-                </div>
-                <div className={styles.filterField} data-qa="report-method-select">
-                  <span className={styles.filterLabel}>Метод учёта</span>
-                  <Select
-                    value={[filters.method]}
-                    options={METHOD_OPTIONS}
-                    onUpdate={(value) => {
-                      const raw = value[0];
-                      if (raw === 'cash' || raw === 'accrual') handleMethodUpdate(raw);
-                    }}
-                    aria-label="Метод учёта"
-                  />
-                </div>
-              </>
-            ) : null}
-          </div>
-        </Card>
+        <ReportsFiltersCard
+          filters={filters}
+          activeFilterCount={activeFilterCount}
+          canResetFilters={canResetFilters}
+          isPeriodTab={isPeriodTab}
+          isAsOfTab={isAsOfTab}
+          projectEnabled={projectEnabled}
+          departmentDisabled={departmentDisabled}
+          departmentHint="Выберите юрлицо в шапке или проект в фильтрах, чтобы выбрать подразделение"
+          onUpdate={updateFilterPatch}
+          onResetAll={resetAllFilters}
+        />
       </div>
 
       {activeTab === 'pnl' ? (
