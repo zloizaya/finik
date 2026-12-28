@@ -1,5 +1,7 @@
 export { CounterpartiesEmpty } from './counterparties-empty';
+export { CounterpartyBulkAssignDialog } from './counterparty-bulk-assign-dialog';
 export { CounterpartyContacts } from './counterparty-contacts';
+export { CounterpartyMergeDialog } from './counterparty-merge-dialog';
 export { CounterpartyDuplicatesDialog } from './counterparty-duplicates-dialog';
 export { CounterpartyEditDialog } from './counterparty-edit-dialog';
 export { CounterpartyFormModal } from './counterparty-form-modal';
