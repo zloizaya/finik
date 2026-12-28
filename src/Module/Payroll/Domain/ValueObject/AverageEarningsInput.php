@@ -8,8 +8,6 @@ use DateTimeImmutable;
 
 /**
  * Вход расчёта среднего заработка (отпускные, выходное пособие).
- *
- * @psalm-immutable
  */
 final readonly class AverageEarningsInput
 {

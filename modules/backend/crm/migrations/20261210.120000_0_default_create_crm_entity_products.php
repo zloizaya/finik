@@ -27,11 +27,9 @@ use Cycle\Migrations\Migration;
 /**
  * Архив связей сделок amoCRM с товарами.
  *
- * @psalm-suppress UnusedClass
  */
 final class OrmDefaultCreateCrmEntityProductsMigration extends Migration
 {
-    /** @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null). */
     protected const DATABASE = 'default';
 
     public function up(): void

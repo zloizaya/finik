@@ -52,7 +52,6 @@ final readonly class AmoSdkAccountGateway implements AmoAccountGatewayInterface
                 ->setUserAgent(self::USER_AGENT);
 
             $account = $client->account()->getCurrent();
-            /** @psalm-suppress RedundantConditionGivenDocblockType SDK annotates getCurrent() as BaseApiCollection|null. */
             if (!$account instanceof AccountModel) {
                 throw AmoConnectionException::unavailable();
             }

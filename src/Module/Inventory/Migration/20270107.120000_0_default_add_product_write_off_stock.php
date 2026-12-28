@@ -27,7 +27,6 @@ use Cycle\Migrations\Migration;
 /**
  * Признак списания товара со склада при реализации сделок.
  *
- * @psalm-suppress InvalidClassConstantType Cycle объявляет DATABASE без типа (null).
  */
 class OrmDefaultAddProductWriteOffStock extends Migration
 {

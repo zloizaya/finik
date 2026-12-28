@@ -109,9 +109,7 @@
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^11.5.55",
         "rector/rector": "^2.3.8",
-        "roave/infection-static-analysis-plugin": "^1.40",
         "shipmonk/composer-dependency-analyser": "^1.8.4",
-        "vimeo/psalm": "^6.15.1",
         "vlucas/phpdotenv": "^5.6"
     },
     "autoload": {
@@ -140,7 +138,6 @@
         "allow-plugins": {
             "codeception/c3": true,
             "composer/package-versions-deprecated": true,
-            "infection/extension-installer": true,
             "yiisoft/config": true
         }
     },

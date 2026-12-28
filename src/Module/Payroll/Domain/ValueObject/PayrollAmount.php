@@ -26,8 +26,6 @@ use InvalidArgumentException;
 
 /**
  * Результат расчёта начисления за период. Все суммы — в копейках.
- *
- * @psalm-immutable
  */
 final readonly class PayrollAmount
 {

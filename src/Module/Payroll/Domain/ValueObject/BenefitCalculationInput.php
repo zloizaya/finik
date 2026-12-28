@@ -11,8 +11,6 @@ use App\Module\Payroll\Domain\Enum\BenefitMode;
 
 /**
  * Вход расчёта пособия.
- *
- * @psalm-immutable
  */
 final readonly class BenefitCalculationInput
 {

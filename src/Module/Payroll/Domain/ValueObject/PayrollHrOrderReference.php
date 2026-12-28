@@ -8,8 +8,6 @@ use DateTimeImmutable;
 
 /**
  * Снимок кадрового приказа, необходимый Payroll без зависимости от Employee.
- *
- * @psalm-immutable
  */
 final readonly class PayrollHrOrderReference
 {

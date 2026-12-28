@@ -25,8 +25,6 @@ namespace App\Module\Payroll\Domain\ValueObject;
 /**
  * Утверждённый больничный в расчёте ФОТ: по дням, попавшим в период
  * начисления, с разбивкой на долю работодателя и информационную долю СФР.
- *
- * @psalm-immutable
  */
 final readonly class PayrollSickLeave
 {
