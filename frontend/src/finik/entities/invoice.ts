@@ -208,6 +208,8 @@ export interface InvoiceListFilters {
   status?: InvoiceStatus | null;
   counterpartyId?: number | null;
   contractId?: number | null;
+  /** Сделка CRM: серверный фильтр `dealId=` (аддитивный параметр). */
+  dealId?: number | null;
   overdue?: boolean;
   q?: string;
   from?: string;

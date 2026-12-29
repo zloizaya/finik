@@ -54,7 +54,9 @@ test('deals: kanban, table view and deal detail', async ({ page }) => {
   await expect(qa(page, 'deal-detail-page')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Внедрение CRM' })).toBeVisible();
   await expect(qa(page, 'deal-progress')).toBeVisible();
-  await qa(page, 'deal-tabs').getByText('Задачи (0)').click();
+  await expect(qa(page, 'deal-tabs')).toBeVisible();
+  await qa(page, 'deal-tab-activities').click();
+  await expect(qa(page, 'deal-activities-tab')).toBeVisible();
   await expect(qa(page, 'deal-task-quick-create')).toBeVisible();
 });
 

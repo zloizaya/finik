@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 import {
   UisCallButton,
   UisCallLogList,
+  UisDealCallSummary,
   UisCounterpartyCallsTab,
   UisSettingsTab,
   useTestUisConnectionMutation,
@@ -35,6 +36,7 @@ describe('@finik/feature-uis public API', () => {
     expect(UisSettingsTab).toBeTypeOf('function');
     expect(UisCallButton).toBeTypeOf('function');
     expect(UisCallLogList).toBeTypeOf('function');
+    expect(UisDealCallSummary).toBeTypeOf('function');
     expect(UisCounterpartyCallsTab).toBeTypeOf('function');
   });
 

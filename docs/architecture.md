@@ -131,7 +131,7 @@ path-репозиторий, а `extra.config-plugin` добавляет DI, м�
 | PaymentExecution | Передача заявок в банк (file/API/webhook) |
 | Health | Liveness/readiness |
 | CrmAutomation | Правила «когда → если → тогда», 18 действий, dry-run, журнал и webhook-доставки |
-| Deal | CRM-сделки, воронки, стадии, теги, типы и пользовательские поля |
+| Deal | CRM-сделки, воронки, стадии, теги, типы, пользовательские поля и скидки позиций (`LineTotals`) |
 
 ### Build-time пакеты модулей
 
@@ -228,6 +228,13 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
   `docs/conventions.md`); результат сохраняется в позициях (`amount`,
   `vatAmount`) и счёте (`amount`, `subtotal`, `discount*`, `vatAmount`), поэтому
   PDF, УПД, акт, 1С-экспорт и бухгалтерские проводки используют итоговые суммы.
+
+- Скидки позиций сделки считаются общим целочисленным `LineTotals`
+  (см. `docs/conventions.md`): `deal_items.discount_percent` 0..100,
+  сохраняются итоговые `amount` и `vatAmount` после скидки, а `deals.amount`
+  равен сумме итогов позиций. При создании счёта из сделки скидка позиции
+  переносится в `invoice_items.discount_percent` и пересчитывается
+  `InvoiceTotalsCalculator`; PDF/УПД/акт/экспорт используют итоговые суммы.
 
 ### Bot
 - Динамические ключи в `settings`: `bot.provider.enabled.{provider}`,

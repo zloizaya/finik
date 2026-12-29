@@ -19,4 +19,5 @@
  */
 
 export { ImboxRecentConversations } from './ui/imbox-recent-conversations';
+export { ImboxDealSummary } from './ui/imbox-deal-summary';
 export { ImboxPage } from './pages/imbox-page';

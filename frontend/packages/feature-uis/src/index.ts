@@ -21,6 +21,7 @@
 export { UisSettingsTab } from './ui/uis-settings-tab';
 export { UisCallButton } from './ui/uis-call-button';
 export { UisCallLogList } from './ui/uis-call-log-list';
+export { UisDealCallSummary } from './ui/uis-deal-call-summary';
 export { UisCounterpartyCallsTab } from './ui/uis-counterparty-calls-tab';
 
 export {

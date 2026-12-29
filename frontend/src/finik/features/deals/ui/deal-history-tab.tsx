@@ -19,6 +19,8 @@ import {
 import type { IconData } from '@gravity-ui/uikit';
 import {
   ArrowRotateLeft,
+  ChevronDown,
+  ChevronRight,
   CirclePlus,
   Comment,
   CreditCard,
@@ -33,7 +35,7 @@ import {
 import { hashSearchParams } from '../../../app/router';
 import type { CurrencyCode } from '../../../entities/currency';
 import type { Deal, DealPipeline, DealTag, DealType } from '../../../entities/deal';
-import { EmptyState, ErrorState } from '../../../shared/ui';
+import { ErrorState } from '../../../shared/ui';
 import { useDealHistoryQuery } from '../api/deals-api';
 import {
   buildDealHistoryEntries,
@@ -49,13 +51,35 @@ import {
   formatHistoryDateTime,
   formatHistoryRelative,
   groupHistoryEntries,
+  parseHistoryDate,
 } from '../lib/deal-history-time';
+import { DealEmptyState } from './deal-empty-state';
 import styles from './deal-history.module.css';
 
 const PAGE_SIZE = 12;
 const TYPE_PARAM = 'historyType';
 const USER_PARAM = 'historyUser';
+const PERIOD_PARAM = 'historyPeriod';
 const SYSTEM_AUTHOR = 'system';
+
+type HistoryPeriod = 'all' | '7d' | '30d' | '90d';
+
+const PERIOD_DAYS: Record<Exclude<HistoryPeriod, 'all'>, number> = {
+  '7d': 7,
+  '30d': 30,
+  '90d': 90,
+};
+
+const PERIOD_OPTIONS: Array<{ value: HistoryPeriod; content: string }> = [
+  { value: 'all', content: 'За всё время' },
+  { value: '7d', content: 'За 7 дней' },
+  { value: '30d', content: 'За 30 дней' },
+  { value: '90d', content: 'За 90 дней' },
+];
+
+function isHistoryPeriod(value: string | null): value is HistoryPeriod {
+  return value === 'all' || value === '7d' || value === '30d' || value === '90d';
+}
 
 const EVENT_ICONS: Record<DealHistoryEventType, IconData> = {
   create: CirclePlus,
@@ -110,6 +134,7 @@ export function DealHistoryTab({
   const historyQuery = useDealHistoryQuery(deal.id);
   const [typeFilter, setTypeFilter] = useState<DealHistoryEventType | 'all'>(readTypeFilter);
   const [userFilter, setUserFilter] = useState<string>(readUserFilter);
+  const [periodFilter, setPeriodFilter] = useState<HistoryPeriod>(readPeriodFilter);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const context = useMemo<DealHistoryContext>(
@@ -159,31 +184,46 @@ export function DealHistoryTab({
     return options;
   }, [authors, userFilter]);
 
-  const filtered = useMemo(
-    () =>
-      entries.filter((entry) => {
-        if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
-        if (userFilter === 'all') return true;
-        if (userFilter === SYSTEM_AUTHOR) return entry.isSystem;
-        return entry.actorId === userFilter;
-      }),
-    [entries, typeFilter, userFilter],
-  );
+  const filtered = useMemo(() => {
+    const cutoff =
+      periodFilter === 'all' ? null : Date.now() - PERIOD_DAYS[periodFilter] * 24 * 60 * 60 * 1000;
+    return entries.filter((entry) => {
+      if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
+      if (userFilter !== 'all') {
+        if (userFilter === SYSTEM_AUTHOR) {
+          if (!entry.isSystem) return false;
+        } else if (entry.actorId !== userFilter) {
+          return false;
+        }
+      }
+      if (cutoff !== null) {
+        const date = parseHistoryDate(entry.occurredAt);
+        if (date === null || date.getTime() < cutoff) return false;
+      }
+      return true;
+    });
+  }, [entries, typeFilter, userFilter, periodFilter]);
 
   const visible = filtered.slice(0, visibleCount);
   const groups = useMemo(() => groupHistoryEntries(visible), [visible]);
   const remaining = filtered.length - visible.length;
-  const filtersActive = typeFilter !== 'all' || userFilter !== 'all';
+  const filtersActive =
+    typeFilter !== 'all' || userFilter !== 'all' || periodFilter !== 'all';
 
-  const updateFilters = (nextType: DealHistoryEventType | 'all', nextUser: string) => {
+  const updateFilters = (
+    nextType: DealHistoryEventType | 'all',
+    nextUser: string,
+    nextPeriod: HistoryPeriod = periodFilter,
+  ) => {
     setTypeFilter(nextType);
     setUserFilter(nextUser);
+    setPeriodFilter(nextPeriod);
     setVisibleCount(PAGE_SIZE);
-    writeFilters(nextType, nextUser);
+    writeFilters(nextType, nextUser, nextPeriod);
   };
 
   const resetFilters = () => {
-    updateFilters('all', 'all');
+    updateFilters('all', 'all', 'all');
   };
 
   let content: React.ReactNode;
@@ -200,17 +240,22 @@ export function DealHistoryTab({
   } else if (entries.length === 0) {
     content = (
       <div data-qa="deal-history-empty">
-        <EmptyState
-          icon={<Gear width={40} height={40} aria-hidden />}
+        <DealEmptyState
           title="Действий пока нет"
           description="Здесь появятся изменения карточки сделки, стадии, документы, счета и платежи."
+          action={
+            <Button view="outlined" onClick={() => void historyQuery.refetch()}>
+              Обновить
+            </Button>
+          }
+          qa="deal-history-empty-state"
         />
       </div>
     );
   } else if (filtered.length === 0) {
     content = (
       <div data-qa="deal-history-filtered-empty">
-        <EmptyState
+        <DealEmptyState
           title="Ничего не найдено"
           description="По выбранным фильтрам событий нет. Сбросьте фильтры, чтобы увидеть всю историю."
           action={
@@ -218,6 +263,7 @@ export function DealHistoryTab({
               Сбросить фильтры
             </Button>
           }
+          qa="deal-history-filtered-empty-state"
         />
       </div>
     );
@@ -279,7 +325,7 @@ export function DealHistoryTab({
                 options={TYPE_OPTIONS}
                 onUpdate={(values) => {
                   const next = values[0] ?? 'all';
-                  updateFilters(isEventType(next) ? next : 'all', userFilter);
+                  updateFilters(isEventType(next) ? next : 'all', userFilter, periodFilter);
                 }}
                 width="max"
                 aria-label="Тип события"
@@ -291,10 +337,26 @@ export function DealHistoryTab({
                 label="Автор"
                 value={[userFilter]}
                 options={authorOptions}
-                onUpdate={(values) => updateFilters(typeFilter, values[0] ?? 'all')}
+                onUpdate={(values) =>
+                  updateFilters(typeFilter, values[0] ?? 'all', periodFilter)
+                }
                 width="max"
                 aria-label="Автор события"
                 qa="deal-history-author-filter"
+              />
+            </div>
+            <div className={styles.filterField}>
+              <Select
+                label="Период"
+                value={[periodFilter]}
+                options={PERIOD_OPTIONS}
+                onUpdate={(values) => {
+                  const next = values[0] ?? 'all';
+                  updateFilters(typeFilter, userFilter, isHistoryPeriod(next) ? next : 'all');
+                }}
+                width="max"
+                aria-label="Период"
+                qa="deal-history-period-filter"
               />
             </div>
             {filtersActive ? (
@@ -324,6 +386,9 @@ export function DealHistoryTab({
 }
 
 function HistoryEntryItem({ entry }: { entry: DealHistoryEntry }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = `deal-history-details-${entry.id}`;
+
   return (
     <li className={styles.entryItem}>
       <span className={styles.entryRail} aria-hidden="true">
@@ -378,11 +443,31 @@ function HistoryEntryItem({ entry }: { entry: DealHistoryEntry }) {
         </div>
 
         {entry.details.length > 0 ? (
-          <dl className={styles.details}>
-            {entry.details.map((item, index) => (
-              <HistoryDetail key={`${item.label}-${index}`} detail={item} />
-            ))}
-          </dl>
+          <div className={styles.detailsBlock}>
+            <Button
+              view="flat"
+              size="s"
+              className={styles.detailsToggle}
+              aria-expanded={detailsOpen}
+              aria-controls={detailsId}
+              onClick={() => setDetailsOpen((value) => !value)}
+              qa={`deal-history-details-toggle-${entry.id}`}
+            >
+              {detailsOpen ? (
+                <ChevronDown width={14} height={14} aria-hidden />
+              ) : (
+                <ChevronRight width={14} height={14} aria-hidden />
+              )}
+              {detailsOpen ? 'Скрыть детали' : `Детали (${entry.details.length})`}
+            </Button>
+            {detailsOpen ? (
+              <dl id={detailsId} className={styles.details}>
+                {entry.details.map((item, index) => (
+                  <HistoryDetail key={`${item.label}-${index}`} detail={item} />
+                ))}
+              </dl>
+            ) : null}
+          </div>
         ) : null}
       </article>
     </li>
@@ -502,7 +587,17 @@ function readUserFilter(): string {
   return hashSearchParams(window.location.hash).get(USER_PARAM) ?? 'all';
 }
 
-function writeFilters(type: DealHistoryEventType | 'all', user: string): void {
+function readPeriodFilter(): HistoryPeriod {
+  if (typeof window === 'undefined') return 'all';
+  const raw = hashSearchParams(window.location.hash).get(PERIOD_PARAM);
+  return isHistoryPeriod(raw) ? raw : 'all';
+}
+
+function writeFilters(
+  type: DealHistoryEventType | 'all',
+  user: string,
+  period: HistoryPeriod,
+): void {
   if (typeof window === 'undefined') return;
 
   const hash = window.location.hash;
@@ -514,6 +609,9 @@ function writeFilters(type: DealHistoryEventType | 'all', user: string): void {
 
   if (user === 'all') params.delete(USER_PARAM);
   else params.set(USER_PARAM, user);
+
+  if (period === 'all') params.delete(PERIOD_PARAM);
+  else params.set(PERIOD_PARAM, period);
 
   const search = params.toString();
   const nextHash = `#${path}${search ? `?${search}` : ''}`;

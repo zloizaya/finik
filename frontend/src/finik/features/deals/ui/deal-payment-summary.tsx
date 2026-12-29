@@ -49,7 +49,7 @@ export function DealPaymentSummary({
       <div className={styles.metrics}>
         <div className={styles.metric}>
           <Text variant="caption-2" color="secondary">
-            Сумма сделки
+            Сумма
           </Text>
           <span className={styles.value}>
             {formatDealAmount(total, currency, currencyCodes)}
@@ -67,7 +67,7 @@ export function DealPaymentSummary({
         </div>
         <div className={styles.metric}>
           <Text variant="caption-2" color="secondary">
-            Осталось оплатить
+            Остаток
           </Text>
           <span className={`${styles.value} ${remaining !== null && remaining > 0 ? styles.remaining : ''}`}>
             {remaining === null

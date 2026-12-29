@@ -38,7 +38,7 @@ import {
   type DealBulkResult,
   type DealCreatePayload,
   type DealImportResult,
-  type DealItem,
+  type DealItemPayload,
   type DealListFilters,
   type DealOneCImportResult,
   type DealPipeline,
@@ -137,7 +137,7 @@ export function useDealItemsQuery(id: number | null, options: { enabled?: boolea
 export function useCreateDealItemMutation(id: number) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (payload: Partial<DealItem>) =>
+    mutationFn: async (payload: Partial<DealItemPayload>) =>
       dealItemFromApi(
         await apiRequest<Record<string, unknown>>(`/deals/${id}/items`, { method: 'POST', body: payload }),
       ),
@@ -149,7 +149,7 @@ export function useCreateDealItemMutation(id: number) {
 export function useUpdateDealItemMutation(id: number) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ itemId, payload }: { itemId: number; payload: Partial<DealItem> }) =>
+    mutationFn: async ({ itemId, payload }: { itemId: number; payload: Partial<DealItemPayload> }) =>
       dealItemFromApi(
         await apiRequest<Record<string, unknown>>(`/deals/${id}/items/${itemId}`, {
           method: 'PATCH',
@@ -169,9 +169,30 @@ export function useDeleteDealItemMutation(id: number) {
   });
 }
 
+/**
+ * PUT /deals/{id}/items — атомарная замена всех позиций сделки
+ * (включая скидки позиций). Возвращает сохранённые строки с расчётами сервера.
+ */
+export function useReplaceDealItemsMutation(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ items }: { items: DealItemPayload[] }) => {
+      const raw = await apiRequest<Record<string, unknown>[]>(`/deals/${id}/items`, {
+        method: 'PUT',
+        body: { items },
+      });
+      return Array.isArray(raw) ? raw.map(dealItemFromApi) : null;
+    },
+    onSuccess: () => invalidateDealItems(client, id),
+  });
+}
+
 function invalidateDealItems(client: ReturnType<typeof useQueryClient>, id: number): void {
   void client.invalidateQueries({ queryKey: qk.dealItems(id) });
   void client.invalidateQueries({ queryKey: qk.deal(id) });
+  void client.invalidateQueries({ queryKey: qk.dealFeed(id) });
+  void client.invalidateQueries({ queryKey: qk.dealHistory(id) });
+  void client.invalidateQueries({ queryKey: qk.deals });
 }
 
 /** GET /deals/kanban?pipelineId=&includeDeals= */

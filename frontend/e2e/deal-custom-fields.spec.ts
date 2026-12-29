@@ -59,6 +59,8 @@ test('admin: create custom field, edit deal value, see it in card and automation
   expect(updateBody).toContain('"customFields"');
   expect(updateBody).toContain('"client_budget":150050');
 
+  await expect(qa(page, 'deal-additional-summary')).toBeVisible();
+  await qa(page, 'deal-additional-summary').click();
   await expect(qa(page, 'deal-custom-fields-card')).toBeVisible();
   await expect(qa(page, 'deal-custom-fields-card')).toContainText('Бюджет клиента');
   await expect(qa(page, 'deal-custom-fields-card')).toContainText(/1\s*500,50/);
