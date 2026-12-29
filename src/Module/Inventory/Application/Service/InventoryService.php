@@ -461,12 +461,23 @@ final class InventoryService implements InventoryServiceInterface
 
     private function toBalance(Product $product, Warehouse $warehouse, ?Stock $stock): StockBalance
     {
+        $quantity = $stock?->getQuantity() ?? 0;
+        $cost = $product->getCostPriceOrNull();
+        $available = $cost !== null;
+        $total = $available && $quantity > 0 ? $quantity * $cost : 0;
+
         return new StockBalance(
             product: $product,
             warehouse: $warehouse,
-            quantity: $stock?->getQuantity() ?? 0,
+            quantity: $quantity,
             reserve: $stock?->getReserve() ?? 0,
             minStock: $stock?->getMinStock() ?? $product->getMinStock(),
+            costPrice: $product->getCostPrice(),
+            costPriceSet: $available,
+            averageUnitCost: $available && $quantity > 0 ? $cost : 0,
+            totalValue: $total,
+            valuationAvailable: $available,
+            valuationMethod: 'product_cost',
         );
     }
 

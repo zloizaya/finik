@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Button, Checkbox, Select, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Select, Text, TextInput } from '@gravity-ui/uikit';
 import { AppDialog, type AppDialogVariant } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
@@ -42,7 +42,17 @@ const schema = z.object({
   sku: z.string().trim().min(1, 'Введите артикул').max(64, 'Не больше 64 символов'),
   name: z.string().trim().min(1, 'Введите наименование').max(255, 'Не больше 255 символов'),
   unit: z.string().trim().max(32, 'Не больше 32 символов'),
-  costPrice: z.string(),
+  costPrice: z.string().superRefine((value, ctx) => {
+    if (value.trim() === '') return;
+    if (parseRublesInput(value) === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: value.trim().startsWith('-')
+          ? 'Себестоимость не может быть отрицательной'
+          : 'Введите сумму в рублях, например 1500 или 1500,50',
+      });
+    }
+  }),
   salePrice: z.string(),
   vatRate: z.string(),
   isActive: z.boolean(),
@@ -66,7 +76,11 @@ function fromProduct(product?: Product | null): ProductFormValues {
     sku: product?.sku ?? '',
     name: product?.name ?? '',
     unit: product?.unit ?? 'шт',
-    costPrice: product ? kopecksToRubles(product.costPrice).toFixed(2).replace('.', ',') : '',
+    costPrice: product
+      ? product.costPriceSet === false
+        ? ''
+        : kopecksToRubles(product.costPrice).toFixed(2).replace('.', ',')
+      : '',
     salePrice: product ? kopecksToRubles(product.salePrice).toFixed(2).replace('.', ',') : '',
     vatRate:
       product?.vatRate !== null && product?.vatRate !== undefined ? String(product.vatRate) : '',
@@ -187,7 +201,7 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
       sku: values.sku,
       name: values.name,
       unit: values.unit === '' ? 'шт' : values.unit,
-      costPrice: parseRublesInput(values.costPrice) ?? 0,
+      costPrice: values.costPrice.trim() === '' ? null : parseRublesInput(values.costPrice),
       salePrice: parseRublesInput(values.salePrice) ?? 0,
       vatRate: values.vatRate.trim() === '' ? null : Number(values.vatRate.replace(',', '.')),
       isActive: values.isActive,
@@ -235,17 +249,40 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
     errorMessage: form.formState.errors[field]?.message,
   });
 
-  const moneyField = (field: 'costPrice' | 'salePrice') => (
-    <div className={styles.field}>
-      <span className={styles.label}>{field === 'costPrice' ? 'Себестоимость' : 'Цена продажи'}</span>
-      <MoneyInput
-        value={form.watch(field)}
-        onUpdate={(value) => form.setValue(field, value, { shouldValidate: true })}
-        errorMessage={moneyErrorOrNull(form.watch(field)) ?? undefined}
-        qa={field === 'costPrice' ? 'product-cost-price-input' : 'product-sale-price-input'}
-      />
-    </div>
-  );
+  const moneyField = (field: 'costPrice' | 'salePrice') => {
+    const value = form.watch(field);
+    const error = form.formState.errors[field]?.message ?? moneyErrorOrNull(value) ?? undefined;
+    return (
+      <div className={styles.field}>
+        <span className={styles.label}>
+          {field === 'costPrice' ? 'Себестоимость (учётная)' : 'Цена продажи'}
+        </span>
+        <MoneyInput
+          value={value}
+          onUpdate={(next) => form.setValue(field, next, { shouldValidate: true })}
+          validationState={error ? 'invalid' : undefined}
+          errorMessage={error}
+          qa={field === 'costPrice' ? 'product-cost-price-input' : 'product-sale-price-input'}
+        />
+        {field === 'costPrice' ? (
+          <Text color="secondary" variant="caption-1" data-qa="product-cost-helper">
+            Влияет на стоимость остатков на складе и будущие приходы без явной цены. Пустое значение —
+            «не задана», 0 — явный ноль.
+          </Text>
+        ) : null}
+      </div>
+    );
+  };
+
+  const costChanged =
+    isEdit &&
+    product != null &&
+    (form.watch('costPrice').trim() === ''
+      ? product.costPriceSet !== false
+      : parseRublesInput(form.watch('costPrice')) !== product.costPrice);
+  const stockRows = stockQuery.data ?? [];
+  const hasStock = (product?.quantity ?? 0) > 0 || stockRows.some((row) => row.quantity > 0);
+  const showCostWarning = costChanged && (hasStock || product?.hasMovements === true);
 
   return (
     <AppDialog
@@ -342,6 +379,13 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
                 />
               </div>
             </div>
+            {showCostWarning ? (
+              <Text color="warning" variant="body-2" data-qa="product-cost-change-warning">
+                Себестоимость изменится при наличии остатков или движений. Исторические приходы с явной
+                ценой не изменятся автоматически; пересчитать стоимость остатков можно на странице
+                «Складские остатки».
+              </Text>
+            ) : null}
             <div className={styles.grid}>
               {moneyField('costPrice')}
               {moneyField('salePrice')}

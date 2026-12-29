@@ -207,6 +207,77 @@ final class InventoryValuationCalculatorTest extends Unit
         $this->assertSame(0, $valuation->productCount);
     }
 
+
+    public function testStockWithoutMovementsUsesProductCost(): void
+    {
+        $valuation = (new InventoryValuationCalculator())->calculate([], null, null, [], [[
+            'product' => $this->first,
+            'warehouse' => $this->main,
+            'quantity' => 7,
+        ]]);
+
+        $item = $valuation->items[0];
+        $this->assertSame(7, $item->quantity);
+        $this->assertSame(4000, $item->averageUnitCost);
+        $this->assertSame(28000, $item->totalValue);
+        $this->assertSame('product_cost', $item->valuationMethod);
+        $this->assertTrue($item->valuationAvailable);
+        $this->assertTrue($item->costPriceSet);
+        $this->assertSame(28000, $valuation->totalValue);
+        $this->assertSame(0, $valuation->missingCostCount);
+    }
+
+    public function testExplicitZeroProductCostIsAvailableAndZeroValued(): void
+    {
+        $free = new Product(sku: 'FREE', name: 'Бонус', unit: 'шт', costPrice: 0);
+        $valuation = (new InventoryValuationCalculator())->calculate([], null, null, [], [[
+            'product' => $free,
+            'warehouse' => $this->main,
+            'quantity' => 3,
+        ]]);
+
+        $item = $valuation->items[0];
+        $this->assertTrue($item->costPriceSet);
+        $this->assertTrue($item->valuationAvailable);
+        $this->assertSame(0, $item->averageUnitCost);
+        $this->assertSame(0, $item->totalValue);
+        $this->assertSame(0, $valuation->missingCostCount);
+    }
+
+    public function testMissingProductCostFlagsValuationUnavailableAndNotSilentZero(): void
+    {
+        $noCost = new Product(sku: 'NOCOST', name: 'Без цены', unit: 'шт');
+        $this->assertFalse($noCost->hasCostPrice());
+        $this->assertNull($noCost->getCostPriceOrNull());
+
+        $valuation = (new InventoryValuationCalculator())->calculate([], null, null, [], [[
+            'product' => $noCost,
+            'warehouse' => $this->main,
+            'quantity' => 4,
+        ]]);
+
+        $item = $valuation->items[0];
+        $this->assertFalse($item->costPriceSet);
+        $this->assertFalse($item->valuationAvailable);
+        $this->assertSame(0, $item->averageUnitCost);
+        $this->assertSame(0, $item->totalValue);
+        $this->assertSame(1, $valuation->missingCostCount);
+    }
+
+    public function testExplicitReceiptPriceIsPreservedAfterProductCostChange(): void
+    {
+        $this->first->changeCostPrice(9999);
+        $valuation = (new InventoryValuationCalculator())->calculate([
+            $this->movement(StockMovementType::IN, 10, '2026-01-05', 4500),
+        ]);
+
+        $item = $valuation->items[0];
+        $this->assertSame(4500, $item->averageUnitCost);
+        $this->assertSame(45000, $item->totalValue);
+        $this->assertSame('moving_average', $item->valuationMethod);
+        $this->assertSame(9999, $item->product->getCostPrice(), 'Учётная себестоимость изменилась, но оценка прихода — по явной цене');
+    }
+
     private function movement(
         StockMovementType $type,
         int $quantity,

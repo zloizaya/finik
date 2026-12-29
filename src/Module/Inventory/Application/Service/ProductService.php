@@ -87,7 +87,7 @@ final class ProductService implements ProductServiceInterface
         string $sku,
         string $name,
         string $unit,
-        int $costPrice,
+        ?int $costPrice,
         int $salePrice,
         ?int $vatRate,
         ?string $article = null,
@@ -265,7 +265,10 @@ final class ProductService implements ProductServiceInterface
         // Поля, где null — осмысленное значение (сброс ставки НДС), меняются
         // по наличию ключа: array_key_exists, а не isset (isset на null = false).
         if (array_key_exists('costPrice', $fields)) {
-            $product->changeCostPrice((int) $fields['costPrice']);
+            $costPrice = $fields['costPrice'];
+            $product->changeCostPrice(
+                $costPrice === null || $costPrice === '' ? null : (int) $costPrice,
+            );
         }
 
         if (array_key_exists('salePrice', $fields)) {
@@ -346,6 +349,11 @@ final class ProductService implements ProductServiceInterface
         }
 
         return $operation();
+    }
+
+    public function hasMovements(int $id): bool
+    {
+        return $this->movementRepository->hasAny($id);
     }
 
     private function assertFolderExists(int $folderId): void

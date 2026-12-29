@@ -768,6 +768,223 @@ final readonly class InventoryCest
         $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
     }
 
+    public function productCostZeroAndUnsetAreDistinct(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/products', ['sku' => $this->uniqueSku(), 'name' => 'Без себестоимости']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['costPrice' => 0, 'costPriceSet' => false]]);
+        $unsetId = (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/products', [
+            'sku' => $this->uniqueSku(),
+            'name' => 'Нулевая себестоимость',
+            'costPrice' => 0,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['costPrice' => 0, 'costPriceSet' => true]]);
+        $zeroId = (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/products/' . $zeroId, ['costPrice' => -1]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/products/' . $zeroId, ['costPrice' => null]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['costPrice' => 0, 'costPriceSet' => false]]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/products/' . $unsetId, ['costPrice' => 0]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['costPrice' => 0, 'costPriceSet' => true]]);
+    }
+
+    public function productCostFlowsToBalancesAndValuationWithoutReceipt(ApiTester $I): void
+    {
+        $sku = $this->uniqueSku();
+        $warehouseId = $this->makeWarehouse($I, $this->uniqueWarehouseName());
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/products', [
+            'sku' => $sku,
+            'name' => 'Товар с начальным остатком',
+            'costPrice' => 40000,
+            'warehouseId' => (int) $warehouseId,
+            'quantity' => 5,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['costPrice' => 40000, 'costPriceSet' => true]]);
+        $productId = (string) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET('/stock/balances?warehouseId=' . $warehouseId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                [
+                    'productId' => (int) $productId,
+                    'quantity' => 5,
+                    'costPrice' => 40000,
+                    'costPriceSet' => true,
+                    'averageUnitCost' => 40000,
+                    'totalValue' => 200000,
+                    'valuationAvailable' => true,
+                ],
+            ],
+        ]);
+
+        $I->sendGET('/reports/inventory-valuation?warehouseId=' . $warehouseId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'missingCostCount' => 0,
+                'items' => [[
+                    'productId' => (int) $productId,
+                    'quantity' => 5,
+                    'averageUnitCost' => 40000,
+                    'totalValue' => 200000,
+                    'costPriceSet' => true,
+                    'valuationAvailable' => true,
+                ]],
+            ],
+        ]);
+
+        // Изменение себестоимости сразу отражается на остатке без новых движений.
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/products/' . $productId, ['costPrice' => 55000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/stock/balances?warehouseId=' . $warehouseId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [['productId' => (int) $productId, 'averageUnitCost' => 55000, 'totalValue' => 275000]],
+        ]);
+    }
+
+    public function receiveUsesProductCostAndAllowsExplicitZero(ApiTester $I): void
+    {
+        $warehouseId = $this->makeWarehouse($I, $this->uniqueWarehouseName());
+        $productId = $this->makeProduct($I, $this->uniqueSku(), ['costPrice' => 32000]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock-movements', [
+            'productId' => (int) $productId,
+            'warehouseId' => (int) $warehouseId,
+            'type' => 'in',
+            'quantity' => 4,
+            'date' => '2027-02-01',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['unitCost' => 32000]]);
+
+        $zeroProductId = $this->makeProduct($I, $this->uniqueSku(), ['costPrice' => 0]);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock-movements', [
+            'productId' => (int) $zeroProductId,
+            'warehouseId' => (int) $warehouseId,
+            'type' => 'in',
+            'quantity' => 2,
+            'unitCost' => 0,
+            'date' => '2027-02-02',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['unitCost' => 0]]);
+
+        $I->sendGET('/stock/balances?warehouseId=' . $warehouseId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                ['productId' => (int) $zeroProductId, 'totalValue' => 0, 'valuationAvailable' => true],
+                ['productId' => (int) $productId, 'totalValue' => 128000, 'valuationAvailable' => true],
+            ],
+        ]);
+    }
+
+    public function recalculateValuationIsIdempotentAndPreservesHistory(ApiTester $I): void
+    {
+        $warehouseId = $this->makeWarehouse($I, $this->uniqueWarehouseName());
+        $productId = $this->makeProduct($I, $this->uniqueSku(), ['costPrice' => 45000]);
+        $movementId = $this->receive($I, $productId, $warehouseId, 10, 45000, '2027-03-05');
+
+        // Явно заданная цена прихода сохраняется до явного пересчёта.
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/products/' . $productId, ['costPrice' => 62000]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/reports/inventory-valuation?warehouseId=' . $warehouseId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['averageUnitCost' => 45000, 'totalValue' => 450000]]],
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', [
+            'productId' => (int) $productId,
+            'warehouseId' => (int) $warehouseId,
+            'dryRun' => true,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'dryRun' => true,
+                'affectedPositions' => 1,
+                'affectedMovements' => 1,
+                'updatedPositions' => 0,
+                'updatedMovements' => 0,
+            ],
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', [
+            'productId' => (int) $productId,
+            'warehouseId' => (int) $warehouseId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'dryRun' => false,
+                'affectedPositions' => 1,
+                'affectedMovements' => 1,
+                'updatedPositions' => 1,
+                'updatedMovements' => 1,
+            ],
+        ]);
+
+        $I->sendGET('/stock-movements/' . $movementId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['id' => $movementId, 'type' => 'in', 'quantity' => 10, 'date' => '2027-03-05', 'unitCost' => 62000],
+        ]);
+
+        $I->sendGET('/reports/inventory-valuation?warehouseId=' . $warehouseId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['items' => [['averageUnitCost' => 62000, 'totalValue' => 620000]]],
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', [
+            'productId' => (int) $productId,
+            'warehouseId' => (int) $warehouseId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => ['affectedPositions' => 0, 'affectedMovements' => 0, 'updatedMovements' => 0],
+        ]);
+
+        $I->sendGET('/stock-movements?productId=' . $productId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        Assert::assertSame(1, $this->data($I)['total']);
+
+        // Валидация и 404.
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', ['productId' => 0]);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', ['productId' => 99999999]);
+        $I->seeResponseCodeIs(HttpCode::NOT_FOUND);
+    }
+
     // ------------------------------------------------------------------ RBAC
 
     public function accountantHasNoInventoryAccess(ApiTester $I): void
@@ -784,6 +1001,10 @@ final readonly class InventoryCest
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
 
         $I->sendGET('/reports/inventory-valuation');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', []);
         $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
 
         // Возвращаем admin-токен для следующих тестов набора.
@@ -804,6 +1025,10 @@ final readonly class InventoryCest
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $I->sendGET('/reports/inventory-valuation');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/stock/recalculate-valuation', []);
         $I->seeResponseCodeIs(HttpCode::OK);
 
         $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));

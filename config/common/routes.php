@@ -2110,6 +2110,9 @@ return [
     Route::get('/stock/balances')
         ->action([StockController::class, 'balances'])
         ->name('stock/balances'),
+    Route::post('/stock/recalculate-valuation')
+        ->action([StockController::class, 'recalculateValuation'])
+        ->name('stock/recalculate-valuation'),
     Route::get('/reports/inventory-valuation')
         ->action([InventoryReportController::class, 'valuation'])
         ->name('stock/inventory-valuation'),

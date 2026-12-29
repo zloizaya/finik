@@ -29,6 +29,7 @@ const PRODUCT: Product = {
   name: 'Бумага А4',
   unit: 'пачка',
   costPrice: asKopecks(45_000),
+  costPriceSet: true,
   salePrice: asKopecks(55_000),
   vatRate: 22,
   isActive: true,
@@ -83,9 +84,24 @@ describe('purchase request draft', () => {
     expect(purchaseRequestDraftLinePricing(line({ quantity: '0' }))).toBeNull();
     expect(
       purchaseRequestDraftLinePricing(
-        line({ product: { ...PRODUCT, costPrice: asKopecks(0) } }),
+        line({ product: { ...PRODUCT, costPriceSet: false, costPrice: asKopecks(0) } }),
       ),
     ).toBeNull();
+  });
+
+  it('treats explicit zero costPrice as a known price', () => {
+    const pricing = purchaseRequestDraftLinePricing(
+      line({ product: { ...PRODUCT, costPriceSet: true, costPrice: asKopecks(0) } }),
+    );
+
+    expect(pricing).toEqual({
+      quantity: 2,
+      unitPrice: 0,
+      vatRate: 22,
+      amount: 0,
+      vatAmount: 0,
+      totalAmount: 0,
+    });
   });
 
   it('sums only calculated lines and skips lines without product', () => {

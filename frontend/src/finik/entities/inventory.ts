@@ -70,6 +70,9 @@ export interface Product {
   availableQuantity?: number;
   writeOffStock?: boolean;
   costPrice: Kopecks;
+  /** Учётная себестоимость задана (false отличает пустое значение от явного 0). */
+  costPriceSet?: boolean;
+  hasMovements?: boolean;
   salePrice: Kopecks;
   isActive: boolean;
   createdAt: string;
@@ -89,6 +92,8 @@ interface RawProduct {
   isSerialTrackable?: boolean;
   trackingType?: ProductTrackingType | null;
   costPrice: number;
+  costPriceSet?: boolean;
+  hasMovements?: boolean;
   salePrice: number;
   vatRate: number | null;
   vatEnabled?: boolean;
@@ -109,6 +114,8 @@ export function productFromApi(raw: RawProduct): Product {
   return {
     ...raw,
     costPrice: asKopecks(raw.costPrice),
+    costPriceSet: raw.costPriceSet ?? raw.costPrice > 0,
+    hasMovements: raw.hasMovements ?? false,
     salePrice: asKopecks(raw.salePrice),
   };
 }
@@ -123,7 +130,7 @@ export interface CreateProductPayload {
   sku: string;
   name: string;
   unit?: string;
-  costPrice?: number;
+  costPrice?: number | null;
   salePrice?: number;
   vatRate?: number | null;
   isActive?: boolean;
@@ -264,6 +271,45 @@ export interface StockBalance {
   reserve?: number;
   available?: number;
   minStock?: number | null;
+  costPrice: Kopecks;
+  costPriceSet: boolean;
+  averageUnitCost: Kopecks;
+  totalValue: Kopecks;
+  valuationAvailable: boolean;
+  valuationMethod: string;
+}
+
+interface RawStockBalance {
+  productId: number;
+  productSku: string;
+  productName: string;
+  unit: string;
+  warehouseId: number;
+  warehouseName: string;
+  quantity: number;
+  reserve?: number;
+  available?: number;
+  minStock?: number | null;
+  costPrice?: number;
+  costPriceSet?: boolean;
+  averageUnitCost?: number;
+  totalValue?: number;
+  valuationAvailable?: boolean;
+  valuationMethod?: string;
+}
+
+export function stockBalanceFromApi(raw: RawStockBalance): StockBalance {
+  const costPrice = asKopecks(raw.costPrice ?? 0);
+  const costPriceSet = raw.costPriceSet ?? (raw.costPrice ?? 0) > 0;
+  return {
+    ...raw,
+    costPrice,
+    costPriceSet,
+    averageUnitCost: asKopecks(raw.averageUnitCost ?? raw.costPrice ?? 0),
+    totalValue: asKopecks(raw.totalValue ?? 0),
+    valuationAvailable: raw.valuationAvailable ?? costPriceSet,
+    valuationMethod: raw.valuationMethod ?? 'moving_average',
+  };
 }
 
 export interface StockTurnoverItem {
@@ -292,6 +338,9 @@ export interface InventoryValuationItem {
   totalValue: Kopecks;
   movements: number;
   costPrice: Kopecks;
+  costPriceSet: boolean;
+  valuationAvailable: boolean;
+  valuationMethod: string;
   salePrice: Kopecks;
   vatRate: number | null;
 }
@@ -303,6 +352,7 @@ export interface InventoryValuation {
   totalValue: Kopecks;
   totalQuantity: number;
   productCount: number;
+  missingCostCount: number;
   items: InventoryValuationItem[];
 }
 
@@ -318,6 +368,9 @@ interface RawValuationItem {
   totalValue: number;
   movements: number;
   costPrice: number;
+  costPriceSet?: boolean;
+  valuationAvailable?: boolean;
+  valuationMethod?: string;
   salePrice: number;
   vatRate: number | null;
 }
@@ -328,6 +381,7 @@ interface RawValuation {
   totalValue: number;
   totalQuantity: number;
   productCount: number;
+  missingCostCount?: number;
   items: RawValuationItem[];
 }
 
@@ -335,11 +389,15 @@ export function inventoryValuationFromApi(raw: RawValuation): InventoryValuation
   return {
     ...raw,
     totalValue: asKopecks(raw.totalValue),
+    missingCostCount: raw.missingCostCount ?? 0,
     items: raw.items.map((item) => ({
       ...item,
       averageUnitCost: asKopecks(item.averageUnitCost),
       totalValue: asKopecks(item.totalValue),
       costPrice: asKopecks(item.costPrice),
+      costPriceSet: item.costPriceSet ?? (item.costPrice > 0),
+      valuationAvailable: item.valuationAvailable ?? (item.costPriceSet ?? item.costPrice > 0),
+      valuationMethod: item.valuationMethod ?? 'moving_average',
       salePrice: asKopecks(item.salePrice),
     })),
   };
