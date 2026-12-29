@@ -26,6 +26,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Deal\Domain\Exception\DealNotFoundException;
 use App\Module\Deal\Domain\Repository\DealItemRepositoryInterface;
 use App\Module\Deal\Domain\Repository\DealRepositoryInterface;
+use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
 use App\Module\Invoice\Api\Presenter\InvoicePresenter;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
 use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
@@ -47,6 +48,7 @@ final readonly class InvoiceFromDealController
         private InvoiceItemServiceInterface $invoiceItems,
         private InvoicePresenter $presenter,
         private ResponseFactory $responseFactory,
+        private DocumentNumberingServiceInterface $numbering,
     ) {
     }
 
@@ -95,10 +97,13 @@ final readonly class InvoiceFromDealController
         }
 
         try {
+            $number = isset($data['number']) && trim((string) $data['number']) !== ''
+                ? (string) $data['number']
+                : ($this->numbering->isEnabled('invoice')
+                    ? $this->numbering->generate('invoice', $issuedAt)
+                    : 'СЧ-' . $dealId . '-' . $issuedAt->format('YmdHis'));
             $invoice = $this->invoices->create(
-                number: isset($data['number']) && (string) $data['number'] !== ''
-                    ? (string) $data['number']
-                    : 'СЧ-' . $dealId . '-' . $issuedAt->format('YmdHis'),
+                number: $number,
                 counterpartyId: $deal->getCounterpartyId(),
                 kind: InvoiceKind::from((string) ($data['kind'] ?? InvoiceKind::RECEIVABLE->value))->value,
                 issuedAt: $issuedAt,

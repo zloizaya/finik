@@ -40,11 +40,12 @@ import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal'
 import { SecuritySettingsTab } from '../../features/settings/ui/security-settings-tab';
 import { ModulesSettingsTab } from '../../features/modules/ui/modules-settings-tab';
 import { useAuthStore } from '../../features/auth/model/auth-store';
-import { canViewSettings, canViewTaskSettings, canViewAbsenceSettings } from '../../shared/lib/permissions';
+import { canViewSettings, canViewTaskSettings, canViewAbsenceSettings, hasRole } from '../../shared/lib/permissions';
 import { isModuleEnabled, type ModuleKey } from '../../entities/module';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
+import { DocumentNumberingTab } from '../../features/document-numbering/ui/document-numbering-tab';
 import { BotSettingsTab } from '../../features/bot/ui/bot-settings-tab';
 import { TaskSettingsTab } from '../../features/tasks/ui/task-settings-tab';
 import { AbsenceTypeSettingsTab } from '../../features/absences/ui/absence-type-settings-tab';
@@ -126,6 +127,7 @@ export type SettingsTab =
   | 'wazzup'
   | 'currency'
   | 'templates'
+  | 'numbering'
   | 'security';
 
 const SETTINGS_TABS: SettingsTab[] = [
@@ -145,6 +147,7 @@ const SETTINGS_TABS: SettingsTab[] = [
   'wazzup',
   'currency',
   'templates',
+  'numbering',
   'security',
 ];
 
@@ -180,6 +183,7 @@ const TAB_LABELS: Record<SettingsTab, string> = {
   wazzup: 'Wazzup',
   currency: 'Валюты',
   templates: 'Шаблоны документов',
+  numbering: 'Нумерация документов',
   security: 'Безопасность',
 };
 
@@ -234,6 +238,7 @@ function persistSettingsTab(tab: SettingsTab): void {
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
   const [activeTab, setActiveTab] = useState(() => initialSettingsTab(initialTab));
   const [wazzupDirty, setWazzupDirty] = useState(false);
+  const [numberingDirty, setNumberingDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
   const modules = useAuthStore((s) => s.modules);
   const roles = useAuthStore((s) => s.roles);
@@ -242,6 +247,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
   const fullSettings = canViewSettings({ roles, permissions });
   const taskSettings = canViewTaskSettings({ roles, permissions });
   const absenceSettings = canViewAbsenceSettings({ roles, permissions });
+  const numberingVisible = hasRole({ roles }, 'admin') || permissions.includes('document-numbering/index');
 
   const visibleTabs = useMemo(
     () => {
@@ -251,14 +257,18 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       };
 
       if (fullSettings) {
-        return SETTINGS_TABS.filter(
-          (tab) => moduleVisible(tab) && (tab !== 'absences' || absenceSettings),
-        );
+        return SETTINGS_TABS.filter((tab) => {
+          if (tab === 'numbering') return numberingVisible;
+          return moduleVisible(tab) && (tab !== 'absences' || absenceSettings);
+        });
       }
-      // Узкий доступ: manager/accountant открывают только read-only «Задачи».
-      return taskSettings && moduleVisible('tasks') ? (['tasks'] as SettingsTab[]) : [];
+      // Узкий доступ: manager/accountant открывают read-only «Задачи» и «Нумерацию документов».
+      const narrow: SettingsTab[] = [];
+      if (numberingVisible) narrow.push('numbering');
+      if (taskSettings && moduleVisible('tasks')) narrow.push('tasks');
+      return narrow;
     },
-    [absenceSettings, fullSettings, modules, taskSettings],
+    [absenceSettings, fullSettings, modules, numberingVisible, taskSettings],
   );
 
   useEffect(() => {
@@ -279,19 +289,23 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
     persistSettingsTab(next);
   };
 
+  const currentTabDirty =
+    (currentTab === 'wazzup' && wazzupDirty) || (currentTab === 'numbering' && numberingDirty);
+
   const selectTab = (next: SettingsTab) => {
     if (next === currentTab) return;
-    if (currentTab === 'wazzup' && wazzupDirty) {
+    if (currentTabDirty) {
       setPendingTab(next);
       return;
     }
     applyTab(next);
   };
 
-  const confirmLeaveWazzup = () => {
+  const confirmLeaveDirty = () => {
     const next = pendingTab;
     setPendingTab(null);
-    setWazzupDirty(false);
+    if (currentTab === 'wazzup') setWazzupDirty(false);
+    if (currentTab === 'numbering') setNumberingDirty(false);
     if (next !== null) applyTab(next);
   };
 
@@ -342,18 +356,25 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
       )}
       {currentTab === 'currency' && <CurrencyRatesTab />}
       {currentTab === 'templates' && <DocumentTemplatesTab />}
+      {currentTab === 'numbering' && visibleTabs.includes('numbering') && (
+        <DocumentNumberingTab onDirtyChange={setNumberingDirty} />
+      )}
       {currentTab === 'security' && <SecuritySettingsTab />}
       {currentTab === 'system' && <SystemSettingsTab />}
       <ConfirmDialog
         open={pendingTab !== null}
-        title="Выйти из настроек Wazzup?"
-        message="Введённый API-ключ не сохранён. Если выйти сейчас, изменения будут потеряны."
+        title={currentTab === 'wazzup' ? 'Выйти из настроек Wazzup?' : 'Выйти из раздела настроек?'}
+        message={
+          currentTab === 'wazzup'
+            ? 'Введённый API-ключ не сохранён. Если выйти сейчас, изменения будут потеряны.'
+            : 'Изменения настроек нумерации не сохранены. Если выйти сейчас, они будут потеряны.'
+        }
         confirmLabel="Выйти без сохранения"
         cancelLabel="Остаться"
         danger
-        onConfirm={confirmLeaveWazzup}
+        onConfirm={confirmLeaveDirty}
         onClose={() => setPendingTab(null)}
-        qa="wazzup-unsaved-confirm"
+        qa={currentTab === 'wazzup' ? 'wazzup-unsaved-confirm' : 'numbering-unsaved-confirm'}
       />
     </div>
   );

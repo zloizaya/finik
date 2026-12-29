@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Vat\Api\Controller;
 
 use App\Api\Shared\ResponseFactory;
+use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
 use App\Module\Contact\Domain\Exception\ContactNotFoundException;
 use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
@@ -76,6 +77,7 @@ final readonly class VatInvoiceController
         private ResponseFactoryInterface $psrResponseFactory,
         private PdfGeneratorInterface $pdfGenerator,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
+        private DocumentNumberingServiceInterface $numbering,
     ) {
     }
 
@@ -207,7 +209,7 @@ final readonly class VatInvoiceController
         $data = is_array($body) ? $body : [];
 
         $check = $this->validator->validate($data, [
-            'number' => [new Required(), new StringValue(), new Length(min: 1, max: 64)],
+            'number' => [new StringValue(skipOnEmpty: true), new Length(min: 1, max: 64, skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'kind' => [new Required(), new In(self::KIND_LIST)],
@@ -266,9 +268,20 @@ final readonly class VatInvoiceController
             ? new DateTimeImmutable((string) $data['issuedAt'])
             : new DateTimeImmutable('today');
 
+        $number = trim((string) ($data['number'] ?? ''));
+        if ($number === '' && !$this->numbering->isEnabled('vat-invoice')) {
+            return $this->responseFactory->fail(
+                'Поле number обязательно, если автонумерация не включена.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+        if ($number === '') {
+            $number = $this->numbering->generate('vat-invoice', $issuedAt);
+        }
+
         try {
             $invoice = $this->service->create(
-                (string) $data['number'],
+                $number,
                 $counterpartyId,
                 (string) $data['kind'],
                 $issuedAt,
