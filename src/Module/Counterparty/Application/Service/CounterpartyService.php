@@ -89,6 +89,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
         ?string $directorName = null,
         ?string $externalId = null,
         ?string $status = null,
+        ?string $directorStatus = null,
+        ?string $directorBasis = null,
     ): Counterparty {
         if ($legalEntityId !== null && $this->legalEntityRepository->findById($legalEntityId) === null) {
             throw LegalEntityNotFoundException::forId($legalEntityId);
@@ -135,6 +137,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             legalAddress: $this->nullableOrNull($legalAddress),
             actualAddress: $this->nullableOrNull($actualAddress),
             directorName: $this->nullableOrNull($directorName),
+            directorStatus: $this->nullableOrNull($directorStatus),
+            directorBasis: $this->nullableOrNull($directorBasis),
             status: $status !== null ? CounterpartyStatus::from($status)->value : CounterpartyStatus::Active->value,
         );
 
@@ -200,6 +204,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'legalAddress' => 'changeLegalAddress',
             'actualAddress' => 'changeActualAddress',
             'directorName' => 'changeDirectorName',
+            'directorStatus' => 'changeDirectorStatus',
+            'directorBasis' => 'changeDirectorBasis',
             'externalId' => 'changeExternalId',
         ];
 
@@ -362,6 +368,8 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'legalAddress' => $counterparty->getLegalAddress(),
             'actualAddress' => $counterparty->getActualAddress(),
             'directorName' => $counterparty->getDirectorName(),
+            'directorStatus' => $counterparty->getDirectorStatus(),
+            'directorBasis' => $counterparty->getDirectorBasis(),
             'status' => $counterparty->getStatusValue(),
             'isCustomer' => $counterparty->isCustomer(),
             'isSupplier' => $counterparty->isSupplier(),
@@ -433,6 +441,9 @@ final class CounterpartyService implements CounterpartyServiceInterface
             'notes' => $counterparty->getNotes(),
             'email' => $counterparty->getEmail(),
             'phone' => $counterparty->getPhone(),
+            'directorName' => $counterparty->getDirectorName(),
+            'directorStatus' => $counterparty->getDirectorStatus(),
+            'directorBasis' => $counterparty->getDirectorBasis(),
         ];
     }
 

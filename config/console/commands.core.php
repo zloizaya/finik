@@ -41,6 +41,7 @@ use App\Module\Employee\Console\EmployeeScanCommand;
 use App\Module\PaymentExecution\Console\BankWebhookSecretCommand;
 use App\Module\PaymentExecution\Console\PaymentStatusPollCommand;
 use App\Module\Counterparty\Console\CounterpartyClearCommand;
+use App\Module\DocumentTemplate\Console\InstallDefaultDocumentTemplatesCommand;
 use App\Module\Currency\Console\CurrencyImportCbrCommand;
 use App\Module\Currency\Console\CurrencySeedCommand;
 use App\Module\Currency\Console\CurrencyRatesClearCommand;
@@ -92,6 +93,7 @@ return [
     'bank:statement:sync' => BankStatementSyncCommand::class,
     'bank:correspondent:sync' => BankCorrespondentSyncCommand::class,
     'counterparty:clear' => CounterpartyClearCommand::class,
+    'document-template:install-defaults' => InstallDefaultDocumentTemplatesCommand::class,
     'currency:import-cbr' => CurrencyImportCbrCommand::class,
     'asset:depreciate' => AssetDepreciateCommand::class,
     'asset:clear' => AssetClearCommand::class,

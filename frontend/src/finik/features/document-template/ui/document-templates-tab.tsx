@@ -21,7 +21,15 @@
 import { useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Select, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { ArrowDownToLine, ArrowRotateRight, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import {
+  ArrowDownToLine,
+  ArrowRotateRight,
+  CircleCheck,
+  CirclePause,
+  Pencil,
+  Plus,
+  TrashBin,
+} from '@gravity-ui/icons';
 import { ConfirmDialog, ContentCard, DataPagination, EmptyState, ErrorState, FilterBar, SectionLoader } from '../../../shared/ui';
 import { usePageState } from '../../../shared/lib/use-pagination';
 import { formatFileSize, triggerBlobDownload } from '../../../shared/lib/download';
@@ -30,9 +38,15 @@ import { formatDateRu } from '../../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import type { DocumentTemplate, DocumentTemplateType } from '../../../entities/document-template';
 import {
+  isBuiltinTemplate,
+  isHtmlTemplate,
+  templateFileName,
+} from '../../../entities/document-template';
+import {
   useDeleteDocumentTemplateMutation,
   useDocumentTemplatesQuery,
   useDownloadDocumentTemplateMutation,
+  useUpdateDocumentTemplateMutation,
 } from '../api/document-template-api';
 import { PlaceholderCatalog } from './placeholder-catalog';
 import { DOCUMENT_TYPES } from '../document-types';
@@ -65,21 +79,36 @@ function isActiveFilter(status: string): boolean | null {
   return null;
 }
 
+function templateFormatLabel(template: DocumentTemplate): string {
+  if (isHtmlTemplate(template)) return 'HTML';
+  const mime = (template.mimeType ?? '').toLowerCase();
+  const name = (templateFileName(template) || template.fileName || '').toLowerCase();
+  if (mime.includes('spreadsheetml') || name.endsWith('.xlsx')) return 'XLSX';
+  if (mime.includes('wordprocessingml') || name.endsWith('.docx')) return 'DOCX';
+  return 'Файл';
+}
+
 function RowActions({
   template,
   onEdit,
   onReplace,
   onDelete,
   onDownload,
+  onToggle,
   downloadPending,
+  togglePending,
 }: {
   template: DocumentTemplate;
   onEdit: (template: DocumentTemplate) => void;
   onReplace: (template: DocumentTemplate) => void;
   onDelete: (template: DocumentTemplate) => void;
   onDownload: (template: DocumentTemplate) => void;
+  onToggle: (template: DocumentTemplate) => void;
   downloadPending: boolean;
+  togglePending: boolean;
 }) {
+  const builtin = isBuiltinTemplate(template);
+
   return (
     <DropdownMenu
       aria-label={`Действия с шаблоном «${template.name}»`}
@@ -92,29 +121,44 @@ function RowActions({
           qa: `document-template-download-${template.id}`,
         },
         {
-          action: () => onReplace(template),
-          text: 'Заменить файл',
-          iconStart: <ArrowRotateRight width={16} height={16} />,
-          qa: `document-template-replace-${template.id}`,
+          action: () => onToggle(template),
+          text: template.isActive ? 'Деактивировать' : 'Активировать',
+          iconStart: template.isActive ? (
+            <CirclePause width={16} height={16} />
+          ) : (
+            <CircleCheck width={16} height={16} />
+          ),
+          disabled: togglePending,
+          qa: `document-template-toggle-${template.id}`,
         },
-        {
-          action: () => onEdit(template),
-          text: 'Изменить',
-          iconStart: <Pencil width={16} height={16} />,
-          qa: `document-template-edit-${template.id}`,
-        },
-        {
-          action: () => onDelete(template),
-          text: 'Удалить',
-          iconStart: <TrashBin width={16} height={16} />,
-          qa: `document-template-delete-${template.id}`,
-        },
+        ...(builtin
+          ? []
+          : [
+              {
+                action: () => onReplace(template),
+                text: 'Заменить файл',
+                iconStart: <ArrowRotateRight width={16} height={16} />,
+                qa: `document-template-replace-${template.id}`,
+              },
+              {
+                action: () => onEdit(template),
+                text: 'Изменить',
+                iconStart: <Pencil width={16} height={16} />,
+                qa: `document-template-edit-${template.id}`,
+              },
+              {
+                action: () => onDelete(template),
+                text: 'Удалить',
+                iconStart: <TrashBin width={16} height={16} />,
+                qa: `document-template-delete-${template.id}`,
+              },
+            ]),
       ]}
     />
   );
 }
 
-/** Вкладка «Шаблоны документов» на странице настроек: Office-шаблоны с плейсхолдерами. */
+/** Вкладка «Шаблоны документов» на странице настроек: DOCX/XLSX/HTML-шаблоны с плейсхолдерами. */
 export function DocumentTemplatesTab() {
   const [documentType, setDocumentType] = useState('all');
   const [status, setStatus] = useState(STATUS_ALL);
@@ -137,6 +181,7 @@ export function DocumentTemplatesTab() {
   const templatesQuery = useDocumentTemplatesQuery(filters, paging.params);
   const deleteMutation = useDeleteDocumentTemplateMutation();
   const downloadMutation = useDownloadDocumentTemplateMutation();
+  const updateMutation = useUpdateDocumentTemplateMutation();
 
   const handleDownload = async (template: DocumentTemplate) => {
     try {
@@ -144,6 +189,22 @@ export function DocumentTemplatesTab() {
       triggerBlobDownload(blob, filename);
     } catch (error) {
       notifyError('Не удалось скачать шаблон', errorToMessage(error));
+    }
+  };
+
+  const handleToggle = async (template: DocumentTemplate) => {
+    const nextActive = !template.isActive;
+    try {
+      await updateMutation.mutateAsync({ id: template.id, payload: { isActive: nextActive } });
+      notifySuccess(
+        nextActive ? 'Шаблон активирован' : 'Шаблон деактивирован',
+        template.name,
+      );
+    } catch (error) {
+      notifyError(
+        nextActive ? 'Не удалось активировать шаблон' : 'Не удалось деактивировать шаблон',
+        errorToMessage(error),
+      );
     }
   };
 
@@ -164,8 +225,17 @@ export function DocumentTemplatesTab() {
       id: 'name',
       name: 'Название',
       template: (template) => (
-        <span data-qa={`document-template-name-${template.id}`}>
+        <span className={styles.nameCell} data-qa={`document-template-name-${template.id}`}>
           <Text variant="body-2">{template.name}</Text>
+          {isBuiltinTemplate(template) ? (
+            <Label
+              theme="utility"
+              size="xs"
+              qa={`document-template-builtin-${template.id}`}
+            >
+              встроенный
+            </Label>
+          ) : null}
         </span>
       ),
     },
@@ -181,14 +251,26 @@ export function DocumentTemplatesTab() {
     {
       id: 'file',
       name: 'Файл',
-      template: (template) => (
-        <span className={styles.fileCell}>
-          <Text variant="body-2">{template.fileName}</Text>
-          <Text color="secondary" variant="caption-1">
-            {formatFileSize(template.size)}
-          </Text>
-        </span>
-      ),
+      template: (template) => {
+        const html = isHtmlTemplate(template);
+        return (
+          <span className={styles.fileCell}>
+            <span className={styles.fileNameRow}>
+              <Text variant="body-2">{templateFileName(template)}</Text>
+              <Label
+                theme={html ? 'info' : 'normal'}
+                size="xs"
+                qa={`document-template-format-${template.id}`}
+              >
+                {templateFormatLabel(template)}
+              </Label>
+            </span>
+            <Text color="secondary" variant="caption-1">
+              {formatFileSize(template.size)}
+            </Text>
+          </span>
+        );
+      },
     },
     {
       id: 'isActive',
@@ -229,7 +311,9 @@ export function DocumentTemplatesTab() {
           onReplace={setReplacing}
           onDelete={setDeleting}
           onDownload={handleDownload}
+          onToggle={handleToggle}
           downloadPending={downloadMutation.isPending}
+          togglePending={updateMutation.isPending}
         />
       ),
     },
@@ -246,7 +330,7 @@ export function DocumentTemplatesTab() {
     content = (
       <EmptyState
         title="Шаблоны не найдены"
-        description="Загрузите DOCX или XLSX-шаблон документа: значения подставляются по плейсхолдерам вида {{document.number}} из справочника вида документа."
+        description="Загрузите DOCX, XLSX или HTML-шаблон документа: значения подставляются по плейсхолдерам вида {{document.number}} из справочника вида документа."
       />
     );
   } else {

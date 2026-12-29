@@ -53,6 +53,12 @@ final readonly class LegalEntityPresenter implements PresenterInterface
             'bankAccount' => $value->getBankAccount(),
             'bankBik' => $value->getBankBik(),
             'bankName' => $value->getBankName(),
+            'bankCorrespondentAccount' => $value->getBankCorrespondentAccount(),
+            'directorName' => $value->getDirectorName(),
+            'directorStatus' => $value->getDirectorStatus(),
+            'directorBasis' => $value->getDirectorBasis(),
+            'logo' => $value->getLogo(),
+            'signature' => $value->getSignature(),
             'createdAt' => $value->getCreatedAt()?->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

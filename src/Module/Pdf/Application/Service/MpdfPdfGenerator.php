@@ -37,14 +37,16 @@ use Mpdf\Mpdf;
 use Throwable;
 
 /**
- * Генерация PDF только из загруженных пользователем шаблонов DOCX/XLSX.
+ * Генерация PDF из активного шаблона: загруженного DOCX/XLSX/HTML или
+ * встроенного HTML-бланка (`builtin://…`).
  *
- * Встроенных HTML-бланков больше нет: если для типа документа нет активного
- * шаблона, сервис разрешения шаблона выбрасывает структурированное исключение,
- * которое API возвращает как 422 с предложением выбрать/загрузить шаблон.
+ * Если для типа документа нет активного шаблона, сервис разрешения шаблона
+ * выбрасывает структурированное исключение, которое API возвращает как 422 с
+ * предложением выбрать/загрузить шаблон.
  *
  * HTML получается из DOCX/XLSX через {@see TemplateRendererInterface}
- * (PhpWord/PhpSpreadsheet), затем HTML преобразуется в PDF библиотекой mPDF.
+ * (PhpWord/PhpSpreadsheet) либо рендерится HTML-рендерером, затем преобразуется
+ * в PDF библиотекой mPDF.
  * mPDF выбран как чистый PHP-рендерер без внешних процессов: он поддерживает
  * UTF-8/кириллицу, CSS и table-layout, которые нужны шаблонам офисных документов.
  */
@@ -64,7 +66,10 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
             DocumentType::INVOICE,
             $this->placeholderValues->forInvoice(DocumentType::INVOICE, $invoice, $counterpartyName),
             $templateId,
-            $this->placeholderValues->invoiceItemsTable($invoice),
+            [
+                PlaceholderValuesBuilder::INVOICE_ITEMS_SENTINEL => $this->placeholderValues->invoiceItemsTable($invoice),
+                PlaceholderValuesBuilder::INVOICE_ITEMS_EXTENDED_SENTINEL => $this->placeholderValues->invoiceItemsTableExtended($invoice),
+            ],
         );
     }
 
@@ -74,7 +79,10 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
             DocumentType::ACT,
             $this->placeholderValues->forInvoice(DocumentType::ACT, $invoice, $counterpartyName),
             $templateId,
-            $this->placeholderValues->invoiceItemsTable($invoice),
+            [
+                PlaceholderValuesBuilder::INVOICE_ITEMS_SENTINEL => $this->placeholderValues->invoiceItemsTable($invoice),
+                PlaceholderValuesBuilder::INVOICE_ITEMS_EXTENDED_SENTINEL => $this->placeholderValues->invoiceItemsTableExtended($invoice),
+            ],
         );
     }
 
@@ -136,7 +144,8 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
     }
 
     /**
-     * @param array<string, string> $values
+     * @param array<string, mixed> $values
+     * @param array<string, string> $rawReplacements
      *
      * @throws DocumentTemplateRenderFailedException
      */
@@ -144,15 +153,22 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
         DocumentType $documentType,
         array $values,
         ?int $templateId,
-        ?string $itemsTableHtml = null,
-    ): string
-    {
+        array $rawReplacements = [],
+    ): string {
         $template = $this->templates->resolveTemplate($documentType->value, $templateId);
+
+        // Режимные флаги доступны HTML-шаблонам как булевы условия.
+        $values['forPDF'] = true;
+        $values['forPRINT'] = false;
 
         try {
             $html = $this->renderTemplateHtml($template, $values);
-            if ($itemsTableHtml !== null) {
-                $html = str_replace(PlaceholderValuesBuilder::INVOICE_ITEMS_SENTINEL, $itemsTableHtml, $html);
+            if ($rawReplacements !== []) {
+                $html = str_replace(
+                    array_keys($rawReplacements),
+                    array_values($rawReplacements),
+                    $html,
+                );
             }
 
             return $this->htmlToPdf($html);
@@ -167,7 +183,7 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
     }
 
     /**
-     * @param array<string, string> $values
+     * @param array<string, mixed> $values
      *
      * @throws DocumentTemplateRenderFailedException
      */

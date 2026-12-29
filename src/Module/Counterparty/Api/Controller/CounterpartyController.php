@@ -211,6 +211,9 @@ final readonly class CounterpartyController
             'phone' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
             'responsibleUserId' => [new Integer(min: 1, skipOnEmpty: true)],
             'isAvailableForAll' => [new BooleanValue(skipOnEmpty: true)],
+            'directorName' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'directorStatus' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'directorBasis' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -246,6 +249,9 @@ final readonly class CounterpartyController
                 isset($data['responsibleUserId']) ? (int) $data['responsibleUserId'] : $this->currentUser->get(),
                 (bool) ($data['isAvailableForAll'] ?? true),
                 $customFields,
+                directorName: isset($data['directorName']) ? (string) $data['directorName'] : null,
+                directorStatus: isset($data['directorStatus']) ? (string) $data['directorStatus'] : null,
+                directorBasis: isset($data['directorBasis']) ? (string) $data['directorBasis'] : null,
             );
         } catch (CustomFieldValidationException $e) {
             return $this->customFieldsErrors->toResponse($e);
@@ -355,6 +361,11 @@ final readonly class CounterpartyController
         foreach (['inn', 'kpp', 'ogrn', 'bankName', 'bik'] as $field) {
             if (\array_key_exists($field, $data)) {
                 $rules[$field] = [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)];
+            }
+        }
+        foreach (['directorName', 'directorStatus', 'directorBasis'] as $field) {
+            if (\array_key_exists($field, $data)) {
+                $rules[$field] = [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)];
             }
         }
         if (\array_key_exists('accountNumber', $data)) {

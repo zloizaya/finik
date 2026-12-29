@@ -39,6 +39,8 @@ final readonly class DocumentTemplatePresenter implements PresenterInterface
         $template = $value;
         $id = (string) ($template->getId() ?? 0);
         $documentType = $template->getDocumentType();
+        $storagePath = $template->getStoragePath();
+        $isBuiltin = str_starts_with($storagePath, 'builtin://');
 
         return [
             'id' => $id,
@@ -46,6 +48,8 @@ final readonly class DocumentTemplatePresenter implements PresenterInterface
             'documentType' => $documentType->value,
             'documentTypeLabel' => $documentType->label(),
             'fileName' => $template->getFileName(),
+            'originalName' => $isBuiltin ? substr($storagePath, strlen('builtin://')) : null,
+            'isBuiltin' => $isBuiltin,
             'mimeType' => $template->getMimeType(),
             'size' => $template->getSize(),
             'isActive' => $template->isActive(),

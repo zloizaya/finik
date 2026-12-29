@@ -29,24 +29,77 @@ export type DocumentTemplateType =
   | 'ttn'
   | 'other';
 
+/** Идентификатор шаблона: числовой для пользовательских, строка — для синтетических встроенных. */
+export type DocumentTemplateId = number | string;
+
 /** Карточка шаблона документа (ответ `GET /document-templates`). */
 export interface DocumentTemplate {
-  id: number;
+  id: DocumentTemplateId;
   name: string;
   documentType: DocumentTemplateType | string;
   /** Человекочитаемое название вида документа от бэкенда. */
   documentTypeLabel: string;
   fileName: string;
-  /** MIME-тип Office-файла: DOCX или XLSX. */
+  /** Исходное имя файла встроенного шаблона (если бэкенд его отдаёт). */
+  originalName?: string | null;
+  /** MIME-тип файла: DOCX, XLSX или `text/html`. */
   mimeType: string;
   /** Размер файла в байтах. */
   size: number;
   isActive: boolean;
+  /** Признак встроенного шаблона (поле может отсутствовать в старых ответах API). */
+  isBuiltin?: boolean;
+  /** Альтернативное имя признака встроенности в ответах API. */
+  builtin?: boolean;
   uploadedBy: string;
   /** ISO 8601 (`DATE_ATOM`). */
   createdAt: string;
   updatedAt: string | null;
   downloadUrl: string;
+}
+
+/** MIME-тип HTML-шаблона (пользовательского или встроенного). */
+export const HTML_TEMPLATE_MIME = 'text/html';
+
+/**
+ * Встроенный (системный) шаблон. Флаг может прийти под разными именами в
+ * зависимости от версии бэкенда; при отсутствии поля шаблон считается
+ * пользовательским (обратная совместимость).
+ */
+export function isBuiltinTemplate(template: DocumentTemplate): boolean {
+  const raw = template as DocumentTemplate & Record<string, unknown>;
+  return (
+    template.isBuiltin === true ||
+    template.builtin === true ||
+    raw['is_builtin'] === true ||
+    raw['isSystem'] === true ||
+    raw['source'] === 'builtin' ||
+    raw['source'] === 'system'
+  );
+}
+
+/** HTML-шаблон определяется по MIME-типу, а при его отсутствии — по расширению. */
+export function isHtmlTemplate(
+  template: Pick<DocumentTemplate, 'mimeType' | 'fileName'> & {
+    originalName?: string | null;
+  },
+): boolean {
+  const mime = (template.mimeType ?? '').trim().toLowerCase();
+  if (mime === HTML_TEMPLATE_MIME || mime.startsWith(`${HTML_TEMPLATE_MIME};`)) {
+    return true;
+  }
+
+  return [template.fileName, template.originalName].some(
+    (value) => typeof value === 'string' && /\.html?$/i.test(value.trim()),
+  );
+}
+
+/** Отображаемое имя файла: `originalName` встроенного шаблона с откатом на `fileName`. */
+export function templateFileName(template: DocumentTemplate): string {
+  const originalName = template.originalName?.trim();
+  if (originalName) return originalName;
+  const fileName = template.fileName?.trim();
+  return fileName || '—';
 }
 
 /** Описание плейсхолдера из справочника `GET /document-templates/placeholders`. */
@@ -88,7 +141,7 @@ export interface CreateDocumentTemplatePayload {
 
 /** Тело POST /document-templates/{id}/file (multipart, опциональные поля). */
 export interface ReplaceDocumentTemplateFilePayload {
-  id: number;
+  id: DocumentTemplateId;
   file: File;
   name?: string;
   isActive?: boolean;

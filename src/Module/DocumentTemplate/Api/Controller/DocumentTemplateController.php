@@ -172,7 +172,7 @@ final readonly class DocumentTemplateController
     #[OA\Post(
         path: '/document-templates',
         summary: 'Загрузить шаблон',
-        description: 'multipart/form-data: file, name, documentType, опционально isActive. Принимаются только DOCX и XLSX, тип определяется по содержимому. Ответ содержит предупреждения: unknownPlaceholders (ключи, которых нет в справочнике) и withoutPlaceholders.',
+        description: 'multipart/form-data: file, name, documentType, опционально isActive. Принимаются DOCX, XLSX и HTML (.html/.htm, text/html), тип определяется по содержимому; небезопасный HTML отклоняется. Ответ содержит предупреждения: unknownPlaceholders (ключи, которых нет в справочнике) и withoutPlaceholders.',
         tags: ['DocumentTemplate'],
         requestBody: new OA\RequestBody(
             content: new OA\MediaType(
@@ -242,7 +242,7 @@ final readonly class DocumentTemplateController
             );
         } catch (DocumentTemplateUnsupportedTypeException | DocumentTemplateInvalidDocumentException) {
             return $this->responseFactory->fail(
-                'Template file must be a valid DOCX or XLSX document.',
+                'Template file must be a valid DOCX, XLSX or HTML document.',
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }
@@ -347,7 +347,7 @@ final readonly class DocumentTemplateController
             );
         } catch (DocumentTemplateUnsupportedTypeException | DocumentTemplateInvalidDocumentException) {
             return $this->responseFactory->fail(
-                'Template file must be a valid DOCX or XLSX document.',
+                'Template file must be a valid DOCX, XLSX or HTML document.',
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }
@@ -442,7 +442,7 @@ final readonly class DocumentTemplateController
             );
         } catch (DocumentTemplateUnsupportedTypeException | DocumentTemplateInvalidDocumentException) {
             return $this->responseFactory->fail(
-                'Template file must be a valid DOCX or XLSX document.',
+                'Template file must be a valid DOCX, XLSX or HTML document.',
                 httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }

@@ -24,16 +24,18 @@ import { ArrowDownFromLine, Xmark } from '@gravity-ui/icons';
 import { formatFileSize } from '../../../shared/lib/download';
 import styles from './document-template.module.css';
 
-/** Бэкенд принимает только DOCX и XLSX (тип определяется по содержимому файла). */
-export const TEMPLATE_ACCEPT = '.docx,.xlsx';
+/** Поддерживаемые расширения шаблонов: Office-файлы и HTML-бланки. */
+export const TEMPLATE_EXTENSIONS = ['.docx', '.xlsx', '.html', '.htm'] as const;
+/** Бэкенд принимает DOCX, XLSX и HTML (тип определяется по содержимому файла). */
+export const TEMPLATE_ACCEPT = TEMPLATE_EXTENSIONS.join(',');
 /** DocumentTemplateServiceInterface::MAX_FILE_SIZE. */
 export const MAX_TEMPLATE_SIZE = 10_485_760;
 
 /** Клиентская проверка файла: расширение и размер. Сервер проверяет тип по содержимому. */
 export function validateTemplateFile(file: File): string | null {
   const name = file.name.toLowerCase();
-  if (!name.endsWith('.docx') && !name.endsWith('.xlsx')) {
-    return 'Поддерживаются только файлы DOCX и XLSX';
+  if (!TEMPLATE_EXTENSIONS.some((extension) => name.endsWith(extension))) {
+    return 'Поддерживаются только файлы DOCX, XLSX, HTML и HTM';
   }
   if (file.size > MAX_TEMPLATE_SIZE) {
     return `Файл больше ${formatFileSize(MAX_TEMPLATE_SIZE)}`;
@@ -53,7 +55,7 @@ interface TemplateFileFieldProps {
   qa: string;
 }
 
-/** Выбор Office-файла шаблона: кнопка + имя выбранного файла + ручной сброс. */
+/** Выбор файла шаблона (DOCX/XLSX/HTML): кнопка + имя выбранного файла + ручной сброс. */
 export function TemplateFileField({ file, error, onChange, qa }: TemplateFileFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
