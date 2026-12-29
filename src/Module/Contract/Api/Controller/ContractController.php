@@ -25,6 +25,7 @@ namespace App\Module\Contract\Api\Controller;
 use App\Api\Shared\LegalEntityScope;
 use App\Api\Shared\Presenter\CollectionPresenter;
 use App\Api\Shared\ResponseFactory;
+use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
 use App\Module\Contact\Domain\Exception\ContactNotFoundException;
 use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
@@ -76,6 +77,7 @@ final readonly class ContractController
         private ResponseFactoryInterface $psrResponseFactory,
         private PdfGeneratorInterface $pdfGenerator,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
+        private DocumentNumberingServiceInterface $numbering,
     ) {
     }
 
@@ -223,7 +225,7 @@ final readonly class ContractController
         $data = is_array($body) ? $body : [];
 
         $check = $this->validator->validate($data, [
-            'number' => [new Required(), new StringValue(), new Length(max: 64)],
+            'number' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
             'signedAt' => [new Required(), new Date(format: 'php:Y-m-d')],
@@ -257,10 +259,22 @@ final readonly class ContractController
             return $this->responseFactory->notFound('Counterparty not found.');
         }
 
+        $signedAt = new \DateTimeImmutable((string) $data['signedAt']);
+        $number = trim((string) ($data['number'] ?? ''));
+        if ($number === '' && !$this->numbering->isEnabled('contract')) {
+            return $this->responseFactory->fail(
+                'Поле number обязательно, если автонумерация не включена.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+        if ($number === '') {
+            $number = $this->numbering->generate('contract', $signedAt);
+        }
+
         $contract = $this->service->create(
-            (string) $data['number'],
+            $number,
             $counterpartyId,
-            new \DateTimeImmutable((string) $data['signedAt']),
+            $signedAt,
             new \DateTimeImmutable((string) $data['validFrom']),
             isset($data['validTo']) && $data['validTo'] !== ''
                 ? new \DateTimeImmutable((string) $data['validTo'])

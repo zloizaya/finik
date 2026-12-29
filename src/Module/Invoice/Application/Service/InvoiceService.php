@@ -117,6 +117,11 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
+        ?string $q = null,
+        array $counterpartyIds = [],
+        array $contactIds = [],
+        ?string $sort = null,
+        ?string $order = null,
     ): PaginatedResult {
         if ($overdue) {
             $this->overdueDetection(new DateTimeImmutable('today'));
@@ -134,6 +139,11 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $legalEntityFilter,
             $allowedProjectIds,
             $departmentId,
+            $q,
+            $counterpartyIds,
+            $contactIds,
+            $sort,
+            $order,
         );
     }
 
@@ -687,6 +697,60 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         return $count;
+    }
+
+    /** @param list<int> $ids
+     *  @return array{applied:int,skipped:int,errors:list<array{id:int,message:string}>} */
+    public function bulkStatus(array $ids, string $targetStatus): array
+    {
+        $applied = 0;
+        $skipped = 0;
+        $errors = [];
+        foreach (array_values(array_unique($ids)) as $id) {
+            try {
+                $invoice = $this->invoices->findById($id);
+                if ($invoice === null) {
+                    $skipped++;
+                    $errors[] = ['id' => $id, 'message' => 'Счёт не найден.'];
+                    continue;
+                }
+                if ($targetStatus === 'sent') {
+                    $this->send($id);
+                    $applied++;
+                } elseif ($targetStatus === 'cancelled') {
+                    $this->cancel($id);
+                    $applied++;
+                } else {
+                    $skipped++;
+                    $errors[] = ['id' => $id, 'message' => 'Недопустимый целевой статус.'];
+                }
+            } catch (\Throwable $exception) {
+                $skipped++;
+                $errors[] = ['id' => $id, 'message' => $exception->getMessage()];
+            }
+        }
+
+        return ['applied' => $applied, 'skipped' => $skipped, 'errors' => $errors];
+    }
+
+    /** @param list<int> $ids
+     *  @return array{deleted:int,skipped:int,errors:list<array{id:int,message:string}>} */
+    public function bulkDelete(array $ids): array
+    {
+        $deleted = 0;
+        $skipped = 0;
+        $errors = [];
+        foreach (array_values(array_unique($ids)) as $id) {
+            try {
+                $this->delete($id);
+                $deleted++;
+            } catch (\Throwable $exception) {
+                $skipped++;
+                $errors[] = ['id' => $id, 'message' => $exception->getMessage()];
+            }
+        }
+
+        return ['deleted' => $deleted, 'skipped' => $skipped, 'errors' => $errors];
     }
 
     public function delete(int $id): void

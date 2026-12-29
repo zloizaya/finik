@@ -107,6 +107,11 @@ interface InvoiceRepositoryInterface
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
+        ?string $q = null,
+        array $counterpartyIds = [],
+        array $contactIds = [],
+        ?string $sort = null,
+        ?string $order = null,
     ): PaginatedResult;
 
     /**

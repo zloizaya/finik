@@ -32,6 +32,8 @@ import {
   type SendInvoiceLinkPayload,
 } from '../../../entities/invoice';
 import type { PaymentSystem } from '../../../entities/payment-system';
+import { API_BASE } from '../../../shared/config/env';
+import { triggerBlobDownload } from '../../../shared/lib/download';
 
 /** GET /invoices?kind=&status=&counterpartyId=&contractId=&overdue=&page=&perPage= */
 export function useInvoicesQuery(filters: InvoiceListFilters, options: { enabled?: boolean } = {}) {
@@ -48,6 +50,11 @@ export function useInvoicesQuery(filters: InvoiceListFilters, options: { enabled
               counterpartyId: filters.counterpartyId ?? null,
               contractId: filters.contractId ?? null,
               overdue: filters.overdue ? '1' : undefined,
+              q: filters.q?.trim() || undefined,
+              from: filters.from || undefined,
+              to: filters.to || undefined,
+              sort: filters.sort || undefined,
+              order: filters.order || undefined,
             },
             filters.page,
             filters.perPage ?? MAX_PER_PAGE,
@@ -251,5 +258,58 @@ export function useRegisterPaymentMutation() {
       // Платёж мог быть по счёту сделки — обновляем ленту/итоги сделки.
       void queryClient.invalidateQueries({ queryKey: ['deal'] });
     },
+  });
+}
+
+function exportQuery(filters: InvoiceListFilters, ids?: number[]): string {
+  const params = new URLSearchParams();
+  if (filters.kind) params.set('kind', filters.kind);
+  if (filters.status) params.set('status', filters.status);
+  if (filters.counterpartyId != null) params.set('counterpartyId', String(filters.counterpartyId));
+  if (filters.contractId != null) params.set('contractId', String(filters.contractId));
+  if (filters.q?.trim()) params.set('q', filters.q.trim());
+  if (filters.from) params.set('from', filters.from);
+  if (filters.to) params.set('to', filters.to);
+  if (filters.sort) params.set('sort', filters.sort);
+  if (filters.order) params.set('order', filters.order);
+  if (ids && ids.length > 0) params.set('ids', ids.join(','));
+  const query = params.toString();
+  return query === '' ? '' : `?${query}`;
+}
+
+/** Скачивает CSV с сервера (те же фильтры/выбранные id). */
+export async function exportInvoicesCsv(filters: InvoiceListFilters, ids?: number[]): Promise<void> {
+  const response = await fetch(`${API_BASE}/invoices/export${exportQuery(filters, ids)}`, {
+    credentials: 'same-origin',
+    headers: { Accept: 'text/csv' },
+  });
+  if (!response.ok) {
+    throw new Error(response.status === 403 ? 'Доступ запрещён: нет права на экспорт счетов.' : `Ошибка экспорта (${response.status}).`);
+  }
+  const blob = await response.blob();
+  triggerBlobDownload(blob, `invoices-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+export function useBulkInvoiceStatusMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, status }: { ids: number[]; status: 'sent' | 'cancelled' }) =>
+      apiRequest<{ applied: number; skipped: number; errors: Array<{ id: number; message: string }> }>(
+        '/invoices/bulk-status',
+        { method: 'POST', body: { ids, status } },
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['invoices'] }),
+  });
+}
+
+export function useBulkDeleteInvoicesMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: number[]) =>
+      apiRequest<{ deleted: number; skipped: number; errors: Array<{ id: number; message: string }> }>(
+        '/invoices/bulk-delete',
+        { method: 'POST', body: { ids } },
+      ),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['invoices'] }),
   });
 }

@@ -102,6 +102,7 @@ final class RbacService implements RbacServiceInterface
                 // Ретро-разбор НДС — компетенция бухгалтерии (модуль vat,
                 // префикс `vat` отдельно от vat-invoice не даёт прав).
                 'vat/retro-analyze',
+                'document-numbering/index',
                 'vat/retro-apply',
                 'tax-profile/index',
                 'tax-profile/view',
@@ -145,6 +146,7 @@ final class RbacService implements RbacServiceInterface
                 'contract/view',
                 'contract/invoices',
                 'invoice/index',
+                'invoice/export',
                 'invoice/view',
                 'invoice/payments-list',
                 'invoice/outstanding',
@@ -335,6 +337,7 @@ final class RbacService implements RbacServiceInterface
                 'payment-calendar/index',
                 // Отчёт о прибылях и убытках (включая EBITDA) — рабочий
                 // инструмент менеджера, бухгалтер получает по префиксу report.
+                'document-numbering/index',
                 'report/income-statement',
                 // Прогноз кассовых разрывов — рабочий инструмент менеджера
                 // (как платёжный календарь), бухгалтер получает по префиксу report.

@@ -3,25 +3,38 @@
 /*
  * Finik — система управленческого финансового учёта
  * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DropdownMenu, Label, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import {
+  Button,
+  Card,
+  Checkbox,
+  DropdownMenu,
+  Icon,
+  Label,
+  Pagination,
+  Select,
+  Table,
+  Text,
+  TextInput,
+  Tooltip,
+} from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { EllipsisVertical, FileArrowDown, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
+import { RangeDatePicker } from '@gravity-ui/date-components';
+import type { RangeValue } from '@gravity-ui/date-components';
+import { isValid as isDateTimeValid } from '@gravity-ui/date-utils';
+import type { DateTime } from '@gravity-ui/date-utils';
+import {
+  EllipsisVertical,
+  Eye,
+  FileArrowDown,
+  Pencil,
+  Plus,
+  TrashBin,
+  Xmark,
+} from '@gravity-ui/icons';
 import {
   INVOICE_KIND_LABELS,
   INVOICE_STATUS_LABELS,
@@ -30,37 +43,111 @@ import {
   type InvoiceKind,
   type InvoiceStatus,
 } from '../../entities/invoice';
+import { useHashFilters, nextSortOrder } from '../../shared/lib/use-hash-filters';
 import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
-import { formatDateRu } from '../../shared/lib/date';
+import { formatDateRu, fromApiDate, isRangeValid, toApiDate, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
+import { errorToMessage } from '../../shared/lib/form';
+import { MEDIA_MOBILE, useMediaQuery } from '../../shared/lib/use-media-query';
 import {
   ConfirmDialog,
   ContentCard,
-  DataPagination,
   EmptyState,
   ErrorState,
-  LegalEntityName,
   PageHeader,
-  SectionLoader,
 } from '../../shared/ui';
-import { usePageState } from '../../shared/lib/use-pagination';
+import { SortableHeader, TableSkeleton } from '../../shared/ui/data-table';
 import {
+  exportInvoicesCsv,
+  useBulkDeleteInvoicesMutation,
+  useBulkInvoiceStatusMutation,
   useCancelInvoiceMutation,
   useDeleteInvoiceMutation,
   useInvoicesQuery,
   useSendInvoiceMutation,
 } from '../../features/invoices/api/invoices-api';
 import { InvoiceFormModal } from '../../features/invoices/ui/invoice-form-modal';
-import { useLegalEntityNameMap } from '../../features/legal-entity/api/legal-entity-api';
-import { useModuleEnabled } from '../../features/modules/ui/module-gate';
-import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import { InvoicePaymentModal } from '../../features/invoices/ui/invoice-payment-modal';
 import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
+import { useCounterpartiesQuery } from '../../features/counterparties/api/counterparties-api';
+import { useAuthStore } from '../../features/auth/model/auth-store';
+import { hasRole } from '../../shared/lib/permissions';
 import { navigateToInvoice } from '../../app/router';
+import {
+  INVOICE_LIST_DEFAULTS,
+  buildInvoiceFilterChips,
+  detectInvoicePreset,
+  invoiceFilterCount,
+  invoicePresetRange,
+  parseInvoiceListState,
+  type InvoiceListState,
+} from '../../features/invoices/model/invoice-list-model';
 import styles from './invoices-page.module.css';
 
-function RowActions({
+function useRoutePermission(route: string): boolean {
+  const roles = useAuthStore((state) => state.roles);
+  const permissions = useAuthStore((state) => state.permissions);
+  return hasRole({ roles }, 'admin') || permissions.includes(route);
+}
+
+const POLICY_OPTIONS = [
+  { value: 'all', content: 'Все' },
+  { value: 'receivable', content: 'Дебиторка' },
+  { value: 'payable', content: 'Кредиторка' },
+];
+
+const STATUS_OPTIONS = [
+  { value: 'all', content: 'Все статусы' },
+  ...Object.entries(INVOICE_STATUS_LABELS).map(([value, content]) => ({ value, content })),
+];
+
+function stop(event: React.MouseEvent | React.SyntheticEvent) {
+  event.stopPropagation();
+}
+
+function IconAction({
+  label,
+  icon,
+  onClick,
+  disabled,
+  disabledReason,
+  qa,
+}: {
+  label: string;
+  icon: typeof Eye;
+  onClick: () => void;
+  disabled?: boolean;
+  disabledReason?: string;
+  qa: string;
+}) {
+  const button = (
+    <Button
+      view="flat"
+      size="s"
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+      disabled={disabled}
+      aria-label={label}
+      qa={qa}
+    >
+      <Button.Icon>
+        <Icon data={icon} size={16} aria-hidden />
+      </Button.Icon>
+    </Button>
+  );
+  return disabled && disabledReason ? (
+    <Tooltip content={disabledReason}>
+      <span tabIndex={0}>{button}</span>
+    </Tooltip>
+  ) : (
+    <Tooltip content={label}>{button}</Tooltip>
+  );
+}
+
+function InvoiceRowActions({
   invoice,
   onEdit,
   onDelete,
@@ -69,6 +156,7 @@ function RowActions({
   onPayment,
   onDownloadPdf,
   onDownloadAct,
+  onOpen,
 }: {
   invoice: Invoice;
   onEdit: (invoice: Invoice) => void;
@@ -78,211 +166,292 @@ function RowActions({
   onPayment: (invoice: Invoice) => void;
   onDownloadPdf: (invoice: Invoice) => void;
   onDownloadAct: (invoice: Invoice) => void;
+  onOpen: (invoice: Invoice) => void;
 }) {
-  const items: DropdownMenuItem[] = [];
-  if (invoice.status === 'draft') {
-    items.push({ action: () => onSend(invoice), text: 'Отправить' });
-  }
-  if (invoice.outstanding > 0 && invoice.status !== 'draft' && invoice.status !== 'cancelled') {
-    items.push({ action: () => onPayment(invoice), text: 'Зарегистрировать платёж' });
-  }
-  if (invoice.status === 'draft' || invoice.status === 'sent') {
-    items.push({ action: () => onCancel(invoice), text: 'Отменить' });
-  }
-  items.push(
+  const canView = useRoutePermission('invoice/view');
+  const canEdit = useRoutePermission('invoice/update');
+  const canPay = useRoutePermission('invoice/payments');
+  const canSend = useRoutePermission('invoice/send');
+  const canCancel = useRoutePermission('invoice/cancel');
+  const canDelete = useRoutePermission('invoice/delete');
+  const canPdf = useRoutePermission('invoice/pdf');
+  const canAct = useRoutePermission('invoice/act-pdf');
+
+  const editable = invoice.status !== 'paid' && invoice.status !== 'cancelled';
+  const canPayNow = invoice.outstanding > 0 && invoice.status !== 'draft' && invoice.status !== 'cancelled';
+  const canSendNow = invoice.status === 'draft';
+  const canCancelNow = invoice.status === 'draft' || invoice.status === 'sent';
+  const canDeleteNow = invoice.paidAmount === 0;
+
+  const menuItems: DropdownMenuItem[] = [
     {
-      action: () => onDownloadPdf(invoice),
-      text: 'Скачать PDF',
-      iconStart: <FileArrowDown width={16} height={16} aria-hidden />,
+      action: () => onPayment(invoice),
+      text: 'Принять оплату',
+      disabled: !canPay || !canPayNow,
+    },
+    {
+      action: () => onSend(invoice),
+      text: 'Отправить',
+      disabled: !canSend || !canSendNow,
+    },
+    {
+      action: () => onCancel(invoice),
+      text: 'Отменить',
+      disabled: !canCancel || !canCancelNow,
     },
     {
       action: () => onDownloadAct(invoice),
       text: 'Скачать акт (PDF)',
-      iconStart: <FileArrowDown width={16} height={16} aria-hidden />,
+      disabled: !canAct,
     },
     {
-      action: () => onEdit(invoice),
-      text: 'Изменить',
-      iconStart: <Pencil width={16} height={16} aria-hidden />,
+      action: () => onDownloadPdf(invoice),
+      text: 'Скачать PDF',
+      disabled: !canPdf,
     },
     {
       action: () => onDelete(invoice),
       text: 'Удалить',
       theme: 'danger',
-      iconStart: <TrashBin width={16} height={16} aria-hidden />,
+      disabled: !canDelete || !canDeleteNow,
     },
-  );
+  ];
 
   return (
-    <DropdownMenu
-      aria-label={`Действия со счётом ${invoice.number}`}
-      items={items}
-      switcher={
-        <Button view="flat" size="s" qa={`invoice-actions-${invoice.id}`}>
-          <Button.Icon>
-            <EllipsisVertical width={16} height={16} aria-hidden />
-          </Button.Icon>
-        </Button>
-      }
-    />
+    <div className={styles.rowActions} onClick={stop}>
+      <IconAction
+        label={canView ? 'Открыть' : 'Открыть (нет прав)'}
+        icon={Eye}
+        onClick={() => onOpen(invoice)}
+        disabled={!canView}
+        disabledReason="Недостаточно прав для просмотра счёта"
+        qa={`invoice-open-${invoice.id}`}
+      />
+      <IconAction
+        label="Редактировать"
+        icon={Pencil}
+        onClick={() => onEdit(invoice)}
+        disabled={!canEdit || !editable}
+        disabledReason={!canEdit ? 'Недостаточно прав для редактирования' : 'Оплаченный или отменённый счёт нельзя изменить'}
+        qa={`invoice-edit-${invoice.id}`}
+      />
+      <IconAction
+        label="Принять оплату"
+        icon={FileArrowDown}
+        onClick={() => onPayment(invoice)}
+        disabled={!canPay || !canPayNow}
+        disabledReason={!canPay ? 'Недостаточно прав для приёма оплаты' : 'Оплата недоступна для этого статуса или счёт полностью оплачен'}
+        qa={`invoice-pay-${invoice.id}`}
+      />
+      <DropdownMenu
+        aria-label={`Действия со счётом ${invoice.number}`}
+        items={menuItems}
+        switcher={
+          <Button view="flat" size="s" qa={`invoice-actions-${invoice.id}`}>
+            <Button.Icon>
+              <Icon data={EllipsisVertical} size={16} aria-hidden />
+            </Button.Icon>
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
 /** Список счетов (GET /invoices). */
 export function InvoicesPage() {
-  const projectEnabled = useModuleEnabled('project');
-  const [kind, setKind] = useState<InvoiceKind | null>(null);
-  const [status, setStatus] = useState<InvoiceStatus | null>(null);
-  const [search, setSearch] = useState('');
+  const isMobile = useMediaQuery(MEDIA_MOBILE);
+  const [state, update] = useHashFilters<InvoiceListState>(
+    INVOICE_LIST_DEFAULTS,
+    parseInvoiceListState,
+  );
+  const activeFilterCount = invoiceFilterCount(state);
+  const hasActiveFilters = activeFilterCount > 0;
+
+  const [searchInput, setSearchInput] = useState(state.q);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const nextQuery = searchInput.trim();
+      if (nextQuery !== state.q) {
+        setSelectedIds(new Set());
+        update({ q: nextQuery, page: 1 });
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, state.q, update]);
+
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Invoice | null>(null);
   const [deleting, setDeleting] = useState<Invoice | null>(null);
   const [sending, setSending] = useState<Invoice | null>(null);
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
   const [paying, setPaying] = useState<Invoice | null>(null);
-  const paging = usePageState();
-  const resetPaging = paging.reset;
-
-  useEffect(() => {
-    resetPaging();
-  }, [kind, status, resetPaging]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const invoicesQuery = useInvoicesQuery({
-    kind,
-    status,
-    counterpartyId: null,
+    q: state.q,
+    kind: state.kind || null,
+    status: state.status || null,
+    counterpartyId: state.counterpartyId,
     contractId: null,
-    ...paging.params,
+    from: state.from || undefined,
+    to: state.to || undefined,
+    sort: state.sort,
+    order: state.order,
+    page: state.page,
+    perPage: state.perPage,
   });
   const deleteMutation = useDeleteInvoiceMutation();
-  const pdfMutation = useDownloadPdfMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
-  const projectNames = useProjectNameMap(
-    (invoicesQuery.data?.items ?? [])
-      .map((invoice) => invoice.projectId)
-      .filter((id): id is number => id !== null),
-    projectEnabled,
+  const bulkStatusMutation = useBulkInvoiceStatusMutation();
+  const bulkDeleteMutation = useBulkDeleteInvoicesMutation();
+  const pdfMutation = useDownloadPdfMutation();
+
+  const counterpartiesQuery = useCounterpartiesQuery({ page: 1, perPage: 100 });
+  const counterpartyOptions = useMemo(
+    () => [
+      { value: '', content: 'Все контрагенты' },
+      ...(counterpartiesQuery.data?.items ?? []).map((item) => ({
+        value: String(item.id),
+        content: item.name,
+      })),
+    ],
+    [counterpartiesQuery.data],
   );
-  const legalEntityNames = useLegalEntityNameMap(
-    (invoicesQuery.data?.items ?? [])
-      .map((invoice) => invoice.legalEntityId)
-      .filter((id): id is number => id !== null),
+  const counterpartyName = useMemo(
+    () =>
+      state.counterpartyId === null
+        ? null
+        : counterpartiesQuery.data?.items.find((item) => item.id === state.counterpartyId)?.name ?? null,
+    [counterpartiesQuery.data, state.counterpartyId],
   );
 
-  /** Поиск по текущей странице: сортировка по дате идёт по данным страницы. */
-  const visibleInvoices = useMemo(() => {
-    const all = invoicesQuery.data?.items ?? [];
-    const query = search.trim().toLowerCase();
-    const filtered = query
-      ? all.filter(
-          (invoice) =>
-            invoice.number.toLowerCase().includes(query) ||
-            (invoice.counterpartyName ?? '').toLowerCase().includes(query) ||
-            (invoice.contactName ?? '').toLowerCase().includes(query) ||
-            (invoice.description ?? '').toLowerCase().includes(query),
-        )
-      : all;
-    return [...filtered].sort((a, b) => (a.issuedAt === b.issuedAt ? b.id - a.id : a.issuedAt < b.issuedAt ? 1 : -1));
-  }, [invoicesQuery.data, search]);
+  const invoices = invoicesQuery.data?.items ?? [];
+  const pageIds = invoices.map((item) => item.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+  const somePageSelected = pageIds.some((id) => selectedIds.has(id));
 
-  const projectColumn: TableColumnConfig<Invoice> = {
-    id: 'project',
-    name: 'Проект',
-    className: styles.hideMedium,
-    template: (invoice) =>
-      invoice.projectId !== null
-        ? (projectNames.get(invoice.projectId) ?? `#${invoice.projectId}`)
-        : '—',
+  const updateState = (patch: Partial<InvoiceListState>) => {
+    setSelectedIds(new Set());
+    update({ ...patch, page: patch.page ?? 1 });
   };
 
-  const columns: TableColumnConfig<Invoice>[] = [
-    { id: 'number', name: 'Номер', template: (invoice) => <span className={styles.number}>{invoice.number}</span> },
-    {
-      id: 'counterparty',
-      name: 'Контрагент',
-      template: (invoice) => {
-        const primary = invoice.counterpartyName ?? invoice.contactName ?? '—';
-        const secondary =
-          invoice.counterpartyName !== null && invoice.contactName !== null
-            ? invoice.contactName
-            : null;
-        return (
-          <span className={styles.cellStack}>
-            <span>{primary}</span>
-            {secondary !== null ? <span className={styles.cellMeta}>{secondary}</span> : null}
-          </span>
-        );
-      },
-    },
-    ...(projectEnabled ? [projectColumn] : []),
-    {
-      id: 'kind',
-      name: 'Направление',
-      template: (invoice) => <Label size="xs" theme={invoice.kind === 'receivable' ? 'info' : 'warning'}>{INVOICE_KIND_LABELS[invoice.kind]}</Label>,
-    },
-    {
-      id: 'status',
-      name: 'Статус',
-      template: (invoice) => (
-        <Label size="xs" theme={INVOICE_STATUS_THEMES[invoice.status]} qa={`invoice-status-${invoice.id}`}>
-          {INVOICE_STATUS_LABELS[invoice.status]}
-        </Label>
-      ),
-    },
-    { id: 'issuedAt', name: 'Дата', template: (invoice) => <span className={styles.date}>{formatDateRu(invoice.issuedAt)}</span> },
-    { id: 'dueAt', name: 'Срок', template: (invoice) => (invoice.dueAt ? formatDateRu(invoice.dueAt) : <Text color="secondary">—</Text>) },
-    {
-      id: 'legalEntityId',
-      name: 'Юрлицо',
-      className: styles.hideMedium,
-      template: (invoice) => (
-        <LegalEntityName
-          legalEntityId={invoice.legalEntityId}
-          name={
-            invoice.legalEntityId === null
-              ? null
-              : legalEntityNames.get(invoice.legalEntityId)
-          }
-        />
-      ),
-    },
-    {
-      id: 'amount',
-      name: 'Сумма',
-      align: 'end',
-      template: (invoice) => <span className={styles.amount}>{formatKopecks(invoice.amount)}</span>,
-    },
-    {
-      id: 'outstanding',
-      name: 'Остаток',
-      align: 'end',
-      template: (invoice) =>
-        invoice.outstanding > 0 ? (
-          <span className={styles.amount}>{formatKopecks(invoice.outstanding)}</span>
-        ) : (
-          <Text color="secondary">—</Text>
-        ),
-    },
-    {
-      id: 'actions',
-      name: '',
-      align: 'end',
-      sticky: 'end',
-      template: (invoice) => (
-        <RowActions
-          invoice={invoice}
-          onEdit={setEditing}
-          onDelete={setDeleting}
-          onSend={setSending}
-          onCancel={setCancelling}
-          onPayment={setPaying}
-          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number })}
-          onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number })}
-        />
-      ),
-    },
-  ];
+  const resetAll = () => {
+    setSearchInput('');
+    update({
+      q: '',
+      kind: '',
+      status: '',
+      counterpartyId: null,
+      from: '',
+      to: '',
+      page: 1,
+    });
+    setSelectedIds(new Set());
+  };
+
+  const resetAction = hasActiveFilters ? (
+    <Button view="outlined" size="m" onClick={resetAll} qa="invoices-reset-empty">
+      Сбросить фильтры
+    </Button>
+  ) : undefined;
+
+  const toggleSelectAll = () => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (allPageSelected) pageIds.forEach((id) => next.delete(id));
+      else pageIds.forEach((id) => next.add(id));
+      return next;
+    });
+  };
+
+  const toggleRow = (id: number) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const rangePickerValue = useMemo<{ start: DateTime; end: DateTime } | null>(() => {
+    if (!state.from || !state.to) return null;
+    const start = fromApiDate(state.from);
+    const end = fromApiDate(state.to);
+    return start && end ? { start, end } : null;
+  }, [state.from, state.to]);
+
+  const handleRangeUpdate = (value: RangeValue<DateTime> | null) => {
+    const start = value?.start && isDateTimeValid(value.start) ? toApiDate(value.start) : null;
+    const end = value?.end && isDateTimeValid(value.end) ? toApiDate(value.end) : null;
+    if (!start || !end) {
+      updateState({ from: '', to: '' });
+      return;
+    }
+    if (!isRangeValid(start, end)) return;
+    updateState({ from: start, to: end });
+  };
+
+  const handleSort = (field: string) => {
+    const next = nextSortOrder(
+      state.sort,
+      state.order,
+      field,
+      field === 'issuedAt' || field === 'amount' ? 'desc' : 'asc',
+    );
+    updateState({ sort: next.sort, order: next.order });
+  };
+
+  const sortHeader = (label: string, field: string, align: 'start' | 'end' = 'start') => (
+    <SortableHeader
+      label={label}
+      field={field}
+      sort={state.sort}
+      order={state.order}
+      onSort={handleSort}
+      align={align}
+    />
+  );
+
+  const canCreate = useRoutePermission('invoice/create');
+  const canExportRoute = useRoutePermission('invoice/export');
+  const canIndexRoute = useRoutePermission('invoice/index');
+  const canBulkStatusRoute = useRoutePermission('invoice/bulk-status');
+  const canSendRoute = useRoutePermission('invoice/send');
+  const canBulkDeleteRoute = useRoutePermission('invoice/bulk-delete');
+  const canDeleteRoute = useRoutePermission('invoice/delete');
+  const canExport = canExportRoute || canIndexRoute;
+  const canBulkStatus = canBulkStatusRoute || canSendRoute;
+  const canBulkDelete = canBulkDeleteRoute || canDeleteRoute;
+
+  const handleExport = async (ids?: number[]) => {
+    try {
+      setExporting(true);
+      await exportInvoicesCsv(
+        {
+          kind: state.kind || null,
+          status: state.status || null,
+          counterpartyId: state.counterpartyId,
+          q: state.q,
+          from: state.from || undefined,
+          to: state.to || undefined,
+          sort: state.sort,
+          order: state.order,
+        },
+        ids,
+      );
+      notifySuccess('Экспорт CSV', ids && ids.length > 0 ? `Выгружено счетов: ${ids.length}` : 'Файл сформирован');
+    } catch (error) {
+      notifyError('Не удалось экспортировать счета', errorToMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const handleDelete = () => {
     if (!deleting) return;
@@ -329,121 +498,483 @@ export function InvoicesPage() {
     });
   };
 
-  const hasActiveFilters = kind !== null || status !== null || search.trim() !== '';
+  const handleBulkStatus = (status: 'sent' | 'cancelled') => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    bulkStatusMutation.mutate(
+      { ids, status },
+      {
+        onSuccess: (result) => {
+          if (result.applied > 0) {
+            notifySuccess('Статусы обновлены', `Изменено счетов: ${result.applied}${result.skipped ? `, пропущено: ${result.skipped}` : ''}`);
+          } else {
+            notifyError('Статусы не изменены', result.errors[0]?.message ?? 'Нет подходящих счетов');
+          }
+          setSelectedIds(new Set());
+        },
+        onError: (error) => notifyError('Не удалось изменить статусы', errorToMessage(error)),
+      },
+    );
+  };
+
+  const handleBulkDelete = () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    bulkDeleteMutation.mutate(ids, {
+      onSuccess: (result) => {
+        if (result.deleted > 0) {
+          notifySuccess('Счета удалены', `Удалено: ${result.deleted}${result.skipped ? `, пропущено: ${result.skipped}` : ''}`);
+        } else {
+          notifyError('Счета не удалены', result.errors[0]?.message ?? 'Нет доступных счетов');
+        }
+        setSelectedIds(new Set());
+        setBulkDeleteOpen(false);
+      },
+      onError: (error) => {
+        notifyError('Не удалось удалить счета', errorToMessage(error));
+        setBulkDeleteOpen(false);
+      },
+    });
+  };
+
+  const canOpen = useRoutePermission('invoice/view');
+  const columns: TableColumnConfig<Invoice>[] = [
+    {
+      id: 'select',
+      name: () => (
+        <span onClick={stop}>
+          <Checkbox
+            checked={allPageSelected}
+            indeterminate={somePageSelected && !allPageSelected}
+            onUpdate={toggleSelectAll}
+            aria-label="Выбрать все счета на странице"
+            qa="invoices-select-all"
+          />
+        </span>
+      ),
+      width: 44,
+      template: (invoice) => (
+        <span onClick={stop}>
+          <Checkbox
+            checked={selectedIds.has(invoice.id)}
+            onUpdate={() => toggleRow(invoice.id)}
+            aria-label={`Выбрать счёт ${invoice.number}`}
+            qa={`invoice-select-${invoice.id}`}
+          />
+        </span>
+      ),
+    },
+    {
+      id: 'number',
+      name: () => sortHeader('Номер', 'number'),
+      template: (invoice) => (
+        <span className={styles.numberCell}>
+          <span className={styles.number}>{invoice.number}</span>
+          {invoice.description ? <span className={styles.cellMeta}>{invoice.description}</span> : null}
+        </span>
+      ),
+    },
+    {
+      id: 'issuedAt',
+      name: () => sortHeader('Дата', 'issuedAt'),
+      template: (invoice) => <span className={styles.date}>{formatDateRu(invoice.issuedAt)}</span>,
+    },
+    {
+      id: 'kind',
+      name: 'Направление',
+      template: (invoice) => (
+        <Label theme={invoice.kind === 'receivable' ? 'info' : 'warning'} size="xs">
+          {INVOICE_KIND_LABELS[invoice.kind]}
+        </Label>
+      ),
+    },
+    {
+      id: 'counterparty',
+      name: 'Контрагент',
+      template: (invoice) => {
+        const primary = invoice.counterpartyName ?? invoice.contactName ?? '—';
+        const secondary =
+          invoice.counterpartyName !== null && invoice.contactName !== null ? invoice.contactName : null;
+        return (
+          <Tooltip content={primary}>
+            <span className={styles.cellStack} tabIndex={0}>
+              <span className={styles.counterpartyPrimary}>{primary}</span>
+              {secondary ? <span className={styles.cellMeta}>{secondary}</span> : null}
+            </span>
+          </Tooltip>
+        );
+      },
+    },
+    {
+      id: 'amount',
+      name: () => sortHeader('Сумма', 'amount', 'end'),
+      align: 'end',
+      template: (invoice) => (
+        <span className={styles.amount}>{formatKopecks(invoice.amount)}</span>
+      ),
+    },
+    {
+      id: 'status',
+      name: () => sortHeader('Статус', 'status'),
+      template: (invoice) => (
+        <Label theme={INVOICE_STATUS_THEMES[invoice.status]} size="xs" qa={`invoice-status-${invoice.id}`}>
+          {INVOICE_STATUS_LABELS[invoice.status]}
+        </Label>
+      ),
+    },
+    {
+      id: 'due',
+      name: () => sortHeader('Срок оплаты / остаток', 'dueAt', 'end'),
+      align: 'end',
+      template: (invoice) => (
+        <span className={styles.dueCell}>
+          <span>{invoice.dueAt ? `до ${formatDateRu(invoice.dueAt)}` : 'Срок не задан'}</span>
+          <span className={styles.dueOutstanding}>
+            {invoice.outstanding > 0 ? `Остаток: ${formatKopecks(invoice.outstanding)}` : 'Оплачен'}
+          </span>
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      name: 'Действия',
+      align: 'end',
+      sticky: 'end',
+      template: (invoice) => (
+        <InvoiceRowActions
+          invoice={invoice}
+          onOpen={(target) => navigateToInvoice(target.id)}
+          onEdit={setEditing}
+          onDelete={setDeleting}
+          onSend={setSending}
+          onCancel={setCancelling}
+          onPayment={setPaying}
+          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number })}
+          onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number })}
+        />
+      ),
+    },
+  ];
+
+  const chipNames = { counterpartyName };
+  const chips = buildInvoiceFilterChips(state, chipNames);
+  const isEmptyUnfiltered =
+    !invoicesQuery.isLoading &&
+    !invoicesQuery.isError &&
+    invoicesQuery.data?.total === 0 &&
+    !hasActiveFilters;
+  const hideHeaderCreate = isEmptyUnfiltered;
 
   let content: React.ReactNode;
   if (invoicesQuery.isLoading) {
-    content = <SectionLoader />;
+    content = <TableSkeleton rows={6} columns={7} label="Загрузка счетов" />;
   } else if (invoicesQuery.isError) {
-    content = <ErrorState message={invoicesQuery.error.message} onRetry={() => void invoicesQuery.refetch()} />;
-  } else if (visibleInvoices.length === 0) {
+    content = (
+      <ErrorState message={errorToMessage(invoicesQuery.error)} onRetry={() => void invoicesQuery.refetch()} />
+    );
+  } else if (invoices.length === 0) {
     content = hasActiveFilters ? (
-      <EmptyState title="Ничего не найдено" description="Попробуйте изменить фильтры" />
+      <EmptyState
+        title="Ничего не найдено"
+        description="По выбранным фильтрам счетов нет. Измените условия поиска или сбросьте фильтры."
+        action={resetAction}
+      />
     ) : (
       <EmptyState
         title="Счетов пока нет"
-        description="Создайте счёт на дебиторку или кредиторку"
+        description="Создайте первый счёт на дебиторку или кредиторку."
         action={
-          <Button view="action" onClick={() => setCreateOpen(true)}>
-            <Plus width={16} height={16} aria-hidden />
-            Новый счёт
-          </Button>
+          canCreate ? (
+            <Button view="action" size="m" onClick={() => setCreateOpen(true)} qa="invoices-empty-create">
+              <Button.Icon><Icon data={Plus} size={16} aria-hidden /></Button.Icon>
+              Новый счёт
+            </Button>
+          ) : undefined
         }
       />
     );
+  } else if (isMobile) {
+    content = (
+      <div className={styles.mobileCards} data-qa="invoices-cards">
+        {invoices.map((invoice) => (
+          <Card key={invoice.id} view="raised" className={styles.mobileCard}>
+            <div className={styles.mobileCardHead}>
+              <span className={styles.number}>{invoice.number}</span>
+              <div className={styles.mobileBadges}>
+                <Label theme={invoice.kind === 'receivable' ? 'info' : 'warning'} size="xs">
+                  {INVOICE_KIND_LABELS[invoice.kind]}
+                </Label>
+                <Label theme={INVOICE_STATUS_THEMES[invoice.status]} size="xs" qa={`invoice-mobile-status-${invoice.id}`}>
+                  {INVOICE_STATUS_LABELS[invoice.status]}
+                </Label>
+              </div>
+            </div>
+            <div className={styles.mobileRow}>
+              <span>Контрагент</span>
+              <span>{invoice.counterpartyName ?? invoice.contactName ?? '—'}</span>
+            </div>
+            <div className={styles.mobileRow}>
+              <span>Дата</span>
+              <span>{formatDateRu(invoice.issuedAt)}</span>
+            </div>
+            <div className={styles.mobileRow}>
+              <span>Сумма</span>
+              <span className={styles.amount}>{formatKopecks(invoice.amount)}</span>
+            </div>
+            <div className={styles.mobileRow}>
+              <span>Срок / остаток</span>
+              <span>
+                {invoice.dueAt ? formatDateRu(invoice.dueAt) : '—'}
+                {invoice.outstanding > 0 ? ` · ${formatKopecks(invoice.outstanding)}` : ' · оплачен'}
+              </span>
+            </div>
+            <div className={styles.mobileActions}>
+              <InvoiceRowActions
+                invoice={invoice}
+                onOpen={(target) => navigateToInvoice(target.id)}
+                onEdit={setEditing}
+                onDelete={setDeleting}
+                onSend={setSending}
+                onCancel={setCancelling}
+                onPayment={setPaying}
+                onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number })}
+                onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number })}
+              />
+            </div>
+          </Card>
+        ))}
+      </div>
+    );
   } else {
     content = (
-      <>
-        <div className={styles.tableScroll}>
-          <Table
-            columns={columns}
-            data={visibleInvoices}
-            className={styles.table}
-            onRowClick={(invoice, _index, event) => {
-              // Клик по «…» всплывает до строки — иначе меню уводит на карточку.
-              if (!isInteractiveRowClick(event)) navigateToInvoice(invoice.id);
-            }}
-            getRowId={(invoice) => String(invoice.id)}
-            width="max"
-            qa="invoices-table"
-          />
-        </div>
-        <div className={styles.tableFooter}>
-          <DataPagination page={invoicesQuery.data} onPageChange={paging.onPageChange} />
-        </div>
-      </>
+      <div className={styles.tableScroll} data-qa="invoices-table-scroll">
+        <Table
+          columns={columns}
+          data={invoices}
+          className={styles.table}
+          onRowClick={(invoice, _index, event) => {
+            if (!isInteractiveRowClick(event) && canOpen) navigateToInvoice(invoice.id);
+          }}
+          getRowId={(invoice) => String(invoice.id)}
+          width="max"
+          qa="invoices-table"
+        />
+      </div>
     );
   }
 
+  const pageData = invoicesQuery.data;
+  const start = pageData ? (pageData.page - 1) * pageData.perPage + 1 : 0;
+  const end = pageData ? Math.min(pageData.page * pageData.perPage, pageData.total) : 0;
+  const showPagination = Boolean(pageData && pageData.total > pageData.perPage && pageData.pages > 1);
+
+  const periodPreset = detectInvoicePreset(state.from, state.to);
+
   return (
     <div className={styles.page}>
-      <PageHeader title="Счета" subtitle="Счета на оплату: дебиторка и кредиторка" />
+      <PageHeader
+        title="Счета"
+        subtitle="Счета на оплату: дебиторка и кредиторка"
+        actions={
+          <div className={styles.headerActions}>
+            {canExport ? (
+              <Button view="outlined" size="m" loading={exporting} onClick={() => void handleExport()} qa="invoices-export">
+                Экспорт
+              </Button>
+            ) : null}
+            <Button
+              view="outlined"
+              size="m"
+              onClick={() => {
+                window.location.hash = '#/settings?tab=numbering';
+              }}
+              qa="invoices-numbering-link"
+            >
+              Настройки нумерации
+            </Button>
+            {canCreate && !hideHeaderCreate ? (
+              <Button view="action" size="m" onClick={() => setCreateOpen(true)} qa="invoice-create-button">
+                <Button.Icon><Icon data={Plus} size={16} aria-hidden /></Button.Icon>
+                Новый счёт
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
 
-      <div className={styles.toolbar} role="group" aria-label="Фильтры и действия">
-        <div className={styles.searchField}>
-          <TextInput
-            label="Поиск"
-            placeholder="Номер или контрагент"
-            value={search}
-            onUpdate={setSearch}
-            hasClear
-            qa="invoice-search"
-          />
+      <Card view="raised" className={styles.filtersCard} qa="invoices-filters">
+        <div className={styles.filtersHeader}>
+          <div className={styles.filtersTitleRow}>
+            <Text as="h2" variant="subheader-2">Фильтры</Text>
+            <Label theme={activeFilterCount > 0 ? 'info' : 'normal'} size="s" qa="invoices-active-count">
+              Активно: {activeFilterCount}
+            </Label>
+          </div>
+          <div className={styles.filtersHeaderActions}>
+            {isMobile ? (
+              <Button view="flat" size="s" onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen} qa="invoices-filters-toggle">
+                {filtersOpen ? 'Скрыть фильтры' : 'Показать фильтры'}
+              </Button>
+            ) : null}
+            <Tooltip content={hasActiveFilters ? 'Сбросить все фильтры' : 'Все фильтры уже сброшены'}>
+              <span tabIndex={hasActiveFilters ? undefined : 0}>
+                <Button view="flat" size="s" onClick={resetAll} disabled={!hasActiveFilters} qa="invoices-reset-filters">
+                  Сбросить все
+                </Button>
+              </span>
+            </Tooltip>
+          </div>
         </div>
 
-        <div className={styles.kindField}>
-          <Select
-            label="Направление"
-            width="max"
-            value={[kind ?? 'all']}
-            options={[
-              { value: 'all', content: 'Все' },
-              { value: 'receivable', content: 'Дебиторка' },
-              { value: 'payable', content: 'Кредиторка' },
-            ]}
-            onUpdate={(value) => {
-              const next = value[0] ?? 'all';
-              setKind(next === 'all' ? null : (next as InvoiceKind));
-            }}
-            qa="invoice-kind-select"
-          />
-        </div>
+        {chips.length > 0 ? (
+          <div className={styles.chips} data-qa="invoices-chips">
+            {chips.map((chip) => (
+              <Button
+                key={chip.key}
+                view="flat"
+                size="s"
+                className={styles.chip}
+                onClick={() => {
+                  if (chip.key === 'q') setSearchInput('');
+                  update({ ...chip.patch, page: 1 });
+                }}
+                aria-label={`Убрать фильтр: ${chip.label}`}
+                qa={`invoices-chip-${chip.key}`}
+              >
+                <span>{chip.label}</span>
+                <Icon data={Xmark} size={12} aria-hidden />
+              </Button>
+            ))}
+          </div>
+        ) : null}
 
-        <div className={styles.statusField}>
-          <Select
-            label="Статус"
-            width="max"
-            value={[status ?? 'all']}
-            options={[
-              { value: 'all', content: 'Все статусы' },
-              { value: 'draft', content: 'Черновик' },
-              { value: 'sent', content: 'Отправлен' },
-              { value: 'partially_paid', content: 'Частично оплачен' },
-              { value: 'paid', content: 'Оплачен' },
-              { value: 'overdue', content: 'Просрочен' },
-              { value: 'cancelled', content: 'Отменён' },
-            ]}
-            onUpdate={(value) => {
-              const next = value[0] ?? 'all';
-              setStatus(next === 'all' ? null : (next as InvoiceStatus));
-            }}
-            qa="invoice-status-select"
-          />
+        <div className={isMobile && !filtersOpen ? `${styles.filtersGrid} ${styles.filtersGridHidden}` : styles.filtersGrid}>
+          <div className={styles.filterField}>
+            <span className={styles.filterLabel}>Поиск</span>
+            <TextInput
+              placeholder="Номер, контрагент или описание"
+              value={searchInput}
+              onUpdate={setSearchInput}
+              hasClear
+              qa="invoice-search"
+            />
+          </div>
+          <div className={styles.filterField}>
+            <span className={styles.filterLabel}>Направление</span>
+            <Select
+              width="max"
+              value={[state.kind || 'all']}
+              options={POLICY_OPTIONS}
+              onUpdate={(values) => {
+                const next = values[0] ?? 'all';
+                updateState({ kind: next === 'all' ? '' : (next as InvoiceKind) });
+              }}
+              qa="invoice-kind-select"
+            />
+          </div>
+          <div className={styles.filterField}>
+            <span className={styles.filterLabel}>Статус</span>
+            <Select
+              width="max"
+              value={[state.status || 'all']}
+              options={STATUS_OPTIONS}
+              onUpdate={(values) => {
+                const next = values[0] ?? 'all';
+                updateState({ status: next === 'all' ? '' : (next as InvoiceStatus) });
+              }}
+              qa="invoice-status-select"
+            />
+          </div>
+          <div className={styles.filterField}>
+            <span className={styles.filterLabel}>Контрагент</span>
+            <Select
+              width="max"
+              filterable
+              value={[state.counterpartyId === null ? '' : String(state.counterpartyId)]}
+              options={counterpartyOptions}
+              onUpdate={(values) => {
+                const next = values[0] ?? '';
+                updateState({ counterpartyId: next === '' ? null : Number(next) });
+              }}
+              qa="invoice-counterparty-select"
+            />
+          </div>
+          <div className={styles.filterField}>
+            <span className={styles.filterLabel}>Период</span>
+            <div className={styles.presetGroup} data-qa="invoice-period-presets">
+              {(['month', 'quarter', 'year'] as const).map((preset) => (
+                <Button
+                  key={preset}
+                  view="flat"
+                  size="s"
+                  className={periodPreset === preset ? `${styles.presetButton} ${styles.presetActive}` : styles.presetButton}
+                  onClick={() => updateState(invoicePresetRange(preset))}
+                  qa={`invoice-preset-${preset}`}
+                >
+                  {preset === 'month' ? 'Месяц' : preset === 'quarter' ? 'Квартал' : 'Год'}
+                </Button>
+              ))}
+            </div>
+            <RangeDatePicker
+              value={rangePickerValue}
+              onUpdate={handleRangeUpdate}
+              format={UI_DATE_FORMAT}
+              aria-label="Период"
+            />
+          </div>
         </div>
+      </Card>
 
-        <Button
-          className={styles.createButton}
-          view="action"
-          onClick={() => setCreateOpen(true)}
-          qa="invoice-create-button"
-        >
-          <Plus width={16} height={16} aria-hidden />
-          Новый счёт
-        </Button>
-      </div>
+      {selectedIds.size > 0 ? (
+        <Card view="raised" className={styles.bulkBar} qa="invoices-bulk-bar">
+          <Text variant="body-2">Выбрано: {selectedIds.size}</Text>
+          <div className={styles.bulkActions}>
+            {canBulkStatus ? (
+              <DropdownMenu
+                aria-label="Изменить статус выбранных счетов"
+                items={[
+                  { action: () => handleBulkStatus('sent'), text: 'Отправить' },
+                  { action: () => handleBulkStatus('cancelled'), text: 'Отменить' },
+                ]}
+                switcher={
+                  <Button view="outlined" size="s" qa="invoices-bulk-status">
+                    Изменить статус
+                  </Button>
+                }
+              />
+            ) : null}
+            {canExport ? (
+              <Button view="outlined" size="s" onClick={() => void handleExport(Array.from(selectedIds))} qa="invoices-bulk-export">
+                Экспорт выбранных
+              </Button>
+            ) : null}
+            {canBulkDelete ? (
+              <Button view="outlined-danger" size="s" onClick={() => setBulkDeleteOpen(true)} qa="invoices-bulk-delete">
+                <Button.Icon><Icon data={TrashBin} size={16} aria-hidden /></Button.Icon>
+                Удалить
+              </Button>
+            ) : null}
+          </div>
+        </Card>
+      ) : null}
 
       <ContentCard className={styles.tableCard} ariaLabel="Список счетов">
         {content}
+        {showPagination && pageData ? (
+          <div className={styles.paginationFooter} data-qa="invoices-pagination">
+            <span className={styles.paginationRange}>
+              Показано {start}–{end} из {pageData.total}
+            </span>
+            <Pagination
+              page={pageData.page}
+              pageSize={pageData.perPage}
+              total={pageData.total}
+              pageSizeOptions={[20, 50, 100, 200]}
+              onUpdate={(page, perPage) => update({ page, perPage })}
+              size="m"
+            />
+          </div>
+        ) : null}
       </ContentCard>
 
       <InvoiceFormModal open={createOpen} invoice={null} onClose={() => setCreateOpen(false)} />
@@ -460,7 +991,6 @@ export function InvoicesPage() {
         onConfirm={handleDelete}
         onClose={() => setDeleting(null)}
       />
-
       <ConfirmDialog
         open={sending !== null}
         title="Отправить счёт?"
@@ -470,7 +1000,6 @@ export function InvoicesPage() {
         onConfirm={handleSend}
         onClose={() => setSending(null)}
       />
-
       <ConfirmDialog
         open={cancelling !== null}
         title="Отменить счёт?"
@@ -480,6 +1009,17 @@ export function InvoicesPage() {
         loading={cancelMutation.isPending}
         onConfirm={handleCancel}
         onClose={() => setCancelling(null)}
+      />
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        title="Удалить выбранные счета?"
+        message={<>Будет удалено счетов: {selectedIds.size}. Счета с платежами будут пропущены.</>}
+        confirmLabel="Удалить"
+        danger
+        loading={bulkDeleteMutation.isPending}
+        onConfirm={handleBulkDelete}
+        onClose={() => setBulkDeleteOpen(false)}
+        qa="invoices-bulk-delete-confirm"
       />
     </div>
   );

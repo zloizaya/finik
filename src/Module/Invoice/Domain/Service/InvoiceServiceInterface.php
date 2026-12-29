@@ -67,6 +67,11 @@ interface InvoiceServiceInterface
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
+        ?string $q = null,
+        array $counterpartyIds = [],
+        array $contactIds = [],
+        ?string $sort = null,
+        ?string $order = null,
     ): PaginatedResult;
 
     /**
@@ -149,4 +154,12 @@ interface InvoiceServiceInterface
 
     /** Восстановление мягко удалённого счёта. */
     public function restore(int $id): void;
+
+    /** @param list<int> $ids
+     *  @return array{applied:int,skipped:int,errors:list<array{id:int,message:string}>} */
+    public function bulkStatus(array $ids, string $targetStatus): array;
+
+    /** @param list<int> $ids
+     *  @return array{deleted:int,skipped:int,errors:list<array{id:int,message:string}>} */
+    public function bulkDelete(array $ids): array;
 }

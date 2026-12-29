@@ -1,26 +1,99 @@
-/*
- * Finik — система управленческого финансового учёта
- * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as published
- * by the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
-
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--g-spacing-4);
   min-width: 0;
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.filtersCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.filtersHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.filtersTitleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.filtersHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.chip {
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-generic-ultralight);
+  padding-inline: var(--g-spacing-2);
+  gap: var(--g-spacing-1);
+}
+
+.filtersGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) repeat(3, minmax(160px, 1fr)) minmax(260px, 1.4fr);
+  align-items: start;
+  gap: var(--g-spacing-3);
+}
+
+.filtersGridHidden {
+  display: none;
+}
+
+.filterField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.filterLabel {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.presetGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+}
+
+.presetButton {
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-s);
+  min-height: 28px;
+}
+
+.presetActive {
+  border-color: var(--g-color-line-brand);
+  background: var(--g-color-base-selection);
+  font-weight: 600;
 }
 
 .tableCard {
@@ -32,66 +105,34 @@
 .tableScroll {
   overflow-x: auto;
   overflow-y: hidden;
+  min-width: 0;
 }
 
 .table {
   width: 100%;
+  min-width: 1180px;
 }
 
-.table table th {
+.table table th,
 .table table td {
-  padding: 12px 16px;
+  padding: var(--g-spacing-3) var(--g-spacing-3);
   border-block-end: 1px solid var(--g-color-line-generic);
-}
-
-.table table th:first-child {
-.table table td:first-child {
-  padding-inline-start: 16px;
-}
-
-.table table th:last-child {
-.table table td:last-child {
-  padding-inline-end: 16px;
+  vertical-align: middle;
 }
 
 .table table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--g-color-base-background);
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
+  font: var(--g-text-caption-1-font);
   font-weight: 500;
-  line-height: var(--g-text-caption-1-line-height);
+  white-space: nowrap;
 }
 
-.table table tbody tr:hover {
-  background: var(--g-color-base-generic-hover);
-}
-
-.tableFooter {
-  padding: 0 var(--g-spacing-4) var(--g-spacing-4);
-}
-
-.toolbar {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--g-spacing-3);
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.searchField {
-  flex: 0 1 280px;
-  min-width: 220px;
-}
-
-.kindField {
-  width: 190px;
-}
-
-.statusField {
-  width: 220px;
-}
-
-.createButton {
-  margin-inline-start: auto;
+.table table tbody tr:hover td {
+  background: var(--g-color-base-generic-ultralight);
 }
 
 .cellStack {
@@ -99,12 +140,22 @@
   flex-direction: column;
   gap: var(--g-spacing-1);
   min-width: 0;
+  max-width: 30ch;
 }
 
 .cellMeta {
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-2-font-size);
-  line-height: var(--g-text-caption-2-line-height);
+  font: var(--g-text-caption-2-font);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.numberCell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
 }
 
 .number {
@@ -116,38 +167,157 @@
   white-space: nowrap;
 }
 
+.counterpartyPrimary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-@media (max-width: 1023px) {
-  .hideMedium {
-    display: none;
-  }
+.dueCell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  align-items: flex-end;
+  white-space: nowrap;
+  font-size: 13px;
+}
 
-  .toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-    align-items: end;
-  }
+.dueOutstanding {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
 
-  .searchField {
-    grid-column: 1 / -1;
-    width: 100%;
-    min-width: 0;
-  }
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--g-spacing-1);
+  flex-wrap: wrap;
+}
 
-  .createButton {
-    margin-inline-start: 0;
-    justify-self: end;
+.bulkBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  min-width: 0;
+}
+
+.bulkActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.paginationFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.paginationRange {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-body-2-font);
+}
+
+.mobileCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+}
+
+.mobileCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.mobileCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+}
+
+.mobileBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+}
+
+.mobileRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  font: var(--g-text-body-2-font);
+  min-width: 0;
+}
+
+.mobileRow > span:first-child {
+  color: var(--g-color-text-secondary);
+  flex: 0 0 auto;
+}
+
+.mobileRow > span:last-child {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.mobileActions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--g-spacing-3);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+@media (max-width: 1180px) {
+  .filtersGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 767px) {
-  .kindField,
-  .statusField {
-    width: 100%;
-    min-width: 0;
+  .filtersCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .filtersGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .tableCard {
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .paginationFooter {
+    padding: var(--g-spacing-3) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    transition: none;
+    animation: none;
   }
 }

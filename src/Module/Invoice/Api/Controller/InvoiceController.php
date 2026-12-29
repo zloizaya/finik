@@ -29,6 +29,7 @@ use App\Module\Bank\Application\Service\BankProviderRegistry;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Contact\Domain\Exception\ContactNotFoundException;
@@ -96,6 +97,7 @@ final readonly class InvoiceController
         private PdfGeneratorInterface $pdfGenerator,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
         private \App\Module\Wallet\Domain\Repository\WalletRepositoryInterface $walletRepository,
+        private DocumentNumberingServiceInterface $numbering,
     ) {
     }
 
@@ -181,6 +183,9 @@ final readonly class InvoiceController
             new OA\Parameter(name: 'overdue', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Пометить просроченные счета (детекция); сам список не фильтруется'),
             new OA\Parameter(name: 'from', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
             new OA\Parameter(name: 'to', in: 'query', required: false, schema: new OA\Schema(type: 'string', format: 'date')),
+            new OA\Parameter(name: 'q', in: 'query', required: false, schema: new OA\Schema(type: 'string', maxLength: 255), description: 'Поиск по номеру, контрагенту, контакту, описанию'),
+            new OA\Parameter(name: 'sort', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['number', 'issuedAt', 'amount', 'dueAt', 'status', 'id'])),
+            new OA\Parameter(name: 'order', in: 'query', required: false, schema: new OA\Schema(type: 'string', enum: ['asc', 'desc'])),
             new OA\Parameter(name: 'includeDeleted', in: 'query', required: false, schema: new OA\Schema(type: 'boolean'), description: 'Включить мягко удалённые'),
             new OA\Parameter(name: 'page', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, default: 1), description: 'Номер страницы (с 1)'),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200, default: 50), description: 'Размер страницы (1..200)'),
@@ -205,6 +210,9 @@ final readonly class InvoiceController
             'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
             'includeDeleted' => [new In(['true', 'false', '1', '0'], skipOnEmpty: true)],
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'q' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'sort' => [new In(['number', 'issuedAt', 'amount', 'dueAt', 'status', 'id'], skipOnEmpty: true)],
+            'order' => [new In(['asc', 'desc'], skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -219,6 +227,20 @@ final readonly class InvoiceController
 
         $isTruthy = static fn (string $key): bool => ($query[$key] ?? '') === 'true' || ($query[$key] ?? '') === '1';
 
+        $q = isset($query['q']) ? trim((string) $query['q']) : '';
+        $counterpartyIds = [];
+        $contactIds = [];
+        if ($q !== '') {
+            $cp = $this->counterpartyRepository->searchPage(new PaginationParams(1, PaginationParams::MAX_PER_PAGE), $q);
+            foreach ($cp->getItems() as $item) {
+                if ($item->getId() !== null) $counterpartyIds[] = $item->getId();
+            }
+            $ct = $this->contactRepository->searchPage(new PaginationParams(1, PaginationParams::MAX_PER_PAGE), $q);
+            foreach ($ct->getItems() as $item) {
+                if ($item->getId() !== null) $contactIds[] = $item->getId();
+            }
+        }
+
         $invoices = $this->service->findPage(
             PaginationParams::fromQuery($query),
             isset($query['kind']) ? (string) $query['kind'] : null,
@@ -232,6 +254,11 @@ final readonly class InvoiceController
             LegalEntityScope::effectiveList($request),
             $this->allowedProjectIds($request),
             isset($query['departmentId']) ? (int) $query['departmentId'] : null,
+            $q === '' ? null : $q,
+            $counterpartyIds,
+            $contactIds,
+            isset($query['sort']) ? (string) $query['sort'] : null,
+            isset($query['order']) ? (string) $query['order'] : null,
         );
 
         return $this->responseFactory->paginated(
@@ -287,8 +314,17 @@ final readonly class InvoiceController
             /** @var array<string, mixed> $data */
             $data = is_array($body) ? $body : [];
 
+            $number = trim((string) ($data['number'] ?? ''));
+            $customNumbering = $this->numbering->isEnabled('invoice');
+            if ($number === '' && !$customNumbering) {
+                return $this->responseFactory->fail(
+                    'Поле number обязательно, если автонумерация не включена.',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+
             $check = $this->validator->validate($data, [
-                'number' => [new Required(), new StringValue(), new Length(max: 64)],
+                'number' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
                 'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'contactId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
@@ -353,11 +389,16 @@ final readonly class InvoiceController
                 $dueAt = new \DateTimeImmutable((string) $data['dueAt']);
             }
 
+            $issuedAt = new \DateTimeImmutable((string) $data['issuedAt']);
+            if ($number === '') {
+                $number = $this->numbering->generate('invoice', $issuedAt);
+            }
+
             $invoice = $this->service->create(
-                (string) $data['number'],
+                $number,
                 $counterpartyId,
                 (string) $data['kind'],
-                new \DateTimeImmutable((string) $data['issuedAt']),
+                $issuedAt,
                 (int) $data['amount'],
                 $dueAt,
                 $contractId,
@@ -382,7 +423,147 @@ final readonly class InvoiceController
          }
      }
 
-     #[OA\Get(
+     #[OA\Get(path: '/invoices/export', summary: 'Экспорт счетов в CSV', tags: ['Invoice'], responses: [new OA\Response(response: 200, description: 'CSV')])]
+    public function export(ServerRequestInterface $request): ResponseInterface
+    {
+        $query = $request->getQueryParams();
+        $result = $this->validator->validate($query, [
+            'kind' => [new In(self::KIND_LIST, skipOnEmpty: true)],
+            'status' => [new In(self::STATUS_LIST, skipOnEmpty: true)],
+            'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'to' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
+            'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'q' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'sort' => [new In(['number', 'issuedAt', 'amount', 'dueAt', 'status', 'id'], skipOnEmpty: true)],
+            'order' => [new In(['asc', 'desc'], skipOnEmpty: true)],
+        ]);
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+        $from = isset($query['from']) ? new DateTimeImmutable((string) $query['from']) : null;
+        $to = isset($query['to']) ? new DateTimeImmutable((string) $query['to']) : null;
+        if ($from !== null && $to !== null && $from > $to) {
+            return $this->responseFactory->fail('Invalid period.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        $q = isset($query['q']) ? trim((string) $query['q']) : '';
+        $counterpartyIds = [];
+        $contactIds = [];
+        if ($q !== '') {
+            foreach ($this->counterpartyRepository->searchPage(new PaginationParams(1, PaginationParams::MAX_PER_PAGE), $q)->getItems() as $item) {
+                if ($item->getId() !== null) $counterpartyIds[] = $item->getId();
+            }
+            foreach ($this->contactRepository->searchPage(new PaginationParams(1, PaginationParams::MAX_PER_PAGE), $q)->getItems() as $item) {
+                if ($item->getId() !== null) $contactIds[] = $item->getId();
+            }
+        }
+        $allowedProjects = $this->allowedProjectIds($request);
+        $legalEntities = LegalEntityScope::effectiveList($request);
+        $presenter = $this->presenter();
+        $invoices = [];
+        $idsRaw = isset($query['ids']) ? trim((string) $query['ids']) : '';
+        if ($idsRaw !== '') {
+            foreach (array_filter(array_map('intval', explode(',', $idsRaw))) as $id) {
+                $invoice = $this->service->findById($id);
+                if ($invoice !== null && $this->ensureProjectAllowed($allowedProjects, $invoice->getProjectId())) {
+                    $invoices[] = $invoice;
+                }
+            }
+        } else {
+            $page = 1;
+            do {
+                $paged = $this->service->findPage(
+                    new PaginationParams($page, PaginationParams::MAX_PER_PAGE),
+                    isset($query['kind']) ? (string) $query['kind'] : null,
+                    isset($query['status']) ? (string) $query['status'] : null,
+                    isset($query['counterpartyId']) ? (int) $query['counterpartyId'] : null,
+                    isset($query['contractId']) ? (int) $query['contractId'] : null,
+                    false,
+                    $from,
+                    $to,
+                    false,
+                    $legalEntities,
+                    $allowedProjects,
+                    isset($query['departmentId']) ? (int) $query['departmentId'] : null,
+                    $q === '' ? null : $q,
+                    $counterpartyIds,
+                    $contactIds,
+                    isset($query['sort']) ? (string) $query['sort'] : null,
+                    isset($query['order']) ? (string) $query['order'] : null,
+                );
+                foreach ($paged->getItems() as $item) $invoices[] = $item;
+                $hasMore = $page < $paged->getPages();
+                $page++;
+            } while ($hasMore);
+        }
+        $escape = static fn (string|int|null $value): string => '"' . str_replace('"', '""', (string) $value) . '"';
+        $lines = [['Номер', 'Дата', 'Направление', 'Контрагент', 'Сумма', 'Статус', 'Срок оплаты', 'Остаток', 'Валюта']];
+        foreach ($invoices as $invoice) {
+            $row = $presenter->present($invoice);
+            $lines[] = [
+                (string) $row['number'],
+                (string) $row['issuedAt'],
+                $row['kind'] === 'receivable' ? 'Дебиторка' : 'Кредиторка',
+                (string) ($row['counterpartyName'] ?? $row['contactName'] ?? ''),
+                number_format(((int) $row['amount']) / 100, 2, '.', ''),
+                (string) $row['status'],
+                (string) ($row['dueAt'] ?? ''),
+                number_format(((int) $row['outstanding']) / 100, 2, '.', ''),
+                (string) $row['currency'],
+            ];
+        }
+        $csv = "\xEF\xBB\xBF" . implode("\r\n", array_map(static fn (array $line): string => implode(';', array_map($escape, $line)), $lines));
+        $response = $this->psrResponseFactory->createResponse(Status::OK)
+            ->withHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->withHeader('Content-Disposition', 'attachment; filename="invoices-' . date('Ymd-His') . '.csv"');
+        $response->getBody()->write($csv);
+
+        return $response;
+    }
+
+    #[OA\Post(path: '/invoices/bulk-status', summary: 'Массово изменить статус счетов', tags: ['Invoice'], responses: [new OA\Response(response: 200, description: 'Результат')])]
+    public function bulkStatus(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
+        $data = is_array($body) ? $body : [];
+        $ids = $this->parseIds($data['ids'] ?? null);
+        $status = $data['status'] ?? null;
+        if ($ids === null || !is_string($status) || !in_array($status, ['sent', 'cancelled'], true)) {
+            return $this->responseFactory->fail('Поля ids и status обязательны.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        return $this->responseFactory->success($this->service->bulkStatus($ids, $status));
+    }
+
+    #[OA\Post(path: '/invoices/bulk-delete', summary: 'Массово удалить счета', tags: ['Invoice'], responses: [new OA\Response(response: 200, description: 'Результат')])]
+    public function bulkDelete(ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        /** @var array<string, mixed> $data */
+        $data = is_array($body) ? $body : [];
+        $ids = $this->parseIds($data['ids'] ?? null);
+        if ($ids === null) {
+            return $this->responseFactory->fail('Поле ids обязательно.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        return $this->responseFactory->success($this->service->bulkDelete($ids));
+    }
+
+    /** @return list<int>|null */
+    private function parseIds(mixed $raw): ?array
+    {
+        if (!is_array($raw) || $raw === []) return null;
+        $ids = [];
+        foreach ($raw as $value) {
+            if (!is_int($value) && !(is_string($value) && ctype_digit($value))) return null;
+            $id = (int) $value;
+            if ($id < 1) return null;
+            $ids[] = $id;
+        }
+        return count($ids) > 200 ? null : array_values(array_unique($ids));
+    }
+
+    #[OA\Get(
          path: '/invoices/{id}',
         summary: 'Детали счёта',
         tags: ['Invoice'],
