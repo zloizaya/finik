@@ -24,6 +24,7 @@ namespace App\Module\Invoice\Domain\Entity;
 
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
 use App\Module\Invoice\Domain\Enum\InvoiceStatus;
+use App\Module\Invoice\Domain\ValueObject\InvoiceTotals;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
 use Cycle\ORM\Entity\Behavior\CreatedAt;
@@ -47,9 +48,29 @@ class Invoice
     #[Column(type: 'date', nullable: true)]
     private ?DateTimeImmutable $dueAt = null;
 
-    /** Сумма счёта в копейках. */
+    /** Итоговая сумма счёта к оплате в копейках (после скидок). */
     #[Column(type: 'bigInteger')]
     private int $amount;
+
+    /** Сумма до скидок: база позиций либо ручная сумма до скидки по счёту. */
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $subtotal = 0;
+
+    /** Скидка по счёту, процент 0..100. */
+    #[Column(type: 'integer', defaultValue: 0)]
+    private int $discountPercent = 0;
+
+    /** Сумма скидок строк, копейки. */
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $lineDiscountAmount = 0;
+
+    /** Сумма скидки по счёту, копейки. */
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $invoiceDiscountAmount = 0;
+
+    /** Сумма НДС по строкам, копейки. */
+    #[Column(type: 'bigInteger', defaultValue: 0)]
+    private int $vatAmount = 0;
 
     /** Уже оплачено (копейки, денормализованный остаток). */
     #[Column(type: 'bigInteger', defaultValue: 0)]
@@ -118,6 +139,7 @@ class Invoice
         ?int $legalEntityId = null,
         ?int $dealId = null,
         ?int $contactId = null,
+        int $discountPercent = 0,
     ) {
         if ($dealId !== null && $dealId < 1) {
             throw new \InvalidArgumentException('Invoice deal id must be positive.');
@@ -132,7 +154,13 @@ class Invoice
         $this->contactId = $contactId;
         $this->kind = $kind->value;
         $this->issuedAt = $issuedAt;
-        $this->amount = $amount;
+        $this->discountPercent = self::assertDiscountPercent($discountPercent);
+        $totals = InvoiceTotals::manual($amount, $this->discountPercent);
+        $this->subtotal = $totals->subtotal;
+        $this->lineDiscountAmount = $totals->lineDiscountAmount;
+        $this->invoiceDiscountAmount = $totals->invoiceDiscountAmount;
+        $this->amount = $totals->amount;
+        $this->vatAmount = $totals->vatAmount;
         $this->dueAt = $dueAt;
         $this->contractId = $contractId;
         $this->currency = $currency;
@@ -166,6 +194,36 @@ class Invoice
     public function getAmount(): int
     {
         return $this->amount;
+    }
+
+    public function getTotalAmount(): int
+    {
+        return $this->amount;
+    }
+
+    public function getSubtotal(): int
+    {
+        return $this->subtotal;
+    }
+
+    public function getDiscountPercent(): int
+    {
+        return $this->discountPercent;
+    }
+
+    public function getLineDiscountAmount(): int
+    {
+        return $this->lineDiscountAmount;
+    }
+
+    public function getInvoiceDiscountAmount(): int
+    {
+        return $this->invoiceDiscountAmount;
+    }
+
+    public function getVatAmount(): int
+    {
+        return $this->vatAmount;
     }
 
     public function getPaidAmount(): int
@@ -286,28 +344,58 @@ class Invoice
         ?int $contractId,
         ?string $description,
         ?int $contactId = null,
+        ?int $discountPercent = null,
     ): void {
         if ($counterpartyId === null && $contactId === null) {
             throw new \InvalidArgumentException('Invoice requires counterparty or contact.');
         }
 
+        if ($discountPercent !== null) {
+            $this->discountPercent = self::assertDiscountPercent($discountPercent);
+        }
+
         $this->issuedAt = $issuedAt;
         $this->dueAt = $dueAt;
-        $this->amount = $amount;
         $this->currency = $currency;
         $this->counterpartyId = $counterpartyId;
         $this->contactId = $contactId;
         $this->contractId = $contractId;
         $this->description = $description;
+        $this->applyCalculatedTotals(InvoiceTotals::manual($amount, $this->discountPercent));
+    }
+
+    public function changeDiscountPercent(int $discountPercent): void
+    {
+        $this->discountPercent = self::assertDiscountPercent($discountPercent);
+        $this->applyCalculatedTotals(InvoiceTotals::manual($this->subtotal, $this->discountPercent));
+    }
+
+    /**
+     * Применяет рассчитанные итоги (позиции или ручной счёт) с проверкой
+     * правила «сумма не меньше уже оплаченной».
+     */
+    public function applyCalculatedTotals(InvoiceTotals $totals): void
+    {
+        if ($totals->subtotal < 0 || $totals->lineDiscountAmount < 0
+            || $totals->invoiceDiscountAmount < 0 || $totals->vatAmount < 0
+        ) {
+            throw new \InvalidArgumentException('Суммы счёта не могут быть отрицательными.');
+        }
+
+        $this->changeAmount($totals->amount);
+        $this->subtotal = $totals->subtotal;
+        $this->lineDiscountAmount = $totals->lineDiscountAmount;
+        $this->invoiceDiscountAmount = $totals->invoiceDiscountAmount;
+        $this->vatAmount = $totals->vatAmount;
     }
 
     public function changeAmount(int $amount): void
     {
         if ($amount < 0) {
-            throw new \InvalidArgumentException('Invoice amount must not be negative.');
+            throw new \InvalidArgumentException('Сумма счёта не может быть отрицательной.');
         }
         if ($amount < $this->paidAmount) {
-            throw new \InvalidArgumentException('Invoice amount cannot be less than paid amount.');
+            throw new \InvalidArgumentException('Сумма счёта не может быть меньше оплаченной суммы.');
         }
 
         $this->amount = $amount;
@@ -316,6 +404,15 @@ class Invoice
         } elseif ($this->paidAmount > 0) {
             $this->status = InvoiceStatus::PARTIALLY_PAID->value;
         }
+    }
+
+    private static function assertDiscountPercent(int $discountPercent): int
+    {
+        if ($discountPercent < 0 || $discountPercent > 100) {
+            throw new \InvalidArgumentException('Скидка должна быть от 0 до 100%.');
+        }
+
+        return $discountPercent;
     }
 
     public function changeNumber(string $number): void

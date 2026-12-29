@@ -12,9 +12,15 @@ import type { CreateDocumentPayload, Document, DocumentCompleteness, DocumentKin
 export interface DocumentFilters {
   kind?: DocumentKind | '';
   status?: DocumentStatus | '';
+  contractId?: number | null;
   q?: string;
   page?: number;
   perPage?: number;
+}
+
+export interface DocumentsQueryOptions {
+  enabled?: boolean;
+  silentForbidden?: boolean;
 }
 
 /**
@@ -31,15 +37,24 @@ function documentsSearchParams(filters: DocumentFilters): string {
   params.set('perPage', String(filters.perPage ?? MAX_PER_PAGE));
   if (filters.kind !== undefined && filters.kind !== '') params.set('kind', filters.kind);
   if (filters.status !== undefined && filters.status !== '') params.set('status', filters.status);
+  if (filters.contractId !== undefined && filters.contractId !== null) {
+    params.set('contractId', String(filters.contractId));
+  }
   return params.toString();
 }
 
-export function useDocumentsQuery(filters: DocumentFilters = {}) {
+export function useDocumentsQuery(
+  filters: DocumentFilters = {},
+  options: DocumentsQueryOptions = {},
+) {
   return useQuery({
     queryKey: ['documents', filters],
     queryFn: () =>
-      apiRequest<PaginatedResponse<Document>>(`/documents?${documentsSearchParams(filters)}`),
+      apiRequest<PaginatedResponse<Document>>(`/documents?${documentsSearchParams(filters)}`, {
+        silentForbidden: options.silentForbidden ?? false,
+      }),
     placeholderData: (previous) => previous,
+    enabled: options.enabled ?? true,
   });
 }
 

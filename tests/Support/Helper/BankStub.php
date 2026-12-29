@@ -284,6 +284,7 @@ final class BankStub implements BankProviderInterface
             isset($raw['paymentPurpose']) ? (string) $raw['paymentPurpose'] : null,
             isset($raw['payerInn']) ? (string) $raw['payerInn'] : null,
             isset($raw['recipientInn']) ? (string) $raw['recipientInn'] : null,
+            isset($raw['currency']) ? (string) $raw['currency'] : null,
         );
     }
 

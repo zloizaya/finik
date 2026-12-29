@@ -100,7 +100,7 @@ path-репозиторий, а `extra.config-plugin` добавляет DI, м�
 | Export | Выгрузка для 1С (CSV/JSON) |
 | Counterparty | Справочник контрагентов |
 | Contract | Договоры |
-| Invoice | Счета на оплату, платежи |
+| Invoice | Счета на оплату, платежи, скидки (`InvoiceTotalsCalculator`), вкладки карточки и документы |
 | PaymentSchedule | Плановые платежи, календарь |
 | Recurring | Повторяющиеся операции |
 | Notification | Уведомления и правила |
@@ -120,7 +120,7 @@ path-репозиторий, а `extra.config-plugin` добавляет DI, м�
 | Project | Проекты и команды |
 | LegalEntity | Юрлица и группа компаний |
 | Import | Импорт CSV/XLSX/банковских выписок |
-| Bank | Подключения к банкам (Sber, Modulbank, stub) |
+| Bank | Подключения к банкам (Sber, Modulbank, stub), импорт выписок и автосопоставление платежей со счетами (`BankInvoiceMatcher`) |
 | Idempotency | Защита POST по ключу |
 | Job | Фоновая очередь на Cycle |
 | Categorization | Автокатегоризация операций |
@@ -208,6 +208,26 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
   «Датаоперации» в `sharedStrings.xml`/`sheet1.xml`; RichText разрезан на
   фрагменты — голый `str_contains('Дата операции')` НЕ находит.
 - Сумма возвращается «как в файле» (`15000.00`), копейки — в `ImportRow::parseAmount`.
+
+### Bank (синхронизация выписок и автооплата счетов)
+- `BankStatementSyncService::syncConnection()` импортирует операции провайдера
+  (Sber/Modulbank/stub) в `transactions` с `TransactionOrigin::bank(connectionId)`
+  и `bank_statement_imports` (unique `connection_id + operation_id`). После
+  коммита импорта `BankInvoiceMatcher` ищет однозначное совпадение входящей
+  операции со счетами `receivable` в статусах `sent|partially_paid|overdue`:
+  номер счёта в назначении платежа (`InvoiceNumberMatcher`, нормализация
+  регистра/ё/пробелов и границы токена), валюта, ИНН/контрагент,
+  `0 < amount <= outstanding`. При единственном кандидате вызывается
+  `InvoiceService::registerPayment` с существующей `transaction_id` и
+  `source=bank`; при неоднозначности/несовпадении/переплате — пропуск без
+  ошибки синхронизации. Повторный импорт не создаёт дублей (проверка
+  `InvoicePayment` по `transaction_id` и unique constraint); ошибки матчинга
+  логируются, но не откатывают импорт. `BankStatementSyncResult` дополнен
+  `matchedInvoices`, аудит — `invoice.bank_payment_matched`.
+- Скидки счетов считаются единым доменным `InvoiceTotalsCalculator` (см.
+  `docs/conventions.md`); результат сохраняется в позициях (`amount`,
+  `vatAmount`) и счёте (`amount`, `subtotal`, `discount*`, `vatAmount`), поэтому
+  PDF, УПД, акт, 1С-экспорт и бухгалтерские проводки используют итоговые суммы.
 
 ### Bot
 - Динамические ключи в `settings`: `bot.provider.enabled.{provider}`,

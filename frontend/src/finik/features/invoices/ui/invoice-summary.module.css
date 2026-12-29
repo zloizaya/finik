@@ -1,0 +1,87 @@
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-xl, 12px);
+  background: var(--g-color-base-background);
+  box-sizing: border-box;
+}
+
+.kpiCardOverdue {
+  border-color: var(--g-color-line-danger);
+  background: var(--g-color-base-danger-light);
+}
+
+.kpiLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.kpiValue {
+  color: var(--g-color-text-primary);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kpiPositive {
+  color: var(--g-color-text-positive);
+}
+
+.kpiDanger {
+  color: var(--g-color-text-danger);
+}
+
+.kpiHint {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.kpiProgress {
+  margin-top: auto;
+  padding-top: var(--g-spacing-1);
+}
+
+@media (max-width: 1023px) {
+  .kpiGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .kpiGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpiValue {
+    font-size: 18px;
+    line-height: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary * {
+    transition: none;
+  }
+}

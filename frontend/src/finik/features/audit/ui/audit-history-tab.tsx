@@ -13,7 +13,8 @@ import {
   type AuditLog,
 } from '../../../entities/audit';
 import { formatDateTimeRu } from '../../../shared/lib/date';
-import { EmptyState, ErrorState, SectionLoader } from '../../../shared/ui';
+import { EmptyState, ErrorState } from '../../../shared/ui';
+import { TableSkeleton } from '../../../shared/ui/data-table';
 import { useAuditHistoryQuery } from '../api/audit-api';
 import { summarizeChanges } from '../model/audit-descriptions';
 import { AuditLogModal } from './audit-detail-modal';
@@ -78,14 +79,20 @@ export function AuditHistoryTab({ entityType, entityId }: { entityType: string; 
 
   let content: React.ReactNode;
   if (historyQuery.isLoading) {
-    content = <SectionLoader />;
+    content = <TableSkeleton rows={4} columns={4} label="Загрузка истории изменений" />;
   } else if (historyQuery.isError) {
     content = (
-      <ErrorState message={historyQuery.error.message} onRetry={() => void historyQuery.refetch()} />
+      <ErrorState
+        message={`Не удалось загрузить историю: ${historyQuery.error.message}`}
+        onRetry={() => void historyQuery.refetch()}
+      />
     );
   } else if (!historyQuery.data || historyQuery.data.length === 0) {
     content = (
-      <EmptyState title="История пуста" description="Изменений этой сущности пока не было" />
+      <EmptyState
+        title="История пока пуста"
+        description="После создания и изменения счёта здесь появятся записи аудита."
+      />
     );
   } else {
     content = (

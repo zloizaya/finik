@@ -35,6 +35,7 @@ final readonly class BankStatementSyncResult
         private int $operationsImported,
         private int $operationsSkipped,
         private array $errors = [],
+        private int $matchedInvoices = 0,
     ) {
     }
 
@@ -53,6 +54,11 @@ final readonly class BankStatementSyncResult
         return $this->operationsSkipped;
     }
 
+    public function getMatchedInvoices(): int
+    {
+        return $this->matchedInvoices;
+    }
+
     /**
      * @return list<string>
      */
@@ -62,7 +68,7 @@ final readonly class BankStatementSyncResult
     }
 
     /**
-     * @return array{status: string, operationsImported: int, operationsSkipped: int, errors: list<string>}
+     * @return array{status: string, operationsImported: int, operationsSkipped: int, errors: list<string>, matchedInvoices: int}
      */
     public function toArray(): array
     {
@@ -71,6 +77,7 @@ final readonly class BankStatementSyncResult
             'operationsImported' => $this->operationsImported,
             'operationsSkipped' => $this->operationsSkipped,
             'errors' => $this->errors,
+            'matchedInvoices' => $this->matchedInvoices,
         ];
     }
 }

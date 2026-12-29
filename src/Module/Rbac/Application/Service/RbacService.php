@@ -148,10 +148,13 @@ final class RbacService implements RbacServiceInterface
                 'invoice/index',
                 'invoice/export',
                 'invoice/view',
+                'invoice-item/index',
                 'invoice/payments-list',
                 'invoice/outstanding',
                 'invoice/pdf',
                 'invoice/act-pdf',
+                'audit/history',
+                'audit/view',
                 'contract/pdf',
                 'attachment/index',
                 'attachment/view',
@@ -285,7 +288,7 @@ final class RbacService implements RbacServiceInterface
         ],
         'manager' => [
             'description' => 'Access to wallets, transactions, budgets and categories.',
-            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'department', 'fund', 'contract', 'invoice', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'employee', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'inventory', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment', 'hr', 'staff-position', 'staff-unit', 'staffing'],
+            'route_prefixes' => ['wallet', 'transaction', 'budget', 'category', 'department', 'fund', 'contract', 'invoice', 'invoice-item', 'scheduled-payment', 'recurring-rule', 'categorization-rule', 'categorization', 'attachment', 'document', 'task', 'absence', 'employee', 'document-template', 'fixed-asset', 'product', 'warehouse', 'stock', 'inventory', 'purchase-request', 'purchase-batch', 'project', 'payment-request', 'payment-submission', 'payment-export', 'approval-route', 'assistant', 'import', 'deal', 'contact', 'contact-comment', 'hr', 'staff-position', 'staff-unit', 'staffing'],
             'routes' => [
                 // Кадровый справочник видов документов: чтение открыто,
                 // изменение остаётся только у администратора.
@@ -296,6 +299,8 @@ final class RbacService implements RbacServiceInterface
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'counterparty/crm-events',
+                'audit/history',
+                'audit/view',
                 // Salebot: менеджер видит клиентов, историю и отправляет
                 // сообщения; настройки и маппинг этапов остаются у admin.
                 'salebot/client/index',

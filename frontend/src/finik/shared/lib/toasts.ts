@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { createElement } from 'react';
 import { toaster } from '@gravity-ui/uikit/toaster-singleton';
 
 /**
@@ -32,6 +33,37 @@ export function notifySuccess(title: string, content?: string): void {
     content,
     theme: 'success',
     autoHiding: AUTO_HIDING_MS,
+  });
+}
+
+/** Успешный тост со ссылкой на сформированный файл/документ. */
+export function notifySuccessLink(
+  title: string,
+  content: string | undefined,
+  link: { label: string; href: string },
+): void {
+  const children = [];
+  if (content) {
+    children.push(createElement('div', { key: 'text' }, content));
+  }
+  children.push(
+    createElement(
+      'a',
+      {
+        key: 'link',
+        href: link.href,
+        style: { color: 'inherit', textDecoration: 'underline' },
+      },
+      link.label,
+    ),
+  );
+  toaster.add({
+    name: `success-link-${Date.now()}-${Math.random()}`,
+    title,
+    content: createElement('div', null, ...children),
+    theme: 'success',
+    autoHiding: AUTO_HIDING_MS + 4000,
+    isClosable: true,
   });
 }
 

@@ -118,6 +118,9 @@ final readonly class InvoiceFromDealController
                 legalEntityId: $deal->getLegalEntityId(),
                 dealId: $dealId,
                 contactId: $deal->getContactId(),
+                discountPercent: isset($data['discountPercent']) && $data['discountPercent'] !== ''
+                    ? (int) $data['discountPercent']
+                    : 0,
             );
 
             if ($items !== []) {

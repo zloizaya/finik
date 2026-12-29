@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
@@ -62,6 +62,21 @@ const EMPTY_VALUES: PaymentFormValues = {
   date: today(),
 };
 
+function paymentErrorMessage(error: unknown, invoice: Invoice): string {
+  if (error instanceof ApiError) {
+    const message = error.message.toLowerCase();
+    if (message.includes('exceeds') || message.includes('outstanding') || message.includes('остат')) {
+      return `Сумма превышает остаток к оплате (${formatKopecks(invoice.outstanding, invoice.currency)}).`;
+    }
+    if (error.status === 409) {
+      return 'Счёт уже оплачен или отменён — платёж не может быть зарегистрирован.';
+    }
+    return error.message;
+  }
+  if (error instanceof Error) return error.message;
+  return 'Не удалось зарегистрировать платёж.';
+}
+
 export function InvoicePaymentModal({
   open,
   invoice,
@@ -74,6 +89,7 @@ export function InvoicePaymentModal({
   const registerMutation = useRegisterPaymentMutation();
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
   const wallets = walletsQuery.data?.items ?? [];
+  const [serverError, setServerError] = useState<string | null>(null);
 
   const form = useForm<PaymentFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -83,13 +99,30 @@ export function InvoicePaymentModal({
   useEffect(() => {
     if (open) {
       form.reset({ ...EMPTY_VALUES, date: today() });
+      setServerError(null);
     }
   }, [open, form]);
 
   const submit = form.handleSubmit(async (values) => {
     if (!invoice) return;
+    setServerError(null);
     const amount = parseRublesInput(values.amount);
     if (amount === null) return;
+    if (amount <= 0) {
+      form.setError('amount', { type: 'manual', message: 'Сумма должна быть больше нуля' });
+      return;
+    }
+    if (invoice.outstanding <= 0) {
+      form.setError('amount', { type: 'manual', message: 'Счёт полностью оплачен' });
+      return;
+    }
+    if (amount > invoice.outstanding) {
+      form.setError('amount', {
+        type: 'manual',
+        message: `Сумма превышает остаток к оплате (${formatKopecks(invoice.outstanding, invoice.currency)})`,
+      });
+      return;
+    }
     try {
       await registerMutation.mutateAsync({
         id: invoice.id,
@@ -102,11 +135,15 @@ export function InvoicePaymentModal({
       notifySuccess('Платёж зарегистрирован', `Счёт ${invoice.number}`);
       onClose();
     } catch (error) {
-      if (error instanceof ApiError && error.isValidationError) {
-        applyServerErrors(error, form.setError);
+      const message = paymentErrorMessage(error, invoice);
+      setServerError(message);
+      if (error instanceof ApiError && error.status === 422) {
+        if (Object.keys(error.errorData).length > 0) {
+          applyServerErrors(error, form.setError);
+        }
         return;
       }
-      notifyError('Не удалось зарегистрировать платёж', error instanceof Error ? error.message : undefined);
+      notifyError('Не удалось зарегистрировать платёж', message);
     }
   });
 
@@ -122,15 +159,29 @@ export function InvoicePaymentModal({
             <Text variant="caption-1" color="secondary">
               Остаток к оплате
             </Text>
-            <Text variant="subheader-2">{formatKopecks(invoice.outstanding)}</Text>
+            <Text variant="subheader-2">
+              {formatKopecks(invoice.outstanding, invoice.currency)}
+            </Text>
+            <Text variant="caption-2" color="secondary">
+              Максимальная сумма платежа — остаток по счёту
+            </Text>
+          </div>
+        ) : null}
+        {serverError ? (
+          <div className={styles.errorBanner} role="alert" data-qa="invoice-payment-error">
+            {serverError}
           </div>
         ) : null}
         <form onSubmit={submit} noValidate aria-label="Форма платежа по счёту">
           <div className={styles.grid}>
             <MoneyInput
-              label="Сумма, ₽"
+              label="Сумма"
+              currency={invoice?.currency ?? 'RUB'}
               value={form.watch('amount')}
-              onUpdate={(value) => form.setValue('amount', value, { shouldValidate: true })}
+              onUpdate={(value) => {
+                setServerError(null);
+                form.setValue('amount', value, { shouldValidate: true });
+              }}
               validationState={form.formState.errors.amount ? 'invalid' : undefined}
               errorMessage={form.formState.errors.amount?.message}
               qa="invoice-payment-amount-input"
@@ -170,7 +221,7 @@ export function InvoicePaymentModal({
       <Dialog.Footer
         onClickButtonCancel={onClose}
         onClickButtonApply={() => void submit()}
-        loading={form.formState.isSubmitting}
+        loading={form.formState.isSubmitting || registerMutation.isPending}
         textButtonCancel="Отмена"
         textButtonApply="Зарегистрировать"
         propsButtonApply={{ view: 'action' }}
