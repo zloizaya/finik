@@ -164,6 +164,9 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   stock: 'stock',
   'stock/receipts': 'stock-receipts',
   'stock/receipts/new': 'stock-receipt-new',
+  // legacy links produced by navigate('stock-receipts') before ROUTE_PATH mapping
+  'stock-receipts': 'stock-receipts',
+  'stock-receipts/new': 'stock-receipt-new',
   'purchase-requests': 'purchase-requests',
   'purchase-requests/new': 'purchase-request-new',
   procurement: 'procurement',
@@ -360,7 +363,7 @@ export function isAutomationRuleNewPath(path: string): boolean {
 
 /** Parses stock receipt id (`#/stock/receipts/123`). */
 export function stockReceiptIdFromPath(path: string): number | null {
-  const match = /^stock\/receipts\/(\d+)$/.exec(path);
+  const match = /^(?:stock\/receipts|stock-receipts)\/(\d+)$/.exec(path);
   if (!match) return null;
   const id = Number(match[1]);
   return Number.isInteger(id) && id > 0 ? id : null;
@@ -368,7 +371,7 @@ export function stockReceiptIdFromPath(path: string): number | null {
 
 /** True for the new stock receipt route (`#/stock/receipts/new`). */
 export function isStockReceiptNewPath(path: string): boolean {
-  return path === 'stock/receipts/new';
+  return path === 'stock/receipts/new' || path === 'stock-receipts/new';
 }
 
 /** Current stock receipt id. */
@@ -431,6 +434,8 @@ const ROUTE_PATH: Partial<Record<RouteName, string>> = {
   'crm-automation': 'crm/automation',
   'crm-automation-new': 'crm/automation/rules/new',
   'employee-calendar': 'employees/calendar',
+  'stock-receipts': 'stock/receipts',
+  'stock-receipt-new': 'stock/receipts/new',
 };
 
 function routePath(route: RouteName): string {
