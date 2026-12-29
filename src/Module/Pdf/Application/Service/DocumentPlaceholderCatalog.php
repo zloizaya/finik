@@ -65,6 +65,7 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             DocumentType::UPD, DocumentType::TORG12, DocumentType::TTN, DocumentType::OTHER => $this->documentDefinitions(),
             DocumentType::HR_ORDER_HIRE, DocumentType::HR_ORDER_TRANSFER, DocumentType::HR_ORDER_PROMOTION,
             DocumentType::HR_ORDER_TERMINATION, DocumentType::HR_ORDER_VACATION => $this->hrOrderDefinitions(),
+            DocumentType::PRODUCT_SKU, DocumentType::STOCK_RECEIPT => [],
         };
 
         if ($documentType === DocumentType::DIVIDEND_DECISION) {

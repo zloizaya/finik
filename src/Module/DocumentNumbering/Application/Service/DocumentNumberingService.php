@@ -62,7 +62,7 @@ final readonly class DocumentNumberingService implements DocumentNumberingServic
         $type = $this->type($documentType);
         $normalized = DocumentNumberingTemplate::normalize($data);
         DocumentNumberingTemplate::validate($normalized);
-        $enabled = $data['enabled'] ?? false;
+        $enabled = $data['enabled'] ?? $type->numberingEnabledByDefault();
         if (!is_bool($enabled)) {
             $enabled = (bool) is_int($enabled) ? $enabled !== 0 : filter_var($enabled, FILTER_VALIDATE_BOOLEAN);
         }
@@ -135,17 +135,24 @@ final readonly class DocumentNumberingService implements DocumentNumberingServic
         }
         $setting = $this->settings->findByType($type->value);
 
-        return $setting?->isEnabled() ?? false;
+        return $setting?->isEnabled() ?? $type->numberingEnabledByDefault();
     }
 
     public function generate(string $documentType, DateTimeImmutable $date): string
     {
         $type = $this->type($documentType);
         $setting = $this->settings->findByType($type->value);
-        if ($setting === null || !$setting->isEnabled()) {
-            throw DocumentNumberingException::notEnabled($type->value);
+        if ($setting === null) {
+            if (!$type->numberingEnabledByDefault()) {
+                throw DocumentNumberingException::notEnabled($type->value);
+            }
+            $config = DocumentNumberingTemplate::defaults($type->value);
+        } else {
+            if (!$setting->isEnabled()) {
+                throw DocumentNumberingException::notEnabled($type->value);
+            }
+            $config = $this->snapshot($setting);
         }
-        $config = $this->snapshot($setting);
         $period = DocumentNumberingResetPeriod::from($config['resetPeriod']);
         $periodKey = $period->periodKey($date);
 
@@ -164,6 +171,23 @@ final readonly class DocumentNumberingService implements DocumentNumberingServic
         });
 
         return DocumentNumberingTemplate::render($config, $number, $date);
+    }
+
+    public function preview(string $documentType, DateTimeImmutable $date, int $offset = 0): string
+    {
+        $type = $this->type($documentType);
+        $setting = $this->settings->findByType($type->value);
+        $config = $setting === null
+            ? DocumentNumberingTemplate::defaults($type->value)
+            : $this->snapshot($setting);
+        $period = DocumentNumberingResetPeriod::tryFrom($config['resetPeriod'])
+            ?? DocumentNumberingResetPeriod::YEARLY;
+        $counter = $this->counters->findByTypeAndPeriod($type->value, $period->periodKey($date));
+        $nextNumber = $counter === null
+            ? $config['startNumber']
+            : max($counter->getLastNumber() + 1, $config['startNumber']);
+
+        return DocumentNumberingTemplate::render($config, $nextNumber + max(0, $offset), $date);
     }
 
     private function type(string $value): DocumentType
@@ -194,7 +218,7 @@ final readonly class DocumentNumberingService implements DocumentNumberingServic
     {
         $defaults = DocumentNumberingTemplate::defaults($type->value);
         $config = $setting === null ? $defaults : $this->snapshot($setting);
-        $enabled = $setting?->isEnabled() ?? false;
+        $enabled = $setting?->isEnabled() ?? $type->numberingEnabledByDefault();
         $period = DocumentNumberingResetPeriod::tryFrom($config['resetPeriod']) ?? DocumentNumberingResetPeriod::YEARLY;
         $counter = $this->counters->findByTypeAndPeriod($type->value, $period->periodKey($date));
         $nextNumber = $counter === null ? $config['startNumber'] : max($counter->getLastNumber() + 1, $config['startNumber']);

@@ -30,15 +30,23 @@ final class DocumentNumberingTemplate
             'hr-order-promotion' => 'HR-PROMO',
             'hr-order-termination' => 'HR-TERM',
             'hr-order-vacation' => 'HR-VAC',
+            'product-sku' => 'SKU',
+            'stock-receipt' => 'ПР',
             default => 'DOC',
         };
 
+        $template = $documentType === 'product-sku'
+            ? '{prefix}{separator}{number}'
+            : '{prefix}{separator}{year}{separator}{number}';
+
         return [
-            'template' => '{prefix}{separator}{year}{separator}{number}',
+            'template' => $template,
             'prefix' => $prefix,
             'padding' => 4,
             'startNumber' => 1,
-            'resetPeriod' => DocumentNumberingResetPeriod::YEARLY->value,
+            'resetPeriod' => $documentType === 'product-sku'
+                ? DocumentNumberingResetPeriod::NEVER->value
+                : DocumentNumberingResetPeriod::YEARLY->value,
             'separator' => '-',
         ];
     }

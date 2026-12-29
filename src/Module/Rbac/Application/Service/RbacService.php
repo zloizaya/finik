@@ -278,6 +278,9 @@ final class RbacService implements RbacServiceInterface
                 'inventory/movements',
                 'inventory/movement-view',
                 'inventory/turnover',
+                'stock/receipt-index',
+                'stock/receipt-view',
+                'stock/receipt-export',
             ],
         ],
         'manager' => [

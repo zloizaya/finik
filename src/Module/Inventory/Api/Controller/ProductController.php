@@ -79,22 +79,120 @@ final readonly class ProductController
         $params = PaginationParams::fromQuery($request->getQueryParams());
         $query = $request->getQueryParams();
 
+        // Булевы query-параметры приходят из URL как "1"/"0" или "true"/"false"
+        // (так их сериализует frontend). BooleanValue принимает только "1"/"0",
+        // поэтому нормализуем строковые true/false до валидации.
+        foreach (['isActive', 'inStock', 'vatEnabled', 'isWeighted', 'isSerialTrackable', 'writeOffStock'] as $booleanParam) {
+            $raw = $query[$booleanParam] ?? null;
+            if ($raw === 'true' || $raw === 'false') {
+                $query[$booleanParam] = $raw === 'true' ? '1' : '0';
+            }
+        }
+
         $result = $this->validator->validate($query, [
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
             'search' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'q' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'status' => [new StringValue(skipOnEmpty: true)],
+            'sku' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
+            'article' => [new StringValue(skipOnEmpty: true), new Length(max: 255, skipOnEmpty: true)],
+            'code' => [new StringValue(skipOnEmpty: true), new Length(max: 64, skipOnEmpty: true)],
+            'barcode' => [new StringValue(skipOnEmpty: true), new Length(max: 128, skipOnEmpty: true)],
+            'warehouseId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'inStock' => [new BooleanValue(skipOnEmpty: true)],
+            'quantityFrom' => [new Integer(min: 0, skipOnEmpty: true)],
+            'quantityTo' => [new Integer(min: 0, skipOnEmpty: true)],
+            'costFrom' => [new Integer(min: 0, skipOnEmpty: true)],
+            'costTo' => [new Integer(min: 0, skipOnEmpty: true)],
+            'saleFrom' => [new Integer(min: 0, skipOnEmpty: true)],
+            'saleTo' => [new Integer(min: 0, skipOnEmpty: true)],
+            'vatEnabled' => [new BooleanValue(skipOnEmpty: true)],
+            'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'unit' => [new StringValue(skipOnEmpty: true), new Length(max: 16, skipOnEmpty: true)],
+            'trackingType' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
+            'folderId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'isWeighted' => [new BooleanValue(skipOnEmpty: true)],
+            'isSerialTrackable' => [new BooleanValue(skipOnEmpty: true)],
+            'writeOffStock' => [new BooleanValue(skipOnEmpty: true)],
+            'minStockState' => [new StringValue(skipOnEmpty: true)],
+            'sort' => [new StringValue(skipOnEmpty: true), new Length(max: 32, skipOnEmpty: true)],
+            'order' => [new StringValue(skipOnEmpty: true), new Length(max: 4, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
             return $this->responseFactory->failValidation($result);
         }
 
-        $page = $this->service->findPage(
-            $params,
-            self::boolOrNull($query, 'isActive'),
-            self::stringOrNull($query, 'search'),
-        );
+        $status = isset($query['status']) && $query['status'] !== '' ? (string) $query['status'] : null;
+        if ($status !== null && !in_array($status, ['active', 'archived', 'all'], true)) {
+            return $this->responseFactory->fail('Недопустимый статус товара.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        if (array_key_exists('isActive', $query) && $query['isActive'] !== '' && $query['isActive'] !== null && $status === null) {
+            $active = filter_var($query['isActive'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($active === true) {
+                $status = 'active';
+            } elseif ($active === false) {
+                $status = 'archived';
+            }
+        }
+        if ($status === null) {
+            $status = 'all';
+        }
+        $minState = isset($query['minStockState']) && $query['minStockState'] !== '' ? (string) $query['minStockState'] : null;
+        if ($minState !== null && !in_array($minState, ['below', 'above'], true)) {
+            return $this->responseFactory->fail('Недопустимый фильтр минимального остатка.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        foreach ([['quantityFrom', 'quantityTo'], ['costFrom', 'costTo'], ['saleFrom', 'saleTo']] as [$fromKey, $toKey]) {
+            if (isset($query[$fromKey], $query[$toKey]) && $query[$fromKey] !== '' && $query[$toKey] !== ''
+                && (int) $query[$fromKey] > (int) $query[$toKey]) {
+                return $this->responseFactory->fail('Начало диапазона не может быть больше конца.', httpCode: Status::UNPROCESSABLE_ENTITY);
+            }
+        }
+        $sort = isset($query['sort']) && $query['sort'] !== '' ? (string) $query['sort'] : null;
+        if ($sort !== null && !in_array($sort, ['name', 'sku', 'quantity', 'costPrice', 'salePrice', 'vatRate', 'isActive'], true)) {
+            return $this->responseFactory->fail('Недопустимое поле сортировки.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+        $order = isset($query['order']) && $query['order'] !== '' ? strtolower((string) $query['order']) : 'asc';
+        if (!in_array($order, ['asc', 'desc'], true)) {
+            return $this->responseFactory->fail('Недопустимое направление сортировки.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        $filters = $query;
+        $filters['status'] = $status;
+        $filters['q'] = isset($query['q']) && $query['q'] !== '' ? (string) $query['q'] : (string) ($query['search'] ?? '');
+        unset($filters['search'], $filters['isActive'], $filters['page'], $filters['perPage']);
+        if ($sort !== null) {
+            $filters['sort'] = $sort;
+            $filters['order'] = $order;
+        } else {
+            unset($filters['sort'], $filters['order']);
+        }
+
+        $page = $this->service->filteredPage($filters, $params);
 
         return $this->responseFactory->paginated($page, new ProductPresenter($this->stockMap(), $this->service));
+    }
+
+    #[OA\Get(
+        path: '/products/filter-options',
+        summary: 'Справочники для фильтров товаров',
+        tags: ['Inventory'],
+        responses: [new OA\Response(response: 200, description: 'Единицы, папки, склады, типы маркировки')],
+    )]
+    public function filterOptions(): ResponseInterface
+    {
+        return $this->responseFactory->success($this->service->filterOptions());
+    }
+
+    #[OA\Get(
+        path: '/products/next-sku',
+        summary: 'Следующий свободный SKU по шаблону нумерации (без резервирования)',
+        tags: ['Inventory'],
+        responses: [new OA\Response(response: 200, description: 'Предпросмотр SKU')],
+    )]
+    public function nextSku(): ResponseInterface
+    {
+        return $this->responseFactory->success(['sku' => $this->service->nextSku()]);
     }
 
     #[OA\Post(
@@ -456,14 +554,6 @@ final readonly class ProductController
         $data = $request->getParsedBody();
 
         return $data;
-    }
-
-    /**
-     * @param array<array-key, mixed> $data
-     */
-    private static function stringOrNull(array $data, string $key): ?string
-    {
-        return isset($data[$key]) && $data[$key] !== '' ? (string) $data[$key] : null;
     }
 
     /**

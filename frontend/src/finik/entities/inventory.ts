@@ -120,8 +120,41 @@ export function productFromApi(raw: RawProduct): Product {
   };
 }
 
+/** Query params of GET /products. */
 export interface ProductFilters {
+  /** Полнотекстовый поиск по нескольким словам (name, SKU, article, code, supplier article, barcode). */
+  q?: string;
+  /** Устаревший алиас `q` для форм выбора товара. */
   search?: string;
+  status?: 'active' | 'archived' | 'all';
+  sku?: string;
+  article?: string;
+  code?: string;
+  barcode?: string;
+  warehouseId?: number | null;
+  inStock?: boolean | null;
+  quantityFrom?: number | null;
+  quantityTo?: number | null;
+  /** Копейки. */
+  costFrom?: number | null;
+  costTo?: number | null;
+  /** Копейки. */
+  saleFrom?: number | null;
+  saleTo?: number | null;
+  vatEnabled?: boolean | null;
+  vatRate?: number | null;
+  unit?: string;
+  trackingType?: ProductTrackingType | null;
+  folderId?: number | null;
+  isWeighted?: boolean | null;
+  isSerialTrackable?: boolean | null;
+  writeOffStock?: boolean | null;
+  minStockState?: 'below' | 'above' | null;
+  sort?: 'name' | 'sku' | 'quantity' | 'costPrice' | 'salePrice' | 'vatRate' | 'isActive';
+  order?: 'asc' | 'desc';
+  page?: number;
+  perPage?: number;
+  /** Устаревший фильтр активности для форм выбора товара. */
   isActive?: boolean | null;
 }
 

@@ -58,6 +58,10 @@ class StockMovement
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $dealId = null;
 
+    /** Приёмка товара, которой создано движение (null — ручное/иное). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $stockReceiptId = null;
+
     /** in|out|adjustment — см. StockMovementType. */
     #[Column(type: 'string(16)')]
     private string $type;
@@ -101,6 +105,7 @@ class StockMovement
         ?string $documentNumber = null,
         ?string $comment = null,
         ?int $dealId = null,
+        ?int $stockReceiptId = null,
     ) {
         $this->product = $product;
         $this->warehouse = $warehouse;
@@ -115,6 +120,7 @@ class StockMovement
         $this->documentId = $documentId;
         $this->documentNumber = $documentNumber;
         $this->comment = $comment;
+        $this->stockReceiptId = $stockReceiptId;
         $this->changeDealId($dealId);
     }
 
@@ -301,6 +307,19 @@ class StockMovement
     public function getDealId(): ?int
     {
         return $this->dealId;
+    }
+
+    public function getStockReceiptId(): ?int
+    {
+        return $this->stockReceiptId;
+    }
+
+    public function changeStockReceiptId(?int $stockReceiptId): void
+    {
+        if ($stockReceiptId !== null && $stockReceiptId < 1) {
+            throw new InvalidArgumentException('Stock receipt ID must be positive.');
+        }
+        $this->stockReceiptId = $stockReceiptId;
     }
 
     public function changeDealId(?int $dealId): void

@@ -26,4 +26,12 @@ interface DocumentNumberingServiceInterface
 
     /** @throws DocumentNumberingException */
     public function generate(string $documentType, DateTimeImmutable $date): string;
+
+    /**
+     * Следующий номер по шаблону без изменения счётчика.
+     * $offset позволяет получить последующие номера (для подбора свободного SKU).
+     *
+     * @throws DocumentNumberingException
+     */
+    public function preview(string $documentType, DateTimeImmutable $date, int $offset = 0): string;
 }
