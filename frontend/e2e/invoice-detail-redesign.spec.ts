@@ -1,0 +1,1276 @@
+/*
+ * Finik — система управленческого финансового учёта
+ * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+import { Buffer } from 'node:buffer';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  type ApiMockOptions,
+  type MockAttachment,
+  type MockAuditEntrySeed,
+  type MockDocumentSeed,
+  type MockInvoice,
+  type MockInvoiceItemInput,
+  type MockInvoicePaymentSeed,
+  type MockProduct,
+  type MockVatInvoiceSeed,
+} from './support/api-mock';
+import { asKopecks } from '../src/finik/shared/lib/money';
+import { login, qa, selectGravityOption } from './support/ui';
+
+const WALLETS = [{ id: 1, name: 'Основной', currency: 'RUB', isActive: true }];
+const COUNTERPARTIES = [{ id: 1, name: 'ООО Ромашка', isCustomer: true }];
+const PRODUCTS: MockProduct[] = [
+  {
+    id: 1,
+    name: 'Товар А',
+    sku: 'SKU-001',
+    unit: 'шт',
+    isActive: true,
+    costPrice: 10000,
+    costPriceSet: true,
+    salePrice: 50000,
+    vatRate: 20,
+    vatEnabled: true,
+    quantity: 10,
+  },
+  {
+    id: 2,
+    name: 'Услуга Б',
+    sku: 'SKU-002',
+    unit: 'усл',
+    isActive: true,
+    costPrice: 0,
+    costPriceSet: false,
+    salePrice: 100000,
+    vatRate: null,
+    vatEnabled: false,
+    quantity: 0,
+  },
+];
+
+const BASE_ITEMS: MockInvoiceItemInput[] = [
+  {
+    invoiceId: 1,
+    productId: 1,
+    name: 'Разработка',
+    unit: 'ч',
+    quantity: '2',
+    price: 50000,
+    vatRate: 20,
+    discountPercent: 0,
+    sortOrder: 0,
+  },
+  {
+    invoiceId: 1,
+    name: 'Консультация',
+    unit: 'шт',
+    quantity: '1',
+    price: 20000,
+    vatRate: 10,
+    discountPercent: 0,
+    sortOrder: 10,
+  },
+];
+
+function makeInvoice(overrides: Partial<MockInvoice> = {}): MockInvoice {
+  return {
+    id: 1,
+    number: 'СЧ-2026-0001',
+    counterpartyId: 1,
+    counterpartyName: 'ООО Ромашка',
+    contactId: 2,
+    contactName: 'Иван Петров',
+    contractId: 2,
+    kind: 'receivable',
+    status: 'sent',
+    issuedAt: '2026-03-01',
+    dueAt: '2099-12-31',
+    amount: asKopecks(108000),
+    paidAmount: asKopecks(0),
+    outstanding: asKopecks(108000),
+    currency: 'RUB',
+    description: 'Основной счёт',
+    projectId: null,
+    legalEntityId: null,
+    departmentId: null,
+    createdAt: '2026-03-01T10:00:00+00:00',
+    updatedAt: null,
+    discountPercent: 10,
+    subtotal: asKopecks(120000),
+    lineDiscountAmount: asKopecks(0),
+    invoiceDiscountAmount: asKopecks(12000),
+    vatAmount: asKopecks(16636),
+    totalAmount: asKopecks(108000),
+    ...overrides,
+  };
+}
+
+const BASE_INVOICE = makeInvoice();
+const PAYMENT_INVOICE = makeInvoice({
+  id: 2,
+  number: 'СЧ-2026-0002',
+  status: 'partially_paid',
+  discountPercent: 0,
+  subtotal: asKopecks(100000),
+  invoiceDiscountAmount: asKopecks(0),
+  vatAmount: asKopecks(0),
+  totalAmount: asKopecks(100000),
+  amount: asKopecks(100000),
+  paidAmount: asKopecks(30000),
+  outstanding: asKopecks(70000),
+});
+
+const PAYMENT_SEED: MockInvoicePaymentSeed[] = [
+  {
+    id: 1,
+    invoiceId: 2,
+    transactionId: 777,
+    amount: asKopecks(30000),
+    source: 'bank',
+    method: 'modulbank',
+    status: 'completed',
+    paidAt: '2026-03-05',
+    createdAt: '2026-03-05T10:00:00+00:00',
+  },
+];
+
+function baseOptions(overrides: Partial<ApiMockOptions> = {}): ApiMockOptions {
+  return {
+    invoices: [BASE_INVOICE],
+    invoiceItems: BASE_ITEMS,
+    products: PRODUCTS,
+    wallets: WALLETS,
+    counterparties: COUNTERPARTIES,
+    invoicePayments: [],
+    invoiceVatInvoices: [],
+    documents: [],
+    attachments: [],
+    ...overrides,
+  };
+}
+
+function norm(text: string): string {
+  return text.replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+async function textOf(locator: Locator): Promise<string> {
+  return norm(await locator.innerText());
+}
+
+async function expectText(locator: Locator, expected: string): Promise<void> {
+  await expect.poll(async () => textOf(locator)).toContain(expected);
+}
+
+async function fillInput(root: Page | Locator, qaName: string, value: string): Promise<void> {
+  const locator = root.locator(`[data-qa="${qaName}"]`).locator('input, textarea').first();
+  await locator.fill(value);
+}
+
+async function closeToasts(page: Page): Promise<void> {
+  const closeButtons = page.getByRole('button', { name: 'Закрыть' });
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if ((await closeButtons.count()) === 0) return;
+    await closeButtons.first().click({ force: true }).catch(() => undefined);
+    await closeButtons
+      .first()
+      .waitFor({ state: 'hidden', timeout: 1000 })
+      .catch(() => undefined);
+  }
+}
+
+test('invoice card header, KPI summary, details, description and tab navigation', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const longDescription = `${'Длинное описание счёта для проверки сворачивания текста. '.repeat(6)}\nВторая строка\nТретья строка\nЧетвёртая строка\nПятая строка`;
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [
+        makeInvoice({
+          description: longDescription,
+          status: 'partially_paid',
+          dueAt: '2020-01-01',
+          paidAmount: asKopecks(30000),
+          outstanding: asKopecks(78000),
+        }),
+      ],
+    }),
+  );
+  await page.goto('/#/invoices/1');
+
+  await expect(qa(page, 'invoice-detail-page')).toBeVisible();
+  await expect(qa(page, 'invoice-breadcrumbs')).toContainText('Счета');
+  const currentCrumb = qa(page, 'invoice-breadcrumbs').locator('[aria-current="page"]');
+  await expect(currentCrumb).toHaveText('Счёт СЧ-2026-0001');
+  await expectText(qa(page, 'invoice-detail-status'), 'Частично оплачен');
+  await expect(qa(page, 'invoice-detail-page')).toContainText('ООО Ромашка · Иван Петров');
+  await expect(qa(page, 'invoice-detail-page')).toContainText('просрочен на');
+
+  // KPI summary.
+  await expect(qa(page, 'invoice-summary')).toBeVisible();
+  await expectText(qa(page, 'invoice-kpi-total'), '1 080,00');
+  await expectText(qa(page, 'invoice-kpi-paid'), '300,00');
+  await expectText(qa(page, 'invoice-kpi-outstanding'), '780,00');
+  await expectText(qa(page, 'invoice-kpi-due'), '01.01.2020');
+  await expect(qa(page, 'invoice-overdue-badge')).toContainText(/Просрочено на \d+ (день|дня|дней)/);
+  await expectText(qa(page, 'invoice-summary'), 'Скидка 120,00');
+  await expectText(qa(page, 'invoice-summary'), 'НДС 166,36');
+  const progress = page.getByRole('progressbar', { name: 'Прогресс оплаты счёта' });
+  await expect(progress).toHaveAttribute('aria-valuenow', '28');
+  await expect(progress).toHaveAttribute('aria-valuetext', /27,8% оплачено/);
+  await expectText(qa(page, 'invoice-summary'), '27,8%');
+
+  // No duplicate payment summary card below KPI cards.
+  await expect(page.getByText('Оплата счёта', { exact: true })).toHaveCount(0);
+  const detailsRect = await page.locator('[aria-label="Реквизиты счёта"]').boundingBox();
+  const tabsRect = await page.locator('[data-qa="invoice-tabs"]').boundingBox();
+  expect(detailsRect).not.toBeNull();
+  expect(tabsRect).not.toBeNull();
+  if (detailsRect && tabsRect) {
+    expect(tabsRect.x).toBeGreaterThan(detailsRect.x + detailsRect.width - 1);
+    expect(Math.abs(tabsRect.y - detailsRect.y)).toBeLessThan(120);
+  }
+
+  // Prioritized details and copy action.
+  await expect(qa(page, 'invoice-detail-number')).toContainText('СЧ-2026-0001');
+  await expect(qa(page, 'invoice-detail-issued-at')).toContainText('01.03.2026');
+  await expectText(qa(page, 'invoice-detail-due-at'), '01.01.2020');
+  await expectText(qa(page, 'invoice-detail-due-at'), 'просрочено на');
+  await expect(qa(page, 'invoice-detail-counterparty')).toContainText('ООО Ромашка');
+  await expect(qa(page, 'invoice-detail-contact')).toContainText('Иван Петров');
+  await expect(qa(page, 'invoice-detail-contract')).toContainText('№ 2');
+  await expect(qa(page, 'invoice-detail-currency')).toContainText('RUB');
+  await expect(qa(page, 'invoice-detail-kind')).toContainText('Дебиторка');
+  await expect(qa(page, 'invoice-detail-status')).toContainText('Частично оплачен');
+  await expect(qa(page, 'invoice-detail-created-at')).toContainText('01.03.2026 10:00');
+
+  await qa(page, 'invoice-detail-number-copy').click();
+  await expect(page.getByText(/Скопировано|Не удалось скопировать/).first()).toBeVisible();
+
+  // Collapsible description.
+  const descriptionToggle = qa(page, 'invoice-description-toggle');
+  await expect(descriptionToggle).toHaveText('Показать полностью');
+  await expect(descriptionToggle).toHaveAttribute('aria-expanded', 'false');
+  await descriptionToggle.click();
+  await expect(descriptionToggle).toHaveText('Свернуть');
+  await expect(descriptionToggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(qa(page, 'invoice-description')).toContainText('Пятая строка');
+  await descriptionToggle.click();
+  await expect(descriptionToggle).toHaveText('Показать полностью');
+
+  // Tabs: URL sync, ARIA and keyboard navigation.
+  const tablist = page.getByRole('tablist', { name: 'Разделы счёта' });
+  await expect(tablist).toBeVisible();
+  const tabs = tablist.getByRole('tab');
+  await expect(tabs).toHaveCount(5);
+  await expect(qa(page, 'invoice-tab-positions')).toHaveAttribute('aria-selected', 'true');
+
+  await qa(page, 'invoice-tab-payments').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=payments');
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
+  const paymentsPanel = page.getByRole('tabpanel', { name: 'Платежи' });
+  await expect(paymentsPanel).toHaveAttribute('id', 'invoice-panel-payments');
+  await expect(paymentsPanel).toBeVisible();
+
+  await qa(page, 'invoice-tab-payments').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=documents');
+  await expect(qa(page, 'invoice-tab-documents')).toBeFocused();
+  await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('End');
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=history');
+  await expect(qa(page, 'invoice-tab-history')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1');
+  await expect(qa(page, 'invoice-tab-positions')).toHaveAttribute('aria-selected', 'true');
+
+  // Direct URL tab deep link.
+  await page.goto('/#/invoices/1?tab=documents');
+  await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+
+  await closeToasts(page);
+  // Counterparty navigation from details.
+  await page.goto('/#/invoices/1');
+  await qa(page, 'invoice-detail-counterparty').getByRole('button').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/counterparties/1');
+});
+
+test('positions editing: manual and catalog items, discounts, live totals, save and persistence', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const requestLog: string[] = [];
+  await login(page, 'admin', baseOptions({ requestLog }));
+  await page.goto('/#/invoices/1');
+
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
+  const totals = qa(page, 'invoice-totals-panel');
+  await expectText(totals, '1 200,00');
+  await expectText(totals, '120,00');
+  await expectText(totals, '166,36');
+  await expectText(totals, '1 080,00');
+  await expect(qa(page, 'invoice-items-save')).toBeDisabled();
+  await expect(page.getByRole('status').filter({ hasText: 'Есть несохранённые изменения' })).toHaveCount(0);
+
+  // Manual line.
+  await qa(page, 'invoice-item-add').click();
+  await expect(qa(page, 'invoice-item-row-2')).toBeVisible();
+  await fillInput(page, 'invoice-item-name-2', 'Доп. работа');
+  await fillInput(page, 'invoice-item-quantity-2', '2');
+  await fillInput(page, 'invoice-item-price-2', '100');
+  await fillInput(page, 'invoice-item-discount-2', '5');
+  await selectGravityOption(page, 'invoice-item-vat-2', 'НДС 20%');
+
+  await expectText(qa(page, 'invoice-item-amount-2'), '171,00');
+  await expectText(totals, '1 400,00');
+  await expectText(totals, '−10,00');
+  await expectText(totals, '−139,00');
+  await expectText(totals, '194,86');
+  await expectText(totals, '1 251,00');
+  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toBeEnabled();
+  await expect(qa(page, 'invoice-items-discard')).toBeEnabled();
+
+  // Catalog line.
+  const catalogTrigger = page
+    .locator('[data-qa="invoice-item-product"][role="combobox"], [data-qa="invoice-item-product"] [role="combobox"]')
+    .first();
+  await catalogTrigger.click();
+  await page.keyboard.type('Товар');
+  const listbox = page.locator('[role="listbox"]').filter({ visible: true });
+  await expect(listbox).toBeVisible();
+  const productOption = listbox.locator('[role="option"]', { hasText: 'Товар А' }).first();
+  await expect(productOption).toBeVisible({ timeout: 5000 });
+  await productOption.click({ force: true });
+  await expect(listbox).toBeHidden().catch(() => undefined);
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(4);
+  // Product default: qty 1, price 500,00, VAT 20%, discount 0.
+  await expect(qa(page, 'invoice-item-name-3')).toBeVisible();
+
+  // Save persists to mock and reload shows saved totals.
+  await qa(page, 'invoice-items-save').click();
+  await expect(page.getByText('Позиции счёта сохранены').first()).toBeVisible();
+  await expect.poll(() => requestLog.some((entry) => entry.startsWith('PUT /invoices/1/items'))).toBe(true);
+  await expect(page.getByText('Есть несохранённые изменения')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toBeDisabled();
+  await expectText(qa(page, 'invoice-kpi-total'), '1 701,00');
+
+  await page.reload();
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(4);
+  await expect(qa(page, 'invoice-item-name-2').locator('input')).toHaveValue('Доп. работа');
+  await expect(qa(page, 'invoice-item-price-2').locator('input')).toHaveValue('100,00');
+  await expectText(qa(page, 'invoice-totals-panel'), '1 701,00');
+  await expectText(qa(page, 'invoice-kpi-total'), '1 701,00');
+});
+
+test('positions empty state, validation errors, paid floor and unsaved changes guard', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const emptyInvoice = makeInvoice({
+    id: 3,
+    number: 'СЧ-2026-0003',
+    discountPercent: 0,
+    subtotal: asKopecks(50000),
+    invoiceDiscountAmount: asKopecks(0),
+    vatAmount: asKopecks(0),
+    totalAmount: asKopecks(50000),
+    amount: asKopecks(50000),
+    outstanding: asKopecks(50000),
+  });
+  await login(page, 'admin', baseOptions({ invoices: [emptyInvoice], invoiceItems: [] }));
+  await page.goto('/#/invoices/3');
+
+  await expect(qa(page, 'invoice-items-empty')).toBeVisible();
+  await expect(qa(page, 'invoice-items-empty')).toContainText('Позиций пока нет');
+  await expectText(qa(page, 'invoice-totals-panel'), '500,00');
+  await qa(page, 'invoice-items-empty-add').click();
+  await expect(qa(page, 'invoice-item-row-0')).toBeVisible();
+
+  await fillInput(page, 'invoice-item-name-0', 'Проверка');
+  await fillInput(page, 'invoice-item-quantity-0', '0');
+  await fillInput(page, 'invoice-item-price-0', '-5');
+  await qa(page, 'invoice-items-save').click();
+
+  await expect(page.getByText('Количество > 0, до 4 знаков после запятой')).toBeVisible();
+  await expect(page.getByText('Цена должна быть неотрицательным числом')).toBeVisible();
+  await expect(qa(page, 'invoice-items-error')).toHaveCount(0);
+
+  // Fix line and make dirty, then verify unsaved-tab dialog.
+  await fillInput(page, 'invoice-item-quantity-0', '1');
+  await fillInput(page, 'invoice-item-price-0', '100');
+  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible();
+  await qa(page, 'invoice-tab-payments').click();
+  const unsavedTabDialog = qa(page, 'invoice-unsaved-tab-dialog');
+  await expect(unsavedTabDialog).toBeVisible();
+  await expect(unsavedTabDialog).toContainText('Не сохранять изменения?');
+  await unsavedTabDialog.getByRole('button', { name: 'Остаться' }).click();
+  await expect(unsavedTabDialog).toBeHidden();
+  await expect(qa(page, 'invoice-tab-positions')).toHaveAttribute('aria-selected', 'true');
+
+  await qa(page, 'invoice-tab-payments').click();
+  await expect(unsavedTabDialog).toBeVisible();
+  await unsavedTabDialog.getByRole('button', { name: 'Не сохранять' }).click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=payments');
+  await expect(qa(page, 'invoice-payments-tab')).toBeVisible();
+
+});
+
+test('positions paid-amount floor is shown and enforced by mock', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const paidInvoice = makeInvoice({
+    id: 4,
+    number: 'СЧ-2026-0004',
+    status: 'partially_paid',
+    dueAt: '2099-12-31',
+    paidAmount: asKopecks(80000),
+    outstanding: asKopecks(20000),
+    discountPercent: 0,
+    subtotal: asKopecks(100000),
+    invoiceDiscountAmount: asKopecks(0),
+    vatAmount: asKopecks(0),
+    totalAmount: asKopecks(100000),
+    amount: asKopecks(100000),
+  });
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [paidInvoice],
+      invoiceItems: [
+        {
+          invoiceId: 4,
+          name: 'Товар',
+          unit: 'шт',
+          quantity: '1',
+          price: 100000,
+          vatRate: null,
+          discountPercent: 0,
+          sortOrder: 0,
+        },
+      ],
+    }),
+  );
+  await page.goto('/#/invoices/4');
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await fillInput(page, 'invoice-discount-percent', '30');
+  await expect(qa(page, 'invoice-totals-below-paid')).toBeVisible();
+  await expect(qa(page, 'invoice-totals-below-paid')).toContainText('меньше оплаченной суммы');
+  await qa(page, 'invoice-items-save').click();
+  await expect(qa(page, 'invoice-items-error')).toContainText('меньше оплаченной суммы');
+  await expect(qa(page, 'invoice-items-error')).toContainText('800,00');
+
+  const response = await page.evaluate(async () => {
+    const res = await fetch('/finik-api/invoices/4', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: 5000 }),
+    });
+    return { status: res.status, body: (await res.json()) as { error_message?: string } };
+  });
+  expect(response.status).toBe(422);
+  expect(response.body.error_message).toContain('меньше оплаченной суммы');
+});
+test('payments tab: bank source, modal validation, partial and full payment update KPI and history', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [PAYMENT_INVOICE],
+      invoiceItems: [],
+      invoicePayments: PAYMENT_SEED,
+    }),
+  );
+  await page.goto('/#/invoices/2?tab=payments');
+
+  await expect(qa(page, 'invoice-payments-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-payments-table')).toBeVisible();
+  await expect(qa(page, 'invoice-payment-row-1')).toContainText('300,00');
+  await expect(qa(page, 'invoice-payment-source-1')).toHaveText('Банк');
+  await expect(qa(page, 'invoice-payment-transaction-1')).toHaveAttribute(
+    'href',
+    '#/transactions/777',
+  );
+  await expectText(qa(page, 'invoice-kpi-paid'), '300,00');
+  await expectText(qa(page, 'invoice-kpi-outstanding'), '700,00');
+  await expectText(qa(page, 'invoice-detail-status'), 'Частично оплачен');
+
+  // Open modal from header.
+  await qa(page, 'invoice-pay-button').click();
+  const dialog = qa(page, 'invoice-payment-dialog');
+  await expect(dialog).toBeVisible();
+  await expectText(qa(page, 'invoice-payment-outstanding'), '700,00');
+
+  await selectGravityOption(page, 'invoice-payment-wallet-select', 'Основной (RUB)', dialog);
+  await fillInput(dialog, 'invoice-payment-amount-input', '800');
+  await dialog.getByRole('button', { name: 'Зарегистрировать' }).click();
+  await expect(dialog.getByText(/Сумма превышает остаток к оплате/)).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  // Partial payment.
+  await fillInput(dialog, 'invoice-payment-amount-input', '400');
+  await dialog.getByRole('button', { name: 'Зарегистрировать' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Платёж зарегистрирован').first()).toBeVisible();
+  await expect(qa(page, 'invoice-payment-row-2')).toContainText('400,00');
+  await expectText(qa(page, 'invoice-kpi-paid'), '700,00');
+  await expectText(qa(page, 'invoice-kpi-outstanding'), '300,00');
+  await expectText(qa(page, 'invoice-detail-status'), 'Частично оплачен');
+  await expect(page.getByRole('progressbar', { name: 'Прогресс оплаты счёта' })).toHaveAttribute(
+    'aria-valuenow',
+    '70',
+  );
+
+  // Full payment via tab button.
+  await qa(page, 'invoice-payment-add-button').click();
+  await expect(dialog).toBeVisible();
+  await expectText(qa(page, 'invoice-payment-outstanding'), '300,00');
+  await selectGravityOption(page, 'invoice-payment-wallet-select', 'Основной (RUB)', dialog);
+  await fillInput(dialog, 'invoice-payment-amount-input', '300');
+  await dialog.getByRole('button', { name: 'Зарегистрировать' }).click();
+  await expect(dialog).toBeHidden();
+  await expectText(qa(page, 'invoice-kpi-paid'), '1 000,00');
+  await expectText(qa(page, 'invoice-kpi-outstanding'), 'Оплачен полностью');
+  await expectText(qa(page, 'invoice-detail-status'), 'Оплачен');
+  await expect(page.getByRole('progressbar', { name: 'Прогресс оплаты счёта' })).toHaveAttribute(
+    'aria-valuenow',
+    '100',
+  );
+  await expect(qa(page, 'invoice-pay-button')).toHaveCount(0);
+  await expect(qa(page, 'invoice-payment-add-button')).toHaveCount(0);
+
+  // Payment was written to history.
+  await qa(page, 'invoice-tab-history').click();
+  await expect(qa(page, 'audit-history-table')).toBeVisible();
+  await expect(qa(page, 'audit-history-table')).toContainText('Изменение');
+  await expect(qa(page, 'audit-history-table')).toContainText('Статус');
+});
+
+test('documents tab: linked documents, PDF, generation, VAT invoice dialog and navigation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const documents: MockDocumentSeed[] = [
+    {
+      id: 10,
+      number: 'UPD-СЧ-2026-0001',
+      kind: 'upd',
+      status: 'signed',
+      issuedAt: '2026-03-05',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      contractId: 2,
+      title: 'УПД по счёту',
+      amount: 108000,
+    },
+    {
+      id: 11,
+      number: 'ACT-СЧ-2026-0001',
+      kind: 'act',
+      status: 'draft',
+      issuedAt: '2026-03-05',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      contractId: 2,
+      title: 'Акт по счёту',
+      amount: 108000,
+    },
+    {
+      id: 12,
+      number: 'CONTRACT-2',
+      kind: 'contract',
+      status: 'ready',
+      issuedAt: '2026-03-01',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      contractId: 2,
+      title: 'Договор № 2',
+      amount: 108000,
+    },
+  ];
+  const vatInvoices: MockVatInvoiceSeed[] = [
+    {
+      id: 5,
+      number: 'СФ-2026-0005',
+      kind: 'sale',
+      status: 'issued',
+      issuedAt: '2026-03-06',
+      counterpartyId: 1,
+      invoiceId: 1,
+      netAmount: 90000,
+      vatRate: 20,
+    },
+  ];
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [BASE_INVOICE],
+      documents,
+      invoiceVatInvoices: vatInvoices,
+    }),
+  );
+  await page.goto('/#/invoices/1?tab=documents');
+  await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+
+  // Print forms.
+  await expect(qa(page, 'invoice-doc-invoice-pdf')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-act-pdf')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-contract-row')).toContainText('Договор № 2');
+  await expect(qa(page, 'invoice-doc-contract-open')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-contract-pdf')).toBeVisible();
+
+  const downloadPromise = page.waitForEvent('download');
+  await qa(page, 'invoice-doc-invoice-pdf').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
+
+  // Linked documents list.
+  await expect(qa(page, 'invoice-documents-table')).toBeVisible();
+  await expect(qa(page, 'invoice-document-row-10')).toContainText('UPD-СЧ-2026-0001');
+  await expect(qa(page, 'invoice-document-row-11')).toContainText('Акт по счёту');
+  await expect(qa(page, 'invoice-document-row-12')).toContainText('CONTRACT-2');
+  await expect(qa(page, 'invoice-document-row-10')).toContainText('Подписан');
+  await expect(qa(page, 'invoice-doc-open-10')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-pdf-10')).toBeVisible();
+
+  // Generate UPD, act and contract.
+  await qa(page, 'invoice-doc-generate-upd').click();
+  await expect(page.getByText('УПД сформирован').first()).toBeVisible();
+  await expect(qa(page, 'invoice-documents-table')).toContainText('Документ по счёту СЧ-2026-0001');
+  await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(4);
+
+  await qa(page, 'invoice-doc-generate-act').click();
+  await expect(page.getByText('Акт сформирован').first()).toBeVisible();
+  await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(5);
+
+  await qa(page, 'invoice-doc-generate-contract').click();
+  await expect(page.getByText('Договор сформирован').first()).toBeVisible();
+  await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(6);
+
+  // VAT invoices list and create dialog.
+  await expect(qa(page, 'invoice-vat-table')).toBeVisible();
+  await expect(qa(page, 'invoice-vat-row-5')).toContainText('СФ-2026-0005');
+  await expect(qa(page, 'invoice-vat-row-5')).toContainText('Выставлен');
+  await expectText(qa(page, 'invoice-vat-row-5'), '1 080,00');
+  await expect(qa(page, 'invoice-vat-pdf-5')).toBeVisible();
+
+  await qa(page, 'invoice-vat-create-button').click();
+  const vatDialog = qa(page, 'invoice-vat-create-dialog');
+  await expect(vatDialog).toBeVisible();
+  await expect(vatDialog.locator('[data-qa="invoice-vat-number-input"] input')).toHaveValue(
+    'СФ-СЧ-2026-0001',
+  );
+  await fillInput(vatDialog, 'invoice-vat-net-input', '1000');
+  await expect(vatDialog).toContainText('НДС: 200,00');
+  await expect(vatDialog).toContainText('Итого с НДС: 1 200,00');
+  await vatDialog.getByRole('button', { name: 'Создать' }).click();
+  await expect(vatDialog).toBeHidden();
+  await expect(page.getByText('Счёт-фактура создан').first()).toBeVisible();
+  await expect(qa(page, 'invoice-vat-table')).toContainText('СФ-СЧ-2026-0001');
+  await expect(qa(page, 'invoice-vat-row-6')).toContainText('Черновик');
+  await expectText(qa(page, 'invoice-vat-row-6'), '1 200,00');
+
+  // Contract open navigates by hash.
+  await qa(page, 'invoice-doc-contract-open').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/contracts/2');
+});
+
+test('documents missing template response shows warning banner and settings link', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, 'admin', baseOptions({ documentTemplateMissing: true }));
+  await page.goto('/#/invoices/1?tab=documents');
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+
+  await qa(page, 'invoice-doc-invoice-pdf').click();
+  const banner = qa(page, 'invoice-template-required');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('Для печати не выбран шаблон документа.');
+  const templatesLink = banner.getByRole('link', { name: 'Открыть шаблоны документов' });
+  await expect(templatesLink).toHaveAttribute('href', '#/settings?tab=templates');
+  await expect(page.getByText('Шаблон документа не выбран').first()).toBeVisible();
+  const toastAction = page.getByRole('button', { name: 'Открыть шаблоны' });
+  await expect(toastAction).toBeVisible();
+  await toastAction.click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain(
+    '/settings?tab=templates',
+  );
+});
+
+test('documents PDF error shows error toast without download', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, 'admin', baseOptions({ invoicePdfError: true }));
+  await page.goto('/#/invoices/1?tab=documents');
+  await qa(page, 'invoice-doc-act-pdf').click();
+  await expect(page.getByText('Не удалось сформировать PDF.').first()).toBeVisible();
+  await expect(qa(page, 'invoice-template-required')).toHaveCount(0);
+});
+
+test('attachments tab: upload buffer, metadata, download and delete confirmation', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const attachments: MockAttachment[] = [
+    {
+      id: '10',
+      entityType: 'invoice',
+      entityId: '1',
+      fileName: 'dogovor.pdf',
+      mimeType: 'application/pdf',
+      size: 2048,
+      uploadedBy: '1',
+      createdAt: '2026-03-02T10:00:00+00:00',
+    },
+  ];
+  await login(page, 'admin', baseOptions({ attachments }));
+  await page.goto('/#/invoices/1?tab=attachments');
+
+  const panel = qa(page, 'attachments-panel');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('dogovor.pdf');
+  await expect(panel).toContainText('PDF');
+  await expect(panel).toContainText('2,0 КБ');
+  await expect(panel).toContainText('Загружен');
+
+  const downloadPromise = page.waitForEvent('download');
+  await qa(page, 'attachment-download').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('dogovor.pdf');
+
+  await qa(page, 'attachments-file-input').setInputFiles({
+    name: 'schet.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n% test attachment\n'),
+  });
+  await expect(page.getByText('Файл «schet.pdf» загружен').first()).toBeVisible();
+  await expect(panel).toContainText('schet.pdf');
+  await expect(panel.locator('[data-qa="attachment-item"]')).toHaveCount(2);
+  await closeToasts(page);
+
+  await panel
+    .locator('[data-qa="attachment-item"]')
+    .filter({ hasText: 'schet.pdf' })
+    .locator('[data-qa="attachment-delete"]')
+    .click({ force: true });
+  const confirm = qa(page, 'confirm-dialog');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText('Удалить вложение?');
+  await confirm.getByRole('button', { name: 'Удалить' }).click();
+  await expect(page.getByText('Вложение «schet.pdf» удалено').first()).toBeVisible();
+  await expect(panel).not.toContainText('schet.pdf');
+  await expect(panel).toContainText('dogovor.pdf');
+});
+
+test('attachments error state retries and loads seeded list', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const options = baseOptions({
+    attachments: [
+      {
+        id: '1',
+        entityType: 'invoice',
+        entityId: '1',
+        fileName: 'scan.png',
+        mimeType: 'image/png',
+        size: 12,
+      },
+    ],
+    attachmentsError: true,
+  });
+  await login(page, 'admin', options);
+  await page.goto('/#/invoices/1?tab=attachments');
+  await expect(page.getByText('Не удалось загрузить список вложений')).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Повторить' });
+  await expect(retry).toBeVisible();
+  options.attachmentsError = false;
+  await retry.click();
+  await expect(qa(page, 'attachments-panel')).toContainText('scan.png');
+});
+
+test('history tab: entries table, detail modal, empty state and error retry', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const auditEntries: MockAuditEntrySeed[] = [
+    {
+      id: 101,
+      entityType: 'invoice',
+      entityId: '1',
+      action: 'create',
+      userId: '1',
+      userName: 'Абрамов Алексей',
+      userEmail: 'admin@finik.local',
+      changes: {},
+      createdAt: '2026-03-01 10:00:00',
+    },
+    {
+      id: 102,
+      entityType: 'invoice',
+      entityId: '1',
+      action: 'update',
+      userId: '1',
+      userName: 'Абрамов Алексей',
+      userEmail: 'admin@finik.local',
+      changes: { status: { from: 'draft', to: 'sent' } },
+      createdAt: '2026-03-02 11:00:00',
+    },
+    {
+      id: 103,
+      entityType: 'invoice',
+      entityId: '1',
+      action: 'update',
+      userId: '2',
+      userName: 'Борисов Борис',
+      userEmail: 'manager@finik.local',
+      changes: { status: { from: 'sent', to: 'partially_paid' } },
+      createdAt: '2026-03-03 12:30:00',
+    },
+  ];
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [BASE_INVOICE],
+      auditEntries,
+    }),
+  );
+  await page.goto('/#/invoices/1?tab=history');
+  const table = qa(page, 'audit-history-table');
+  await expect(table).toBeVisible();
+  await expect(table).toContainText('Создание');
+  await expect(table).toContainText('Изменение');
+  await expect(table).toContainText('Абрамов Алексей');
+  await expect(table).toContainText('Борисов Борис');
+
+  await table.getByText('Борисов Борис').click();
+  const drawer = qa(page, 'audit-detail-drawer').or(qa(page, 'audit-detail-dialog'));
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('Событие аудита');
+  await expect(drawer).toContainText('Запись #103');
+  await drawer.getByRole('button', { name: 'Закрыть' }).click();
+  await expect(drawer).toBeHidden();
+
+});
+
+test('history tab: error retry loads empty history state', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const options = baseOptions({
+    invoices: [BASE_INVOICE],
+    auditEntries: [],
+    invoiceHistoryError: true,
+  });
+  await login(page, 'admin', options);
+  await page.goto('/#/invoices/1?tab=history');
+  await expect(page.getByText(/Не удалось загрузить историю/)).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Повторить' });
+  await expect(retry).toBeVisible();
+  options.invoiceHistoryError = false;
+  await retry.click();
+  await expect(page.getByText('История пока пуста')).toBeVisible();
+});
+
+test('RBAC: accountant is read-only across invoice tabs but can view documents, PDF, attachments and history', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const documents: MockDocumentSeed[] = [
+    {
+      id: 10,
+      number: 'UPD-СЧ-2026-0002',
+      kind: 'upd',
+      status: 'signed',
+      issuedAt: '2026-03-05',
+      invoiceId: 2,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 2,
+    },
+  ];
+  await login(
+    page,
+    'accountant',
+    baseOptions({
+      invoices: [PAYMENT_INVOICE],
+      invoiceItems: [],
+      invoicePayments: PAYMENT_SEED,
+      documents,
+      invoiceVatInvoices: [
+        {
+          id: 5,
+          number: 'СФ-2026-0005',
+          kind: 'sale',
+          status: 'issued',
+          issuedAt: '2026-03-06',
+          counterpartyId: 1,
+          invoiceId: 2,
+          netAmount: 90000,
+          vatRate: 20,
+        },
+      ],
+      attachments: [
+        {
+          id: '1',
+          entityType: 'invoice',
+          entityId: '2',
+          fileName: 'scan.pdf',
+          mimeType: 'application/pdf',
+          size: 1024,
+        },
+      ],
+      auditEntries: [
+        {
+          id: 201,
+          entityType: 'invoice',
+          entityId: '2',
+          action: 'create',
+          changes: {},
+          createdAt: '2026-03-01 10:00:00',
+        },
+      ],
+    }),
+  );
+  await page.goto('/#/invoices/2');
+
+  // Header mutation controls are disabled, not actionable.
+  await expect(qa(page, 'invoice-edit-button')).toBeVisible();
+  await expect(qa(page, 'invoice-edit-button')).toBeDisabled();
+  await expect(qa(page, 'invoice-pay-button')).toBeVisible();
+  await expect(qa(page, 'invoice-pay-button')).toBeDisabled();
+  await expect(qa(page, 'invoice-documents-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-tab-history')).toBeVisible();
+
+  // Positions are read-only.
+  await expect(qa(page, 'invoice-positions-tab')).toContainText(
+    'Недостаточно прав для редактирования позиций и скидок счёта.',
+  );
+  await expect(qa(page, 'invoice-item-add')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+
+  // Payments are visible, add button disabled.
+  await qa(page, 'invoice-tab-payments').click();
+  await expect(qa(page, 'invoice-payments-table')).toBeVisible();
+  await expect(qa(page, 'invoice-payment-row-1')).toBeVisible();
+  await expect(qa(page, 'invoice-payment-add-button')).toBeDisabled();
+
+  // Documents and PDF remain available; generation is disabled.
+  await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-documents-table')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-invoice-pdf')).toBeEnabled();
+  await expect(qa(page, 'invoice-doc-act-pdf')).toBeEnabled();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toBeDisabled();
+  await expect(qa(page, 'invoice-vat-create-button')).toBeDisabled();
+  await expect(qa(page, 'invoice-vat-table')).toContainText('СФ-2026-0005');
+
+  const pdfDownload = page.waitForEvent('download');
+  await qa(page, 'invoice-doc-invoice-pdf').click();
+  await pdfDownload;
+
+  // Attachments: view/download, no upload or delete.
+  await qa(page, 'invoice-tab-attachments').click();
+  await expect(qa(page, 'attachments-panel')).toContainText('scan.pdf');
+  await expect(qa(page, 'attachments-dropzone')).toHaveCount(0);
+  await expect(qa(page, 'attachment-delete')).toHaveCount(0);
+  await expect(page.getByText('Загрузка вложений недоступна для вашей роли')).toBeVisible();
+
+  // History is readable as well.
+  await qa(page, 'invoice-tab-history').click();
+  await expect(qa(page, 'audit-history-table')).toBeVisible();
+  await expect(qa(page, 'audit-history-table')).toContainText('Создание');
+});
+
+test('RBAC: manager can edit invoice positions', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await login(page, 'manager', baseOptions());
+  await page.goto('/#/invoices/1');
+  await expect(qa(page, 'invoice-edit-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-pay-button')).toBeVisible();
+  await expect(qa(page, 'invoice-pay-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-item-add')).toBeVisible();
+  await qa(page, 'invoice-item-add').click();
+  await fillInput(page, 'invoice-item-name-2', 'Работа менеджера');
+  await fillInput(page, 'invoice-item-price-2', '100');
+  await qa(page, 'invoice-items-save').click();
+  await expect(page.getByText('Позиции счёта сохранены').first()).toBeVisible();
+});
+
+test('RBAC: admin has all invoice actions enabled', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await login(page, 'admin', baseOptions());
+  await page.goto('/#/invoices/1?tab=payments');
+  await expect(qa(page, 'invoice-pay-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-payment-add-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-edit-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-documents-button')).toBeEnabled();
+});
+
+test('actions: header send, documents menu, edit modal, cancel/delete confirmations and tooltips', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const draftInvoice = makeInvoice({
+    id: 20,
+    number: 'СЧ-2026-0020',
+    status: 'draft',
+    discountPercent: 0,
+    subtotal: asKopecks(50000),
+    invoiceDiscountAmount: asKopecks(0),
+    vatAmount: asKopecks(0),
+    totalAmount: asKopecks(50000),
+    amount: asKopecks(50000),
+    outstanding: asKopecks(50000),
+    contractId: null,
+    description: 'Черновик',
+  });
+  const deleteInvoice = makeInvoice({
+    id: 21,
+    number: 'СЧ-2026-0021',
+    status: 'sent',
+    discountPercent: 0,
+    subtotal: asKopecks(50000),
+    invoiceDiscountAmount: asKopecks(0),
+    vatAmount: asKopecks(0),
+    totalAmount: asKopecks(50000),
+    amount: asKopecks(50000),
+    outstanding: asKopecks(50000),
+  });
+  const partiallyPaidInvoice = makeInvoice({
+    id: 22,
+    number: 'СЧ-2026-0022',
+    status: 'partially_paid',
+    discountPercent: 0,
+    subtotal: asKopecks(100000),
+    invoiceDiscountAmount: asKopecks(0),
+    vatAmount: asKopecks(0),
+    totalAmount: asKopecks(100000),
+    amount: asKopecks(100000),
+    paidAmount: asKopecks(20000),
+    outstanding: asKopecks(80000),
+  });
+  const options = baseOptions({
+    invoices: [draftInvoice, deleteInvoice, partiallyPaidInvoice],
+    invoiceItems: [],
+    invoicePayments: [
+      {
+        id: 1,
+        invoiceId: 22,
+        transactionId: 900,
+        amount: asKopecks(20000),
+        source: 'invoice',
+        method: 'manual',
+        status: 'completed',
+        paidAt: '2026-03-05',
+      },
+    ],
+  });
+  await login(page, 'admin', options);
+  await page.goto('/#/invoices/20');
+
+  // Draft header.
+  await expect(qa(page, 'invoice-send-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-pay-button')).toHaveCount(0);
+  await expect(qa(page, 'invoice-edit-button')).toBeEnabled();
+
+  // Documents menu and disabled contract state.
+  await qa(page, 'invoice-documents-button').click();
+  await expect(page.getByText('Скачать счёт (PDF)', { exact: true })).toBeVisible();
+  await expect(page.getByText('Сформировать УПД', { exact: true })).toBeVisible();
+  const contractMenuItem = page.getByText('Договор', { exact: true }).last();
+  await expect(contractMenuItem).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByText('Скачать счёт (PDF)', { exact: true }).click();
+  await downloadPromise;
+  await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
+
+  // Edit modal updates description.
+  await qa(page, 'invoice-edit-button').click();
+  const editDialog = qa(page, 'invoice-form-dialog');
+  await expect(editDialog).toBeVisible();
+  await fillInput(editDialog, 'invoice-description-input', 'Обновлённое описание');
+  await editDialog.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(editDialog).toBeHidden();
+  await expect(page.getByText('Счёт обновлён').first()).toBeVisible();
+  await expect(qa(page, 'invoice-description')).toHaveText('Обновлённое описание');
+
+  // Send confirmation.
+  await qa(page, 'invoice-send-button').click();
+  const sendDialog = qa(page, 'confirm-dialog');
+  await expect(sendDialog).toContainText('Отправить счёт?');
+  await expect(sendDialog).toContainText('Счёт СЧ-2026-0020 перейдёт в статус «Отправлен».');
+  await sendDialog.getByRole('button', { name: 'Отправить' }).click();
+  await expect(page.getByText('Счёт отправлен').first()).toBeVisible();
+  await expectText(qa(page, 'invoice-detail-status'), 'Отправлен');
+  await expect(qa(page, 'invoice-send-button')).toHaveCount(0);
+  await expect(qa(page, 'invoice-pay-button')).toBeEnabled();
+
+  // Cancel confirmation and consequences.
+  await qa(page, 'invoice-actions-button').click();
+  await page.getByText('Отменить счёт', { exact: true }).click();
+  const cancelDialog = qa(page, 'confirm-dialog');
+  await expect(cancelDialog).toContainText('Отменить счёт?');
+  await expect(cancelDialog).toContainText('Отменить действие нельзя');
+  await expect(cancelDialog).toContainText('оплатить отменённый счёт невозможно');
+  await cancelDialog.getByRole('button', { name: 'Отменить счёт' }).click();
+  await expect(page.getByText('Счёт отменён').first()).toBeVisible();
+  await expectText(qa(page, 'invoice-detail-status'), 'Отменён');
+  await expect(qa(page, 'invoice-pay-button')).toHaveCount(0);
+  await expect(qa(page, 'invoice-edit-button')).toHaveCount(0);
+
+  // Delete via overflow menu with confirmation.
+  await page.goto('/#/invoices/21');
+  await expect(qa(page, 'invoice-detail-page')).toBeVisible();
+  await qa(page, 'invoice-actions-button').click();
+  await page.getByText('Удалить счёт', { exact: true }).click();
+  const deleteDialog = qa(page, 'confirm-dialog');
+  await expect(deleteDialog).toContainText('Удалить счёт?');
+  await expect(deleteDialog).toContainText('Счёт СЧ-2026-0021 будет удалён безвозвратно.');
+  await expect(deleteDialog).toContainText('Вложения счёта будут удалены');
+  await deleteDialog.getByRole('button', { name: 'Удалить' }).click();
+  await expect(page.getByText('Счёт удалён').first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices');
+
+  // Paid/partially paid invoice: delete and cancel are disabled with reasons.
+  await page.goto('/#/invoices/22');
+  await expect(qa(page, 'invoice-detail-page')).toBeVisible();
+  await qa(page, 'invoice-actions-button').click();
+  const cancelItem = page.locator('[data-qa="invoice-cancel-button"]');
+  const deleteItem = page.locator('[data-qa="invoice-delete-button"]');
+  await expect(cancelItem).toBeVisible();
+  await expect(deleteItem).toBeVisible();
+  await expect(cancelItem).toHaveClass(/disabled/);
+  await expect(cancelItem).toHaveAttribute(
+    'title',
+    'Нельзя отменить счёт с оплатой или в статусе «Частично оплачен»',
+  );
+  await expect(deleteItem).toHaveClass(/disabled/);
+  await expect(deleteItem).toHaveAttribute('title', 'Нельзя удалить счёт с оплатами');
+  await page.keyboard.press('Escape');
+});
+
+test('invoice detail responsive layouts 1440/1280/1024/768/375 without document overflow', async ({
+  page,
+}) => {
+  await login(page, 'admin', baseOptions());
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 1280, height: 900 },
+    { width: 1024, height: 900 },
+    { width: 768, height: 900 },
+    { width: 375, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/#/invoices/1');
+    await expect(qa(page, 'invoice-detail-page')).toBeVisible();
+    await expect(qa(page, 'invoice-summary')).toBeVisible();
+    await expect(qa(page, 'invoice-tabs')).toBeVisible();
+    await expect(qa(page, 'invoice-items-table')).toBeVisible();
+
+    const overflow = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const main = document.querySelector<HTMLElement>('[data-qa="invoice-detail-page"]');
+      const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-qa="content-card"]'));
+      return {
+        doc: doc.scrollWidth - doc.clientWidth,
+        main: main ? main.scrollWidth - main.clientWidth : 0,
+        cards: cards.map((card) => ({
+          qa: card.getAttribute('data-qa'),
+          overflow: card.scrollWidth - card.clientWidth,
+        })),
+      };
+    });
+    expect(overflow.doc, `document overflow ${viewport.width}`).toBeLessThanOrEqual(1);
+    expect(overflow.main, `main overflow ${viewport.width}`).toBeLessThanOrEqual(1);
+    for (const card of overflow.cards) {
+      expect(card.overflow, `content-card overflow ${viewport.width}`).toBeLessThanOrEqual(1);
+    }
+
+    if (viewport.width === 375) {
+      const tabsScroll = await page.evaluate(() => {
+        const tablist = document.querySelector<HTMLElement>('[data-qa="invoice-tabs"]');
+        const wrap = tablist?.parentElement;
+        if (!tablist || !wrap) return null;
+        const style = window.getComputedStyle(wrap);
+        return {
+          overflowX: style.overflowX,
+          scrollable: wrap.scrollWidth > wrap.clientWidth,
+        };
+      });
+      expect(tabsScroll?.overflowX).toMatch(/auto|scroll/);
+      expect(tabsScroll?.scrollable).toBe(true);
+      // Internal table scroll is allowed.
+      const tableScroll = await page.evaluate(() => {
+        const table = document.querySelector<HTMLElement>('[data-qa="invoice-items-table"]');
+        const scroller = table?.parentElement ?? null;
+        return scroller ? scroller.scrollWidth > scroller.clientWidth : false;
+      });
+      expect(tableScroll).toBe(true);
+    }
+  }
+});
+
+test('loading skeleton and error states retry for invoice card and tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const options = baseOptions({
+    invoiceDetailDelayMs: 700,
+    invoiceItemsError: true,
+    invoicePaymentsError: true,
+    invoiceDocumentsError: true,
+  });
+  await login(page, 'admin', options);
+  await page.goto('/#/invoices/1');
+  const skeleton = qa(page, 'invoice-detail-skeleton');
+  await expect(skeleton).toBeVisible();
+  await expect(skeleton).toHaveAttribute('aria-busy', 'true');
+  await expect(qa(page, 'invoice-summary')).toBeVisible();
+  options.invoiceDetailDelayMs = 0;
+
+  // Items error + retry.
+  await expect(qa(page, 'invoice-positions-tab')).toContainText(
+    'Не удалось загрузить позиции: Позиции временно недоступны',
+  );
+  options.invoiceItemsError = false;
+  await qa(page, 'invoice-positions-tab').getByRole('button', { name: 'Повторить' }).click();
+  await expect(qa(page, 'invoice-items-table')).toBeVisible();
+
+  // Payments error + retry.
+  await qa(page, 'invoice-tab-payments').click();
+  await expect(qa(page, 'invoice-payments-tab')).toContainText(
+    'Не удалось загрузить платежи: Платежи временно недоступны',
+  );
+  options.invoicePaymentsError = false;
+  await qa(page, 'invoice-payments-tab').getByRole('button', { name: 'Повторить' }).click();
+  await expect(qa(page, 'invoice-payments-tab')).toContainText('Платежей пока нет');
+
+  // Documents error + retry.
+  await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-documents-tab')).toContainText(
+    'Не удалось загрузить документы: Документы временно недоступны',
+  );
+  options.invoiceDocumentsError = false;
+  await qa(page, 'invoice-documents-tab').getByRole('button', { name: 'Повторить' }).click();
+  await expect(qa(page, 'invoice-documents-empty')).toBeVisible();
+
+});
+
+test('invoice detail error state retries and loads card', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const detailErrorOptions = baseOptions({ invoiceDetailError: true });
+  await login(page, 'admin', detailErrorOptions);
+  await page.goto('/#/invoices/1');
+  await expect(page.getByText('Не удалось загрузить счёт: Счёт временно недоступен')).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Повторить' });
+  await expect(retry).toBeVisible();
+  detailErrorOptions.invoiceDetailError = false;
+  await retry.click();
+  await expect(qa(page, 'invoice-summary')).toBeVisible();
+});

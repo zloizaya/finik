@@ -21,6 +21,11 @@ import type { Page, Route } from '@playwright/test';
 import type { Invoice } from '../../src/finik/entities/invoice';
 import type { User } from '../../src/finik/entities/user';
 import type { AutomationAction, AutomationConditions } from '../../src/finik/entities/crm-automation';
+import {
+  calculateInvoiceTotalsPreview,
+  calculateManualInvoicePreview,
+  percentOf,
+} from '../../src/finik/features/invoices/model/invoice-totals';
 
 /** Демо-роли и учётные записи (совпадают с `user:seed` на бэкенде). */
 export type DemoRole = 'admin' | 'manager' | 'accountant';
@@ -77,8 +82,98 @@ export interface MockCategory {
   isActive: boolean;
 }
 
+export interface MockInvoiceItemSeed {
+  id?: number;
+  productId?: number | null;
+  name: string;
+  unit?: string;
+  quantity: string;
+  /** Копейки. */
+  price: number;
+  discountPercent?: number;
+  sortOrder?: number;
+  vatRate?: number | null;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
 /** E2E-фикстура счёта обязана совпадать с доменным DTO. */
-export type MockInvoice = Invoice;
+export type MockInvoice = Invoice & { items?: MockInvoiceItemSeed[] };
+
+export type MockInvoiceItemInput = MockInvoiceItemSeed & { invoiceId: number };
+
+export interface MockInvoicePaymentSeed {
+  id?: number;
+  invoiceId: number;
+  transactionId?: number;
+  /** Копейки. */
+  amount: number;
+  source?: 'invoice' | 'deal' | 'bank' | 'manual';
+  method?: string;
+  status?: 'completed' | 'reversed' | 'failed';
+  paidAt: string;
+  createdAt?: string;
+}
+
+export interface MockVatInvoiceSeed {
+  id?: number;
+  number: string;
+  kind: 'sale' | 'purchase';
+  status?: 'draft' | 'issued' | 'paid' | 'cancelled';
+  issuedAt: string;
+  counterpartyId?: number | null;
+  counterpartyName?: string | null;
+  contactId?: number | null;
+  contactName?: string | null;
+  contractId?: number | null;
+  invoiceId?: number | null;
+  /** Копейки. */
+  netAmount: number;
+  vatAmount?: number;
+  grossAmount?: number;
+  vatRate: number;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockDocumentSeed {
+  id?: number;
+  number?: string;
+  kind?: 'upd' | 'torg12' | 'ttn' | 'act' | 'invoice' | 'contract' | 'other';
+  status?: 'draft' | 'ready' | 'signed' | 'archived';
+  issuedAt?: string;
+  counterpartyId?: number | null;
+  counterpartyName?: string | null;
+  contractId?: number | null;
+  invoiceId?: number | null;
+  projectId?: number | null;
+  legalEntityId?: number | null;
+  amount?: number | null;
+  currency?: string;
+  title?: string | null;
+  description?: string | null;
+  extra?: Record<string, unknown> | null;
+  signatures?: Array<{ name: string; position: string; signedAt: string }> | null;
+  sourceEntityType?: string | null;
+  sourceEntityId?: number | null;
+  createdAt?: string;
+  updatedAt?: string | null;
+  deletedAt?: string | null;
+  archivedAt?: string | null;
+  archiveReason?: string | null;
+}
+
+export interface MockAuditEntrySeed {
+  id?: number;
+  entityType?: string;
+  entityId?: string | number;
+  action?: 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
+  userId?: string | number | null;
+  userName?: string | null;
+  userEmail?: string | null;
+  changes?: Record<string, unknown>;
+  createdAt?: string;
+}
 
 export interface MockTransaction {
   id: number;
@@ -511,6 +606,34 @@ export interface ApiMockOptions {
   categories?: MockCategory[];
   projects?: MockProject[];
   invoices?: MockInvoice[];
+  /** Позиции счетов (in-memory; можно также задавать в `invoices[].items`). */
+  invoiceItems?: MockInvoiceItemInput[];
+  /** Платежи по счетам (in-memory). */
+  invoicePayments?: MockInvoicePaymentSeed[];
+  /** Счета-фактуры (GET/POST /vat-invoices, in-memory). */
+  invoiceVatInvoices?: MockVatInvoiceSeed[];
+  /** Документы реестра (GET/POST /documents, /documents/generate). */
+  documents?: MockDocumentSeed[];
+  /** Записи аудита (GET /audit/entities/{type}/{id}/history). */
+  auditEntries?: MockAuditEntrySeed[];
+  /** Задержка GET /invoices/{id} для проверки скелетона. */
+  invoiceDetailDelayMs?: number;
+  /** Ошибка загрузки карточки счёта (503). */
+  invoiceDetailError?: boolean;
+  /** Ошибка загрузки позиций счёта (503). */
+  invoiceItemsError?: boolean;
+  /** Ошибка загрузки платежей счёта (503). */
+  invoicePaymentsError?: boolean;
+  /** Ошибка загрузки реестра документов в карточке счёта (503). */
+  invoiceDocumentsError?: boolean;
+  /** Ошибка загрузки счетов-фактур в карточке счёта (503). */
+  invoiceVatError?: boolean;
+  /** Ошибка загрузки истории счёта (503). */
+  invoiceHistoryError?: boolean;
+  /** Ошибка скачивания PDF по счёту (503). */
+  invoicePdfError?: boolean;
+  /** PDF-эндпоинты возвращают 422 «шаблон не выбран» без доступных шаблонов. */
+  documentTemplateMissing?: boolean;
   transactions?: MockTransaction[];
   products?: MockProduct[];
   productFolders?: MockProductFolder[];
@@ -702,6 +825,29 @@ const DENIED_PREFIXES: Record<DemoRole, string[]> = {
 function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
   // `/currency/codes` — read-only справочник для селектов, доступен manager/accountant.
   if (pathname === '/currency/codes') return false;
+  // Бухгалтер читает историю изменений счёта (вкладка «История»), но не общий аудит.
+  if (
+    role === 'accountant' &&
+    method === 'GET' &&
+    /^\/audit\/entities\/[^/]+\/[^/]+\/history$/.test(pathname)
+  ) {
+    return false;
+  }
+  // Бухгалтер ведёт счета, документы и вложения только на чтение.
+  if (
+    role === 'accountant' &&
+    method !== 'GET' &&
+    (pathname === '/invoices' ||
+      pathname.startsWith('/invoices/') ||
+      pathname === '/documents' ||
+      pathname.startsWith('/documents/') ||
+      pathname === '/vat-invoices' ||
+      pathname.startsWith('/vat-invoices/') ||
+      pathname === '/attachments' ||
+      pathname.startsWith('/attachments/'))
+  ) {
+    return true;
+  }
   // Типы задач и пространства: чтение — всем рабочим ролям, мутации — только admin.
   if (pathname.startsWith('/task-types') && method !== 'GET' && role !== 'admin') return true;
   if (pathname.startsWith('/task-workspaces') && method !== 'GET' && role !== 'admin') return true;
@@ -796,6 +942,38 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'staff-unit/delete',
     'staff-unit/release',
     'staffing/coverage',
+    // Счета и связанные сущности: менеджер ведёт счёт, позиции, платежи и документы.
+    'invoice/index',
+    'invoice/create',
+    'invoice/view',
+    'invoice/update',
+    'invoice/delete',
+    'invoice/send',
+    'invoice/cancel',
+    'invoice/payments',
+    'invoice/payments-list',
+    'invoice/outstanding',
+    'invoice/pdf',
+    'invoice/act-pdf',
+    'invoice-item/index',
+    'invoice-item/create',
+    'invoice-item/update',
+    'invoice-item/delete',
+    'invoice-item/replace',
+    'document/index',
+    'document/view',
+    'document/pdf',
+    'document/generate',
+    'contract/index',
+    'contract/view',
+    'contract/pdf',
+    'attachment/index',
+    'attachment/view',
+    'attachment/create',
+    'attachment/delete',
+    'product/index',
+    'counterparty/index',
+    'counterparty/view',
   ],
   accountant: [
     'tax-profile/index',
@@ -881,6 +1059,27 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'staff-unit/index',
     'staff-unit/view',
     'staffing/coverage',
+    // Счета и связанные сущности: бухгалтер только читает и печатает.
+    'invoice/index',
+    'invoice/view',
+    'invoice-item/index',
+    'invoice/payments-list',
+    'invoice/outstanding',
+    'invoice/pdf',
+    'invoice/act-pdf',
+    'document/index',
+    'document/view',
+    'document/pdf',
+    'vat-invoice/index',
+    'vat-invoice/pdf',
+    'contract/index',
+    'contract/view',
+    'contract/pdf',
+    'attachment/index',
+    'attachment/view',
+    'audit/history',
+    'counterparty/index',
+    'counterparty/view',
   ],
 };
 
@@ -1467,16 +1666,35 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   const numberingItems = () =>
     defaultNumbering.map((base) => customNumbering.get(base.documentType) ?? base);
 
-  const mockInvoices: Array<Record<string, unknown>> = invoices.map((invoice) => ({
-    ...invoice,
-    description: invoice.description ?? null,
-    paidAmount: invoice.paidAmount ?? 0,
-    outstanding: invoice.outstanding ?? invoice.amount,
-    departmentId: invoice.departmentId ?? null,
-    contactId: invoice.contactId ?? null,
-    contactName: invoice.contactName ?? null,
-    dueAt: invoice.dueAt ?? null,
-  }));
+  const embeddedInvoiceItems: Array<{ invoiceId: number; item: MockInvoiceItemSeed }> = [];
+  const mockInvoices: Array<Record<string, unknown>> = invoices.map((invoice) => {
+    const { items: invoiceItemsSeed, ...invoiceRest } = invoice;
+    const invoiceId = Number(invoiceRest.id);
+    if (Array.isArray(invoiceItemsSeed)) {
+      for (const item of invoiceItemsSeed) embeddedInvoiceItems.push({ invoiceId, item });
+    }
+    const amount = Number(invoiceRest.amount ?? 0);
+    const totalAmount = invoiceRest.totalAmount === undefined ? amount : Number(invoiceRest.totalAmount);
+    const paidAmount = Number(invoiceRest.paidAmount ?? 0);
+    return {
+      ...(invoiceRest as unknown as Record<string, unknown>),
+      description: invoiceRest.description ?? null,
+      discountPercent: invoiceRest.discountPercent ?? 0,
+      subtotal: invoiceRest.subtotal ?? amount,
+      lineDiscountAmount: invoiceRest.lineDiscountAmount ?? 0,
+      invoiceDiscountAmount: invoiceRest.invoiceDiscountAmount ?? 0,
+      vatAmount: invoiceRest.vatAmount ?? 0,
+      totalAmount,
+      amount: invoiceRest.amount ?? totalAmount,
+      paidAmount,
+      outstanding: invoiceRest.outstanding ?? Math.max(0, totalAmount - paidAmount),
+      departmentId: invoiceRest.departmentId ?? null,
+      contactId: invoiceRest.contactId ?? null,
+      contactName: invoiceRest.contactName ?? null,
+      dueAt: invoiceRest.dueAt ?? null,
+      updatedAt: invoiceRest.updatedAt ?? null,
+    };
+  });
   let nextInvoiceId = Math.max(0, ...mockInvoices.map((item) => Number(item.id))) + 1;
   const mockTaxProfiles: Array<Record<string, unknown>> = (options.taxProfiles ?? []).map((profile) => ({
     id: Number(profile.id ?? 0),
@@ -3695,6 +3913,599 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     },
   ];
 
+  // ── Карточка счёта: позиции, платежи, счета-фактуры, документы, аудит ──────
+  type MockInvoiceItemRecord = {
+    id: number;
+    invoiceId: number;
+    productId: number | null;
+    name: string;
+    unit: string;
+    quantity: string;
+    price: number;
+    discountPercent: number;
+    vatRate: number | null;
+    sortOrder: number;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+  type MockInvoicePaymentRecord = {
+    id: number;
+    invoiceId: number;
+    transactionId: number;
+    amount: number;
+    source: 'invoice' | 'deal' | 'bank' | 'manual';
+    method: string;
+    status: 'completed' | 'reversed' | 'failed';
+    paidAt: string;
+    createdAt: string;
+  };
+  type MockVatInvoiceRecord = {
+    id: number;
+    number: string;
+    kind: 'sale' | 'purchase';
+    status: 'draft' | 'issued' | 'paid' | 'cancelled';
+    issuedAt: string;
+    counterpartyId: number | null;
+    counterpartyName: string | null;
+    contactId: number | null;
+    contactName: string | null;
+    contractId: number | null;
+    invoiceId: number | null;
+    netAmount: number;
+    vatAmount: number;
+    grossAmount: number;
+    vatRate: number;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+  type MockAuditRecord = {
+    id: number;
+    entityType: string;
+    entityId: string;
+    action: 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
+    userId: string | null;
+    userName: string | null;
+    userEmail: string | null;
+    changes: Record<string, unknown>;
+    createdAt: string;
+  };
+
+  const documentKindLabels: Record<string, string> = {
+    upd: 'УПД',
+    torg12: 'ТОРГ-12',
+    ttn: 'ТТН',
+    act: 'Акт',
+    invoice: 'Счёт',
+    contract: 'Договор',
+    other: 'Другой',
+  };
+  const documentStatusLabels: Record<string, string> = {
+    draft: 'Черновик',
+    ready: 'Готов',
+    signed: 'Подписан',
+    archived: 'В архиве',
+  };
+  const auditRoleUser = DEMO_USERS.find((user) => Number(user.userId) === ROLE_USER_ID[role]);
+  const auditRoleName = auditRoleUser
+    ? [auditRoleUser.lastName, auditRoleUser.firstName, auditRoleUser.middleName]
+        .filter((part) => Boolean(part && part.trim()))
+        .join(' ')
+    : role;
+  const auditRoleEmail = auditRoleUser?.email ?? DEMO_ACCOUNTS[role].email;
+
+  const formatAuditDate = (value?: string | null): string => {
+    const raw = value ?? new Date().toISOString();
+    if (raw.includes('T')) return raw.replace('T', ' ').replace(/\.\d+Z?$/, '').replace(/Z$/, '').slice(0, 19);
+    return raw.replace(/\..*$/, '').slice(0, 19);
+  };
+  const normalizePercentValue = (value: unknown): number => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return 0;
+    return Math.min(100, Math.max(0, Math.trunc(parsed)));
+  };
+  const normalizeQuantityString = (value: string): string => {
+    const trimmed = String(value).trim().replace(',', '.');
+    if (!/^\d{1,11}(?:\.\d{1,4})?$/.test(trimmed)) return trimmed;
+    const [integerRaw, fractionRaw = ''] = trimmed.split('.');
+    const integer = integerRaw.replace(/^0+(?=\d)/, '') || '0';
+    const fraction = fractionRaw.replace(/0+$/, '');
+    return fraction === '' ? integer : `${integer}.${fraction}`;
+  };
+  const findInvoiceRecord = (id: number): Record<string, unknown> | undefined =>
+    mockInvoices.find((item) => Number(item.id) === id);
+  const invoiceCounterpartyName = (id: unknown): string | null => {
+    if (id === null || id === undefined || id === '') return null;
+    const numeric = Number(id);
+    return mockCounterparties.find((item) => Number(item.id) === numeric)?.name ?? null;
+  };
+  const invoiceContactName = (id: unknown): string | null => {
+    if (id === null || id === undefined || id === '') return null;
+    const numeric = Number(id);
+    return mockContacts.find((item) => Number(item.id) === numeric)?.fullName ?? null;
+  };
+
+  const mockInvoiceItems: MockInvoiceItemRecord[] = [];
+  const usedInvoiceItemIds = new Set<number>();
+  const seedItems: Array<{ invoiceId: number; item: MockInvoiceItemSeed }> = [
+    ...embeddedInvoiceItems,
+    ...(options.invoiceItems ?? []).map((item) => ({ invoiceId: item.invoiceId, item })),
+  ];
+  for (const seed of seedItems) {
+    if (!findInvoiceRecord(seed.invoiceId)) continue;
+    if (seed.item.id !== undefined) usedInvoiceItemIds.add(Number(seed.item.id));
+  }
+  let nextInvoiceItemId = Math.max(0, ...usedInvoiceItemIds) + 1;
+  const allocateInvoiceItemId = (): number => {
+    while (usedInvoiceItemIds.has(nextInvoiceItemId)) nextInvoiceItemId += 1;
+    const id = nextInvoiceItemId;
+    nextInvoiceItemId += 1;
+    usedInvoiceItemIds.add(id);
+    return id;
+  };
+  const seedSortCounters = new Map<number, number>();
+  for (const seed of seedItems) {
+    const invoice = findInvoiceRecord(seed.invoiceId);
+    if (!invoice) continue;
+    const item = seed.item;
+    const ordinal = seedSortCounters.get(seed.invoiceId) ?? 0;
+    seedSortCounters.set(seed.invoiceId, ordinal + 1);
+    mockInvoiceItems.push({
+      id: item.id !== undefined ? Number(item.id) : allocateInvoiceItemId(),
+      invoiceId: seed.invoiceId,
+      productId: item.productId != null ? Number(item.productId) : null,
+      name: String(item.name ?? '').trim(),
+      unit: (item.unit ?? 'шт').trim() || 'шт',
+      quantity: normalizeQuantityString(item.quantity ?? '1'),
+      price: Math.trunc(Number(item.price ?? 0)),
+      discountPercent: normalizePercentValue(item.discountPercent),
+      vatRate: item.vatRate === null || item.vatRate === undefined ? null : Number(item.vatRate),
+      sortOrder: item.sortOrder !== undefined ? Math.max(0, Math.trunc(Number(item.sortOrder))) : ordinal * 10,
+      createdAt: item.createdAt ?? String(invoice.createdAt ?? '2026-01-01T00:00:00+00:00'),
+      updatedAt: item.updatedAt ?? null,
+    });
+  }
+  const getInvoiceItems = (invoiceId: number): MockInvoiceItemRecord[] =>
+    mockInvoiceItems
+      .filter((item) => item.invoiceId === invoiceId)
+      .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
+  const mockInvoicePayments: MockInvoicePaymentRecord[] = [];
+  const usedInvoicePaymentIds = new Set<number>();
+  for (const seed of options.invoicePayments ?? []) {
+    if (seed.id !== undefined) usedInvoicePaymentIds.add(Number(seed.id));
+  }
+  let nextInvoicePaymentId = Math.max(0, ...usedInvoicePaymentIds) + 1;
+  let nextInvoiceTransactionId = 9000;
+  for (const seed of options.invoicePayments ?? []) {
+    const paymentId = seed.id !== undefined ? Number(seed.id) : nextInvoicePaymentId++;
+    usedInvoicePaymentIds.add(paymentId);
+    mockInvoicePayments.push({
+      id: paymentId,
+      invoiceId: Number(seed.invoiceId),
+      transactionId:
+        seed.transactionId !== undefined ? Number(seed.transactionId) : nextInvoiceTransactionId++,
+      amount: Math.trunc(Number(seed.amount ?? 0)),
+      source:
+        seed.source === 'deal' || seed.source === 'bank' || seed.source === 'manual'
+          ? seed.source
+          : 'invoice',
+      method: seed.method && seed.method.trim() !== '' ? seed.method : 'manual',
+      status:
+        seed.status === 'reversed' || seed.status === 'failed' ? seed.status : 'completed',
+      paidAt: seed.paidAt,
+      createdAt: seed.createdAt ?? new Date().toISOString(),
+    });
+  }
+
+  const mockVatInvoices: MockVatInvoiceRecord[] = [];
+  const usedVatInvoiceIds = new Set<number>();
+  for (const seed of options.invoiceVatInvoices ?? []) {
+    if (seed.id !== undefined) usedVatInvoiceIds.add(Number(seed.id));
+  }
+  let nextVatInvoiceId = Math.max(0, ...usedVatInvoiceIds) + 1;
+  for (const seed of options.invoiceVatInvoices ?? []) {
+    const id = seed.id !== undefined ? Number(seed.id) : nextVatInvoiceId++;
+    usedVatInvoiceIds.add(id);
+    const vatRate = Number(seed.vatRate ?? 0);
+    const netAmount = Math.trunc(Number(seed.netAmount ?? 0));
+    const vatAmount =
+      seed.vatAmount !== undefined ? Math.trunc(Number(seed.vatAmount)) : percentOf(netAmount, vatRate);
+    mockVatInvoices.push({
+      id,
+      number: seed.number,
+      kind: seed.kind,
+      status: seed.status ?? 'draft',
+      issuedAt: seed.issuedAt,
+      counterpartyId: seed.counterpartyId ?? null,
+      counterpartyName:
+        seed.counterpartyName ?? invoiceCounterpartyName(seed.counterpartyId),
+      contactId: seed.contactId ?? null,
+      contactName: seed.contactName ?? invoiceContactName(seed.contactId),
+      contractId: seed.contractId ?? null,
+      invoiceId: seed.invoiceId ?? null,
+      netAmount,
+      vatAmount,
+      grossAmount:
+        seed.grossAmount !== undefined ? Math.trunc(Number(seed.grossAmount)) : netAmount + vatAmount,
+      vatRate,
+      createdAt: seed.createdAt ?? new Date().toISOString(),
+      updatedAt: seed.updatedAt ?? null,
+    });
+  }
+
+  const mockDocuments: Array<Record<string, unknown>> = [];
+  const normalizeDocumentRecord = (
+    seed: MockDocumentSeed,
+    forcedId?: number,
+  ): Record<string, unknown> => {
+    const id =
+      forcedId ?? (seed.id !== undefined ? Number(seed.id) : Math.max(0, ...mockDocuments.map((item) => Number(item.id))) + 1);
+    const kind = seed.kind ?? 'upd';
+    const status = seed.status ?? 'draft';
+    const issuedAt = seed.issuedAt ?? '2026-01-15';
+    return {
+      id,
+      number: seed.number ?? `DOC-${String(id).padStart(4, '0')}`,
+      kind,
+      kindLabel: documentKindLabels[kind] ?? kind,
+      status,
+      statusLabel: documentStatusLabels[status] ?? status,
+      issuedAt,
+      counterpartyId: seed.counterpartyId ?? null,
+      counterpartyName:
+        seed.counterpartyName ?? invoiceCounterpartyName(seed.counterpartyId),
+      contractId: seed.contractId ?? null,
+      invoiceId: seed.invoiceId ?? null,
+      projectId: seed.projectId ?? null,
+      legalEntityId: seed.legalEntityId ?? null,
+      amount: seed.amount ?? null,
+      currency: seed.currency ?? 'RUB',
+      title: seed.title ?? null,
+      description: seed.description ?? null,
+      extra: seed.extra ?? null,
+      signatures: seed.signatures ?? null,
+      sourceEntityType: seed.sourceEntityType ?? null,
+      sourceEntityId: seed.sourceEntityId ?? null,
+      createdAt: seed.createdAt ?? `${issuedAt}T00:00:00+00:00`,
+      updatedAt: seed.updatedAt ?? null,
+      deletedAt: seed.deletedAt ?? null,
+      archivedAt: seed.archivedAt ?? null,
+      archiveReason: seed.archiveReason ?? null,
+    };
+  };
+  if (options.documents !== undefined) {
+    for (const seed of options.documents) mockDocuments.push(normalizeDocumentRecord(seed));
+  } else {
+    mockDocuments.push(
+      normalizeDocumentRecord(
+        {
+          id: 1,
+          number: 'UPD-2026-0001',
+          kind: 'upd',
+          status: 'draft',
+          issuedAt: '2026-01-15',
+          title: 'УПД',
+          amount: 100000,
+        },
+        1,
+      ),
+    );
+  }
+  let nextDocumentId = Math.max(0, ...mockDocuments.map((item) => Number(item.id))) + 1;
+
+  const mockAuditEntries: MockAuditRecord[] = [];
+  const usedAuditIds = new Set<number>();
+  if (options.auditEntries !== undefined) {
+    for (const seed of options.auditEntries) {
+      if (seed.id !== undefined) usedAuditIds.add(Number(seed.id));
+    }
+  }
+  let nextAuditId = Math.max(0, ...usedAuditIds) + 1;
+  const normalizeAuditEntry = (seed: MockAuditEntrySeed): MockAuditRecord => {
+    const id = seed.id !== undefined ? Number(seed.id) : nextAuditId++;
+    usedAuditIds.add(id);
+    const userId =
+      seed.userId === undefined ? String(ROLE_USER_ID[role]) : seed.userId === null ? null : String(seed.userId);
+    return {
+      id,
+      entityType: seed.entityType ?? 'invoice',
+      entityId: String(seed.entityId ?? ''),
+      action: seed.action ?? 'create',
+      userId,
+      userName:
+        seed.userName !== undefined
+          ? seed.userName
+          : userId === null
+            ? null
+            : auditRoleName,
+      userEmail:
+        seed.userEmail !== undefined
+          ? seed.userEmail
+          : userId === null
+            ? null
+            : auditRoleEmail,
+      changes: { ...(seed.changes ?? {}) },
+      createdAt: formatAuditDate(seed.createdAt),
+    };
+  };
+  if (options.auditEntries !== undefined) {
+    for (const seed of options.auditEntries) mockAuditEntries.push(normalizeAuditEntry(seed));
+  } else {
+    for (const invoice of mockInvoices) {
+      mockAuditEntries.push(
+        normalizeAuditEntry({
+          entityType: 'invoice',
+          entityId: Number(invoice.id),
+          action: 'create',
+          changes: {},
+          createdAt: String(invoice.createdAt ?? '2026-01-01T00:00:00+00:00'),
+        }),
+      );
+    }
+  }
+  const recordAudit = (
+    entityType: string,
+    entityId: string | number,
+    action: MockAuditRecord['action'],
+    changes: Record<string, unknown> = {},
+  ): void => {
+    const entry: MockAuditRecord = {
+      id: nextAuditId++,
+      entityType,
+      entityId: String(entityId),
+      action,
+      userId: String(ROLE_USER_ID[role]),
+      userName: auditRoleName,
+      userEmail: auditRoleEmail,
+      changes,
+      createdAt: formatAuditDate(new Date().toISOString()),
+    };
+    usedAuditIds.add(entry.id);
+    mockAuditEntries.push(entry);
+  };
+
+  const presentInvoicePayments = (invoiceId: number): MockInvoicePaymentRecord[] =>
+    mockInvoicePayments
+      .filter((payment) => payment.invoiceId === invoiceId)
+      .sort((left, right) => left.id - right.id);
+
+  const totalsFromInvoiceItems = (
+    items: readonly MockInvoiceItemRecord[],
+    discountPercent: number,
+  ) =>
+    calculateInvoiceTotalsPreview(
+      items.map((item) => ({
+        quantity: item.quantity,
+        price: item.price,
+        vatRate: item.vatRate,
+        discountPercent: item.discountPercent,
+      })),
+      discountPercent,
+    );
+
+  const applyTotalsToInvoice = (
+    invoice: Record<string, unknown>,
+    totals: {
+      subtotal: number;
+      lineDiscountAmount: number;
+      invoiceDiscountAmount: number;
+      vatAmount: number;
+      totalAmount: number;
+      invoiceDiscountPercent: number;
+    },
+    syncStatus = true,
+  ): void => {
+    const paid = Number(invoice.paidAmount ?? 0);
+    invoice.discountPercent = totals.invoiceDiscountPercent;
+    invoice.subtotal = totals.subtotal;
+    invoice.lineDiscountAmount = totals.lineDiscountAmount;
+    invoice.invoiceDiscountAmount = totals.invoiceDiscountAmount;
+    invoice.vatAmount = totals.vatAmount;
+    invoice.amount = totals.totalAmount;
+    invoice.totalAmount = totals.totalAmount;
+    invoice.outstanding = Math.max(0, totals.totalAmount - paid);
+    if (syncStatus) {
+      if (totals.totalAmount > 0 && paid >= totals.totalAmount) {
+        invoice.status = 'paid';
+      } else if (paid > 0) {
+        invoice.status = 'partially_paid';
+      }
+    }
+  };
+
+  for (const invoice of mockInvoices) {
+    const invoiceId = Number(invoice.id);
+    const items = getInvoiceItems(invoiceId);
+    if (items.length > 0) {
+      const totals = totalsFromInvoiceItems(items, normalizePercentValue(invoice.discountPercent));
+      applyTotalsToInvoice(invoice, totals, false);
+    } else {
+      const totals = calculateManualInvoicePreview(
+        Math.trunc(Number(invoice.subtotal ?? invoice.amount ?? 0)),
+        normalizePercentValue(invoice.discountPercent),
+      );
+      applyTotalsToInvoice(invoice, totals, false);
+    }
+    const payments = presentInvoicePayments(invoiceId);
+    if (payments.length > 0) {
+      const paid = payments
+        .filter((payment) => payment.status === 'completed')
+        .reduce((sum, payment) => sum + payment.amount, 0);
+      invoice.paidAmount = paid;
+      const total = Number(invoice.totalAmount ?? invoice.amount ?? 0);
+      invoice.outstanding = Math.max(0, total - paid);
+      if (total > 0 && paid >= total) invoice.status = 'paid';
+      else if (paid > 0) invoice.status = 'partially_paid';
+    }
+  }
+
+  const presentInvoiceItems = (invoice: Record<string, unknown>): Array<Record<string, unknown>> => {
+    const invoiceId = Number(invoice.id);
+    const items = getInvoiceItems(invoiceId);
+    const preview = totalsFromInvoiceItems(items, normalizePercentValue(invoice.discountPercent));
+    return items.map((item, index) => {
+      const line = preview.lines[index];
+      const amount = line?.amount ?? 0;
+      return {
+        id: item.id,
+        invoiceId,
+        productId: item.productId,
+        name: item.name,
+        unit: item.unit,
+        quantity: item.quantity,
+        price: item.price,
+        discountPercent: item.discountPercent,
+        subtotal: line?.subtotal ?? 0,
+        discountAmount: line?.discountAmount ?? 0,
+        netAmount: line?.netAmount ?? 0,
+        allocatedInvoiceDiscount: line?.allocatedDiscount ?? 0,
+        amount,
+        totalAmount: amount,
+        vatRate: item.vatRate,
+        vatAmount: line?.vatAmount ?? 0,
+        sortOrder: item.sortOrder,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      };
+    });
+  };
+
+  const validateInvoiceItemPayload = (
+    body: Record<string, unknown>,
+    partial: boolean,
+  ): { errors: Record<string, string[]>; data: Record<string, unknown> } => {
+    const errors: Record<string, string[]> = {};
+    const data: Record<string, unknown> = {};
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+    if (!partial || has('name')) {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (name === '' || name.length > 255) errors.name = ['Наименование должно быть от 1 до 255 символов.'];
+      else data.name = name;
+    }
+    if (!partial || has('quantity')) {
+      const raw = body.quantity === undefined || body.quantity === null ? '' : String(body.quantity).trim();
+      if (!/^\d{1,11}(?:[.,]\d{1,4})?$/.test(raw)) {
+        errors.quantity = ['Количество должно быть положительным числом до 4 знаков после запятой.'];
+      } else {
+        const normalized = normalizeQuantityString(raw);
+        if (Number(normalized) <= 0) {
+          errors.quantity = ['Количество должно быть больше нуля.'];
+        } else {
+          data.quantity = normalized;
+        }
+      }
+    }
+    if (!partial || has('price')) {
+      const price = Number(body.price);
+      if (!Number.isInteger(price) || price < 0) {
+        errors.price = ['Цена должна быть неотрицательным целым числом (копейки).'];
+      } else {
+        data.price = price;
+      }
+    }
+    if (has('unit')) {
+      const unit = typeof body.unit === 'string' ? body.unit.trim() : '';
+      if (unit === '' || unit.length > 16) errors.unit = ['Единица должна быть от 1 до 16 символов.'];
+      else data.unit = unit;
+    } else if (!partial) {
+      data.unit = 'шт';
+    }
+    if (has('productId')) {
+      if (body.productId === null || body.productId === '') data.productId = null;
+      else {
+        const productId = Number(body.productId);
+        if (!Number.isInteger(productId) || productId < 1) errors.productId = ['Некорректный товар.'];
+        else data.productId = productId;
+      }
+    } else if (!partial) {
+      data.productId = null;
+    }
+    if (has('vatRate')) {
+      if (body.vatRate === null || body.vatRate === '') data.vatRate = null;
+      else {
+        const vatRate = Number(body.vatRate);
+        if (!Number.isInteger(vatRate) || vatRate < 0 || vatRate > 100) {
+          errors.vatRate = ['Ставка НДС от 0 до 100%.'];
+        } else {
+          data.vatRate = vatRate;
+        }
+      }
+    } else if (!partial) {
+      data.vatRate = null;
+    }
+    if (has('sortOrder')) {
+      const sortOrder = Number(body.sortOrder);
+      if (!Number.isInteger(sortOrder) || sortOrder < 0) errors.sortOrder = ['Порядок сортировки должен быть неотрицательным. '];
+      else data.sortOrder = sortOrder;
+    }
+    if (has('discountPercent')) {
+      const discount = Number(body.discountPercent);
+      if (!Number.isInteger(discount) || discount < 0 || discount > 100) {
+        errors.discountPercent = ['Скидка должна быть от 0 до 100%.'];
+      } else {
+        data.discountPercent = discount;
+      }
+    } else if (!partial) {
+      data.discountPercent = 0;
+    }
+    return { errors, data };
+  };
+
+  const presentVatInvoice = (record: MockVatInvoiceRecord): Record<string, unknown> => ({
+    id: record.id,
+    number: record.number,
+    kind: record.kind,
+    status: record.status,
+    issuedAt: record.issuedAt,
+    counterpartyId: record.counterpartyId,
+    counterpartyName:
+      record.counterpartyName ?? invoiceCounterpartyName(record.counterpartyId),
+    contactId: record.contactId,
+    contactName: record.contactName ?? invoiceContactName(record.contactId),
+    contractId: record.contractId,
+    invoiceId: record.invoiceId,
+    netAmount: record.netAmount,
+    vatAmount: record.vatAmount,
+    grossAmount: record.grossAmount,
+    vatRate: record.vatRate,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  });
+
+  const pdfResponse = (route: Route, filename: string): Promise<void> => {
+    const body = Buffer.from('%PDF-1.4\n% Finik mock PDF\n', 'utf8');
+    const asciiName = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\r\n]/g, '');
+    return route.fulfill({
+      status: 200,
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Length': String(body.length),
+        'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+      },
+      body,
+    });
+  };
+  const pdfGuard = (route: Route, documentType: string): Promise<void> | null => {
+    if (options.invoicePdfError) {
+      return json(route, 503, {
+        status: 'failed',
+        error_message: 'Не удалось сформировать PDF.',
+      });
+    }
+    if (options.documentTemplateMissing) {
+      return json(route, 422, {
+        status: 'failed',
+        error_message: 'Для печати не выбран шаблон документа.',
+        error_data: {
+          code: 'document_template_required',
+          documentType,
+          availableTemplates: [],
+          templatesUrl: '#/settings?tab=templates',
+        },
+      });
+    }
+    return null;
+  };
+
   await page.route('**/finik-api/**', async (route) => {
     const request = route.request();
     const method = request.method();
@@ -5410,30 +6221,42 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           number = String(invoiceNumbering.example ?? 'INV-2026-0001');
         }
       }
+      const subtotal = Math.trunc(Number(body.amount ?? 0));
+      const discountPercent = normalizePercentValue(body.discountPercent);
+      const totals = calculateManualInvoicePreview(subtotal, discountPercent);
+      const now = new Date().toISOString();
       const created = {
         id: nextInvoiceId++,
         number,
         issuedAt: body.issuedAt ?? '2026-01-01',
         dueAt: body.dueAt ?? null,
-        amount: Number(body.amount ?? 0),
+        discountPercent: totals.invoiceDiscountPercent,
+        subtotal: totals.subtotal,
+        lineDiscountAmount: totals.lineDiscountAmount,
+        invoiceDiscountAmount: totals.invoiceDiscountAmount,
+        vatAmount: totals.vatAmount,
+        totalAmount: totals.totalAmount,
+        amount: totals.totalAmount,
         paidAmount: 0,
-        outstanding: Number(body.amount ?? 0),
+        outstanding: totals.totalAmount,
         currency: body.currency ?? 'RUB',
         status: 'draft',
         kind: body.kind ?? 'receivable',
         counterpartyId: body.counterpartyId ?? null,
-        counterpartyName: mockCounterparties.find((item) => Number(item.id) === Number(body.counterpartyId))?.name ?? null,
+        counterpartyName: invoiceCounterpartyName(body.counterpartyId),
         contactId: body.contactId ?? null,
-        contactName: null,
+        contactName: invoiceContactName(body.contactId),
         contractId: body.contractId ?? null,
+        dealId: body.dealId ?? null,
         projectId: body.projectId ?? null,
         legalEntityId: null,
         departmentId: body.departmentId ?? null,
         description: body.description ?? null,
-        createdAt: new Date().toISOString(),
+        createdAt: now,
         updatedAt: null,
       };
       mockInvoices.unshift(created);
+      recordAudit('invoice', created.id, 'create', {});
       return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/invoices/payment-systems') {
@@ -5451,41 +6274,638 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         },
       ]);
     }
+
+    // Позиции счёта: GET/POST/PUT /invoices/{id}/items, PATCH/DELETE /invoices/{id}/items/{itemId}
+    const invoiceItemsRoute = pathname.match(/^\/invoices\/(\d+)\/items$/);
+    if (invoiceItemsRoute) {
+      const invoice = findInvoiceRecord(Number(invoiceItemsRoute[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      const invoiceId = Number(invoice.id);
+      if (method === 'GET') {
+        if (options.invoiceItemsError) {
+          return json(route, 503, { status: 'failed', error_message: 'Позиции временно недоступны' });
+        }
+        return ok(route, presentInvoiceItems(invoice));
+      }
+      if (method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const validated = validateInvoiceItemPayload(body, false);
+        if (Object.keys(validated.errors).length > 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: validated.errors,
+          });
+        }
+        const items = getInvoiceItems(invoiceId);
+        const maxSort = items.reduce((max, item) => Math.max(max, item.sortOrder), 0);
+        const now = new Date().toISOString();
+        const item: MockInvoiceItemRecord = {
+          id: allocateInvoiceItemId(),
+          invoiceId,
+          productId: (validated.data.productId as number | null) ?? null,
+          name: String(validated.data.name),
+          unit: String(validated.data.unit ?? 'шт'),
+          quantity: String(validated.data.quantity),
+          price: Number(validated.data.price),
+          discountPercent: Number(validated.data.discountPercent ?? 0),
+          vatRate: validated.data.vatRate === null ? null : Number(validated.data.vatRate),
+          sortOrder:
+            validated.data.sortOrder !== undefined
+              ? Math.max(0, Number(validated.data.sortOrder))
+              : maxSort + 10,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const totals = totalsFromInvoiceItems([...items, item], normalizePercentValue(invoice.discountPercent));
+        if (totals.totalAmount < Number(invoice.paidAmount ?? 0)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Сумма счёта не может быть меньше оплаченной суммы.',
+          });
+        }
+        mockInvoiceItems.push(item);
+        applyTotalsToInvoice(invoice, totals);
+        const presented = presentInvoiceItems(invoice).find((row) => Number(row.id) === item.id) ?? null;
+        recordAudit('invoice', invoiceId, 'update', { itemAdded: item.name });
+        return json(route, 201, { status: 'success', data: presented });
+      }
+      if (method === 'PUT') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const rawItems = body.items;
+        if (!Array.isArray(rawItems)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Field "items" must be an array.',
+          });
+        }
+        const now = new Date().toISOString();
+        const prepared: MockInvoiceItemRecord[] = [];
+        for (let index = 0; index < rawItems.length; index += 1) {
+          const raw = rawItems[index];
+          if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Each item must be an object.',
+            });
+          }
+          const validated = validateInvoiceItemPayload(raw as Record<string, unknown>, false);
+          if (Object.keys(validated.errors).length > 0) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: validated.errors,
+            });
+          }
+          prepared.push({
+            id: 0,
+            invoiceId,
+            productId: (validated.data.productId as number | null) ?? null,
+            name: String(validated.data.name),
+            unit: String(validated.data.unit ?? 'шт'),
+            quantity: String(validated.data.quantity),
+            price: Number(validated.data.price),
+            discountPercent: Number(validated.data.discountPercent ?? 0),
+            vatRate: validated.data.vatRate === null ? null : Number(validated.data.vatRate),
+            sortOrder:
+              validated.data.sortOrder !== undefined
+                ? Math.max(0, Number(validated.data.sortOrder))
+                : index * 10,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        const totals = totalsFromInvoiceItems(prepared, normalizePercentValue(invoice.discountPercent));
+        if (totals.totalAmount < Number(invoice.paidAmount ?? 0)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Сумма счёта не может быть меньше оплаченной суммы.',
+          });
+        }
+        for (let index = mockInvoiceItems.length - 1; index >= 0; index -= 1) {
+          if (mockInvoiceItems[index].invoiceId === invoiceId) mockInvoiceItems.splice(index, 1);
+        }
+        for (const item of prepared) {
+          item.id = allocateInvoiceItemId();
+          mockInvoiceItems.push(item);
+        }
+        applyTotalsToInvoice(invoice, totals);
+        recordAudit('invoice', invoiceId, 'update', { itemsReplaced: prepared.length });
+        return ok(route, presentInvoiceItems(invoice));
+      }
+    }
+    const invoiceItemByIdRoute = pathname.match(/^\/invoices\/(\d+)\/items\/(\d+)$/);
+    if (invoiceItemByIdRoute) {
+      const invoice = findInvoiceRecord(Number(invoiceItemByIdRoute[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      const invoiceId = Number(invoice.id);
+      const itemId = Number(invoiceItemByIdRoute[2]);
+      const item = mockInvoiceItems.find(
+        (candidate) => candidate.invoiceId === invoiceId && candidate.id === itemId,
+      );
+      if (!item) {
+        return json(route, 404, { status: 'failed', error_message: 'Invoice item not found.' });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (Object.keys(body).length === 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Request body must contain at least one field.',
+          });
+        }
+        const validated = validateInvoiceItemPayload(body, true);
+        if (Object.keys(validated.errors).length > 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: validated.errors,
+          });
+        }
+        const patch: Partial<MockInvoiceItemRecord> = {};
+        if (validated.data.name !== undefined) patch.name = String(validated.data.name);
+        if (validated.data.quantity !== undefined) patch.quantity = String(validated.data.quantity);
+        if (validated.data.price !== undefined) patch.price = Number(validated.data.price);
+        if (validated.data.unit !== undefined) patch.unit = String(validated.data.unit);
+        if (validated.data.productId !== undefined) patch.productId = validated.data.productId as number | null;
+        if (validated.data.vatRate !== undefined) {
+          patch.vatRate = validated.data.vatRate === null ? null : Number(validated.data.vatRate);
+        }
+        if (validated.data.sortOrder !== undefined) {
+          patch.sortOrder = Math.max(0, Number(validated.data.sortOrder));
+        }
+        if (validated.data.discountPercent !== undefined) {
+          patch.discountPercent = Number(validated.data.discountPercent);
+        }
+        const prospective = getInvoiceItems(invoiceId).map((candidate) =>
+          candidate.id === itemId ? { ...candidate, ...patch } : candidate,
+        );
+        const totals = totalsFromInvoiceItems(prospective, normalizePercentValue(invoice.discountPercent));
+        if (totals.totalAmount < Number(invoice.paidAmount ?? 0)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Сумма счёта не может быть меньше оплаченной суммы.',
+          });
+        }
+        Object.assign(item, patch, { updatedAt: new Date().toISOString() });
+        applyTotalsToInvoice(invoice, totals);
+        const presented = presentInvoiceItems(invoice).find((row) => Number(row.id) === item.id) ?? null;
+        recordAudit('invoice', invoiceId, 'update', { itemUpdated: item.name });
+        return ok(route, presented);
+      }
+      if (method === 'DELETE') {
+        const remaining = getInvoiceItems(invoiceId).filter((candidate) => candidate.id !== itemId);
+        const totals = totalsFromInvoiceItems(remaining, normalizePercentValue(invoice.discountPercent));
+        if (totals.totalAmount < Number(invoice.paidAmount ?? 0)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Сумма счёта не может быть меньше оплаченной суммы.',
+          });
+        }
+        const index = mockInvoiceItems.findIndex((candidate) => candidate.id === itemId);
+        if (index >= 0) mockInvoiceItems.splice(index, 1);
+        applyTotalsToInvoice(invoice, totals);
+        recordAudit('invoice', invoiceId, 'update', { itemDeleted: item.name });
+        return ok(route, null);
+      }
+    }
+
+    // Платежи по счёту: GET/POST /invoices/{id}/payments
+    const invoicePaymentsRoute = pathname.match(/^\/invoices\/(\d+)\/payments$/);
+    if (invoicePaymentsRoute) {
+      const invoice = findInvoiceRecord(Number(invoicePaymentsRoute[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      const invoiceId = Number(invoice.id);
+      if (method === 'GET') {
+        if (options.invoicePaymentsError) {
+          return json(route, 503, { status: 'failed', error_message: 'Платежи временно недоступны' });
+        }
+        return ok(route, presentInvoicePayments(invoiceId));
+      }
+      if (method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const errors: Record<string, string[]> = {};
+        const amount = Number(body.amount);
+        const walletId = Number(body.walletId);
+        const date = typeof body.date === 'string' ? body.date.trim() : '';
+        if (!Number.isInteger(amount) || amount < 1) errors.amount = ['Сумма должна быть целым числом больше нуля.'];
+        if (!Number.isInteger(walletId) || walletId < 1) errors.walletId = ['Выберите кошелёк.'];
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.date = ['Укажите дату в формате YYYY-MM-DD.'];
+        if (body.method !== undefined && body.method !== null && body.method !== '' && body.method !== 'manual') {
+          errors.method = ['Недопустимый способ проведения.'];
+        }
+        if (
+          body.source !== undefined &&
+          body.source !== null &&
+          body.source !== '' &&
+          !['invoice', 'deal', 'bank', 'manual'].includes(String(body.source))
+        ) {
+          errors.source = ['Недопустимый источник платежа.'];
+        }
+        if (Object.keys(errors).length > 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: errors,
+          });
+        }
+        if (invoice.status === 'cancelled') {
+          return json(route, 409, { status: 'failed', error_message: 'Invoice is cancelled.' });
+        }
+        const paid = Number(invoice.paidAmount ?? 0);
+        const total = Number(invoice.totalAmount ?? invoice.amount ?? 0);
+        const outstanding = Math.max(0, total - paid);
+        if (outstanding <= 0) {
+          return json(route, 409, { status: 'failed', error_message: 'Invoice is already paid.' });
+        }
+        if (amount > outstanding) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Payment amount exceeds outstanding amount.',
+            error_data: { amount: ['Сумма превышает остаток к оплате.'] },
+          });
+        }
+        const paymentId = nextInvoicePaymentId++;
+        usedInvoicePaymentIds.add(paymentId);
+        const payment: MockInvoicePaymentRecord = {
+          id: paymentId,
+          invoiceId,
+          transactionId:
+            body.transactionId !== undefined && Number.isInteger(Number(body.transactionId))
+              ? Number(body.transactionId)
+              : nextInvoiceTransactionId++,
+          amount,
+          source:
+            body.source === 'deal' || body.source === 'bank' || body.source === 'manual'
+              ? body.source
+              : 'invoice',
+          method: typeof body.method === 'string' && body.method.trim() !== '' ? body.method : 'manual',
+          status: 'completed',
+          paidAt: date,
+          createdAt: new Date().toISOString(),
+        };
+        mockInvoicePayments.push(payment);
+        const paidAfter = paid + amount;
+        const statusBefore = String(invoice.status ?? 'draft');
+        invoice.paidAmount = paidAfter;
+        invoice.outstanding = Math.max(0, total - paidAfter);
+        if (total > 0 && paidAfter >= total) invoice.status = 'paid';
+        else if (paidAfter > 0) invoice.status = 'partially_paid';
+        recordAudit('invoice', invoiceId, 'update', {
+          paidAmount: { from: paid, to: paidAfter },
+          status: { from: statusBefore, to: invoice.status },
+        });
+        return json(route, 201, { status: 'success', data: payment });
+      }
+    }
+
     const invoiceById = pathname.match(/^\/invoices\/(\d+)$/);
     if (invoiceById) {
       const invoice = mockInvoices.find((item) => String(item.id) === invoiceById[1]);
       if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
-      if (method === 'GET') return ok(route, invoice);
+      if (method === 'GET') {
+        if (options.invoiceDetailError) {
+          return json(route, 503, { status: 'failed', error_message: 'Счёт временно недоступен' });
+        }
+        if (options.invoiceDetailDelayMs && options.invoiceDetailDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, options.invoiceDetailDelayMs));
+        }
+        return ok(route, invoice);
+      }
       if (method === 'PATCH') {
-        Object.assign(invoice, (request.postDataJSON() ?? {}) as Record<string, unknown>);
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (Object.keys(body).length === 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Request body must contain at least one field.',
+          });
+        }
+        if (invoice.status === 'paid' || invoice.status === 'cancelled') {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Счёт оплачен или отменён и не может быть изменён.',
+          });
+        }
+        let discountPercent = normalizePercentValue(invoice.discountPercent);
+        if (Object.prototype.hasOwnProperty.call(body, 'discountPercent')) {
+          const parsed = Number(body.discountPercent);
+          if (!Number.isInteger(parsed) || parsed < 0 || parsed > 100) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { discountPercent: ['Скидка должна быть от 0 до 100%.'] },
+            });
+          }
+          discountPercent = parsed;
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'amount')) {
+          const parsedAmount = Number(body.amount);
+          if (!Number.isInteger(parsedAmount) || parsedAmount < 0) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { amount: ['Сумма должна быть неотрицательным целым числом.'] },
+            });
+          }
+        }
+        const paid = Number(invoice.paidAmount ?? 0);
+        const items = getInvoiceItems(Number(invoice.id));
+        const manualSubtotal = Object.prototype.hasOwnProperty.call(body, 'amount')
+          ? Math.trunc(Number(body.amount))
+          : Math.trunc(Number(invoice.subtotal ?? invoice.amount ?? 0));
+        const totals =
+          items.length > 0
+            ? totalsFromInvoiceItems(items, discountPercent)
+            : calculateManualInvoicePreview(manualSubtotal, discountPercent);
+        if (
+          totals.totalAmount < paid ||
+          (items.length > 0 &&
+            Object.prototype.hasOwnProperty.call(body, 'amount') &&
+            Number(body.amount) < paid)
+        ) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Сумма счёта не может быть меньше оплаченной суммы.',
+          });
+        }
+        const before: Record<string, unknown> = { ...invoice };
+        const scalarFields = [
+          'number',
+          'counterpartyId',
+          'contactId',
+          'contractId',
+          'dealId',
+          'projectId',
+          'legalEntityId',
+          'departmentId',
+          'departmentName',
+          'issuedAt',
+          'dueAt',
+          'currency',
+          'description',
+        ];
+        for (const field of scalarFields) {
+          if (!Object.prototype.hasOwnProperty.call(body, field)) continue;
+          if (field === 'number') {
+            const nextNumber = String(body.number ?? '').trim();
+            if (nextNumber === '') continue;
+            invoice.number = nextNumber;
+          } else if (
+            field === 'counterpartyId' ||
+            field === 'contactId' ||
+            field === 'contractId' ||
+            field === 'dealId' ||
+            field === 'projectId' ||
+            field === 'legalEntityId' ||
+            field === 'departmentId'
+          ) {
+            const raw = body[field];
+            invoice[field] = raw === null || raw === '' || raw === undefined ? null : Number(raw);
+          } else if (field === 'dueAt') {
+            const raw = body.dueAt;
+            invoice.dueAt = raw === null || raw === '' || raw === undefined ? null : String(raw);
+          } else if (field === 'description') {
+            const raw = body.description;
+            invoice.description = raw === null || raw === '' || raw === undefined ? null : String(raw);
+          } else if (field === 'issuedAt' || field === 'currency') {
+            if (body[field] !== null && body[field] !== '' && body[field] !== undefined) {
+              invoice[field] = String(body[field]);
+            }
+          } else {
+            invoice[field] = body[field];
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'counterpartyId')) {
+          invoice.counterpartyName = invoiceCounterpartyName(invoice.counterpartyId);
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'contactId')) {
+          invoice.contactName = invoiceContactName(invoice.contactId);
+        }
+        invoice.discountPercent = discountPercent;
+        applyTotalsToInvoice(invoice, totals);
+        invoice.updatedAt = new Date().toISOString();
+        const changes: Record<string, unknown> = {};
+        for (const field of [
+          ...scalarFields,
+          'discountPercent',
+          'subtotal',
+          'lineDiscountAmount',
+          'invoiceDiscountAmount',
+          'vatAmount',
+          'amount',
+          'totalAmount',
+        ]) {
+          if (JSON.stringify(before[field]) !== JSON.stringify(invoice[field])) {
+            changes[field] = { from: before[field] ?? null, to: invoice[field] ?? null };
+          }
+        }
+        if (Object.keys(changes).length > 0) {
+          recordAudit('invoice', Number(invoice.id), 'update', changes);
+        }
         return ok(route, invoice);
       }
       if (method === 'DELETE') {
+        if (presentInvoicePayments(Number(invoice.id)).length > 0) {
+          return json(route, 409, {
+            status: 'failed',
+            error_message: 'Cannot delete invoice with payments.',
+          });
+        }
+        const invoiceId = Number(invoice.id);
+        for (let index = mockInvoiceItems.length - 1; index >= 0; index -= 1) {
+          if (mockInvoiceItems[index].invoiceId === invoiceId) mockInvoiceItems.splice(index, 1);
+        }
         const index = mockInvoices.findIndex((item) => String(item.id) === invoiceById[1]);
         if (index >= 0) mockInvoices.splice(index, 1);
         return ok(route, { deleted: true });
       }
     }
+    const invoiceOutstanding = pathname.match(/^\/invoices\/(\d+)\/outstanding$/);
+    if (method === 'GET' && invoiceOutstanding) {
+      const invoice = findInvoiceRecord(Number(invoiceOutstanding[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      const total = Number(invoice.totalAmount ?? invoice.amount ?? 0);
+      const paid = Number(invoice.paidAmount ?? 0);
+      return ok(route, { outstanding: Math.max(0, total - paid) });
+    }
+    const invoicePdf = pathname.match(/^\/invoices\/(\d+)\/(pdf|act\/pdf)$/);
+    if (method === 'GET' && invoicePdf) {
+      const invoice = findInvoiceRecord(Number(invoicePdf[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      const isAct = invoicePdf[2] === 'act/pdf';
+      const guard = pdfGuard(route, isAct ? 'act' : 'invoice');
+      if (guard) return guard;
+      return pdfResponse(route, `${isAct ? 'act' : 'invoice'}_${String(invoice.number)}.pdf`);
+    }
     const invoiceSend = pathname.match(/^\/invoices\/(\d+)\/send$/);
     if (method === 'POST' && invoiceSend) {
-      const invoice = mockInvoices.find((item) => String(item.id) === invoiceSend[1]);
+      const invoice = findInvoiceRecord(Number(invoiceSend[1]));
       if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      if (invoice.status === 'cancelled') {
+        return json(route, 409, { status: 'failed', error_message: 'Invoice is cancelled.' });
+      }
+      const statusBefore = String(invoice.status ?? 'draft');
       invoice.status = 'sent';
+      recordAudit('invoice', Number(invoice.id), 'update', {
+        status: { from: statusBefore, to: 'sent' },
+      });
       return ok(route, invoice);
     }
     const invoiceCancel = pathname.match(/^\/invoices\/(\d+)\/cancel$/);
     if (method === 'POST' && invoiceCancel) {
-      const invoice = mockInvoices.find((item) => String(item.id) === invoiceCancel[1]);
+      const invoice = findInvoiceRecord(Number(invoiceCancel[1]));
       if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      if (
+        invoice.status === 'paid' ||
+        invoice.status === 'cancelled' ||
+        Number(invoice.paidAmount ?? 0) > 0
+      ) {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: 'Invoice cannot be cancelled.',
+        });
+      }
+      const statusBefore = String(invoice.status ?? 'draft');
       invoice.status = 'cancelled';
+      recordAudit('invoice', Number(invoice.id), 'update', {
+        status: { from: statusBefore, to: 'cancelled' },
+      });
       return ok(route, invoice);
     }
 
-    // Документы — реестр и контрольные отчёты
+    // Документы — реестр, генерация из счёта, PDF и контрольные отчёты
     if (method === 'GET' && pathname === '/documents') {
-      return ok(route, LIST([
-        { id: 1, number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' },
-      ]));
+      if (options.invoiceDocumentsError) {
+        return json(route, 503, { status: 'failed', error_message: 'Документы временно недоступны' });
+      }
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      const contractId = url.searchParams.get('contractId');
+      const kindFilter = url.searchParams.get('kind');
+      const statusFilter = url.searchParams.get('status');
+      let rows = mockDocuments.filter((document) => !document.deletedAt);
+      if (q !== '') {
+        rows = rows.filter((document) =>
+          [document.number, document.title, document.description, document.counterpartyName]
+            .filter((value) => value !== null && value !== undefined)
+            .some((value) => String(value).toLowerCase().includes(q)),
+        );
+      }
+      if (contractId) rows = rows.filter((document) => String(document.contractId ?? '') === contractId);
+      if (kindFilter) rows = rows.filter((document) => document.kind === kindFilter);
+      if (statusFilter) rows = rows.filter((document) => document.status === statusFilter);
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50));
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      const items = rows.slice((page - 1) * perPage, page * perPage);
+      return ok(route, { items, total, page, perPage, pages });
+    }
+    if (method === 'POST' && pathname === '/documents/generate') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const kind = typeof body.kind === 'string' ? body.kind : '';
+      const sourceType = typeof body.source_entity_type === 'string' ? body.source_entity_type : '';
+      const sourceId = Number(body.source_entity_id ?? 0);
+      if (!kind || !sourceType || !Number.isInteger(sourceId) || sourceId < 1) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'kind, source_entity_type and source_entity_id are required.',
+        });
+      }
+      if (!documentKindLabels[kind]) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { kind: ['Недопустимый вид документа.'] },
+        });
+      }
+      let seed: MockDocumentSeed;
+      if (sourceType === 'invoice') {
+        const invoice = findInvoiceRecord(sourceId);
+        if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+        const baseNumber = `DOC-${String(invoice.number)}`;
+        const exists = mockDocuments.some(
+          (document) =>
+            document.kind === kind &&
+            String(document.number) === baseNumber &&
+            Number(document.counterpartyId ?? 0) === Number(invoice.counterpartyId ?? 0),
+        );
+        const number = exists ? `${baseNumber}-${nextDocumentId}` : baseNumber;
+        seed = {
+          id: nextDocumentId++,
+          number,
+          kind: kind as MockDocumentSeed['kind'],
+          status: 'draft',
+          issuedAt: String(invoice.issuedAt ?? '2026-01-01'),
+          counterpartyId: invoice.counterpartyId !== null && invoice.counterpartyId !== undefined ? Number(invoice.counterpartyId) : null,
+          counterpartyName: String(invoice.counterpartyName ?? '') || null,
+          invoiceId: Number(invoice.id),
+          amount: Number(invoice.totalAmount ?? invoice.amount ?? 0),
+          currency: String(invoice.currency ?? 'RUB'),
+          title: `Документ по счёту ${String(invoice.number)}`,
+          sourceEntityType: 'invoice',
+          sourceEntityId: Number(invoice.id),
+          createdAt: new Date().toISOString(),
+        };
+      } else if (sourceType === 'transaction') {
+        seed = {
+          id: nextDocumentId++,
+          number: `DOC-TX-${sourceId}`,
+          kind: kind as MockDocumentSeed['kind'],
+          status: 'draft',
+          issuedAt: '2026-01-01',
+          title: `Документ по операции #${sourceId}`,
+          sourceEntityType: 'transaction',
+          sourceEntityId: sourceId,
+          createdAt: new Date().toISOString(),
+        };
+      } else {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { source_entity_type: ['Недопустимый источник документа.'] },
+        });
+      }
+      const created = normalizeDocumentRecord(seed, Number(seed.id));
+      mockDocuments.push(created);
+      recordAudit('document', Number(created.id), 'create', {});
+      return json(route, 201, { status: 'success', data: created });
+    }
+    if (method === 'POST' && pathname === '/documents') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const kind = typeof body.kind === 'string' ? body.kind : 'other';
+      if (!documentKindLabels[kind]) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { kind: ['Недопустимый вид документа.'] },
+        });
+      }
+      const id = nextDocumentId++;
+      const issuedAt =
+        typeof body.issued_at === 'string' && body.issued_at !== ''
+          ? body.issued_at
+          : typeof body.issuedAt === 'string' && body.issuedAt !== ''
+            ? body.issuedAt
+            : '2026-01-01';
+      const created = normalizeDocumentRecord(
+        {
+          id,
+          number: typeof body.number === 'string' && body.number.trim() !== '' ? body.number.trim() : undefined,
+          kind: kind as MockDocumentSeed['kind'],
+          status: 'draft',
+          issuedAt,
+          counterpartyId: (body.counterparty_id ?? body.counterpartyId ?? null) as number | null,
+          amount: (body.amount ?? null) as number | null,
+          currency: typeof body.currency === 'string' ? body.currency : 'RUB',
+          title: (body.title ?? null) as string | null,
+          description: (body.description ?? null) as string | null,
+          createdAt: new Date().toISOString(),
+        },
+        id,
+      );
+      mockDocuments.push(created);
+      recordAudit('document', id, 'create', {});
+      return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/documents/controls/incomplete') {
       return ok(route, { items: [], total: 0 });
@@ -5496,9 +6916,183 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/documents/controls/stale-drafts') {
       return ok(route, { items: [], total: 0 });
     }
+    const documentPdfById = pathname.match(/^\/documents\/(\d+)\/pdf$/);
+    if (method === 'GET' && documentPdfById) {
+      const document = mockDocuments.find((item) => Number(item.id) === Number(documentPdfById[1]));
+      if (!document) return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
+      const guard = pdfGuard(route, 'document');
+      if (guard) return guard;
+      return pdfResponse(route, `document_${documentPdfById[1]}.pdf`);
+    }
+    const documentCompleteness = pathname.match(/^\/documents\/(\d+)\/completeness$/);
+    if (method === 'GET' && documentCompleteness) {
+      return ok(route, { complete: true, missing: [] });
+    }
     const documentById = pathname.match(/^\/documents\/(\d+)$/);
     if (method === 'GET' && documentById) {
-      return ok(route, { id: Number(documentById[1]), number: 'UPD-2026-0001', kind: 'upd', kindLabel: 'УПД', status: 'draft', statusLabel: 'Черновик', issuedAt: '2026-01-15', counterpartyId: null, counterpartyName: null, amount: 100000, currency: 'RUB', title: 'УПД' });
+      const document = mockDocuments.find((item) => Number(item.id) === Number(documentById[1]));
+      if (!document) return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
+      return ok(route, document);
+    }
+
+    // Счета-фактуры (in-memory)
+    if (method === 'GET' && pathname === '/vat-invoices') {
+      if (options.invoiceVatError) {
+        return json(route, 503, { status: 'failed', error_message: 'Счета-фактуры временно недоступны' });
+      }
+      const kindFilter = url.searchParams.get('kind');
+      const statusFilter = url.searchParams.get('status');
+      const counterpartyId = url.searchParams.get('counterpartyId');
+      let rows = [...mockVatInvoices];
+      if (kindFilter) rows = rows.filter((item) => item.kind === kindFilter);
+      if (statusFilter) rows = rows.filter((item) => item.status === statusFilter);
+      if (counterpartyId) rows = rows.filter((item) => String(item.counterpartyId ?? '') === counterpartyId);
+      rows.sort((left, right) => left.id - right.id);
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50));
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      return ok(route, {
+        items: rows.slice((page - 1) * perPage, page * perPage).map(presentVatInvoice),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+    if (method === 'POST' && pathname === '/vat-invoices') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const errors: Record<string, string[]> = {};
+      const number = typeof body.number === 'string' ? body.number.trim() : '';
+      if (number === '' || number.length > 64) errors.number = ['Укажите номер (до 64 символов).'];
+      if (body.kind !== 'sale' && body.kind !== 'purchase') errors.kind = ['Недопустимый вид счёта-фактуры.'];
+      const netAmount = Number(body.netAmount);
+      if (!Number.isInteger(netAmount) || netAmount < 0) errors.netAmount = ['Сумма без НДС должна быть неотрицательной.'];
+      const vatRate = Number(body.vatRate);
+      if (!Number.isInteger(vatRate) || vatRate < 0 || vatRate > 100) errors.vatRate = ['Ставка НДС от 0 до 100%.'];
+      const counterpartyId =
+        body.counterpartyId === null || body.counterpartyId === undefined || body.counterpartyId === ''
+          ? null
+          : Number(body.counterpartyId);
+      const contactId =
+        body.contactId === null || body.contactId === undefined || body.contactId === ''
+          ? null
+          : Number(body.contactId);
+      if (counterpartyId === null && contactId === null) {
+        errors.counterpartyId = ['Укажите контрагента или контакт.'];
+      }
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      if (mockVatInvoices.some((item) => item.number === number)) {
+        return json(route, 409, { status: 'failed', error_message: 'VAT invoice with this number already exists.' });
+      }
+      const invoiceId =
+        body.invoiceId === null || body.invoiceId === undefined || body.invoiceId === ''
+          ? null
+          : Number(body.invoiceId);
+      const contractId =
+        body.contractId === null || body.contractId === undefined || body.contractId === ''
+          ? null
+          : Number(body.contractId);
+      const issuedAt =
+        typeof body.issuedAt === 'string' && body.issuedAt !== ''
+          ? body.issuedAt
+          : new Date().toISOString().slice(0, 10);
+      const vatAmount = percentOf(netAmount, vatRate);
+      const created: MockVatInvoiceRecord = {
+        id: nextVatInvoiceId++,
+        number,
+        kind: body.kind as 'sale' | 'purchase',
+        status: 'draft',
+        issuedAt,
+        counterpartyId,
+        counterpartyName: invoiceCounterpartyName(counterpartyId) ?? null,
+        contactId,
+        contactName: invoiceContactName(contactId) ?? null,
+        contractId,
+        invoiceId,
+        netAmount,
+        vatAmount,
+        grossAmount: netAmount + vatAmount,
+        vatRate,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      usedVatInvoiceIds.add(created.id);
+      mockVatInvoices.push(created);
+      recordAudit('vat_invoice', created.id, 'create', {});
+      return json(route, 201, { status: 'success', data: presentVatInvoice(created) });
+    }
+    const vatInvoicePdf = pathname.match(/^\/vat-invoices\/(\d+)\/pdf$/);
+    if (method === 'GET' && vatInvoicePdf) {
+      const invoice = mockVatInvoices.find((item) => item.id === Number(vatInvoicePdf[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Vat invoice not found.' });
+      const guard = pdfGuard(route, 'vat-invoice');
+      if (guard) return guard;
+      return pdfResponse(route, `vat_invoice_${String(invoice.number)}.pdf`);
+    }
+    const vatInvoiceById = pathname.match(/^\/vat-invoices\/(\d+)$/);
+    if (vatInvoiceById) {
+      const invoice = mockVatInvoices.find((item) => item.id === Number(vatInvoiceById[1]));
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Vat invoice not found.' });
+      if (method === 'GET') return ok(route, presentVatInvoice(invoice));
+      if (method === 'DELETE') {
+        const index = mockVatInvoices.findIndex((item) => item.id === invoice.id);
+        if (index >= 0) mockVatInvoices.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
+    }
+
+    // История аудита сущности (вкладка «История»)
+    const auditHistoryMatch = pathname.match(/^\/audit\/entities\/([^/]+)\/([^/]+)\/history$/);
+    if (method === 'GET' && auditHistoryMatch) {
+      if (options.invoiceHistoryError) {
+        return json(route, 503, { status: 'failed', error_message: 'История временно недоступна' });
+      }
+      const entityType = decodeURIComponent(auditHistoryMatch[1]);
+      const entityId = decodeURIComponent(auditHistoryMatch[2]);
+      const rows = mockAuditEntries
+        .filter((entry) => entry.entityType === entityType && entry.entityId === entityId)
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id - left.id);
+      return ok(route, rows);
+    }
+    const auditById = pathname.match(/^\/audit\/(\d+)$/);
+    if (method === 'GET' && auditById) {
+      const entry = mockAuditEntries.find((item) => item.id === Number(auditById[1]));
+      if (!entry) return json(route, 404, { status: 'failed', error_message: 'Audit log not found.' });
+      return ok(route, entry);
+    }
+    if (method === 'GET' && pathname === '/audit') {
+      let rows = [...mockAuditEntries];
+      const entityType = url.searchParams.get('entityType');
+      const entityId = url.searchParams.get('entityId');
+      if (entityType) rows = rows.filter((entry) => entry.entityType === entityType);
+      if (entityId) rows = rows.filter((entry) => entry.entityId === entityId);
+      rows.sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id - left.id);
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50));
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      return ok(route, {
+        items: rows.slice((page - 1) * perPage, page * perPage),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+
+    // PDF договора (для карточки счёта и ссылки «Договор»)
+    const contractPdf = pathname.match(/^\/contracts\/(\d+)\/pdf$/);
+    if (method === 'GET' && contractPdf) {
+      const guard = pdfGuard(route, 'contract');
+      if (guard) return guard;
+      return pdfResponse(route, `contract_${contractPdf[1]}.pdf`);
     }
 
     // Пользовательские поля: сделки, контакты, контрагенты (in-memory CRUD)

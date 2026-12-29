@@ -291,6 +291,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
                     new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 0, description: 'Копейки'),
+                    new OA\Property(property: 'discountPercent', type: 'integer', minimum: 0, maximum: 100, default: 0, description: 'Скидка на счёт, %'),
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', maxLength: 3),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта'),
@@ -339,6 +340,7 @@ final readonly class InvoiceController
                 'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'dealId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'deal_id' => [new Integer(min: 1, skipOnEmpty: true)],
+                'discountPercent' => [$this->discountPercentRule(true)],
             ]);
             if (!$check->isValid()) {
                 return $this->responseFactory->failValidation($check);
@@ -411,17 +413,22 @@ final readonly class InvoiceController
                     ? (int) $data['dealId']
                     : (isset($data['deal_id']) && $data['deal_id'] !== '' ? (int) $data['deal_id'] : null),
                 $contactId,
+                isset($data['discountPercent']) && $data['discountPercent'] !== ''
+                    ? (int) $data['discountPercent']
+                    : 0,
             );
 
             return $this->responseFactory
                 ->success($invoice, $this->presenter())
                 ->withStatus(Status::CREATED);
-} catch (InvoiceNumberAlreadyExistsException $e) {
-             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
-         } catch (ProjectNotFoundException|LegalEntityNotFoundException|ContactNotFoundException $e) {
-             return $this->responseFactory->notFound($e->getMessage());
-         }
-     }
+        } catch (InvoiceNumberAlreadyExistsException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (ProjectNotFoundException|LegalEntityNotFoundException|ContactNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        } catch (\InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+    }
 
      #[OA\Get(path: '/invoices/export', summary: 'Экспорт счетов в CSV', tags: ['Invoice'], responses: [new OA\Response(response: 200, description: 'CSV')])]
     public function export(ServerRequestInterface $request): ResponseInterface
@@ -608,6 +615,7 @@ final readonly class InvoiceController
                     new OA\Property(property: 'issuedAt', type: 'string', format: 'date'),
                     new OA\Property(property: 'dueAt', type: 'string', format: 'date', nullable: true),
                     new OA\Property(property: 'amount', allOf: [new OA\Schema(ref: '#/components/schemas/MoneyMinor')], minimum: 0),
+                    new OA\Property(property: 'discountPercent', type: 'integer', minimum: 0, maximum: 100, description: 'Скидка на счёт, %'),
                     new OA\Property(property: 'currency', type: 'string', maxLength: 3),
                     new OA\Property(property: 'description', type: 'string', nullable: true),
                     new OA\Property(property: 'projectId', type: 'integer', nullable: true, description: 'ID проекта (null — снять привязку)'),
@@ -687,6 +695,9 @@ final readonly class InvoiceController
             if (array_key_exists('deal_id', $data)) {
                 $rules['deal_id'] = [new Integer(min: 1, skipOnEmpty: true)];
             }
+            if (array_key_exists('discountPercent', $data)) {
+                $rules['discountPercent'] = [$this->discountPercentRule()];
+            }
 
             $result = $this->validator->validate($data, $rules);
 
@@ -757,7 +768,22 @@ final readonly class InvoiceController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
         } catch (InvoiceNumberAlreadyExistsException $e) {
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::CONFLICT);
+        } catch (\InvalidArgumentException $e) {
+            return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
+    }
+
+    private function discountPercentRule(bool $skipOnEmpty = false): Integer
+    {
+        return new Integer(
+            min: 0,
+            max: 100,
+            incorrectInputMessage: 'Скидка должна быть целым числом от 0 до 100%.',
+            notNumberMessage: 'Скидка должна быть целым числом от 0 до 100%.',
+            lessThanMinMessage: 'Скидка должна быть от 0 до 100%.',
+            greaterThanMaxMessage: 'Скидка должна быть от 0 до 100%.',
+            skipOnEmpty: $skipOnEmpty,
+        );
     }
 
     #[OA\Post(

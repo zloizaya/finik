@@ -186,6 +186,24 @@
   только явные read/export маршруты приёмок; старые ограничения `/stock/*`
   не расширяются. Вложения `stock-receipt`: PDF/JPEG/PNG/XLSX/DOCX ≤10 МБ,
   `meta.documentType=receipt|invoice|upd|other`, защищённая выдача.
+- Invoice: скидки хранятся в процентах 0..100 (`invoice_items.discount_percent`,
+  `invoices.discount_percent`). Единый `InvoiceTotalsCalculator`: база строки =
+  `количество × цена`; скидка строки — `Rounding::percentOf(база, процент)`;
+  скидка счёта — процент от суммы чистых строк и распределяется по строкам
+  пропорционально с largest remainder (остаток в копейках, стабильный индекс),
+  после чего НДС считается включённым (`Vat::included`) от итоговой суммы строки.
+  `invoices.amount` — итог к оплате; `subtotal`, `line_discount_amount`,
+  `invoice_discount_amount`, `vat_amount` — аддитивная расшифровка; нулевые
+  скидки дают прежние суммы. Ручной счёт без позиций принимает `amount` как
+  сумму до скидки. Уменьшение итога ниже `paid_amount` запрещено (`422`).
+  Автооплата по банковской выписке (`BankInvoiceMatcher`): только входящие
+  операции, счета `sent|partially_paid|overdue` вида `receivable`, номер счёта
+  в назначении платежа, совпадение валюты/контрагента (ИНН при наличии) и
+  `amount <= outstanding`; неоднозначные и переплата пропускаются. Однозначное
+  совпадение вызывает `InvoiceService::registerPayment` с существующей
+  `transaction_id` и `source=bank`; полная оплата → `paid`, частичная →
+  `partially_paid`, повторная синхронизация идемпотентна (проверка платежа по
+  транзакции). Аудит — `invoice.bank_payment_matched`.
 - Аномалии (AnomalyDetector): сравнение `k·σ` **целочисленное**,
   `ROUND(AVG/COALESCE(STDDEV_SAMP,0))::bigint` — float в деньгах запрещён.
   `sampleSize < 5` → группа не проверяется; σ=0 → порог 0.

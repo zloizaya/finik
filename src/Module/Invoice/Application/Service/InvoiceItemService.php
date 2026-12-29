@@ -29,6 +29,7 @@ use App\Module\Invoice\Domain\Exception\InvoiceNotFoundException;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceItemServiceInterface;
+use App\Module\Invoice\Domain\Service\InvoiceTotalsCalculator;
 use Cycle\Database\DatabaseInterface;
 
 use function array_key_exists;
@@ -40,6 +41,7 @@ final readonly class InvoiceItemService implements InvoiceItemServiceInterface
         private InvoiceItemRepositoryInterface $items,
         private DatabaseInterface $database,
         private AuditServiceInterface $audit,
+        private InvoiceTotalsCalculator $calculator,
     ) {
     }
 
@@ -57,16 +59,24 @@ final readonly class InvoiceItemService implements InvoiceItemServiceInterface
             ? (int) $data['sortOrder']
             : ($this->items->maxSortOrder($invoiceId) + 10);
         $item = $this->makeItem($invoiceId, $data, $sortOrder);
+        $result = $item;
 
-        $this->database->transaction(function () use ($invoiceId, $item, $actorId): void {
+        $this->database->transaction(function () use ($invoiceId, $item, $actorId, &$result): void {
             $this->items->save($item);
-            $this->recalculateInvoice($invoiceId);
+            $items = $this->recalculateInvoice($invoiceId);
+            $id = $item->getId();
+            foreach ($items as $candidate) {
+                if ($candidate->getId() === $id) {
+                    $result = $candidate;
+                    break;
+                }
+            }
             $this->audit->log('invoice', (string) $invoiceId, AuditAction::Update, $actorId, [
                 'itemAdded' => $item->getName(),
             ]);
         });
 
-        return $item;
+        return $result;
     }
 
     public function update(int $invoiceId, int $itemId, array $data, ?int $actorId = null): InvoiceItem
@@ -89,6 +99,9 @@ final readonly class InvoiceItemService implements InvoiceItemServiceInterface
         if (array_key_exists('vatRate', $data)) {
             $item->changeVatRate($data['vatRate'] === null ? null : (int) $data['vatRate']);
         }
+        if (array_key_exists('discountPercent', $data)) {
+            $item->changeDiscountPercent((int) ($data['discountPercent'] ?? 0));
+        }
         if (array_key_exists('productId', $data)) {
             $item->changeProductId($data['productId'] === null ? null : (int) $data['productId']);
         }
@@ -96,15 +109,22 @@ final readonly class InvoiceItemService implements InvoiceItemServiceInterface
             $item->changeSortOrder((int) $data['sortOrder']);
         }
 
-        $this->database->transaction(function () use ($invoiceId, $item, $actorId): void {
+        $result = $item;
+        $this->database->transaction(function () use ($invoiceId, $item, $itemId, $actorId, &$result): void {
             $this->items->save($item);
-            $this->recalculateInvoice($invoiceId);
+            $items = $this->recalculateInvoice($invoiceId);
+            foreach ($items as $candidate) {
+                if ($candidate->getId() === $itemId) {
+                    $result = $candidate;
+                    break;
+                }
+            }
             $this->audit->log('invoice', (string) $invoiceId, AuditAction::Update, $actorId, [
                 'itemUpdated' => $item->getName(),
             ]);
         });
 
-        return $item;
+        return $result;
     }
 
     public function delete(int $invoiceId, int $itemId, ?int $actorId = null): void
@@ -130,18 +150,19 @@ final readonly class InvoiceItemService implements InvoiceItemServiceInterface
             $entities[] = $this->makeItem($invoiceId, $data, isset($data['sortOrder']) ? (int) $data['sortOrder'] : $index * 10);
         }
 
-        $this->database->transaction(function () use ($invoiceId, $entities, $actorId): void {
+        $result = [];
+        $this->database->transaction(function () use ($invoiceId, $entities, $actorId, &$result): void {
             $this->items->deleteByInvoice($invoiceId);
             foreach ($entities as $entity) {
                 $this->items->save($entity);
             }
-            $this->recalculateInvoice($invoiceId);
+            $result = $this->recalculateInvoice($invoiceId);
             $this->audit->log('invoice', (string) $invoiceId, AuditAction::Update, $actorId, [
                 'itemsReplaced' => count($entities),
             ]);
         });
 
-        return $entities;
+        return $result;
     }
 
     public function import(int $invoiceId, array $items, ?int $actorId = null): int
@@ -166,25 +187,35 @@ final readonly class InvoiceItemService implements InvoiceItemServiceInterface
             unit: isset($data['unit']) ? (string) $data['unit'] : 'шт',
             vatRate: $vatRate === null ? null : (int) $vatRate,
             sortOrder: $sortOrder,
+            discountPercent: (int) ($data['discountPercent'] ?? 0),
         );
     }
 
-    private function recalculateInvoice(int $invoiceId): void
+    /**
+     * @return list<InvoiceItem>
+     */
+    private function recalculateInvoice(int $invoiceId): array
     {
-        $items = $this->items->findByInvoice($invoiceId);
-        if ($items === []) {
-            return;
-        }
-
-        $total = 0;
-        foreach ($items as $item) {
-            $total += $item->getAmount();
-        }
-
         $invoice = $this->invoices->findById($invoiceId)
             ?? throw InvoiceNotFoundException::forId($invoiceId);
-        $invoice->changeAmount($total);
+        $items = $this->items->findByInvoice($invoiceId);
+        $totals = $this->calculator->calculate($items, $invoice->getDiscountPercent());
+
+        foreach ($totals->lines as $line) {
+            $item = $items[$line->index] ?? null;
+            if ($item === null) {
+                continue;
+            }
+
+            if ($item->applyCalculatedAmounts($line->amount, $line->vatAmount)) {
+                $this->items->save($item);
+            }
+        }
+
+        $invoice->applyCalculatedTotals($totals);
         $this->invoices->save($invoice);
+
+        return $items;
     }
 
     private function requireInvoice(int $invoiceId): void

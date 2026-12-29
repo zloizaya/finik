@@ -19,7 +19,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { ApiError, apiDownload } from '../../../shared/api/http-client';
 import { triggerBlobDownload } from '../../../shared/lib/download';
-import { notifyError, notifySuccess, notifyTemplateRequired } from '../../../shared/lib/toasts';
+import { notifyError, notifySuccess, notifySuccessLink, notifyTemplateRequired } from '../../../shared/lib/toasts';
 import {
   usePdfTemplateDialogStore,
   type PdfTemplateDetails,
@@ -42,9 +42,16 @@ interface PdfDownloadInput {
   number?: string | null;
   /** Дата среза для `dividend-decision`. */
   asOf?: string;
+  /** Ссылка на связанные документы в успешном тосте. */
+  successLink?: { label: string; href: string };
 }
 
 type PdfDownloadResult = 'downloaded' | 'cancelled' | 'template-required';
+
+interface PdfDownloadOutcome {
+  result: PdfDownloadResult;
+  filename?: string;
+}
 
 function pdfPath(kind: PdfDocumentKind, id?: number): string {
   if (kind === 'dividend-decision') return '/reports/dividend-decision/pdf';
@@ -117,7 +124,7 @@ async function downloadPdf(
   number: string | null | undefined,
   asOf: string | undefined,
   templateId?: number,
-): Promise<void> {
+): Promise<string> {
   const params: Record<string, string> = {};
   if (asOf) params.asOf = asOf;
   if (templateId) params.templateId = String(templateId);
@@ -126,6 +133,7 @@ async function downloadPdf(
     fallbackFilename: fallbackName(kind, id, number, asOf),
   });
   triggerBlobDownload(blob, filename);
+  return filename;
 }
 
 /** GET PDF endpoints + выбор шаблона при структурированном ответе 422. */
@@ -133,10 +141,10 @@ export function useDownloadPdfMutation() {
   const requestSelection = usePdfTemplateDialogStore((state) => state.requestSelection);
 
   return useMutation({
-    mutationFn: async ({ kind, id, number, asOf }: PdfDownloadInput): Promise<PdfDownloadResult> => {
+    mutationFn: async ({ kind, id, number, asOf }: PdfDownloadInput): Promise<PdfDownloadOutcome> => {
       try {
-        await downloadPdf(kind, id, number, asOf);
-        return 'downloaded';
+        const filename = await downloadPdf(kind, id, number, asOf);
+        return { result: 'downloaded', filename };
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 422) throw error;
 
@@ -149,18 +157,27 @@ export function useDownloadPdfMutation() {
               window.location.hash = details?.templatesUrl ?? '#/settings?tab=templates';
             },
           );
-          return 'template-required';
+          return { result: 'template-required' };
         }
 
         const templateId = await requestSelection(details);
-        if (templateId === null) return 'cancelled';
+        if (templateId === null) return { result: 'cancelled' };
 
-        await downloadPdf(kind, id, number, asOf, templateId);
-        return 'downloaded';
+        const filename = await downloadPdf(kind, id, number, asOf, templateId);
+        return { result: 'downloaded', filename };
       }
     },
-    onSuccess: (result, variables) => {
-      if (result === 'downloaded') notifySuccess(`${label(variables.kind)}: PDF скачан`);
+    onSuccess: (outcome, variables) => {
+      if (outcome.result !== 'downloaded') return;
+      if (variables.successLink) {
+        notifySuccessLink(
+          `${label(variables.kind)}: PDF скачан`,
+          outcome.filename,
+          variables.successLink,
+        );
+        return;
+      }
+      notifySuccess(`${label(variables.kind)}: PDF скачан`, outcome.filename);
     },
     onError: (error) => {
       notifyError(error instanceof Error ? error.message : 'Не удалось скачать PDF.');

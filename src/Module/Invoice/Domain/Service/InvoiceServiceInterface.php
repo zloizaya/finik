@@ -99,6 +99,7 @@ interface InvoiceServiceInterface
         ?int $departmentId = null,
         ?int $dealId = null,
         ?int $contactId = null,
+        int $discountPercent = 0,
     ): Invoice;
 
     /**

@@ -26,10 +26,12 @@ import {
   invoicePaymentFromApi,
   type CreateInvoicePayload,
   type Invoice,
+  type InvoiceItemPayload,
   type InvoiceListFilters,
   type InvoicePayment,
   type RegisterPaymentPayload,
   type SendInvoiceLinkPayload,
+  type UpdateInvoicePayload,
 } from '../../../entities/invoice';
 import type { PaymentSystem } from '../../../entities/payment-system';
 import { API_BASE } from '../../../shared/config/env';
@@ -89,30 +91,38 @@ export function useInvoiceQuery(id: number | null) {
   });
 }
 
+export interface InvoiceQueryOptions {
+  enabled?: boolean;
+  /** Не поднимать глобальный редирект 403 (вкладка/секция сама покажет ошибку). */
+  silentForbidden?: boolean;
+}
+
 /** GET /invoices/{id}/payments */
-export function useInvoicePaymentsQuery(id: number | null) {
+export function useInvoicePaymentsQuery(id: number | null, options: InvoiceQueryOptions = {}) {
   return useQuery({
     queryKey: qk.invoicePayments(id ?? 0),
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof invoicePaymentFromApi>[0][]>(
         `/invoices/${id}/payments`,
+        { silentForbidden: options.silentForbidden ?? false },
       );
       return raw.map(invoicePaymentFromApi);
     },
-    enabled: id !== null,
+    enabled: id !== null && (options.enabled ?? true),
   });
 }
 
-
 /** GET /invoices/{id}/items */
-export function useInvoiceItemsQuery(id: number | null) {
+export function useInvoiceItemsQuery(id: number | null, options: InvoiceQueryOptions = {}) {
   return useQuery({
     queryKey: qk.invoiceItems(id ?? 0),
     queryFn: async () => {
-      const raw = await apiRequest<Record<string, unknown>[]>(`/invoices/${id}/items`);
+      const raw = await apiRequest<Record<string, unknown>[]>(`/invoices/${id}/items`, {
+        silentForbidden: options.silentForbidden ?? false,
+      });
       return raw.map(invoiceItemFromApi);
     },
-    enabled: id !== null,
+    enabled: id !== null && (options.enabled ?? true),
   });
 }
 
@@ -161,6 +171,19 @@ export function useDeleteInvoiceItemMutation(id: number) {
   });
 }
 
+/** PUT /invoices/{id}/items — заменить весь список позиций (со скидками). */
+export function useReplaceInvoiceItemsMutation(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ items }: { items: InvoiceItemPayload[] }) =>
+      apiRequest<Record<string, unknown>[]>(`/invoices/${id}/items`, {
+        method: 'PUT',
+        body: { items },
+      }),
+    onSuccess: () => invalidateInvoiceItems(queryClient, id),
+  });
+}
+
 function invalidateInvoiceItems(client: ReturnType<typeof useQueryClient>, id: number): void {
   void client.invalidateQueries({ queryKey: qk.invoiceItems(id) });
   void client.invalidateQueries({ queryKey: qk.invoice(id) });
@@ -186,11 +209,12 @@ export function useCreateInvoiceFromDealMutation() {
 export function useUpdateInvoiceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: CreateInvoicePayload }) =>
+    mutationFn: ({ id, payload }: { id: number; payload: UpdateInvoicePayload }) =>
       apiRequest<Invoice>(`/invoices/${id}`, { method: 'PATCH', body: payload }),
     onSuccess: (invoice) => {
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       void queryClient.invalidateQueries({ queryKey: qk.invoice(invoice.id) });
+      void queryClient.invalidateQueries({ queryKey: qk.invoiceItems(invoice.id) });
       void queryClient.invalidateQueries({ queryKey: ['contract-invoices'] });
     },
   });
