@@ -23,7 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Deal\Domain\Entity;
 
 use App\Module\Deal\Domain\Enum\DealItemSource;
-use App\Shared\Domain\Money\Vat;
+use App\Shared\Domain\Money\LineTotals;
 use App\Shared\Domain\Quantity\Quantity;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
@@ -67,6 +67,9 @@ class DealItem
     private int $vatAmount = 0;
 
     #[Column(type: 'integer', defaultValue: 0)]
+    private int $discountPercent = 0;
+
+    #[Column(type: 'integer', defaultValue: 0)]
     private int $sortOrder = 0;
 
     #[Column(type: 'string(16)', defaultValue: 'manual')]
@@ -92,6 +95,7 @@ class DealItem
         int $sortOrder = 0,
         DealItemSource $source = DealItemSource::Manual,
         ?string $externalId = null,
+        int $discountPercent = 0,
     ) {
         if ($dealId < 1) {
             throw new InvalidArgumentException('Deal item deal id must be positive.');
@@ -103,6 +107,7 @@ class DealItem
         $this->unit = self::assertUnit($unit);
         $this->price = self::assertPrice($price);
         $this->vatRate = self::assertVatRate($vatRate);
+        $this->discountPercent = self::assertDiscountPercent($discountPercent);
         $this->sortOrder = max(0, $sortOrder);
         $this->source = $source->value;
         $this->externalId = self::nullableString($externalId);
@@ -149,6 +154,28 @@ class DealItem
     public function getAmount(): int
     {
         return $this->amount;
+    }
+
+    public function getTotalAmount(): int
+    {
+        return $this->amount;
+    }
+
+    public function getDiscountPercent(): int
+    {
+        return $this->discountPercent;
+    }
+
+    /** База строки (quantity × price), копейки. */
+    public function getSubtotal(): int
+    {
+        return $this->lineTotals()->subtotal;
+    }
+
+    /** Скидка строки: процент от базы. */
+    public function getDiscountAmount(): int
+    {
+        return $this->lineTotals()->discountAmount;
     }
 
     public function getVatRate(): ?int
@@ -218,6 +245,37 @@ class DealItem
         $this->touch();
     }
 
+    public function changeDiscountPercent(int $discountPercent): void
+    {
+        $this->discountPercent = self::assertDiscountPercent($discountPercent);
+        $this->recalculate();
+        $this->touch();
+    }
+
+    /**
+     * Применяет итоговые суммы строки, рассчитанные калькулятором.
+     *
+     * @return bool true, если значения изменились
+     */
+    public function applyCalculatedAmounts(int $amount, int $vatAmount): bool
+    {
+        if ($amount < 0) {
+            throw new InvalidArgumentException('Deal item amount must not be negative.');
+        }
+        if ($vatAmount < 0) {
+            throw new InvalidArgumentException('Deal item VAT amount must not be negative.');
+        }
+        if ($this->amount === $amount && $this->vatAmount === $vatAmount) {
+            return false;
+        }
+
+        $this->amount = $amount;
+        $this->vatAmount = $vatAmount;
+        $this->touch();
+
+        return true;
+    }
+
     public function changeProductId(?int $productId): void
     {
         $this->productId = $productId;
@@ -234,15 +292,24 @@ class DealItem
     {
         $value = Quantity::fromString($quantity);
         $this->quantity = $value->toString();
-        $this->amount = $value->multiplyKopecks($this->price);
-        $this->vatAmount = Vat::included($this->amount, $this->vatRate);
+        $this->recalculate();
     }
 
     private function recalculate(): void
     {
-        $value = Quantity::fromString((string) $this->quantity);
-        $this->amount = $value->multiplyKopecks($this->price);
-        $this->vatAmount = Vat::included($this->amount, $this->vatRate);
+        $totals = $this->lineTotals();
+        $this->amount = $totals->amount;
+        $this->vatAmount = $totals->vatAmount;
+    }
+
+    private function lineTotals(): LineTotals
+    {
+        return LineTotals::calculate(
+            (string) $this->quantity,
+            $this->price,
+            $this->vatRate,
+            $this->discountPercent,
+        );
     }
 
     private function touch(): void
@@ -286,6 +353,15 @@ class DealItem
         }
 
         return $vatRate;
+    }
+
+    private static function assertDiscountPercent(int $discountPercent): int
+    {
+        if ($discountPercent < 0 || $discountPercent > 100) {
+            throw new InvalidArgumentException('Скидка должна быть от 0 до 100%.');
+        }
+
+        return $discountPercent;
     }
 
     private static function nullableString(?string $value): ?string

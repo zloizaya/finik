@@ -46,7 +46,16 @@ use function is_array;
 
 final readonly class DealItemController
 {
-    private const FIELDS = ['name', 'quantity', 'price', 'unit', 'productId', 'vatRate', 'sortOrder'];
+    private const FIELDS = [
+        'name',
+        'quantity',
+        'price',
+        'unit',
+        'productId',
+        'vatRate',
+        'discountPercent',
+        'sortOrder',
+    ];
 
     public function __construct(
         private DealItemServiceInterface $service,
@@ -235,6 +244,15 @@ final readonly class DealItemController
             'unit' => [new StringValue(skipOnEmpty: true), new Length(min: 1, max: 16, skipOnEmpty: true)],
             'productId' => [new Integer(min: 1, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
+            'discountPercent' => [new Integer(
+                min: 0,
+                max: 100,
+                incorrectInputMessage: 'Скидка должна быть целым числом от 0 до 100%.',
+                notNumberMessage: 'Скидка должна быть целым числом от 0 до 100%.',
+                lessThanMinMessage: 'Скидка должна быть от 0 до 100%.',
+                greaterThanMaxMessage: 'Скидка должна быть от 0 до 100%.',
+                skipOnEmpty: true,
+            )],
             'sortOrder' => [new Integer(min: 0, skipOnEmpty: true)],
         ];
 
@@ -273,6 +291,12 @@ final readonly class DealItemController
         }
         if (array_key_exists('vatRate', $data) && $data['vatRate'] !== null) {
             $data['vatRate'] = (int) $data['vatRate'];
+        }
+        if (array_key_exists('discountPercent', $data)
+            && $data['discountPercent'] !== null
+            && $data['discountPercent'] !== ''
+        ) {
+            $data['discountPercent'] = (int) $data['discountPercent'];
         }
         if (array_key_exists('sortOrder', $data) && $data['sortOrder'] !== null) {
             $data['sortOrder'] = (int) $data['sortOrder'];

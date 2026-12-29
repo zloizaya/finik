@@ -26,6 +26,7 @@ import {
   calculateManualInvoicePreview,
   percentOf,
 } from '../../src/finik/features/invoices/model/invoice-totals';
+import { calculateDealLineTotals } from '../../src/finik/features/deals/lib/deal-items';
 
 /** Демо-роли и учётные записи (совпадают с `user:seed` на бэкенде). */
 export type DemoRole = 'admin' | 'manager' | 'accountant';
@@ -475,6 +476,7 @@ export interface MockTask {
   typeId?: number | null;
   workspaceId?: number | null;
   stageId?: number | null;
+  completedAt?: string | null;
   createdAt?: string;
 }
 
@@ -601,6 +603,68 @@ export interface MockSickLeave {
   updatedAt?: string | null;
 }
 
+export interface MockDealItemSeed {
+  id?: number;
+  /** По умолчанию 1. */
+  dealId?: number;
+  productId?: number | null;
+  name: string;
+  unit?: string;
+  quantity: string | number;
+  /** Копейки. */
+  price: number;
+  /** Скидка позиции, % (0..100). */
+  discountPercent?: number;
+  vatRate?: number | null;
+  sortOrder?: number;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockDealCommentSeed {
+  id?: number;
+  /** По умолчанию 1. */
+  dealId?: number;
+  content: string;
+  authorId?: number | null;
+  createdAt?: string;
+}
+
+export interface MockDocumentTemplateSeed {
+  id?: number;
+  name: string;
+  documentType: string;
+  documentTypeLabel?: string;
+  fileName?: string;
+  mimeType?: string;
+  size?: number;
+  isActive?: boolean;
+  uploadedBy?: string;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockUisCallLogSeed {
+  id?: number;
+  externalCallId?: string;
+  direction?: 'in' | 'out';
+  directionLabel?: string;
+  status?: 'ringing' | 'answered' | 'completed' | 'missed' | 'failed';
+  statusLabel?: string;
+  fromNumber?: string | null;
+  toNumber?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  durationSeconds?: number;
+  recordingUrl?: string | null;
+  counterpartyId?: number | null;
+  contactId?: number | null;
+  dealId?: number | null;
+  employeeUserId?: number | null;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
 export interface ApiMockOptions {
   wallets?: MockWallet[];
   categories?: MockCategory[];
@@ -671,6 +735,30 @@ export interface ApiMockOptions {
   counterpartyCustomFields?: MockDealCustomField[];
   /** Значения custom-полей сделки 1 из `GET /deals/1`. */
   dealCustomFieldValues?: Record<string, unknown>;
+  /** Переопределения полей детальной карточки сделки 1. */
+  dealDetail?: Record<string, unknown>;
+  /** Позиции сделки (in-memory CRUD `/deals/{id}/items`). */
+  dealItems?: MockDealItemSeed[];
+  /** Комментарии сделки (in-memory POST `/deals/{id}/comments`). */
+  dealComments?: MockDealCommentSeed[];
+  /** Переопределить историю сделки (по умолчанию — демо-события для сделки 1). */
+  dealHistory?: Array<Record<string, unknown>>;
+  /** Ошибки/задержки загрузки разделов карточки сделки. */
+  dealDetailDelayMs?: number;
+  dealDetailError?: boolean;
+  dealFeedError?: boolean;
+  dealHistoryError?: boolean;
+  dealItemsError?: boolean;
+  dealItemsSaveError?: boolean;
+  dealPaymentsError?: boolean;
+  /** Шаблоны документов (GET /document-templates); по умолчанию — DOCX для счёта/акта/договора. */
+  documentTemplates?: MockDocumentTemplateSeed[];
+  documentTemplatesError?: boolean;
+  /** Журнал звонков UIS и текущий внутренний номер для слотов сделки. */
+  uisCallLogs?: MockUisCallLogSeed[];
+  uisMe?: Record<string, unknown>;
+  uisCallLogsError?: boolean;
+  uisCallbackError?: boolean;
   /** Задачи (in-memory, мутируют POST `/tasks`). */
   tasks?: MockTask[];
   counterparties?: Array<{
@@ -845,6 +933,20 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
       pathname.startsWith('/vat-invoices/') ||
       pathname === '/attachments' ||
       pathname.startsWith('/attachments/'))
+  ) {
+    return true;
+  }
+  // CRM-сделки: бухгалтер только читает карточки, ленту, историю, платежи и проводки.
+  if (
+    role === 'accountant' &&
+    method !== 'GET' &&
+    (pathname === '/deals' ||
+      pathname.startsWith('/deals/') ||
+      pathname.startsWith('/deal-pipelines') ||
+      pathname.startsWith('/deal-stages') ||
+      pathname.startsWith('/deal-types') ||
+      pathname.startsWith('/deal-tags') ||
+      pathname.startsWith('/deal-custom-fields'))
   ) {
     return true;
   }
@@ -1747,6 +1849,45 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   );
   let imboxMessageNextId =
     Math.max(0, ...mockImboxMessages.map((message) => Number(message.id ?? 0))) + 1;
+  const UIS_STATUS_LABELS: Record<string, string> = {
+    ringing: 'Идёт вызов',
+    answered: 'Отвечен',
+    completed: 'Завершён',
+    missed: 'Пропущен',
+    failed: 'Ошибка',
+  };
+  const normalizeUisCallLog = (
+    seed: MockUisCallLogSeed,
+    id: number,
+  ): Record<string, unknown> => {
+    const direction = seed.direction === 'out' ? 'out' : 'in';
+    const status = seed.status ?? 'completed';
+    return {
+      id,
+      externalCallId: seed.externalCallId ?? `uis-call-${id}`,
+      direction,
+      directionLabel: seed.directionLabel ?? (direction === 'in' ? 'Входящий' : 'Исходящий'),
+      status,
+      statusLabel: seed.statusLabel ?? UIS_STATUS_LABELS[status] ?? status,
+      fromNumber: seed.fromNumber ?? null,
+      toNumber: seed.toNumber ?? null,
+      startedAt: seed.startedAt ?? '2026-12-28T10:15:00+00:00',
+      endedAt: seed.endedAt ?? null,
+      durationSeconds: seed.durationSeconds ?? 0,
+      recordingUrl: seed.recordingUrl ?? null,
+      counterpartyId: seed.counterpartyId ?? null,
+      contactId: seed.contactId ?? null,
+      dealId: seed.dealId ?? null,
+      employeeUserId: seed.employeeUserId ?? ROLE_USER_ID[role],
+      createdAt: seed.createdAt ?? seed.startedAt ?? new Date().toISOString(),
+      updatedAt: seed.updatedAt ?? null,
+    };
+  };
+  const mockUisCallLogs: Array<Record<string, unknown>> = (options.uisCallLogs ?? []).map(
+    (seed, index) => normalizeUisCallLog(seed, seed.id ?? index + 1),
+  );
+  let uisCallNextId =
+    Math.max(0, ...mockUisCallLogs.map((call) => Number(call.id ?? 0))) + 1;
   const mockCounterparties = counterparties.map((counterparty) => ({
     inn: null,
     kpp: null,
@@ -2869,7 +3010,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       stage: presentTaskStage(stageId),
       priority: task.priority ?? 'normal',
       dueDate: task.dueDate ?? null,
-      completedAt: null,
+      completedAt: task.completedAt ?? null,
       assigneeId,
       assigneeName,
       assignees,
@@ -2982,15 +3123,25 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     counterparty: Math.max(0, ...mockCounterpartyCustomFields.map((field) => field.id)) + 1,
   };
 
+  const defaultDealCounterpartySeed = mockCounterparties.find(
+    (item) => Number(item.id) === 1,
+  );
   const defaultDealDetail: Record<string, unknown> = {
-    id: 1,
     title: 'Внедрение CRM',
     description: null,
     amount: 150000,
     currency: 'RUB',
     pipelineId: 1,
     stageId: 1,
+    typeId: null,
+    counterpartyId: 1,
+    contactId: null,
+    responsibleId: 1,
+    projectId: null,
+    contractId: null,
+    legalEntityId: null,
     status: 'open',
+    closedAt: null,
     dueDate: '2026-12-01',
     createdAt: '2026-11-01T10:00:00+00:00',
     updatedAt: null,
@@ -3012,17 +3163,369 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     },
     stage: { id: 1, pipelineId: 1, name: 'Новая', sortOrder: 0, color: '#4f8cff', group: 'open' },
     tags: [],
-    counterparty: { id: 1, name: 'ООО Ромашка', phone: null, email: null },
+    counterparty: {
+      id: Number(defaultDealCounterpartySeed?.id ?? 1),
+      name: String(defaultDealCounterpartySeed?.name ?? 'ООО Ромашка'),
+      phone: defaultDealCounterpartySeed?.phone ?? '+7 999 000-00-01',
+      email: defaultDealCounterpartySeed?.email ?? 'client@example.com',
+    },
     responsible: { id: 1, name: 'Борисов Борис' },
     project: null,
     contract: null,
     type: null,
-    customFields: { ...(options.dealCustomFieldValues ?? {}) },
+    ...(options.dealDetail ?? {}),
+    id: 1,
+    customFields: {
+      ...(options.dealCustomFieldValues ?? {}),
+      ...((options.dealDetail?.customFields as Record<string, unknown> | undefined) ?? {}),
+    },
   };
   const mockDeals = new Map<number, Record<string, unknown>>([
     [1, defaultDealDetail],
   ]);
   let dealNextId = 2;
+
+  const dealHistoryUserName = (() => {
+    const user = DEMO_USERS.find((candidate) => Number(candidate.userId) === ROLE_USER_ID[role]);
+    if (!user) return role;
+    return [user.lastName, user.firstName, user.middleName]
+      .filter((part): part is string => typeof part === 'string' && part.trim() !== '')
+      .join(' ');
+  })();
+
+  type MockDealItemRecord = {
+    id: number;
+    dealId: number;
+    productId: number | null;
+    name: string;
+    unit: string;
+    quantity: string;
+    price: number;
+    discountPercent: number;
+    vatRate: number | null;
+    sortOrder: number;
+    source: 'manual' | 'amocrm';
+    externalId: string | null;
+    createdAt: string;
+    updatedAt: string | null;
+  };
+
+  const normalizeDealQuantity = (value: string): string => {
+    const trimmed = String(value).trim().replace(',', '.');
+    if (!/^\d{1,11}(?:\.\d{1,4})?$/.test(trimmed)) return trimmed;
+    const [integerRaw, fractionRaw = ''] = trimmed.split('.');
+    const integer = integerRaw.replace(/^0+(?=\d)/, '') || '0';
+    const fraction = fractionRaw.replace(/0+$/, '');
+    return fraction === '' ? integer : `${integer}.${fraction}`;
+  };
+  const normalizeDealPercent = (value: unknown): number => {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return 0;
+    return Math.min(100, Math.max(0, Math.trunc(parsed)));
+  };
+
+  const mockDealItems: MockDealItemRecord[] = [];
+  const usedDealItemIds = new Set<number>();
+  for (const seed of options.dealItems ?? []) {
+    if (seed.id !== undefined) usedDealItemIds.add(Number(seed.id));
+  }
+  let nextDealItemId = Math.max(0, ...usedDealItemIds) + 1;
+  const allocateDealItemId = (): number => {
+    while (usedDealItemIds.has(nextDealItemId)) nextDealItemId += 1;
+    const id = nextDealItemId;
+    nextDealItemId += 1;
+    usedDealItemIds.add(id);
+    return id;
+  };
+  for (const [index, seed] of (options.dealItems ?? []).entries()) {
+    const id = seed.id !== undefined ? Number(seed.id) : allocateDealItemId();
+    usedDealItemIds.add(id);
+    const dealId = Number(seed.dealId ?? 1);
+    if (!mockDeals.has(dealId)) mockDeals.set(dealId, { ...defaultDealDetail, id: dealId });
+    mockDealItems.push({
+      id,
+      dealId,
+      productId: seed.productId == null ? null : Number(seed.productId),
+      name: String(seed.name ?? '').trim(),
+      unit: (seed.unit ?? 'шт').trim() || 'шт',
+      quantity: normalizeDealQuantity(String(seed.quantity ?? '1')),
+      price: Math.trunc(Number(seed.price ?? 0)),
+      discountPercent: normalizeDealPercent(seed.discountPercent),
+      vatRate: seed.vatRate == null ? null : Number(seed.vatRate),
+      sortOrder:
+        seed.sortOrder !== undefined ? Math.max(0, Math.trunc(Number(seed.sortOrder))) : index * 10,
+      source: 'manual',
+      externalId: null,
+      createdAt: seed.createdAt ?? '2026-12-01T10:00:00+00:00',
+      updatedAt: seed.updatedAt ?? null,
+    });
+  }
+  const getDealItems = (dealId: number): MockDealItemRecord[] =>
+    mockDealItems
+      .filter((item) => item.dealId === dealId)
+      .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
+  const dealItemLine = (item: MockDealItemRecord) =>
+    calculateDealLineTotals(item.quantity, item.price, item.discountPercent, item.vatRate);
+  const presentDealItem = (item: MockDealItemRecord): Record<string, unknown> => {
+    const line = dealItemLine(item);
+    return {
+      id: item.id,
+      dealId: item.dealId,
+      productId: item.productId,
+      name: item.name,
+      unit: item.unit,
+      quantity: item.quantity,
+      price: item.price,
+      discountPercent: item.discountPercent,
+      subtotal: line.subtotal,
+      discountAmount: line.discountAmount,
+      amount: line.amount,
+      totalAmount: line.amount,
+      vatRate: item.vatRate,
+      vatAmount: line.vatAmount,
+      sortOrder: item.sortOrder,
+      source: item.source,
+      externalId: item.externalId,
+      createdAt: item.createdAt,
+      updatedAt: item.updatedAt,
+    };
+  };
+  const recalculateDealFromItems = (dealId: number): void => {
+    const items = getDealItems(dealId);
+    if (items.length === 0) return;
+    const total = items.reduce((sum, item) => sum + Number(dealItemLine(item).amount), 0);
+    const deal = mockDeals.get(dealId);
+    if (deal) {
+      deal.amount = total;
+      deal.updatedAt = '2026-12-02T10:00:00+00:00';
+    }
+  };
+  const validateDealItemPayload = (
+    body: Record<string, unknown>,
+    partial: boolean,
+  ): { errors: Record<string, string[]>; data: Record<string, unknown> } => {
+    const errors: Record<string, string[]> = {};
+    const data: Record<string, unknown> = {};
+    const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+
+    if (!partial || has('name')) {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      if (name === '' || name.length > 255) {
+        errors.name = ['Наименование должно быть от 1 до 255 символов.'];
+      } else {
+        data.name = name;
+      }
+    }
+    if (!partial || has('quantity')) {
+      const raw = body.quantity === undefined || body.quantity === null ? '' : String(body.quantity).trim();
+      if (!/^\d{1,11}(?:[.,]\d{1,4})?$/.test(raw)) {
+        errors.quantity = ['Количество должно быть положительным числом до 4 знаков после запятой.'];
+      } else {
+        const normalized = normalizeDealQuantity(raw);
+        if (Number(normalized) <= 0) errors.quantity = ['Количество должно быть больше нуля.'];
+        else data.quantity = normalized;
+      }
+    }
+    if (!partial || has('price')) {
+      const price = Number(body.price);
+      if (!Number.isInteger(price) || price < 0) {
+        errors.price = ['Цена должна быть неотрицательным целым числом (копейки).'];
+      } else {
+        data.price = price;
+      }
+    }
+    if (has('unit')) {
+      const unit = typeof body.unit === 'string' ? body.unit.trim() : '';
+      if (unit === '' || unit.length > 16) errors.unit = ['Единица должна быть от 1 до 16 символов.'];
+      else data.unit = unit;
+    } else if (!partial) {
+      data.unit = 'шт';
+    }
+    if (has('productId')) {
+      if (body.productId === null || body.productId === '') data.productId = null;
+      else {
+        const productId = Number(body.productId);
+        if (!Number.isInteger(productId) || productId < 1) errors.productId = ['Некорректный товар.'];
+        else data.productId = productId;
+      }
+    } else if (!partial) {
+      data.productId = null;
+    }
+    if (has('vatRate')) {
+      if (body.vatRate === null || body.vatRate === '') data.vatRate = null;
+      else {
+        const vatRate = Number(body.vatRate);
+        if (!Number.isInteger(vatRate) || vatRate < 0 || vatRate > 100) {
+          errors.vatRate = ['Ставка НДС от 0 до 100%.'];
+        } else {
+          data.vatRate = vatRate;
+        }
+      }
+    } else if (!partial) {
+      data.vatRate = null;
+    }
+    if (has('discountPercent')) {
+      const raw = body.discountPercent;
+      const discount =
+        raw === null || raw === undefined || raw === '' ? 0 : Number(raw);
+      if (!Number.isInteger(discount) || discount < 0 || discount > 100) {
+        errors.discountPercent = ['Скидка должна быть от 0 до 100%.'];
+      } else {
+        data.discountPercent = discount;
+      }
+    } else if (!partial) {
+      data.discountPercent = 0;
+    }
+    if (has('sortOrder')) {
+      const sortOrder = Number(body.sortOrder);
+      if (!Number.isInteger(sortOrder) || sortOrder < 0) {
+        errors.sortOrder = ['Порядок сортировки должен быть неотрицательным.'];
+      } else {
+        data.sortOrder = sortOrder;
+      }
+    }
+    return { errors, data };
+  };
+
+  type MockDealCommentRecord = {
+    id: number;
+    dealId: number;
+    content: string;
+    authorId: number | null;
+    createdAt: string;
+  };
+  const mockDealComments: MockDealCommentRecord[] = [];
+  const usedDealCommentIds = new Set<number>();
+  for (const seed of options.dealComments ?? []) {
+    if (seed.id !== undefined) usedDealCommentIds.add(Number(seed.id));
+  }
+  let nextDealCommentId = Math.max(0, ...usedDealCommentIds) + 1;
+  for (const seed of options.dealComments ?? []) {
+    const id = seed.id !== undefined ? Number(seed.id) : nextDealCommentId++;
+    usedDealCommentIds.add(id);
+    const dealId = Number(seed.dealId ?? 1);
+    if (!mockDeals.has(dealId)) mockDeals.set(dealId, { ...defaultDealDetail, id: dealId });
+    mockDealComments.push({
+      id,
+      dealId,
+      content: String(seed.content ?? ''),
+      authorId: seed.authorId === undefined ? ROLE_USER_ID[role] : seed.authorId,
+      createdAt: seed.createdAt ?? '2026-12-01T10:00:00+00:00',
+    });
+  }
+
+  const defaultDealHistory: Array<Record<string, unknown>> = [
+    {
+      id: 5,
+      entityType: 'deal',
+      entityId: '1',
+      action: 'update',
+      userId: '1',
+      userName: 'Абрамов Алексей Викторович',
+      userRoles: ['admin'],
+      changes: {
+        event: 'deal.payment_link_sent',
+        invoiceId: 1,
+        invoiceNumber: 'СЧ-2026-0001',
+        recipient: 'client@example.com',
+        channel: 'email',
+      },
+      labels: {},
+      createdAt: '2026-11-23 12:40:00',
+    },
+    {
+      id: 4,
+      entityType: 'deal',
+      entityId: '1',
+      action: 'update',
+      userId: '1',
+      userName: 'Абрамов Алексей Викторович',
+      userRoles: ['admin'],
+      changes: {
+        event: 'deal.stage_changed',
+        reason: 'manual',
+        stageId: { old: 1, new: 2 },
+        status: { old: 'open', new: 'open' },
+      },
+      labels: { stageId: { old: 'Новая', new: 'Переговоры' } },
+      createdAt: '2026-11-23 12:35:00',
+    },
+    {
+      id: 3,
+      entityType: 'deal',
+      entityId: '1',
+      action: 'update',
+      userId: null,
+      userName: null,
+      userRoles: [],
+      changes: {
+        event: 'deal.document_attached',
+        documentId: 1,
+        documentTitle: 'КП по внедрению CRM.docx',
+        documentKind: 'other',
+        documentSource: 'generate',
+      },
+      labels: {},
+      createdAt: '2026-11-22 17:10:00',
+    },
+    {
+      id: 2,
+      entityType: 'deal',
+      entityId: '1',
+      action: 'update',
+      userId: '2',
+      userName: 'Борисов Борис Борисович',
+      userRoles: ['manager'],
+      changes: {
+        amount: { old: 100000, new: 150000 },
+        currency: { old: 'RUB', new: 'RUB' },
+        tags: { old: [1], new: [1] },
+      },
+      labels: { tags: { old: ['VIP'], new: ['VIP'] } },
+      createdAt: '2026-11-21 09:15:00',
+    },
+    {
+      id: 1,
+      entityType: 'deal',
+      entityId: '1',
+      action: 'create',
+      userId: '2',
+      userName: 'Борисов Борис Борисович',
+      userRoles: ['manager'],
+      changes: {},
+      labels: {},
+      createdAt: '2026-11-20 08:00:00',
+    },
+  ];
+  const dealHistoryStore = new Map<number, Array<Record<string, unknown>>>();
+  const initialDealHistory = options.dealHistory ?? defaultDealHistory;
+  dealHistoryStore.set(
+    1,
+    initialDealHistory.map((entry) => ({ ...entry })),
+  );
+  let dealHistoryNextId =
+    Math.max(0, ...initialDealHistory.map((entry) => Number(entry.id ?? 0))) + 1;
+  const pushDealHistory = (
+    dealId: number,
+    action: 'create' | 'update' | 'delete' | 'restore',
+    changes: Record<string, unknown> = {},
+    labels: Record<string, unknown> = {},
+  ): void => {
+    const entries = dealHistoryStore.get(dealId) ?? [];
+    entries.unshift({
+      id: dealHistoryNextId++,
+      entityType: 'deal',
+      entityId: String(dealId),
+      action,
+      userId: String(ROLE_USER_ID[role]),
+      userName: dealHistoryUserName,
+      userRoles: [role],
+      changes,
+      labels,
+      createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+    });
+    dealHistoryStore.set(dealId, entries);
+  };
 
   const countCustomFieldUsage = (
     entityType: 'deal' | 'contact' | 'counterparty',
@@ -4191,6 +4694,165 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     );
   }
   let nextDocumentId = Math.max(0, ...mockDocuments.map((item) => Number(item.id))) + 1;
+
+  const documentTemplateTypeLabels: Record<string, string> = {
+    invoice: 'Счёт',
+    act: 'Акт',
+    contract: 'Договор',
+    upd: 'УПД',
+    torg12: 'ТОРГ-12',
+    ttn: 'ТТН',
+    other: 'Другой',
+  };
+  const defaultDocumentTemplates: MockDocumentTemplateSeed[] = [
+    {
+      id: 1,
+      name: 'Шаблон счёта DOCX',
+      documentType: 'invoice',
+      fileName: 'invoice-template.docx',
+    },
+    {
+      id: 2,
+      name: 'Шаблон акта DOCX',
+      documentType: 'act',
+      fileName: 'act-template.docx',
+    },
+    {
+      id: 3,
+      name: 'Шаблон договора DOCX',
+      documentType: 'contract',
+      fileName: 'contract-template.docx',
+    },
+  ];
+  const mockDocumentTemplates: Array<Record<string, unknown>> = (
+    options.documentTemplates ?? defaultDocumentTemplates
+  ).map((seed, index) => {
+    const id = seed.id !== undefined ? Number(seed.id) : index + 1;
+    const documentType = String(seed.documentType);
+    return {
+      id: String(id),
+      name: seed.name,
+      documentType,
+      documentTypeLabel:
+        seed.documentTypeLabel ?? documentTemplateTypeLabels[documentType] ?? documentType,
+      fileName: seed.fileName ?? `${documentType}-template.docx`,
+      mimeType:
+        seed.mimeType ?? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      size: seed.size ?? 12000,
+      isActive: seed.isActive ?? true,
+      uploadedBy: seed.uploadedBy ?? '1',
+      createdAt: seed.createdAt ?? '2026-01-10T10:00:00+00:00',
+      updatedAt: seed.updatedAt ?? null,
+      downloadUrl: `/document-templates/${id}/download`,
+    };
+  });
+
+  const buildDealFeed = (dealId: number): Record<string, unknown> => {
+    const dealTasks = filterMockTasks(
+      new URLSearchParams(`entityType=deal&entityId=${dealId}`),
+    ).map((task) => ({ type: 'task', ...task }));
+    const dealDocuments = mockDocuments
+      .filter(
+        (document) =>
+          !document.deletedAt &&
+          document.sourceEntityType === 'deal' &&
+          Number(document.sourceEntityId ?? 0) === dealId,
+      )
+      .map((document) => ({ type: 'document', ...document }));
+    const dealInvoices = mockInvoices
+      .filter((invoice) => Number(invoice.dealId ?? 0) === dealId)
+      .map((invoice) => ({ type: 'invoice', ...invoice }));
+    const dealComments = mockDealComments
+      .filter((comment) => comment.dealId === dealId)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id - left.id)
+      .map((comment) => ({ type: 'comment', ...comment }));
+    const postings: Array<Record<string, unknown>> = [];
+    return {
+      tasks: dealTasks,
+      documents: dealDocuments,
+      invoices: dealInvoices,
+      comments: dealComments,
+      postings,
+      counts: {
+        tasks: dealTasks.length,
+        documents: dealDocuments.length,
+        invoices: dealInvoices.length,
+        comments: dealComments.length,
+        postings: postings.length,
+      },
+    };
+  };
+
+  const buildDealPayments = (dealId: number): Record<string, unknown> => {
+    const deal = mockDeals.get(dealId) ?? defaultDealDetail;
+    const dealCurrency = String(deal.currency ?? 'RUB');
+    const total = Number(deal.amount ?? 0);
+    const invoiceById = new Map<number, Record<string, unknown>>();
+    for (const invoice of mockInvoices) {
+      if (Number(invoice.dealId ?? 0) === dealId) {
+        invoiceById.set(Number(invoice.id), invoice);
+      }
+    }
+    const rawItems = mockInvoicePayments
+      .flatMap((payment) => {
+        const invoice = invoiceById.get(payment.invoiceId);
+        if (!invoice) return [];
+        const source =
+          payment.source === 'invoice' || payment.source === 'deal' || payment.source === 'bank'
+            ? payment.source
+            : 'deal';
+        return [
+          {
+            id: payment.id,
+            paidAt: payment.paidAt,
+            amount: payment.amount,
+            currency: String(invoice.currency ?? 'RUB'),
+            source,
+            method: payment.method,
+            status: payment.status,
+            invoiceId: payment.invoiceId,
+            invoiceNumber: String(invoice.number ?? ''),
+            transactionId: payment.transactionId,
+            createdByName: source === 'deal' ? dealHistoryUserName : null,
+            createdByType: source === 'deal' ? 'user' : null,
+          },
+        ];
+      })
+      .sort((left, right) => {
+        const byDate = String(right.paidAt).localeCompare(String(left.paidAt));
+        return byDate !== 0 ? byDate : right.id - left.id;
+      });
+    let paid = 0;
+    const missingRates = new Set<string>();
+    for (const item of rawItems) {
+      if (item.status !== 'completed') continue;
+      if (item.currency === dealCurrency) paid += item.amount;
+      else missingRates.add(item.currency);
+    }
+    const missing = [...missingRates].sort();
+    const paidValue = missing.length === 0 ? paid : null;
+    const remaining = paidValue === null ? null : Math.max(0, total - paidValue);
+    const overpaid = paidValue === null ? 0 : Math.max(0, paidValue - total);
+    const progressPercent =
+      paidValue === null
+        ? null
+        : total > 0
+          ? Math.round(Math.min(100, (paidValue / total) * 100) * 10) / 10
+          : 0;
+    return {
+      items: rawItems,
+      summary: {
+        currency: dealCurrency,
+        total,
+        paid: paidValue,
+        remaining,
+        overpaid,
+        progressPercent,
+        paymentsCount: rawItems.length,
+        missingRates: missing,
+      },
+    };
+  };
 
   const mockAuditEntries: MockAuditRecord[] = [];
   const usedAuditIds = new Set<number>();
@@ -6165,6 +6827,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (p.get('kind')) rows = rows.filter((item) => item.kind === p.get('kind'));
       if (p.get('status')) rows = rows.filter((item) => item.status === p.get('status'));
       if (p.get('counterpartyId')) rows = rows.filter((item) => String(item.counterpartyId) === p.get('counterpartyId'));
+      if (p.get('dealId')) rows = rows.filter((item) => String(item.dealId ?? '') === p.get('dealId'));
       if (p.get('from')) rows = rows.filter((item) => String(item.issuedAt) >= String(p.get('from')));
       if (p.get('to')) rows = rows.filter((item) => String(item.issuedAt) <= String(p.get('to')));
       const sort = p.get('sort') ?? 'issuedAt';
@@ -6257,6 +6920,103 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       };
       mockInvoices.unshift(created);
       recordAudit('invoice', created.id, 'create', {});
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const invoiceFromDeal = pathname.match(/^\/invoices\/from-deal\/(\d+)$/);
+    if (method === 'POST' && invoiceFromDeal) {
+      const dealId = Number(invoiceFromDeal[1]);
+      const deal = mockDeals.get(dealId);
+      if (!deal) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      if (deal.counterpartyId == null && deal.contactId == null) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'У сделки не заполнен контрагент или контакт.',
+        });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const issuedAt =
+        typeof body.issuedAt === 'string' && body.issuedAt !== ''
+          ? body.issuedAt
+          : new Date().toISOString().slice(0, 10);
+      let dueAt: string | null = null;
+      if (typeof body.dueAt === 'string' && body.dueAt !== '') {
+        dueAt = body.dueAt;
+      } else {
+        const due = new Date(`${issuedAt}T00:00:00Z`);
+        due.setUTCDate(due.getUTCDate() + 30);
+        dueAt = due.toISOString().slice(0, 10);
+      }
+      const now = new Date().toISOString();
+      const number =
+        typeof body.number === 'string' && body.number.trim() !== ''
+          ? body.number.trim()
+          : `СЧ-${dealId}-${issuedAt.replace(/-/g, '')}`;
+      const created: Record<string, unknown> = {
+        id: nextInvoiceId++,
+        number,
+        issuedAt,
+        dueAt,
+        discountPercent: 0,
+        subtotal: 0,
+        lineDiscountAmount: 0,
+        invoiceDiscountAmount: 0,
+        vatAmount: 0,
+        totalAmount: 0,
+        amount: 0,
+        paidAmount: 0,
+        outstanding: 0,
+        currency: String(deal.currency ?? 'RUB'),
+        status: 'draft',
+        kind: body.kind ?? 'receivable',
+        counterpartyId: deal.counterpartyId ?? null,
+        counterpartyName: invoiceCounterpartyName(deal.counterpartyId),
+        contactId: deal.contactId ?? null,
+        contactName: invoiceContactName(deal.contactId),
+        contractId: deal.contractId ?? null,
+        dealId,
+        projectId: deal.projectId ?? null,
+        legalEntityId: deal.legalEntityId ?? null,
+        departmentId: null,
+        description:
+          body.description ??
+          `Счёт по сделке «${String(deal.title ?? '')}»`,
+        createdAt: now,
+        updatedAt: null,
+      };
+      mockInvoices.unshift(created);
+      const dealItems = getDealItems(dealId);
+      for (const [index, item] of dealItems.entries()) {
+        mockInvoiceItems.push({
+          id: allocateInvoiceItemId(),
+          invoiceId: Number(created.id),
+          productId: item.productId,
+          name: item.name,
+          unit: item.unit,
+          quantity: item.quantity,
+          price: item.price,
+          discountPercent: item.discountPercent,
+          vatRate: item.vatRate,
+          sortOrder: index * 10,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      const invoiceDiscount = normalizePercentValue(body.discountPercent);
+      if (dealItems.length > 0) {
+        const invoiceItems = getInvoiceItems(Number(created.id));
+        applyTotalsToInvoice(
+          created,
+          totalsFromInvoiceItems(invoiceItems, invoiceDiscount),
+        );
+      } else {
+        applyTotalsToInvoice(
+          created,
+          calculateManualInvoicePreview(Math.trunc(Number(deal.amount ?? 0)), invoiceDiscount),
+        );
+      }
+      recordAudit('invoice', Number(created.id), 'create', { dealId });
       return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/invoices/payment-systems') {
@@ -6773,6 +7533,43 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, invoice);
     }
 
+    // Шаблоны документов (DOCX) для генерации документов сделки
+    if (method === 'GET' && pathname === '/document-templates') {
+      if (options.documentTemplatesError) {
+        return json(route, 503, { status: 'failed', error_message: 'Шаблоны документов временно недоступны' });
+      }
+      const documentType = url.searchParams.get('documentType');
+      const isActiveRaw = url.searchParams.get('isActive');
+      let rows = [...mockDocumentTemplates];
+      if (documentType) rows = rows.filter((template) => template.documentType === documentType);
+      if (isActiveRaw === 'true' || isActiveRaw === '1') {
+        rows = rows.filter((template) => template.isActive === true);
+      }
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50));
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      return ok(route, {
+        items: rows.slice((page - 1) * perPage, page * perPage),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+    if (method === 'GET' && pathname === '/document-templates/placeholders') {
+      return ok(route, {});
+    }
+    const documentTemplateById = pathname.match(/^\/document-templates\/(\d+)$/);
+    if (method === 'GET' && documentTemplateById) {
+      const template = mockDocumentTemplates.find(
+        (item) => Number(item.id) === Number(documentTemplateById[1]),
+      );
+      return template
+        ? ok(route, template)
+        : json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+    }
+
     // Документы — реестр, генерация из счёта, PDF и контрольные отчёты
     if (method === 'GET' && pathname === '/documents') {
       if (options.invoiceDocumentsError) {
@@ -6899,12 +7696,36 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           currency: typeof body.currency === 'string' ? body.currency : 'RUB',
           title: (body.title ?? null) as string | null,
           description: (body.description ?? null) as string | null,
+          sourceEntityType:
+            typeof body.source_entity_type === 'string'
+              ? body.source_entity_type
+              : typeof body.sourceEntityType === 'string'
+                ? body.sourceEntityType
+                : null,
+          sourceEntityId:
+            body.source_entity_id !== undefined && body.source_entity_id !== null
+              ? Number(body.source_entity_id)
+              : body.sourceEntityId !== undefined && body.sourceEntityId !== null
+                ? Number(body.sourceEntityId)
+                : null,
           createdAt: new Date().toISOString(),
         },
         id,
       );
       mockDocuments.push(created);
       recordAudit('document', id, 'create', {});
+      if (created.sourceEntityType === 'deal') {
+        const dealId = Number(created.sourceEntityId ?? 0);
+        if (mockDeals.has(dealId)) {
+          pushDealHistory(dealId, 'update', {
+            event: 'deal.document_attached',
+            documentId: created.id,
+            documentTitle: created.title,
+            documentKind: created.kind,
+            documentSource: 'upload',
+          });
+        }
+      }
       return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/documents/controls/incomplete') {
@@ -6933,6 +7754,14 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       const document = mockDocuments.find((item) => Number(item.id) === Number(documentById[1]));
       if (!document) return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
       return ok(route, document);
+    }
+    if (method === 'DELETE' && documentById) {
+      const index = mockDocuments.findIndex((item) => Number(item.id) === Number(documentById[1]));
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
+      }
+      mockDocuments.splice(index, 1);
+      return ok(route, { deleted: true });
     }
 
     // Счета-фактуры (in-memory)
@@ -7390,124 +8219,367 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && pathname === '/deals/automation/preview') {
       return ok(route, { items: [], total: 0 });
     }
-    if (method === 'GET' && pathname === '/deals/1/history') {
-      return ok(route, [
-        {
-          id: 5,
-          entityType: 'deal',
-          entityId: '1',
-          action: 'update',
-          userId: '1',
-          userName: 'Абрамов Алексей Викторович',
-          userRoles: ['admin'],
-          changes: {
-            event: 'deal.payment_link_sent',
-            invoiceId: 1,
-            invoiceNumber: 'СЧ-2026-0001',
-            recipient: 'client@example.com',
-            channel: 'email',
-          },
-          labels: {},
-          createdAt: '2026-11-23 12:40:00',
-        },
-        {
-          id: 4,
-          entityType: 'deal',
-          entityId: '1',
-          action: 'update',
-          userId: '1',
-          userName: 'Абрамов Алексей Викторович',
-          userRoles: ['admin'],
-          changes: {
-            event: 'deal.stage_changed',
-            reason: 'manual',
-            stageId: { old: 1, new: 2 },
-            status: { old: 'open', new: 'open' },
-          },
-          labels: { stageId: { old: 'Новая', new: 'Переговоры' } },
-          createdAt: '2026-11-23 12:35:00',
-        },
-        {
-          id: 3,
-          entityType: 'deal',
-          entityId: '1',
-          action: 'update',
-          userId: null,
-          userName: null,
-          userRoles: [],
-          changes: { event: 'deal.document_attached', documentId: 1, documentTitle: 'КП по внедрению CRM.docx', documentKind: 'other', documentSource: 'generate' },
-          labels: {},
-          createdAt: '2026-11-22 17:10:00',
-        },
-        {
-          id: 2,
-          entityType: 'deal',
-          entityId: '1',
-          action: 'update',
-          userId: '2',
-          userName: 'Борисов Борис Борисович',
-          userRoles: ['manager'],
-          changes: {
-            amount: { old: 100000, new: 150000 },
-            currency: { old: 'RUB', new: 'RUB' },
-            tags: { old: [1], new: [1] },
-          },
-          labels: { tags: { old: ['VIP'], new: ['VIP'] } },
-          createdAt: '2026-11-21 09:15:00',
-        },
-        {
-          id: 1,
-          entityType: 'deal',
-          entityId: '1',
-          action: 'create',
-          userId: '2',
-          userName: 'Борисов Борис Борисович',
-          userRoles: ['manager'],
-          changes: {},
-          labels: {},
-          createdAt: '2026-11-20 08:00:00',
-        },
-      ]);
+    const dealHistoryMatch = pathname.match(/^\/deals\/(\d+)\/history$/);
+    if (method === 'GET' && dealHistoryMatch) {
+      const dealId = Number(dealHistoryMatch[1]);
+      if (!mockDeals.has(dealId)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      if (options.dealHistoryError) {
+        return json(route, 503, { status: 'failed', error_message: 'История сделки временно недоступна' });
+      }
+      return ok(route, dealHistoryStore.get(dealId) ?? []);
     }
-    if (method === 'GET' && pathname === '/deals/1/feed') {
-      const dealTasks = filterMockTasks(
-        new URLSearchParams('entityType=deal&entityId=1'),
+    const dealFeedMatch = pathname.match(/^\/deals\/(\d+)\/feed$/);
+    if (method === 'GET' && dealFeedMatch) {
+      const dealId = Number(dealFeedMatch[1]);
+      if (!mockDeals.has(dealId)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      if (options.dealFeedError) {
+        return json(route, 503, { status: 'failed', error_message: 'Лента сделки временно недоступна' });
+      }
+      return ok(route, buildDealFeed(dealId));
+    }
+    const dealPaymentsMatch = pathname.match(/^\/deals\/(\d+)\/payments$/);
+    if (method === 'GET' && dealPaymentsMatch) {
+      const dealId = Number(dealPaymentsMatch[1]);
+      if (!mockDeals.has(dealId)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      if (options.dealPaymentsError) {
+        return json(route, 503, { status: 'failed', error_message: 'Платежи сделки временно недоступны' });
+      }
+      return ok(route, buildDealPayments(dealId));
+    }
+    const dealCommentsRoute = pathname.match(/^\/deals\/(\d+)\/comments$/);
+    if (method === 'POST' && dealCommentsRoute) {
+      const dealId = Number(dealCommentsRoute[1]);
+      if (!mockDeals.has(dealId)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const content = typeof body.content === 'string' ? body.content : '';
+      if (content.trim() === '' || content.length > 10000) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { content: ['Комментарий должен быть от 1 до 10000 символов.'] },
+        });
+      }
+      const created = {
+        id: nextDealCommentId++,
+        dealId,
+        content,
+        authorId: ROLE_USER_ID[role],
+        createdAt: new Date().toISOString(),
+      };
+      mockDealComments.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const dealDocumentsRoute = pathname.match(/^\/deals\/(\d+)\/documents$/);
+    if (method === 'POST' && dealDocumentsRoute) {
+      const dealId = Number(dealDocumentsRoute[1]);
+      const deal = mockDeals.get(dealId);
+      if (!deal) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const documentType = typeof body.documentType === 'string' ? body.documentType : '';
+      const templateId = Number(body.templateId);
+      const errors: Record<string, string[]> = {};
+      if (!documentKindLabels[documentType]) {
+        errors.documentType = ['Недопустимый вид документа.'];
+      }
+      if (!Number.isInteger(templateId) || templateId < 1) {
+        errors.templateId = ['Выберите шаблон документа.'];
+      }
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      if (options.documentTemplateMissing) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Шаблон документа должен быть в формате DOCX.',
+        });
+      }
+      const template = mockDocumentTemplates.find((item) => Number(item.id) === templateId);
+      if (!template) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Шаблон документа не найден.',
+        });
+      }
+      if (!String(template.mimeType ?? '').includes('wordprocessingml')) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Шаблон документа должен быть в формате DOCX.',
+        });
+      }
+      const created = normalizeDocumentRecord(
+        {
+          id: nextDocumentId++,
+          kind: documentType as MockDocumentSeed['kind'],
+          status: 'draft',
+          issuedAt: new Date().toISOString().slice(0, 10),
+          counterpartyId:
+            deal.counterpartyId === null || deal.counterpartyId === undefined
+              ? null
+              : Number(deal.counterpartyId),
+          counterpartyName: invoiceCounterpartyName(deal.counterpartyId),
+          contractId:
+            deal.contractId === null || deal.contractId === undefined
+              ? null
+              : Number(deal.contractId),
+          projectId:
+            deal.projectId === null || deal.projectId === undefined
+              ? null
+              : Number(deal.projectId),
+          legalEntityId:
+            deal.legalEntityId === null || deal.legalEntityId === undefined
+              ? null
+              : Number(deal.legalEntityId),
+          amount: Number(deal.amount ?? 0),
+          currency: String(deal.currency ?? 'RUB'),
+          title: `Документ по сделке: ${String(deal.title ?? '')}`.slice(0, 255),
+          sourceEntityType: 'deal',
+          sourceEntityId: dealId,
+          extra: {
+            template_id: templateId,
+            template_name: String(template.name ?? ''),
+          },
+          createdAt: new Date().toISOString(),
+        },
+        nextDocumentId - 1,
       );
-      return ok(route, {
-        tasks: dealTasks,
-        documents: [],
-        invoices: [],
-        comments: [],
-        postings: [],
-        counts: {
-          tasks: dealTasks.length,
-          documents: 0,
-          invoices: 0,
-          comments: 0,
-          postings: 0,
+      mockDocuments.push(created);
+      pushDealHistory(dealId, 'update', {
+        event: 'deal.document_attached',
+        documentId: created.id,
+        documentTitle: created.title,
+        documentKind: created.kind,
+        documentSource: 'generate',
+      });
+      recordAudit('document', Number(created.id), 'create', {});
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const dealDocxRoute = pathname.match(/^\/deals\/(\d+)\/documents\/(\d+)\/docx$/);
+    if (method === 'GET' && dealDocxRoute) {
+      const dealId = Number(dealDocxRoute[1]);
+      const documentId = Number(dealDocxRoute[2]);
+      const deal = mockDeals.get(dealId);
+      if (!deal) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      const document = mockDocuments.find(
+        (item) =>
+          Number(item.id) === documentId &&
+          item.sourceEntityType === 'deal' &&
+          Number(item.sourceEntityId ?? 0) === dealId,
+      );
+      if (!document) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: `Document ${documentId} does not belong to deal ${dealId}.`,
+        });
+      }
+      const body = Buffer.from('PK\x03\x04 fake docx for e2e', 'utf8');
+      const fileName = `${String(document.number ?? `deal-${dealId}-document-${documentId}`)}.docx`;
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type':
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'Content-Length': String(body.length),
+          'Content-Disposition': `attachment; filename="${fileName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
         },
+        body,
       });
     }
-    if (method === 'GET' && pathname === '/deals/1/payments') {
-      return ok(route, {
-        items: [],
-        summary: {
-          currency: 'RUB',
-          total: 150000,
-          paid: 0,
-          remaining: 150000,
-          overpaid: 0,
-          progressPercent: 0,
-          paymentsCount: 0,
-          missingRates: [],
-        },
-      });
+    const dealItemsRoute = pathname.match(/^\/deals\/(\d+)\/items$/);
+    if (dealItemsRoute) {
+      const dealId = Number(dealItemsRoute[1]);
+      if (!mockDeals.has(dealId)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      if (method === 'GET') {
+        if (options.dealItemsError) {
+          return json(route, 503, { status: 'failed', error_message: 'Позиции сделки временно недоступны' });
+        }
+        return ok(route, getDealItems(dealId).map(presentDealItem));
+      }
+      if (method === 'POST') {
+        if (options.dealItemsSaveError) {
+          return json(route, 503, { status: 'failed', error_message: 'Не удалось сохранить позиции' });
+        }
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const validated = validateDealItemPayload(body, false);
+        if (Object.keys(validated.errors).length > 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: validated.errors,
+          });
+        }
+        const existing = getDealItems(dealId);
+        const maxSort = existing.reduce((max, item) => Math.max(max, item.sortOrder), 0);
+        const now = new Date().toISOString();
+        const record: MockDealItemRecord = {
+          id: allocateDealItemId(),
+          dealId,
+          productId: (validated.data.productId as number | null) ?? null,
+          name: String(validated.data.name),
+          unit: String(validated.data.unit ?? 'шт'),
+          quantity: String(validated.data.quantity),
+          price: Number(validated.data.price),
+          discountPercent: Number(validated.data.discountPercent ?? 0),
+          vatRate: validated.data.vatRate === null ? null : Number(validated.data.vatRate),
+          sortOrder:
+            validated.data.sortOrder !== undefined
+              ? Number(validated.data.sortOrder)
+              : maxSort + 10,
+          source: 'manual',
+          externalId: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        mockDealItems.push(record);
+        recalculateDealFromItems(dealId);
+        return json(route, 201, { status: 'success', data: presentDealItem(record) });
+      }
+      if (method === 'PUT') {
+        if (options.dealItemsSaveError) {
+          return json(route, 503, { status: 'failed', error_message: 'Не удалось сохранить позиции' });
+        }
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const rawItems = body.items;
+        if (!Array.isArray(rawItems)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Field "items" must be an array.',
+          });
+        }
+        const now = new Date().toISOString();
+        const prepared: MockDealItemRecord[] = [];
+        for (const [index, rawItem] of rawItems.entries()) {
+          if (rawItem === null || typeof rawItem !== 'object' || Array.isArray(rawItem)) {
+            return json(route, 422, { status: 'failed', error_message: 'Each item must be an object.' });
+          }
+          const validated = validateDealItemPayload(rawItem as Record<string, unknown>, false);
+          if (Object.keys(validated.errors).length > 0) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: validated.errors,
+            });
+          }
+          prepared.push({
+            id: 0,
+            dealId,
+            productId: (validated.data.productId as number | null) ?? null,
+            name: String(validated.data.name),
+            unit: String(validated.data.unit ?? 'шт'),
+            quantity: String(validated.data.quantity),
+            price: Number(validated.data.price),
+            discountPercent: Number(validated.data.discountPercent ?? 0),
+            vatRate: validated.data.vatRate === null ? null : Number(validated.data.vatRate),
+            sortOrder:
+              validated.data.sortOrder !== undefined
+                ? Number(validated.data.sortOrder)
+                : index * 10,
+            source: 'manual',
+            externalId: null,
+            createdAt: now,
+            updatedAt: now,
+          });
+        }
+        for (let index = mockDealItems.length - 1; index >= 0; index -= 1) {
+          if (mockDealItems[index].dealId === dealId) mockDealItems.splice(index, 1);
+        }
+        for (const item of prepared) {
+          item.id = allocateDealItemId();
+          mockDealItems.push(item);
+        }
+        recalculateDealFromItems(dealId);
+        return ok(route, getDealItems(dealId).map(presentDealItem));
+      }
     }
-    if (method === 'GET' && pathname === '/deals/1') {
-      return ok(route, mockDeals.get(1) ?? defaultDealDetail);
+    const dealItemById = pathname.match(/^\/deals\/(\d+)\/items\/(\d+)$/);
+    if (dealItemById) {
+      const dealId = Number(dealItemById[1]);
+      const itemId = Number(dealItemById[2]);
+      if (!mockDeals.has(dealId)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      const item = mockDealItems.find(
+        (candidate) => candidate.dealId === dealId && candidate.id === itemId,
+      );
+      if (!item) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal item not found.' });
+      }
+      if (method === 'PATCH') {
+        if (options.dealItemsSaveError) {
+          return json(route, 503, { status: 'failed', error_message: 'Не удалось сохранить позиции' });
+        }
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (Object.keys(body).length === 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Request body must contain at least one field.',
+          });
+        }
+        const validated = validateDealItemPayload(body, true);
+        if (Object.keys(validated.errors).length > 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: validated.errors,
+          });
+        }
+        if (validated.data.name !== undefined) item.name = String(validated.data.name);
+        if (validated.data.quantity !== undefined) item.quantity = String(validated.data.quantity);
+        if (validated.data.price !== undefined) item.price = Number(validated.data.price);
+        if (validated.data.unit !== undefined) item.unit = String(validated.data.unit);
+        if (validated.data.productId !== undefined) {
+          item.productId = validated.data.productId as number | null;
+        }
+        if (validated.data.vatRate !== undefined) {
+          item.vatRate = validated.data.vatRate === null ? null : Number(validated.data.vatRate);
+        }
+        if (validated.data.discountPercent !== undefined) {
+          item.discountPercent = Number(validated.data.discountPercent);
+        }
+        if (validated.data.sortOrder !== undefined) {
+          item.sortOrder = Number(validated.data.sortOrder);
+        }
+        item.updatedAt = new Date().toISOString();
+        recalculateDealFromItems(dealId);
+        return ok(route, presentDealItem(item));
+      }
+      if (method === 'DELETE') {
+        if (options.dealItemsSaveError) {
+          return json(route, 503, { status: 'failed', error_message: 'Не удалось сохранить позиции' });
+        }
+        const index = mockDealItems.findIndex(
+          (candidate) => candidate.dealId === dealId && candidate.id === itemId,
+        );
+        if (index >= 0) mockDealItems.splice(index, 1);
+        recalculateDealFromItems(dealId);
+        return ok(route, null);
+      }
     }
     const dealById = pathname.match(/^\/deals\/(\d+)$/);
     if (dealById && method === 'GET') {
+      if (options.dealDetailDelayMs && options.dealDetailDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, options.dealDetailDelayMs));
+      }
+      if (options.dealDetailError) {
+        return json(route, 503, { status: 'failed', error_message: 'Сделка временно недоступна' });
+      }
       const deal = mockDeals.get(Number(dealById[1]));
       return deal
         ? ok(route, deal)
@@ -7527,15 +8599,109 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       for (const [code, value] of Object.entries(nextCustomFields)) {
         if (value === null) delete nextCustomFields[code];
       }
-      const next = {
+      const next: Record<string, unknown> = {
         ...current,
         ...body,
         id,
         customFields: nextCustomFields,
         updatedAt: '2026-12-02T10:00:00+00:00',
       };
+      if (body.stageId !== undefined && body.stageId !== null) {
+        const targetStageId = Number(body.stageId);
+        const stages = Array.isArray((current.pipeline as Record<string, unknown> | null)?.stages)
+          ? ((current.pipeline as Record<string, unknown>).stages as Array<Record<string, unknown>>)
+          : [];
+        const targetStage = stages.find((stage) => Number(stage.id) === targetStageId);
+        if (!targetStage) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: `Stage ${targetStageId} does not belong to pipeline ${String(current.pipelineId)}.`,
+          });
+        }
+        const oldStage = (current.stage as Record<string, unknown> | null) ?? null;
+        next.stageId = targetStageId;
+        next.stage = targetStage;
+        const group = String(targetStage.group ?? 'open');
+        next.status = group === 'won' ? 'won' : group === 'lost' ? 'lost' : 'open';
+        if (group === 'won' || group === 'lost') {
+          next.closedAt = current.closedAt ?? new Date().toISOString();
+        } else {
+          next.closedAt = null;
+        }
+        pushDealHistory(
+          id,
+          'update',
+          {
+            event: 'deal.stage_changed',
+            reason: 'manual',
+            stageId: { old: current.stageId, new: targetStageId },
+            status: { old: current.status, new: next.status },
+          },
+          {
+            stageId: {
+              old: oldStage?.name ?? String(current.stageId ?? ''),
+              new: targetStage.name,
+            },
+          },
+        );
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'responsibleId')) {
+        const raw = body.responsibleId;
+        if (raw === null || raw === '') {
+          next.responsible = null;
+          next.responsibleId = null;
+        } else {
+          const userId = Number(raw);
+          const user = DEMO_USERS.find((candidate) => Number(candidate.userId) === userId);
+          next.responsible = {
+            id: userId,
+            name: user
+              ? [user.lastName, user.firstName].filter(Boolean).join(' ').trim() || user.email
+              : `Пользователь #${userId}`,
+          };
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'counterpartyId')) {
+        const raw = body.counterpartyId;
+        if (raw === null || raw === '') {
+          next.counterparty = null;
+          next.counterpartyId = null;
+        } else {
+          const counterpartyId = Number(raw);
+          const counterparty = mockCounterparties.find(
+            (candidate) => Number(candidate.id) === counterpartyId,
+          );
+          next.counterparty = {
+            id: counterpartyId,
+            name: String(counterparty?.name ?? `Контрагент #${counterpartyId}`),
+            phone: counterparty?.phone ?? null,
+            email: counterparty?.email ?? null,
+          };
+        }
+      }
+      if (Array.isArray(body.tags)) {
+        next.tags = body.tags.map((tag) => {
+          const tagId = typeof tag === 'number' ? tag : Number((tag as Record<string, unknown>)?.id ?? 0);
+          return tagId === 1
+            ? { id: 1, name: 'VIP', color: '#8f5cff' }
+            : typeof tag === 'object' && tag !== null
+              ? tag
+              : { id: tagId, name: `Тег #${tagId}`, color: null };
+        });
+      }
+      if (body.title !== undefined && body.title !== current.title) {
+        pushDealHistory(id, 'update', { title: { old: current.title, new: body.title } }, {});
+      }
       mockDeals.set(id, next);
       return ok(route, next);
+    }
+    if (dealById && method === 'DELETE') {
+      const id = Number(dealById[1]);
+      if (!mockDeals.has(id)) {
+        return json(route, 404, { status: 'failed', error_message: 'Deal not found.' });
+      }
+      mockDeals.delete(id);
+      return ok(route, { deleted: true });
     }
     if (method === 'POST' && pathname === '/deals') {
       const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
@@ -7548,6 +8714,20 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         createdAt: '2026-12-02T10:00:00+00:00',
       };
       mockDeals.set(id, created);
+      dealHistoryStore.set(id, [
+        {
+          id: dealHistoryNextId++,
+          entityType: 'deal',
+          entityId: String(id),
+          action: 'create',
+          userId: String(ROLE_USER_ID[role]),
+          userName: dealHistoryUserName,
+          userRoles: [role],
+          changes: {},
+          labels: {},
+          createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        },
+      ]);
       return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/accounting/accounts') {
@@ -8296,6 +9476,12 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         typeId: (current.taskTypeId as number | null) ?? null,
         workspaceId: workspace.id,
         stageId: targetStageId,
+        completedAt:
+          action === 'complete' || status === 'done'
+            ? (current.completedAt as string | null) ?? new Date().toISOString()
+            : action === 'reopen'
+              ? null
+              : (current.completedAt as string | null) ?? null,
       });
       if (action === 'reopen' && !['done', 'cancelled'].includes(String(current.status ?? ''))) {
         return json(route, 409, { status: 'failed', error_message: `Task ${id} is not completed.` });
@@ -10366,6 +11552,83 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, REPORT_DATA[pathname]);
     }
 
+    // UIS: настройки, внутренний номер, журнал звонков и click-to-call
+    if (method === 'GET' && pathname === '/uis/me') {
+      return ok(route, {
+        userId: ROLE_USER_ID[role],
+        extension: '101',
+        employee: dealHistoryUserName,
+        configured: true,
+        ...(options.uisMe ?? {}),
+      });
+    }
+    if (method === 'GET' && pathname === '/uis/settings') {
+      return ok(route, {
+        enabled: true,
+        apiEndpoint: 'https://uis.example.test',
+        tokenConfigured: true,
+        webhookPath: null,
+        webhookUrl: null,
+        employeeMap: {},
+      });
+    }
+    if (method === 'GET' && pathname === '/uis/call-logs') {
+      if (options.uisCallLogsError) {
+        return json(route, 503, { status: 'failed', error_message: 'Журнал звонков временно недоступен' });
+      }
+      const dealId = url.searchParams.get('dealId');
+      const counterpartyId = url.searchParams.get('counterpartyId');
+      const direction = url.searchParams.get('direction');
+      const status = url.searchParams.get('status');
+      let rows = [...mockUisCallLogs];
+      if (dealId) rows = rows.filter((call) => String(call.dealId ?? '') === dealId);
+      if (counterpartyId) {
+        rows = rows.filter((call) => String(call.counterpartyId ?? '') === counterpartyId);
+      }
+      if (direction) rows = rows.filter((call) => call.direction === direction);
+      if (status) rows = rows.filter((call) => call.status === status);
+      rows.sort((left, right) => {
+        const byTime = String(right.startedAt ?? '').localeCompare(String(left.startedAt ?? ''));
+        return byTime !== 0 ? byTime : Number(right.id ?? 0) - Number(left.id ?? 0);
+      });
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 20) || 20));
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      return ok(route, {
+        items: rows.slice((page - 1) * perPage, page * perPage),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+    if (method === 'POST' && pathname === '/uis/callback') {
+      if (options.uisCallbackError) {
+        return json(route, 503, { status: 'failed', error_message: 'Не удалось инициировать звонок' });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const now = new Date().toISOString();
+      const created = normalizeUisCallLog(
+        {
+          direction: 'out',
+          status: 'completed',
+          statusLabel: 'Завершён',
+          toNumber: typeof body.toNumber === 'string' ? body.toNumber : null,
+          dealId: body.dealId == null ? null : Number(body.dealId),
+          counterpartyId: body.counterpartyId == null ? null : Number(body.counterpartyId),
+          startedAt: now,
+          endedAt: now,
+          durationSeconds: 0,
+          createdAt: now,
+        },
+        uisCallNextId,
+      );
+      uisCallNextId += 1;
+      mockUisCallLogs.unshift(created);
+      return ok(route, created);
+    }
+
     // Wazzup: настройки и каналы для e2e вкладки «Wazzup»
     const wazzupSettings = {
       apiKeyConfigured: true,
@@ -10438,17 +11701,54 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     // Imbox: список, свойства, сообщения и привязка клиента для e2e
     if (method === 'GET' && pathname === '/imbox/conversations') {
       const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
-      const filtered = search === ''
-        ? mockImboxConversations
-        : mockImboxConversations.filter((conversation) =>
-            [conversation.contactName, conversation.subject, conversation.counterpartyName].some(
-              (value) => String(value ?? '').toLowerCase().includes(search),
-            ),
-          );
+      const dealId = url.searchParams.get('dealId');
+      const counterpartyId = url.searchParams.get('counterpartyId');
+      const contactId = url.searchParams.get('contactId');
+      const filtered = mockImboxConversations
+        .filter((conversation) =>
+          search === ''
+            ? true
+            : [conversation.contactName, conversation.subject, conversation.counterpartyName].some(
+                (value) => String(value ?? '').toLowerCase().includes(search),
+              ),
+        )
+        .filter((conversation) =>
+          dealId ? String(conversation.dealId ?? '') === dealId : true,
+        )
+        .filter((conversation) =>
+          counterpartyId
+            ? String(conversation.counterpartyId ?? '') === counterpartyId
+            : true,
+        )
+        .filter((conversation) =>
+          contactId ? String(conversation.contactId ?? '') === contactId : true,
+        );
       return ok(route, LIST(filtered));
     }
     if (method === 'GET' && pathname === '/imbox/conversations/recent') {
-      return ok(route, []);
+      const dealId = url.searchParams.get('dealId');
+      const counterpartyId = url.searchParams.get('counterpartyId');
+      const contactId = url.searchParams.get('contactId');
+      const rawLimit = Number(url.searchParams.get('limit') ?? 5);
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 50) : 5;
+      const rows = mockImboxConversations
+        .filter((conversation) =>
+          dealId ? String(conversation.dealId ?? '') === dealId : true,
+        )
+        .filter((conversation) =>
+          counterpartyId
+            ? String(conversation.counterpartyId ?? '') === counterpartyId
+            : true,
+        )
+        .filter((conversation) =>
+          contactId ? String(conversation.contactId ?? '') === contactId : true,
+        )
+        .slice()
+        .sort((left, right) =>
+          String(right.lastMessageAt ?? '').localeCompare(String(left.lastMessageAt ?? '')),
+        )
+        .slice(0, limit);
+      return ok(route, rows);
     }
     const imboxMessagesMatch = pathname.match(/^\/imbox\/conversations\/(\d+)\/messages$/);
     if (method === 'GET' && imboxMessagesMatch) {

@@ -672,7 +672,16 @@ export interface DealItem {
   unit: string;
   quantity: string;
   price: Kopecks;
+  /** База строки (quantity × price), копейки; аддитивное поле ответа. */
+  subtotal?: Kopecks;
+  /** Скидка по позиции, % (0..100); аддитивное поле, по умолчанию 0. */
+  discountPercent: number;
+  /** Скидка по позиции в копейках; аддитивное поле. */
+  discountAmount?: Kopecks;
+  /** Итоговая сумма строки после скидки (НДС включён), копейки. */
   amount: Kopecks;
+  /** Алиас итоговой суммы строки (аддитивное поле ответа). */
+  totalAmount?: Kopecks;
   vatRate: number | null;
   vatAmount: Kopecks;
   sortOrder: number;
@@ -682,7 +691,35 @@ export interface DealItem {
   updatedAt: string | null;
 }
 
+/** Тело позиции для POST/PATCH/PUT /deals/{id}/items. */
+export interface DealItemPayload {
+  name: string;
+  quantity: string;
+  price: Kopecks;
+  unit?: string;
+  productId?: number | null;
+  vatRate?: number | null;
+  sortOrder?: number;
+  /** Скидка по позиции, % (0..100). Аддитивное поле. */
+  discountPercent?: number;
+}
+
+function normalizeDealItemPercent(value: unknown): number {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed)) return 0;
+  return Math.min(100, Math.max(0, Math.trunc(parsed)));
+}
+
 export function dealItemFromApi(raw: Record<string, unknown>): DealItem {
+  const amount = asKopecks(asNumber(raw.amount ?? 0));
+  const subtotal =
+    raw.subtotal == null ? amount : asKopecks(asNumber(raw.subtotal ?? amount));
+  const discountPercent = normalizeDealItemPercent(raw.discountPercent);
+  const discountAmount =
+    raw.discountAmount == null ? asKopecks(0) : asKopecks(asNumber(raw.discountAmount ?? 0));
+  const totalAmount =
+    raw.totalAmount == null ? amount : asKopecks(asNumber(raw.totalAmount ?? amount));
+
   return {
     id: asNumber(raw.id),
     dealId: asNumber(raw.dealId),
@@ -691,7 +728,11 @@ export function dealItemFromApi(raw: Record<string, unknown>): DealItem {
     unit: String(raw.unit ?? 'шт'),
     quantity: String(raw.quantity ?? '0'),
     price: asKopecks(asNumber(raw.price ?? 0)),
-    amount: asKopecks(asNumber(raw.amount ?? 0)),
+    subtotal,
+    discountPercent,
+    discountAmount,
+    amount,
+    totalAmount,
     vatRate: raw.vatRate == null ? null : asNumber(raw.vatRate),
     vatAmount: asKopecks(asNumber(raw.vatAmount ?? 0)),
     sortOrder: asNumber(raw.sortOrder ?? 0),

@@ -20,6 +20,7 @@
 
 import { Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
+import { CircleInfo } from '@gravity-ui/icons';
 import type { UisCallLog, UisCallStatus } from '../entities';
 import { formatDateTimeRu } from '@/finik/shared/lib/date';
 import { EmptyState, ErrorState, SectionLoader } from '@/finik/shared/ui';
@@ -113,7 +114,13 @@ export function UisCallLogList({
   } else if (callsQuery.isError) {
     content = <ErrorState message={callsQuery.error.message} onRetry={() => void callsQuery.refetch()} />;
   } else if (!callsQuery.data || callsQuery.data.items.length === 0) {
-    content = <EmptyState title="Звонков пока нет" description="Звонки появятся после синхронизации с UIS" />;
+    content = (
+      <EmptyState
+        icon={<CircleInfo width={40} height={40} aria-hidden />}
+        title="Звонков пока нет"
+        description="Звонки появятся после синхронизации с UIS"
+      />
+    );
   } else if (table) {
     content = (
       <Table

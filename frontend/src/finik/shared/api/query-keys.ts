@@ -145,7 +145,7 @@ export const qk = {
   contract: (id: number) => ['contract', id] as const,
   contractInvoices: (id: number) => ['contract-invoices', id] as const,
 
-  invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; contractId?: number | null; overdue?: boolean; page?: number; perPage?: number }) =>
+  invoices: (filters: { kind?: string | null; status?: string | null; counterpartyId?: number | null; contractId?: number | null; dealId?: number | null; overdue?: boolean; q?: string; from?: string; to?: string; sort?: string; order?: string; page?: number; perPage?: number }) =>
     ['invoices', filters] as const,
   invoice: (id: number) => ['invoice', id] as const,
   invoiceItems: (id: number) => ['invoice', id, 'items'] as const,

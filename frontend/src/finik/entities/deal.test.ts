@@ -9,6 +9,7 @@ import {
   dealAutomationPreviewFromApi,
   dealFeedTaskFromApi,
   dealFromApi,
+  dealItemFromApi,
   dealKanbanFromApi,
   dealPipelineFromApi,
   dealTagFromApi,
@@ -219,5 +220,46 @@ describe('dealAutomationPreviewFromApi', () => {
     expect(preview.total).toBe(1);
     expect(preview.items[0].remainingAmount).toBe(504050);
     expect(preview.items[0].daysOverdue).toBe(14);
+  });
+});
+
+describe('dealItemFromApi', () => {
+  it('maps discount fields returned by the additive deal item contract', () => {
+    const item = dealItemFromApi({
+      id: 1,
+      dealId: 2,
+      name: 'Товар',
+      unit: 'шт',
+      quantity: '2',
+      price: 100000,
+      subtotal: 200000,
+      discountPercent: 10,
+      discountAmount: 20000,
+      amount: 180000,
+      totalAmount: 180000,
+      vatRate: 20,
+      vatAmount: 30000,
+    });
+
+    expect(item.subtotal).toBe(200000);
+    expect(item.discountPercent).toBe(10);
+    expect(item.discountAmount).toBe(20000);
+    expect(item.amount).toBe(180000);
+  });
+
+  it('falls back to zero discount for old responses without discount fields', () => {
+    const item = dealItemFromApi({
+      id: 1,
+      dealId: 2,
+      name: 'Старая позиция',
+      quantity: '1',
+      price: 75000,
+      amount: 75000,
+    });
+
+    expect(item.discountPercent).toBe(0);
+    expect(item.subtotal).toBe(75000);
+    expect(item.discountAmount).toBe(0);
+    expect(item.amount).toBe(75000);
   });
 });

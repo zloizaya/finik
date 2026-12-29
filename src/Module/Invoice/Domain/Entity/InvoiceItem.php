@@ -22,8 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Invoice\Domain\Entity;
 
-use App\Shared\Domain\Money\Rounding;
-use App\Shared\Domain\Money\Vat;
+use App\Shared\Domain\Money\LineTotals;
 use App\Shared\Domain\Quantity\Quantity;
 use Cycle\Annotated\Annotation\Column;
 use Cycle\Annotated\Annotation\Entity;
@@ -158,19 +157,19 @@ class InvoiceItem
     /** База строки (quantity × price), копейки. */
     public function getSubtotal(): int
     {
-        return Quantity::fromString((string) $this->quantity)->multiplyKopecks($this->price);
+        return $this->lineTotals()->subtotal;
     }
 
     /** Скидка строки: процент от базы. */
     public function getDiscountAmount(): int
     {
-        return Rounding::percentOf($this->getSubtotal(), $this->discountPercent);
+        return $this->lineTotals()->discountAmount;
     }
 
     /** Сумма строки после скидки строки (до скидки счёта). */
     public function getNetAmount(): int
     {
-        return $this->getSubtotal() - $this->getDiscountAmount();
+        return $this->lineTotals()->amount;
     }
 
     /** Доля скидки счёта, приходящаяся на строку. */
@@ -283,9 +282,19 @@ class InvoiceItem
     {
         $value = Quantity::fromString($quantity);
         $this->quantity = $value->toString();
-        $base = $value->multiplyKopecks($this->price);
-        $this->amount = $base - Rounding::percentOf($base, $this->discountPercent);
-        $this->vatAmount = Vat::included($this->amount, $this->vatRate);
+        $totals = $this->lineTotals();
+        $this->amount = $totals->amount;
+        $this->vatAmount = $totals->vatAmount;
+    }
+
+    private function lineTotals(): LineTotals
+    {
+        return LineTotals::calculate(
+            (string) $this->quantity,
+            $this->price,
+            $this->vatRate,
+            $this->discountPercent,
+        );
     }
 
     private function recalculate(): void

@@ -26,6 +26,8 @@ export interface CustomFieldsCardProps {
   standalone?: boolean;
   /** Заголовок секции; по умолчанию «Дополнительно». */
   title?: string;
+  /** Скрыть встроенный заголовок, когда секция обёрнута в Accordion. */
+  hideTitle?: boolean;
   /**
    * Значения без доступного определения. Подпись строится из кода поля,
    * значение показывается без угадывания типа.
@@ -54,6 +56,7 @@ export function CustomFieldsCard({
   currency,
   standalone = false,
   title = 'Дополнительно',
+  hideTitle = false,
   valuesWithoutDefinitions,
   loading = false,
   loadError = null,
@@ -102,9 +105,11 @@ export function CustomFieldsCard({
       data-qa={`${entityType}-custom-fields-card`}
       aria-label={title}
     >
-      <Text variant="subheader-1" as="h3" className={styles.cardTitle}>
-        {title}
-      </Text>
+      {hideTitle ? null : (
+        <Text variant="subheader-1" as="h3" className={styles.cardTitle}>
+          {title}
+        </Text>
+      )}
       <div className={styles.cardGrid}>
         {rows.map((row) => (
           <div

@@ -7,6 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test/render';
+import { asKopecks } from '../../../shared/lib/money';
 import type { AuditLog } from '../../../entities/audit';
 import type { Deal, DealPipeline, DealTag, DealType } from '../../../entities/deal';
 import type { CurrencyCode } from '../../../entities/currency';
@@ -134,5 +135,29 @@ describe('DealHistoryTab', () => {
 
     expect(screen.getByText('Показано 13 из 13')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Показать ещё/ })).toBeNull();
+  });
+
+  it('collapses change details behind a toggle', () => {
+    useDealHistoryQueryMock.mockReturnValue(
+      historyResult([
+        {
+          ...log(5),
+          action: 'update',
+          changes: { amount: { old: asKopecks(100000), new: asKopecks(150000) } },
+        },
+      ]),
+    );
+    renderTab();
+
+    expect(screen.getByText('Изменил сумму сделки')).toBeInTheDocument();
+    expect(screen.queryByText('1 000,00 ₽')).toBeNull();
+
+    const toggle = screen.getByRole('button', { name: /Детали \(1\)/ });
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: /Скрыть детали/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByText('Сумма')).toBeInTheDocument();
   });
 });
