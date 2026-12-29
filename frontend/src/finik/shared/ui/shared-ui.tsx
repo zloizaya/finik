@@ -26,17 +26,23 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  titleAddon,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  /** Дополнительный элемент рядом с заголовком (например, статус-бейдж). */
+  titleAddon?: ReactNode;
 }) {
   return (
     <header className={styles.pageHeader}>
       <div className={styles.headerText}>
-        <Text as="h1" variant="header-2" className={styles.pageTitle}>
-          {title}
-        </Text>
+        <div className={styles.titleRow}>
+          <Text as="h1" variant="header-2" className={styles.pageTitle}>
+            {title}
+          </Text>
+          {titleAddon ? <div className={styles.titleAddon}>{titleAddon}</div> : null}
+        </div>
         {subtitle ? (
           <Text variant="body-2" color="complementary" className={styles.pageSubtitle}>
             {subtitle}

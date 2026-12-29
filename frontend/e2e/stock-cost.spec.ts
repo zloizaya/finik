@@ -220,6 +220,7 @@ test('explicit zero is distinct from empty and negative cost is rejected', async
   await expect(page.getByText('Себестоимость не может быть отрицательной').filter({ visible: true }).first()).toBeVisible();
   await expect(qa(page, 'product-form-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Закрыть без сохранения' }).click();
   await expect(qa(page, 'product-form-dialog')).toBeHidden();
 
   // Явный 0 сохраняется как 0, а пустое значение — как «не задана».

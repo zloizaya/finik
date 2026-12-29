@@ -20,6 +20,20 @@
   min-width: 0;
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.titleAddon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .pageTitle {
   margin: 0;
 }

@@ -7,7 +7,7 @@
 'use client';
 
 import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import { Button, Flex, Loader, Select, Text } from '@gravity-ui/uikit';
+import { Button, Flex, Label, Loader, Select, Text } from '@gravity-ui/uikit';
 import { ArrowDownFromLine, ArrowRotateRight, FileText, TrashBin } from '@gravity-ui/icons';
 import type { Attachment } from '../../../entities/attachment';
 import { formatDateTimeRu } from '../../../shared/lib/date';
@@ -277,11 +277,22 @@ export const StockReceiptFilesPanel = forwardRef<
         <>
           <div
             className={`${styles.dropzone} ${dragActive ? styles.dropzoneActive : ''}`}
-            onDragOver={(event) => {
+            role="group"
+            aria-label="Загрузка документов"
+            onDragEnter={(event) => {
               event.preventDefault();
               setDragActive(true);
             }}
-            onDragLeave={() => setDragActive(false)}
+            onDragOver={(event) => {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+              setDragActive(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setDragActive(false);
+              }
+            }}
             onDrop={(event) => {
               event.preventDefault();
               setDragActive(false);
@@ -289,22 +300,28 @@ export const StockReceiptFilesPanel = forwardRef<
                 queueFiles(event.dataTransfer.files);
               }
             }}
-            onClick={() => inputRef.current?.click()}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                inputRef.current?.click();
-              }
-            }}
             data-qa="stock-receipt-files-dropzone"
           >
-            <ArrowDownFromLine width={24} height={24} aria-hidden />
-            <Text>Перетащите файлы сюда или нажмите, чтобы выбрать</Text>
-            <Text className={styles.dropzoneHint}>
-              До 10 МБ: PDF, JPG/JPEG, PNG, DOCX, XLSX. Можно загрузить несколько файлов.
+            <span className={styles.dropzoneIcon} aria-hidden>
+              <ArrowDownFromLine width={28} height={28} />
+            </span>
+            <Text variant="body-2" className={styles.dropzoneTitle}>
+              Перетащите файлы сюда или выберите на компьютере
             </Text>
+            <span className={styles.dropzoneHint}>
+              PDF, JPG/JPEG, PNG, DOCX, XLSX · до 10 МБ
+            </span>
+            <Button
+              type="button"
+              view="outlined"
+              onClick={(event) => {
+                event.stopPropagation();
+                inputRef.current?.click();
+              }}
+              qa="stock-receipt-files-choose"
+            >
+              Выбрать файлы
+            </Button>
             {showStagedHint ? (
               <Text className={styles.dropzoneHint} data-qa="stock-receipt-files-save-hint">
                 Сначала сохраните черновик — файлы загрузятся автоматически.
@@ -328,7 +345,7 @@ export const StockReceiptFilesPanel = forwardRef<
           {validationErrors.length > 0 ? (
             <div className={styles.validationErrors} role="alert" data-qa="stock-receipt-file-errors">
               {validationErrors.map((error) => (
-                <Text key={error} color="danger" variant="body-2">
+                <Text key={error} color="danger" variant="body-1">
                   {error}
                 </Text>
               ))}
@@ -351,60 +368,79 @@ export const StockReceiptFilesPanel = forwardRef<
               className={styles.item}
               data-qa={`stock-receipt-pending-file-${index}`}
             >
-              <FileText width={18} height={18} aria-hidden />
+              <FileText width={18} height={18} aria-hidden className={styles.itemIcon} />
               <div className={styles.itemInfo}>
                 <span className={styles.itemName}>{item.file.name}</span>
-                <span className={styles.itemMeta}>
-                  {formatFileSize(item.file.size)}
-                  {item.status === 'staged'
-                    ? ' · Ожидает сохранения черновика'
-                    : item.status === 'uploading'
-                      ? ' · Загрузка…'
-                      : ` · Ошибка: ${item.error ?? 'не удалось загрузить'}`}
+                <span className={styles.itemMeta}>{formatFileSize(item.file.size)}</span>
+                <span className={styles.itemStatus}>
+                  <Label
+                    theme={item.status === 'error' ? 'danger' : 'info'}
+                    size="s"
+                  >
+                    {item.status === 'staged'
+                      ? 'Ожидает сохранения черновика'
+                      : item.status === 'uploading'
+                        ? 'Загрузка…'
+                        : 'Ошибка загрузки'}
+                  </Label>
+                  {item.status === 'error' ? (
+                    <Text color="danger" variant="body-1" role="alert">
+                      {item.error ?? 'Не удалось загрузить файл'}
+                    </Text>
+                  ) : null}
                 </span>
               </div>
-              {uploadAllowed ? (
-                <Select
-                  size="s"
-                  width={210}
-                  value={[item.documentType]}
-                  options={DOC_TYPE_SELECT_OPTIONS}
-                  onUpdate={(values) =>
-                    changePendingDocType(item.key, values[0] ?? 'other')
-                  }
-                  disabled={item.status === 'uploading'}
-                  qa={`stock-receipt-pending-file-doctype-${index}`}
-                />
-              ) : (
-                <Text color="secondary" variant="body-2">
-                  {stockReceiptDocumentTypeLabel(item.documentType)}
-                </Text>
-              )}
-              {item.status === 'uploading' ? <Loader size="s" aria-hidden /> : null}
-              {item.status === 'error' && receiptId !== null && uploadAllowed ? (
-                <Button
-                  view="flat"
-                  size="s"
-                  onClick={() => retryPending(item)}
-                  qa={`stock-receipt-pending-file-retry-${index}`}
-                >
-                  <Button.Icon>
-                    <ArrowRotateRight width={16} height={16} aria-hidden />
-                  </Button.Icon>
-                  Повторить
-                </Button>
-              ) : null}
-              {uploadAllowed && item.status !== 'uploading' ? (
-                <Button
-                  view="flat"
-                  size="s"
-                  onClick={() => removePending(item)}
-                  aria-label={`Убрать файл ${item.file.name}`}
-                  qa={`stock-receipt-pending-file-remove-${index}`}
-                >
-                  <TrashBin width={16} height={16} aria-hidden />
-                </Button>
-              ) : null}
+              <div className={styles.itemControls}>
+                {uploadAllowed ? (
+                  <Select
+                    size="m"
+                    width={220}
+                    className={styles.docTypeSelect}
+                    value={[item.documentType]}
+                    options={DOC_TYPE_SELECT_OPTIONS}
+                    onUpdate={(values) =>
+                      changePendingDocType(item.key, values[0] ?? 'other')
+                    }
+                    disabled={item.status === 'uploading'}
+                    aria-label="Тип документа"
+                    qa={`stock-receipt-pending-file-doctype-${index}`}
+                  />
+                ) : (
+                  <Text color="secondary" variant="body-2">
+                    {stockReceiptDocumentTypeLabel(item.documentType)}
+                  </Text>
+                )}
+                <div className={styles.itemActions}>
+                  {item.status === 'uploading' ? <Loader size="s" aria-hidden /> : null}
+                  {item.status === 'error' && receiptId !== null && uploadAllowed ? (
+                    <Button
+                      type="button"
+                      view="outlined"
+                      size="s"
+                      onClick={() => retryPending(item)}
+                      qa={`stock-receipt-pending-file-retry-${index}`}
+                    >
+                      <Button.Icon>
+                        <ArrowRotateRight width={16} height={16} aria-hidden />
+                      </Button.Icon>
+                      Повторить
+                    </Button>
+                  ) : null}
+                  {uploadAllowed && item.status !== 'uploading' ? (
+                    <Button
+                      type="button"
+                      view="flat"
+                      size="s"
+                      onClick={() => removePending(item)}
+                      aria-label={`Убрать файл ${item.file.name}`}
+                      title="Убрать файл"
+                      qa={`stock-receipt-pending-file-remove-${index}`}
+                    >
+                      <TrashBin width={16} height={16} aria-hidden />
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
             </div>
           ))}
         </div>
@@ -439,59 +475,69 @@ export const StockReceiptFilesPanel = forwardRef<
                     className={styles.item}
                     data-qa={`stock-receipt-file-${attachment.id}`}
                   >
-                    <FileText width={18} height={18} aria-hidden />
+                    <FileText width={18} height={18} aria-hidden className={styles.itemIcon} />
                     <div className={styles.itemInfo}>
                       <span className={styles.itemName}>{attachment.fileName}</span>
                       <span className={styles.itemMeta}>
                         {formatFileSize(attachment.size)} · {formatDateTimeRu(attachment.createdAt)}
                       </span>
                     </div>
-                    {uploadAllowed ? (
-                      <Select
-                        size="s"
-                        width={210}
-                        value={[documentType]}
-                        options={DOC_TYPE_SELECT_OPTIONS}
-                        onUpdate={(values) =>
-                          void changeExistingDocType(attachment, values[0] ?? 'other')
-                        }
-                        disabled={changingTypeId === attachment.id}
-                        qa={`stock-receipt-file-doctype-${attachment.id}`}
-                      />
-                    ) : (
-                      <Text color="secondary" variant="body-2">
-                        {stockReceiptDocumentTypeLabel(documentType)}
-                      </Text>
-                    )}
-                    {isPreviewable(attachment) ? (
-                      <Button
-                        view="flat"
-                        size="s"
-                        onClick={() => void openInNewTab(attachment)}
-                        qa="stock-receipt-file-open"
-                      >
-                        Открыть
-                      </Button>
-                    ) : null}
-                    <Button
-                      view="flat"
-                      size="s"
-                      onClick={() => void download(attachment)}
-                      qa="stock-receipt-file-download"
-                    >
-                      Скачать
-                    </Button>
-                    {uploadAllowed ? (
-                      <Button
-                        view="flat"
-                        size="s"
-                        onClick={() => setPendingDelete(attachment)}
-                        aria-label={`Удалить ${attachment.fileName}`}
-                        qa="stock-receipt-file-delete"
-                      >
-                        <TrashBin width={16} height={16} aria-hidden />
-                      </Button>
-                    ) : null}
+                    <div className={styles.itemControls}>
+                      {uploadAllowed ? (
+                        <Select
+                          size="m"
+                          width={220}
+                          className={styles.docTypeSelect}
+                          value={[documentType]}
+                          options={DOC_TYPE_SELECT_OPTIONS}
+                          onUpdate={(values) =>
+                            void changeExistingDocType(attachment, values[0] ?? 'other')
+                          }
+                          disabled={changingTypeId === attachment.id}
+                          aria-label="Тип документа"
+                          qa={`stock-receipt-file-doctype-${attachment.id}`}
+                        />
+                      ) : (
+                        <Text color="secondary" variant="body-2">
+                          {stockReceiptDocumentTypeLabel(documentType)}
+                        </Text>
+                      )}
+                      <div className={styles.itemActions}>
+                        {isPreviewable(attachment) ? (
+                          <Button
+                            type="button"
+                            view="flat"
+                            size="s"
+                            onClick={() => void openInNewTab(attachment)}
+                            qa="stock-receipt-file-open"
+                          >
+                            Просмотреть
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          view="flat"
+                          size="s"
+                          onClick={() => void download(attachment)}
+                          qa="stock-receipt-file-download"
+                        >
+                          Скачать
+                        </Button>
+                        {uploadAllowed ? (
+                          <Button
+                            type="button"
+                            view="flat"
+                            size="s"
+                            onClick={() => setPendingDelete(attachment)}
+                            aria-label={`Удалить ${attachment.fileName}`}
+                            title="Удалить документ"
+                            qa="stock-receipt-file-delete"
+                          >
+                            <TrashBin width={16} height={16} aria-hidden />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
                 );
               })}
