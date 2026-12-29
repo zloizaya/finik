@@ -1345,8 +1345,8 @@ export function ProductDetailPage() {
             />
             <dl className={styles.infoList}>
               <InfoField
-                label="Себестоимость"
-                value={formatKopecks(product.costPrice)}
+                label="Себестоимость (учётная)"
+                value={product.costPriceSet === false ? 'Не задана' : formatKopecks(product.costPrice)}
                 qa="product-field-cost"
               />
               <InfoField

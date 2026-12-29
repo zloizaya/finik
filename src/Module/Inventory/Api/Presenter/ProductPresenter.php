@@ -24,6 +24,7 @@ namespace App\Module\Inventory\Api\Presenter;
 
 use App\Api\Shared\Presenter\PresenterInterface;
 use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Service\ProductServiceInterface;
 
 /**
  * @implements PresenterInterface<Product>
@@ -33,7 +34,10 @@ final readonly class ProductPresenter implements PresenterInterface
     /**
      * @param array<int, array{quantity: int, reserve: int, available: int}> $stockByProduct
      */
-    public function __construct(private array $stockByProduct = [])
+    public function __construct(
+        private array $stockByProduct = [],
+        private ?ProductServiceInterface $productService = null,
+    )
     {
     }
 
@@ -52,6 +56,8 @@ final readonly class ProductPresenter implements PresenterInterface
             'name' => $value->getName(),
             'unit' => $value->getUnit(),
             'costPrice' => $value->getCostPrice(),
+            'costPriceSet' => $value->hasCostPrice(),
+            'hasMovements' => $productId > 0 && $this->productService !== null && $this->productService->hasMovements($productId),
             'salePrice' => $value->getSalePrice(),
             'vatRate' => $value->getVatRate(),
             'isActive' => $value->isActive(),

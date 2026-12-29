@@ -44,6 +44,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Yiisoft\Http\Status;
 use Yiisoft\Router\HydratorAttribute\RouteArgument;
+use Yiisoft\Validator\Rule\BooleanValue;
 use Yiisoft\Validator\Rule\Date\Date;
 use Yiisoft\Validator\Rule\In;
 use Yiisoft\Validator\Rule\Integer;
@@ -371,6 +372,52 @@ final readonly class StockController
         }
 
         return $this->responseFactory->success($balances, new CollectionPresenter(new StockBalancePresenter()));
+    }
+
+    #[OA\Post(
+        path: '/stock/recalculate-valuation',
+        summary: 'Пересчитать стоимость остатков по учётной себестоимости товаров',
+        description: 'Обновляет только unit_cost приходных движений, отличающийся от текущей себестоимости товара. dryRun=true возвращает количество затронутых позиций без изменений. Повторный вызов идемпотентен.',
+        tags: ['Inventory'],
+        requestBody: new OA\RequestBody(
+            required: false,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'productId', type: 'integer', nullable: true, description: 'Ограничить одним товаром'),
+                new OA\Property(property: 'warehouseId', type: 'integer', nullable: true, description: 'Ограничить одним складом'),
+                new OA\Property(property: 'dryRun', type: 'boolean', example: true, description: 'Только подсчитать затронутые позиции'),
+            ]),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Результат пересчёта'),
+            new OA\Response(response: 404, description: 'Товар или склад не найден', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибки валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function recalculateValuation(ServerRequestInterface $request): ResponseInterface
+    {
+        $data = $this->body($request);
+
+        $result = $this->validator->validate($data, [
+            'productId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'warehouseId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'dryRun' => [new BooleanValue(skipOnEmpty: true)],
+        ]);
+
+        if (!$result->isValid()) {
+            return $this->responseFactory->failValidation($result);
+        }
+
+        try {
+            $outcome = $this->service->recalculateValuation(
+                isset($data['productId']) ? (int) $data['productId'] : null,
+                isset($data['warehouseId']) ? (int) $data['warehouseId'] : null,
+                filter_var($data['dryRun'] ?? false, FILTER_VALIDATE_BOOL),
+            );
+        } catch (ProductNotFoundException|WarehouseNotFoundException $e) {
+            return $this->responseFactory->notFound($e->getMessage());
+        }
+
+        return $this->responseFactory->success($outcome);
     }
 
     /**

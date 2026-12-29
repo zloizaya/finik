@@ -80,6 +80,7 @@ function makeProduct(overrides: Partial<Product> = {}): Product {
     minStock: null,
     description: null,
     costPrice: 12000,
+    costPriceSet: true,
     salePrice: 25000,
     isActive: true,
     quantity: 5,
@@ -101,6 +102,12 @@ function makeStock(overrides: Partial<StockBalance> = {}): StockBalance {
     reserve: 1,
     available: 4,
     minStock: null,
+    costPrice: 12000 as StockBalance['costPrice'],
+    costPriceSet: true,
+    averageUnitCost: 12000 as StockBalance['averageUnitCost'],
+    totalValue: 60000 as StockBalance['totalValue'],
+    valuationAvailable: true,
+    valuationMethod: 'product_cost',
     ...overrides,
   };
 }

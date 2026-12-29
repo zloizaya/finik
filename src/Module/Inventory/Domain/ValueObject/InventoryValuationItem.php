@@ -37,6 +37,9 @@ final readonly class InventoryValuationItem
         public int $averageUnitCost,
         public int $totalValue,
         public int $movementCount,
+        public bool $costPriceSet = true,
+        public bool $valuationAvailable = true,
+        public string $valuationMethod = 'moving_average',
     ) {
     }
 
@@ -55,6 +58,9 @@ final readonly class InventoryValuationItem
             'totalValue' => $this->totalValue,
             'movements' => $this->movementCount,
             'costPrice' => $this->product->getCostPrice(),
+            'costPriceSet' => $this->costPriceSet,
+            'valuationAvailable' => $this->valuationAvailable,
+            'valuationMethod' => $this->valuationMethod,
             'salePrice' => $this->product->getSalePrice(),
             'vatRate' => $this->product->getVatRate(),
         ];

@@ -161,4 +161,17 @@ interface StockServiceInterface
      * Оценка запасов (скользящее среднее) на дату.
      */
     public function getValuation(?int $warehouseId = null, ?DateTimeImmutable $asOf = null): InventoryValuation;
+
+    /**
+     * Пересчитать unit_cost приходных движений по учётной себестоимости товаров.
+     *
+     * @return array{dryRun: bool, affectedPositions: int, affectedMovements: int, updatedPositions: int, updatedMovements: int}
+     * @throws ProductNotFoundException товар не найден (404)
+     * @throws WarehouseNotFoundException склад не найден (404)
+     */
+    public function recalculateValuation(
+        ?int $productId = null,
+        ?int $warehouseId = null,
+        bool $dryRun = false,
+    ): array;
 }

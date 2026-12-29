@@ -76,3 +76,37 @@
     width: 100%;
   }
 }
+
+.missingCost {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.fillLink {
+  color: var(--g-color-text-link);
+  text-decoration: underline;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.fillLink:hover,
+.fillLink:focus-visible {
+  color: var(--g-color-text-link-hover);
+}
+
+.costTooltip {
+  display: inline-flex;
+  justify-content: flex-end;
+  cursor: help;
+}
+
+.missingWarning {
+  grid-column: 1 / -1;
+  padding: 12px 16px;
+  border: 1px solid var(--g-color-line-warning);
+  border-radius: var(--g-border-radius-l);
+  background: var(--g-color-base-warning-light);
+}

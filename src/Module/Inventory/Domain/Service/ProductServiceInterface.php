@@ -64,7 +64,7 @@ interface ProductServiceInterface
         string $sku,
         string $name,
         string $unit,
-        int $costPrice,
+        ?int $costPrice,
         int $salePrice,
         ?int $vatRate,
         ?string $article = null,
@@ -92,6 +92,9 @@ interface ProductServiceInterface
      * @throws \InvalidArgumentException некорректные значения полей (422)
      */
     public function update(int $id, array $fields): Product;
+
+    /** Есть ли по товару складские движения. */
+    public function hasMovements(int $id): bool;
 
     public function activate(int $id): Product;
 

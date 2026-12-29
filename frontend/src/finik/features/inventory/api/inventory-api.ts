@@ -25,6 +25,7 @@ import { qk } from '../../../shared/api/query-keys';
 import {
   inventoryValuationFromApi,
   productFromApi,
+  stockBalanceFromApi,
   stockMovementFromApi,
   type CreateProductPayload,
   type CreateStockMovementPayload,
@@ -329,11 +330,42 @@ export function useStockBalancesQuery(
 ) {
   return useQuery({
     queryKey: qk.stockBalances(warehouseId, asOf),
-    queryFn: async () =>
-      apiRequest<StockBalance[]>('/stock/balances', {
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof stockBalanceFromApi>[0][]>('/stock/balances', {
         params: { warehouseId: warehouseId ?? undefined, asOf: asOf ?? undefined },
-      }),
+      });
+      return raw.map(stockBalanceFromApi);
+    },
     enabled,
+  });
+}
+
+export interface RecalculateValuationParams {
+  productId?: number | null;
+  warehouseId?: number | null;
+  dryRun?: boolean;
+}
+
+export interface RecalculateValuationResult {
+  dryRun: boolean;
+  affectedPositions: number;
+  affectedMovements: number;
+  updatedPositions: number;
+  updatedMovements: number;
+}
+
+/** POST /stock/recalculate-valuation */
+export function useRecalculateValuationMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (params: RecalculateValuationParams) =>
+      apiRequest<RecalculateValuationResult>('/stock/recalculate-valuation', {
+        method: 'POST',
+        body: params,
+      }),
+    onSuccess: (result) => {
+      if (!result.dryRun) invalidateInventory(queryClient);
+    },
   });
 }
 
@@ -372,4 +404,5 @@ function invalidateInventory(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['inventory-valuation'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory-stock'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory-turnover'] });
+  void queryClient.invalidateQueries({ queryKey: ['reports'] });
 }

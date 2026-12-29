@@ -36,6 +36,7 @@ final readonly class InventoryValuation
         public int $totalQuantity,
         public int $productCount,
         public array $items,
+        public int $missingCostCount = 0,
     ) {
     }
 
@@ -63,6 +64,7 @@ final readonly class InventoryValuation
             'totalValue' => $this->totalValue,
             'totalQuantity' => $this->totalQuantity,
             'productCount' => $this->productCount,
+            'missingCostCount' => $this->missingCostCount,
             'items' => array_map(
                 static fn (InventoryValuationItem $item): array => $item->toArray(),
                 $this->items,

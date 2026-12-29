@@ -110,8 +110,66 @@ export interface MockProduct {
   unit: string;
   isActive: boolean;
   costPrice: number | null;
+  costPriceSet?: boolean;
+  hasMovements?: boolean;
   salePrice: number | null;
   vatRate?: number | null;
+  quantity?: number;
+  article?: string | null;
+  code?: string | null;
+  description?: string | null;
+  minStock?: number | null;
+  trackingType?: string | null;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockStockBalance {
+  productId: number;
+  productSku: string;
+  productName: string;
+  unit: string;
+  warehouseId: number;
+  warehouseName: string;
+  quantity: number;
+  reserve?: number;
+  available?: number;
+  minStock?: number | null;
+  costPrice?: number | null;
+  costPriceSet?: boolean;
+  averageUnitCost?: number;
+  totalValue?: number;
+  valuationAvailable?: boolean;
+  /** product_cost — остаток без приходов; moving_average — приходы с явной ценой. */
+  valuationMethod?: 'product_cost' | 'moving_average';
+}
+
+export interface MockStockMovement {
+  id: number;
+  productId: number;
+  productSku?: string;
+  productName?: string;
+  unit?: string;
+  warehouseId: number;
+  warehouseName?: string;
+  type: string;
+  quantity: number;
+  signedQuantity?: number;
+  unitCost?: number | null;
+  totalCost?: number;
+  date?: string;
+  [key: string]: unknown;
+}
+
+export interface MockWarehouse {
+  id: number;
+  name: string;
+  address?: string | null;
+  code?: string | null;
+  isActive?: boolean;
+  legalEntityId?: number | null;
+  createdAt?: string;
+  updatedAt?: string | null;
 }
 
 export interface MockProject {
@@ -385,6 +443,12 @@ export interface ApiMockOptions {
   invoices?: MockInvoice[];
   transactions?: MockTransaction[];
   products?: MockProduct[];
+  stockBalances?: MockStockBalance[];
+  stockMovements?: MockStockMovement[];
+  warehouses?: MockWarehouse[];
+  stockBalancesError?: boolean;
+  stockMovementsError?: boolean;
+  inventoryValuationError?: boolean;
   purchaseRequests?: MockPurchaseRequest[];
   purchaseBatches?: MockPurchaseBatch[];
   /** Типы задач (in-memory, мутируют POST/PATCH/DELETE `/task-types`). */
@@ -1396,6 +1460,115 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     Math.max(0, ...mockCounterparties.map((counterparty) => counterparty.id)) + 1;
   const mockRequests = purchaseRequests.map((request) => presentMockRequest(request, products));
   const mockBatches = purchaseBatches.map((batch) => presentMockBatch(batch, products));
+
+  const mockWarehouses: MockWarehouse[] = (options.warehouses ?? []).map((warehouse) => ({
+    address: null,
+    code: null,
+    isActive: true,
+    legalEntityId: null,
+    createdAt: '2026-01-01T00:00:00+00:00',
+    updatedAt: null,
+    ...warehouse,
+  }));
+  const mockProducts: Array<Record<string, unknown>> = products.map((product) => {
+    const costPriceSet =
+      product.costPriceSet ?? (product.costPrice !== null && product.costPrice !== undefined && product.costPrice > 0);
+    return {
+      article: null,
+      code: null,
+      description: null,
+      vatRate: null,
+      minStock: null,
+      trackingType: null,
+      quantity: 0,
+      reserveQuantity: 0,
+      availableQuantity: 0,
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: '2026-01-01T00:00:00+00:00',
+      ...product,
+      costPrice: product.costPrice ?? 0,
+      costPriceSet,
+      hasMovements: product.hasMovements ?? false,
+    };
+  });
+  let productNextId = Math.max(0, ...products.map((product) => product.id)) + 1;
+  const mockBalances: Array<Record<string, unknown>> = (options.stockBalances ?? []).map((balance) => {
+    const costPriceSet = balance.costPriceSet ?? (balance.costPrice ?? 0) > 0;
+    const reserve = balance.reserve ?? 0;
+    return {
+      reserve,
+      available: balance.quantity - reserve,
+      minStock: null,
+      costPrice: balance.costPrice ?? 0,
+      costPriceSet,
+      averageUnitCost: balance.averageUnitCost ?? balance.costPrice ?? 0,
+      totalValue: balance.totalValue ?? 0,
+      valuationAvailable: balance.valuationAvailable ?? costPriceSet,
+      valuationMethod: balance.valuationMethod ?? 'product_cost',
+      ...balance,
+    };
+  });
+  const mockMovements: Array<Record<string, unknown>> = (options.stockMovements ?? []).map((movement) => ({
+    unit: 'шт',
+    signedQuantity: movement.signedQuantity ?? movement.quantity,
+    ...movement,
+  }));
+  const presentMockProduct = (product: Record<string, unknown>) => ({
+    ...product,
+    costPrice: product.costPriceSet ? product.costPrice : 0,
+    costPriceSet: product.costPriceSet === true,
+    hasMovements: product.hasMovements === true,
+  });
+  const presentMockBalance = (balance: Record<string, unknown>) => ({
+    ...balance,
+    costPrice: balance.costPriceSet ? balance.costPrice : 0,
+    costPriceSet: balance.costPriceSet === true,
+    valuationAvailable: balance.valuationAvailable === true,
+  });
+  const syncProductStock = (product: Record<string, unknown>) => {
+    for (const balance of mockBalances) {
+      if (balance.productId !== product.id) continue;
+      balance.costPrice = product.costPrice;
+      balance.costPriceSet = product.costPriceSet;
+      if (balance.valuationMethod === 'product_cost') {
+        balance.averageUnitCost = product.costPriceSet ? product.costPrice : 0;
+        balance.totalValue = product.costPriceSet ? Number(balance.quantity) * Number(product.costPrice) : 0;
+        balance.valuationAvailable = product.costPriceSet === true;
+      }
+    }
+  };
+  const presentMockValuation = (warehouseId: number | null) => {
+    const balances = mockBalances.filter(
+      (balance) => warehouseId === null || Number(balance.warehouseId) === warehouseId,
+    );
+    const items = balances.map((balance) => ({
+      productId: balance.productId,
+      sku: balance.productSku,
+      name: balance.productName,
+      unit: balance.unit,
+      warehouseId: balance.warehouseId,
+      warehouseName: balance.warehouseName,
+      quantity: balance.quantity,
+      averageUnitCost: balance.averageUnitCost,
+      totalValue: balance.totalValue,
+      movements: balance.valuationMethod === 'moving_average' ? 1 : 0,
+      costPrice: balance.costPriceSet ? balance.costPrice : 0,
+      costPriceSet: balance.costPriceSet === true,
+      valuationAvailable: balance.valuationAvailable === true,
+      valuationMethod: balance.valuationMethod,
+      salePrice: 0,
+      vatRate: null,
+    }));
+    return {
+      asOf: '',
+      method: 'moving_average',
+      totalValue: items.reduce((sum, item) => sum + Number(item.totalValue ?? 0), 0),
+      totalQuantity: items.reduce((sum, item) => sum + Number(item.quantity ?? 0), 0),
+      productCount: items.length,
+      missingCostCount: items.filter((item) => item.valuationAvailable !== true).length,
+      items,
+    };
+  };
   const mockTaskTypes: MockTaskType[] = (options.taskTypes ?? DEFAULT_TASK_TYPES).map((type) => ({
     ...type,
   }));
@@ -3056,12 +3229,167 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         employeeName: transaction.employeeName ?? null,
       });
     }
-    if (method === 'GET' && pathname === '/products') {
-      return ok(route, LIST(products));
+    if (method === 'GET' && pathname === '/warehouses') {
+      return ok(route, LIST(mockWarehouses));
     }
-    // Остатки — массив (не постраничный конверт), форма заявки обходит его циклом.
+    if (method === 'GET' && pathname === '/inventory/stock') {
+      return ok(route, mockBalances.map(presentMockBalance));
+    }
+    if (method === 'GET' && pathname === '/stock-movements') {
+      if (options.stockMovementsError) {
+        return json(route, 503, { status: 'failed', error_message: 'Движения временно недоступны' });
+      }
+      return ok(route, LIST(mockMovements));
+    }
     if (method === 'GET' && pathname === '/stock/balances') {
-      return ok(route, []);
+      if (options.stockBalancesError) {
+        return json(route, 503, { status: 'failed', error_message: 'Остатки временно недоступны' });
+      }
+      const warehouseFilter = url.searchParams.get('warehouseId');
+      const balances = mockBalances
+        .filter((balance) => !warehouseFilter || String(balance.warehouseId) === warehouseFilter)
+        .map(presentMockBalance);
+      return ok(route, balances);
+    }
+    if (method === 'GET' && pathname === '/reports/inventory-valuation') {
+      if (options.inventoryValuationError) {
+        return json(route, 503, { status: 'failed', error_message: 'Оценка временно недоступна' });
+      }
+      const warehouseFilter = url.searchParams.get('warehouseId');
+      return ok(route, presentMockValuation(warehouseFilter ? Number(warehouseFilter) : null));
+    }
+    if (method === 'POST' && pathname === '/stock/recalculate-valuation') {
+      const body = (request.postDataJSON() ?? {}) as {
+        dryRun?: boolean;
+        productId?: number;
+        warehouseId?: number;
+      };
+      const dryRun = body.dryRun === true;
+      const affected = mockBalances.filter((balance) => {
+        if (balance.valuationMethod !== 'moving_average') return false;
+        if (body.productId !== undefined && body.productId !== null && Number(balance.productId) !== Number(body.productId)) return false;
+        if (body.warehouseId !== undefined && body.warehouseId !== null && Number(balance.warehouseId) !== Number(body.warehouseId)) return false;
+        const product = mockProducts.find((candidate) => candidate.id === balance.productId);
+        const costSet = product ? product.costPriceSet === true : balance.costPriceSet === true;
+        if (!costSet) return false;
+        const cost = Number(product ? product.costPrice : balance.costPrice);
+        return (
+          Number(balance.averageUnitCost) !== cost ||
+          Number(balance.totalValue) !== Number(balance.quantity) * cost ||
+          balance.valuationAvailable !== true
+        );
+      });
+      const affectedMovements = mockMovements.filter((movement) => {
+        if (!['in', 'supply', 'enter', 'sales_return'].includes(String(movement.type))) return false;
+        if (body.productId !== undefined && body.productId !== null && Number(movement.productId) !== Number(body.productId)) return false;
+        if (body.warehouseId !== undefined && body.warehouseId !== null && Number(movement.warehouseId) !== Number(body.warehouseId)) return false;
+        const product = mockProducts.find((candidate) => candidate.id === movement.productId);
+        if (!product || product.costPriceSet !== true) return false;
+        return Number(movement.unitCost ?? -1) !== Number(product.costPrice);
+      });
+      if (!dryRun) {
+        for (const balance of affected) {
+          const product = mockProducts.find((candidate) => candidate.id === balance.productId);
+          const cost = Number(product?.costPrice ?? balance.costPrice);
+          balance.averageUnitCost = cost;
+          balance.totalValue = Number(balance.quantity) * cost;
+          balance.valuationAvailable = true;
+        }
+        for (const movement of affectedMovements) {
+          const product = mockProducts.find((candidate) => candidate.id === movement.productId);
+          const cost = Number(product?.costPrice ?? 0);
+          movement.unitCost = cost;
+          movement.totalCost = Number(movement.signedQuantity ?? movement.quantity) * cost;
+        }
+      }
+      const positions = affected.length;
+      const movements = Math.min(positions, affectedMovements.length) || (positions > 0 ? 1 : 0);
+      return ok(route, {
+        dryRun,
+        affectedPositions: positions,
+        affectedMovements: movements,
+        updatedPositions: dryRun ? 0 : positions,
+        updatedMovements: dryRun ? 0 : movements,
+      });
+    }
+    if (method === 'POST' && pathname === '/products') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const hasCost = Object.prototype.hasOwnProperty.call(body, 'costPrice');
+      const costPriceSet = hasCost && body.costPrice !== null && body.costPrice !== undefined;
+      const costPrice = costPriceSet ? Number(body.costPrice) : 0;
+      const quantity = Number(body.quantity ?? 0);
+      const warehouseId = body.warehouseId === null || body.warehouseId === undefined ? null : Number(body.warehouseId);
+      const product = {
+        ...body,
+        id: productNextId++,
+        costPrice,
+        costPriceSet,
+        quantity: Number.isFinite(quantity) ? quantity : 0,
+        isActive: body.isActive !== false,
+        salePrice: Number(body.salePrice ?? 0),
+        vatRate: body.vatRate === undefined ? null : body.vatRate,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      } as Record<string, unknown>;
+      mockProducts.push(product);
+      if (warehouseId !== null && Number.isFinite(quantity) && quantity > 0) {
+        const warehouse = mockWarehouses.find((candidate) => candidate.id === warehouseId);
+        mockBalances.push({
+          productId: product.id,
+          productSku: product.sku,
+          productName: product.name,
+          unit: product.unit ?? 'шт',
+          warehouseId,
+          warehouseName: warehouse?.name ?? `Склад #${warehouseId}`,
+          quantity,
+          reserve: 0,
+          available: quantity,
+          minStock: product.minStock ?? null,
+          costPrice,
+          costPriceSet,
+          averageUnitCost: costPriceSet ? costPrice : 0,
+          totalValue: costPriceSet ? quantity * costPrice : 0,
+          valuationAvailable: costPriceSet,
+          valuationMethod: 'product_cost',
+        });
+      }
+      return ok(route, presentMockProduct(product));
+    }
+    const productById = pathname.match(/^\/products\/(\d+)$/);
+    if (method === 'GET' && productById) {
+      const product = mockProducts.find((candidate) => candidate.id === Number(productById[1]));
+      if (!product) return json(route, 404, { status: 'failed', error_message: 'Товар не найден' });
+      return ok(route, presentMockProduct(product));
+    }
+    if (method === 'PATCH' && productById) {
+      const product = mockProducts.find((candidate) => candidate.id === Number(productById[1]));
+      if (!product) return json(route, 404, { status: 'failed', error_message: 'Товар не найден' });
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      for (const [key, value] of Object.entries(body)) {
+        if (key === 'id' || key === 'createdAt') continue;
+        product[key] = value;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'costPrice')) {
+        const costPriceSet = body.costPrice !== null && body.costPrice !== undefined;
+        product.costPriceSet = costPriceSet;
+        product.costPrice = costPriceSet ? Number(body.costPrice) : 0;
+        syncProductStock(product);
+      }
+      product.updatedAt = new Date().toISOString();
+      for (const balance of mockBalances) {
+        if (balance.productId === product.id) {
+          balance.productSku = product.sku;
+          balance.productName = product.name;
+          balance.unit = product.unit ?? 'шт';
+          balance.minStock = product.minStock ?? null;
+          balance.costPrice = product.costPrice;
+          balance.costPriceSet = product.costPriceSet;
+        }
+      }
+      return ok(route, presentMockProduct(product));
+    }
+    if (method === 'GET' && pathname === '/products') {
+      return ok(route, LIST(mockProducts.map(presentMockProduct)));
     }
 
     // Заявки на закупку и партии закупок
