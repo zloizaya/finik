@@ -12,21 +12,19 @@ use function array_slice;
 use function array_values;
 use function base64_encode;
 use function count;
-use function imagecolorallocate;
-use function imagecreatetruecolor;
-use function imagefilledrectangle;
-use function imagepng;
-use function imagedestroy;
+use function crc32;
+use function gzcompress;
+use function implode;
 use function intdiv;
-use function ob_get_clean;
-use function ob_start;
+use function pack;
+use function strlen;
 use function unpack;
 
 /**
  * Минимальный генератор QR-кодов (byte mode, ECC M) для реквизитов в бланках.
  *
  * Реализация не тянет внешних зависимостей: кодирование байтов, разбиение на
- * блоки Reed–Solomon, маскирование и PNG data URI строятся в PHP/GD.
+ * блоки Reed–Solomon, маскирование и PNG data URI строятся на чистом PHP и zlib.
  * Поддерживаются версии 1–40; для счетов достаточно 10–25.
  */
 final class QrCodeGenerator
@@ -125,29 +123,30 @@ final class QrCodeGenerator
         $modules = count($matrix);
         $width = ($modules + $quietZone * 2) * $moduleSize;
 
-        $image = imagecreatetruecolor($width, $width);
-        if ($image === false) {
-            throw new RuntimeException('Cannot create QR image.');
-        }
-
-        $white = imagecolorallocate($image, 255, 255, 255);
-        $black = imagecolorallocate($image, 0, 0, 0);
-
-        for ($r = 0; $r < $modules; ++$r) {
-            for ($c = 0; $c < $modules; ++$c) {
-                if (!$matrix[$r][$c]) {
-                    continue;
-                }
-                $x = ($c + $quietZone) * $moduleSize;
-                $y = ($r + $quietZone) * $moduleSize;
-                imagefilledrectangle($image, $x, $y, $x + $moduleSize - 1, $y + $moduleSize - 1, $black);
+        $rows = [];
+        for ($y = 0; $y < $width; ++$y) {
+            $moduleRow = intdiv($y, $moduleSize) - $quietZone;
+            $row = "\x00";
+            for ($x = 0; $x < $width; ++$x) {
+                $moduleCol = intdiv($x, $moduleSize) - $quietZone;
+                $dark = $moduleRow >= 0
+                    && $moduleRow < $modules
+                    && $moduleCol >= 0
+                    && $moduleCol < $modules
+                    && $matrix[$moduleRow][$moduleCol];
+                $row .= $dark ? "\x00" : "\xff";
             }
+            $rows[] = $row;
         }
 
-        ob_start();
-        imagepng($image);
-        $png = (string) ob_get_clean();
-        imagedestroy($image);
+        $chunk = static function (string $type, string $data): string {
+            return pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data));
+        };
+
+        $png = "\x89PNG\r\n\x1a\n"
+            . $chunk('IHDR', pack('NNCCCCC', $width, $width, 8, 0, 0, 0, 0))
+            . $chunk('IDAT', gzcompress(implode('', $rows), 9))
+            . $chunk('IEND', '');
 
         return 'data:image/png;base64,' . base64_encode($png);
     }
