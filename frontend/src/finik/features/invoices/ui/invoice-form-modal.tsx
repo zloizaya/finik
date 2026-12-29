@@ -52,7 +52,7 @@ import {
 import type { Contact } from '../../../entities/contact';
 import type { Counterparty } from '../../../entities/counterparty';
 import type { Contract } from '../../../entities/contract';
-import type { Invoice, InvoiceKind } from '../../../entities/invoice';
+import { invoiceSubtotal, type Invoice, type InvoiceKind } from '../../../entities/invoice';
 import styles from './invoice-form-modal.module.css';
 
 const KIND_OPTIONS: { value: InvoiceKind; label: string }[] = [
@@ -112,7 +112,7 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
     kind: invoice.kind,
     issuedAt: invoice.issuedAt,
     dueAt: invoice.dueAt ?? '',
-    amount: String(invoice.amount / 100).replace('.', ','),
+    amount: String(invoiceSubtotal(invoice) / 100).replace('.', ','),
     currency: invoice.currency,
     description: invoice.description ?? '',
   };
@@ -482,6 +482,9 @@ export function InvoiceFormModal({
     } catch (error) {
       if (error instanceof ApiError && error.isValidationError) {
         applyServerErrors(error, form.setError);
+        if (Object.keys(error.errorData ?? {}).length === 0) {
+          notifyError(isEdit ? 'Не удалось обновить счёт' : 'Не удалось создать счёт', error.message);
+        }
         return;
       }
       notifyError(

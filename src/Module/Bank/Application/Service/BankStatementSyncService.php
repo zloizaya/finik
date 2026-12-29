@@ -71,6 +71,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         private readonly BankProviderRegistry $providerRegistry,
         private readonly BankConnectionServiceInterface $connectionService,
         private readonly BankStatementMappingService $mappingService,
+        private readonly BankInvoiceMatcher $invoiceMatcher,
         private readonly CategorizationServiceInterface $categorizationService,
         private readonly TransactionServiceInterface $transactionService,
         private readonly DatabaseInterface $database,
@@ -96,6 +97,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
 
         $imported = 0;
         $skipped = 0;
+        $matchedInvoices = 0;
         $errors = [];
 
         $fromDay = $from->setTime(0, 0);
@@ -115,7 +117,9 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                         continue;
                     }
 
-                    $this->importOperation($connection, $operation);
+                    if ($this->importOperation($connection, $operation)) {
+                        ++$matchedInvoices;
+                    }
 
                     ++$imported;
                 }
@@ -157,7 +161,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
             $errors === [] ? null : implode("\n", $errors),
         );
 
-        return new BankStatementSyncResult($status, $imported, $skipped, $errors);
+        return new BankStatementSyncResult($status, $imported, $skipped, $errors, $matchedInvoices);
     }
 
     public function syncAllActive(DateTimeImmutable $from, DateTimeImmutable $to): array
@@ -191,15 +195,20 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
         return $reports;
     }
 
-    private function importOperation(BankConnection $connection, BankOperationDto $operation): void
+    /**
+     * Импортирует операцию и пытается автоматически оплатить подходящий счёт.
+     *
+     * @return bool true, если операция закрыла (полностью или частично) счёт
+     */
+    private function importOperation(BankConnection $connection, BankOperationDto $operation): bool
     {
         $mapped = $this->mappingService->mapOperation($operation);
         $amount = abs($operation->getAmount());
         $walletId = $connection->getWalletId();
         $description = $this->mappingService->sanitize($operation->getPaymentPurpose(), 255);
 
-        $this->database->transaction(
-            function () use ($connection, $operation, $mapped, $amount, $walletId, $description): void {
+        $transactionId = $this->database->transaction(
+            function () use ($connection, $operation, $mapped, $amount, $walletId, $description): int {
                 $transaction = $mapped->getTransactionType() === Transaction::TYPE_INCOME
                     ? $this->transactionService->createIncome(
                         $walletId,
@@ -234,8 +243,35 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                 $this->importRepository->save(
                     new BankStatementImport($connection, $operation->getOperationId(), $transactionId),
                 );
+
+                return $transactionId;
             },
         );
+
+        if ($mapped->getTransactionType() !== Transaction::TYPE_INCOME || $operation->getAmount() <= 0) {
+            return false;
+        }
+
+        // Автоплатёж выполняем после фиксации импорта: сбой/неоднозначность
+        // матчинга не должен откатывать созданную операцию и запись импорта.
+        try {
+            $match = $this->invoiceMatcher->matchAndRegister(
+                $operation,
+                $transactionId,
+                $walletId,
+                $mapped->getCounterpartyId(),
+            );
+
+            return $match !== null;
+        } catch (Throwable $e) {
+            $this->logger->warning('Bank operation invoice auto-match failed.', [
+                'operationId' => $operation->getOperationId(),
+                'transactionId' => $transactionId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 
     public function validatePeriod(DateTimeImmutable $from, DateTimeImmutable $to): void

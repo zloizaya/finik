@@ -38,9 +38,11 @@ use App\Module\Invoice\Domain\Exception\InvoiceCannotBeCancelledException;
 use App\Module\Invoice\Domain\Exception\InvoiceNotFoundException;
 use App\Module\Invoice\Domain\Exception\InvoiceNumberAlreadyExistsException;
 use App\Module\Invoice\Domain\Exception\InvoicePaymentExceedsAmountException;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoicePaymentRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
+use App\Module\Invoice\Domain\Service\InvoiceTotalsCalculator;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
@@ -57,6 +59,9 @@ use DateTimeImmutable;
 use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function array_key_exists;
+use function is_int;
+use function is_string;
+use function preg_match;
 
 final readonly class InvoiceService implements InvoiceServiceInterface
 {
@@ -73,6 +78,8 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private LegalEntityRepositoryInterface $legalEntityRepository,
         private DatabaseInterface $database,
         private ContactRepositoryInterface $contacts,
+        private InvoiceItemRepositoryInterface $items,
+        private InvoiceTotalsCalculator $calculator,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -172,6 +179,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $departmentId = null,
         ?int $dealId = null,
         ?int $contactId = null,
+        int $discountPercent = 0,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
@@ -230,6 +238,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $legalEntityId,
             $dealId,
             $contactId,
+            $discountPercent,
         );
         $invoice->changeDepartment($departmentId);
 
@@ -322,10 +331,10 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $invoice->changeDepartment($departmentId);
         }
 
-
         $issuedAt = $invoice->getIssuedAt();
         $dueAt = $invoice->getDueAt();
-        $amount = $invoice->getAmount();
+        $subtotal = $invoice->getSubtotal();
+        $discountPercent = $invoice->getDiscountPercent();
         $currency = $invoice->getCurrency();
         $counterpartyId = $invoice->getCounterpartyId();
         $contactId = $invoice->getContactId();
@@ -340,8 +349,20 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         } elseif (array_key_exists('dueAt', $fields)) {
             $dueAt = null;
         }
+        if (array_key_exists('discountPercent', $fields)) {
+            $rawDiscount = $fields['discountPercent'];
+            if (!is_int($rawDiscount)
+                && !(is_string($rawDiscount) && preg_match('/^\s*[+-]?\d+\s*$/', $rawDiscount) === 1)
+            ) {
+                throw new \InvalidArgumentException('Скидка должна быть целым числом от 0 до 100%.');
+            }
+            $discountPercent = (int) $rawDiscount;
+            if ($discountPercent < 0 || $discountPercent > 100) {
+                throw new \InvalidArgumentException('Скидка должна быть от 0 до 100%.');
+            }
+        }
         if (array_key_exists('amount', $fields) && $fields['amount'] !== null && $fields['amount'] !== '') {
-            $amount = (int) $fields['amount'];
+            $subtotal = (int) $fields['amount'];
         }
         if (array_key_exists('currency', $fields) && $fields['currency'] !== null && $fields['currency'] !== '') {
             $currency = (string) $fields['currency'];
@@ -419,26 +440,78 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $invoice->changeDealId($dealId);
         }
 
-        $invoice->changeDetails(
+        $newNumber = null;
+        if (array_key_exists('number', $fields) && $fields['number'] !== null && $fields['number'] !== '') {
+            $newNumber = (string) $fields['number'];
+            if ($this->invoices->existsNumber($counterpartyId, $newNumber, $id, $contactId)) {
+                throw InvoiceNumberAlreadyExistsException::forNumber($newNumber);
+            }
+        }
+
+        $items = $this->items->findByInvoice($id);
+        $hasItems = $items !== [];
+        if ($hasItems) {
+            if (array_key_exists('amount', $fields)
+                && $fields['amount'] !== null
+                && $fields['amount'] !== ''
+                && (int) $fields['amount'] < $invoice->getPaidAmount()
+            ) {
+                throw new \InvalidArgumentException('Сумма счёта не может быть меньше оплаченной суммы.');
+            }
+            $totals = $this->calculator->calculate($items, $discountPercent);
+        } else {
+            $totals = $this->calculator->calculateManual($subtotal, $discountPercent);
+        }
+        if ($totals->amount < $invoice->getPaidAmount()) {
+            throw new \InvalidArgumentException('Сумма счёта не может быть меньше оплаченной суммы.');
+        }
+
+        $this->database->transaction(function () use (
+            $invoice,
             $issuedAt,
             $dueAt,
-            $amount,
+            $subtotal,
             $currency,
             $counterpartyId,
             $contractId,
             $description,
             $contactId,
-        );
-
-        if (array_key_exists('number', $fields) && $fields['number'] !== null && $fields['number'] !== '') {
-            $number = (string) $fields['number'];
-            if ($this->invoices->existsNumber($counterpartyId, $number, $id, $contactId)) {
-                throw InvoiceNumberAlreadyExistsException::forNumber($number);
+            $discountPercent,
+            $newNumber,
+            $items,
+            $hasItems,
+            $totals,
+        ): void {
+            $invoice->changeDetails(
+                $issuedAt,
+                $dueAt,
+                $hasItems ? $totals->subtotal : $subtotal,
+                $currency,
+                $counterpartyId,
+                $contractId,
+                $description,
+                $contactId,
+                $discountPercent,
+            );
+            if ($newNumber !== null) {
+                $invoice->changeNumber($newNumber);
             }
-            $invoice->changeNumber($number);
-        }
 
-        $this->invoices->save($invoice);
+            $invoice->applyCalculatedTotals($totals);
+            if ($hasItems) {
+                foreach ($totals->lines as $line) {
+                    $item = $items[$line->index] ?? null;
+                    if ($item === null) {
+                        continue;
+                    }
+                    if ($item->applyCalculatedAmounts($line->amount, $line->vatAmount)) {
+                        $this->items->save($item);
+                    }
+                }
+            }
+
+            $this->invoices->save($invoice);
+        });
         $this->auditUpdateWithDiff($invoice, $before);
 
         return $invoice;

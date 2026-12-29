@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Invoice\Domain\Entity;
 
+use App\Shared\Domain\Money\Rounding;
 use App\Shared\Domain\Money\Vat;
 use App\Shared\Domain\Quantity\Quantity;
 use Cycle\Annotated\Annotation\Column;
@@ -66,6 +67,9 @@ class InvoiceItem
     private int $vatAmount = 0;
 
     #[Column(type: 'integer', defaultValue: 0)]
+    private int $discountPercent = 0;
+
+    #[Column(type: 'integer', defaultValue: 0)]
     private int $sortOrder = 0;
 
     #[Column(type: 'datetime')]
@@ -83,6 +87,7 @@ class InvoiceItem
         string $unit = 'шт',
         ?int $vatRate = null,
         int $sortOrder = 0,
+        int $discountPercent = 0,
     ) {
         if ($invoiceId < 1) {
             throw new InvalidArgumentException('Invoice item invoice id must be positive.');
@@ -94,6 +99,7 @@ class InvoiceItem
         $this->unit = self::assertUnit($unit);
         $this->price = self::assertPrice($price);
         $this->vatRate = self::assertVatRate($vatRate);
+        $this->discountPercent = self::assertDiscountPercent($discountPercent);
         $this->sortOrder = max(0, $sortOrder);
         $this->createdAt = new DateTimeImmutable();
         $this->applyQuantity($quantity);
@@ -137,6 +143,40 @@ class InvoiceItem
     public function getAmount(): int
     {
         return $this->amount;
+    }
+
+    public function getTotalAmount(): int
+    {
+        return $this->amount;
+    }
+
+    public function getDiscountPercent(): int
+    {
+        return $this->discountPercent;
+    }
+
+    /** База строки (quantity × price), копейки. */
+    public function getSubtotal(): int
+    {
+        return Quantity::fromString((string) $this->quantity)->multiplyKopecks($this->price);
+    }
+
+    /** Скидка строки: процент от базы. */
+    public function getDiscountAmount(): int
+    {
+        return Rounding::percentOf($this->getSubtotal(), $this->discountPercent);
+    }
+
+    /** Сумма строки после скидки строки (до скидки счёта). */
+    public function getNetAmount(): int
+    {
+        return $this->getSubtotal() - $this->getDiscountAmount();
+    }
+
+    /** Доля скидки счёта, приходящаяся на строку. */
+    public function getAllocatedInvoiceDiscount(): int
+    {
+        return $this->getNetAmount() - $this->amount;
     }
 
     public function getVatRate(): ?int
@@ -196,6 +236,37 @@ class InvoiceItem
         $this->touch();
     }
 
+    public function changeDiscountPercent(int $discountPercent): void
+    {
+        $this->discountPercent = self::assertDiscountPercent($discountPercent);
+        $this->recalculate();
+        $this->touch();
+    }
+
+    /**
+     * Сохраняет итоговые суммы строки, рассчитанные с учётом скидки счёта.
+     *
+     * @return bool true, если значения изменились
+     */
+    public function applyCalculatedAmounts(int $amount, int $vatAmount): bool
+    {
+        if ($amount < 0) {
+            throw new InvalidArgumentException('Invoice item amount must not be negative.');
+        }
+        if ($vatAmount < 0) {
+            throw new InvalidArgumentException('Invoice item VAT amount must not be negative.');
+        }
+        if ($this->amount === $amount && $this->vatAmount === $vatAmount) {
+            return false;
+        }
+
+        $this->amount = $amount;
+        $this->vatAmount = $vatAmount;
+        $this->touch();
+
+        return true;
+    }
+
     public function changeProductId(?int $productId): void
     {
         $this->productId = $productId;
@@ -212,7 +283,8 @@ class InvoiceItem
     {
         $value = Quantity::fromString($quantity);
         $this->quantity = $value->toString();
-        $this->amount = $value->multiplyKopecks($this->price);
+        $base = $value->multiplyKopecks($this->price);
+        $this->amount = $base - Rounding::percentOf($base, $this->discountPercent);
         $this->vatAmount = Vat::included($this->amount, $this->vatRate);
     }
 
@@ -262,5 +334,14 @@ class InvoiceItem
         }
 
         return $vatRate;
+    }
+
+    private static function assertDiscountPercent(int $discountPercent): int
+    {
+        if ($discountPercent < 0 || $discountPercent > 100) {
+            throw new InvalidArgumentException('Скидка должна быть от 0 до 100%.');
+        }
+
+        return $discountPercent;
     }
 }
