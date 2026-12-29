@@ -21,6 +21,7 @@ import type { Page, Route } from '@playwright/test';
 import type { Invoice } from '../../src/finik/entities/invoice';
 import type { User } from '../../src/finik/entities/user';
 import type { AutomationAction, AutomationConditions } from '../../src/finik/entities/crm-automation';
+import type { PlaceholdersCatalog } from '../../src/finik/entities/document-template';
 import {
   calculateInvoiceTotalsPreview,
   calculateManualInvoicePreview,
@@ -631,18 +632,180 @@ export interface MockDealCommentSeed {
 }
 
 export interface MockDocumentTemplateSeed {
-  id?: number;
+  /** Числовой id пользовательского шаблона или строковый id встроенного. */
+  id?: number | string;
   name: string;
   documentType: string;
   documentTypeLabel?: string;
   fileName?: string;
+  /** Исходное имя файла встроенного шаблона (отображается вместо fileName). */
+  originalName?: string | null;
   mimeType?: string;
   size?: number;
   isActive?: boolean;
+  /** Признак встроенного шаблона (в ответе API — isBuiltin/builtin). */
+  isBuiltin?: boolean;
+  builtin?: boolean;
   uploadedBy?: string;
   createdAt?: string;
   updatedAt?: string | null;
 }
+
+export type DocumentTemplateErrorAction = 'create' | 'replace' | 'update' | 'delete' | 'download';
+
+/** Демо-справочник плейсхолдеров (совпадает по форме с GET /document-templates/placeholders). */
+const DEFAULT_DOCUMENT_TEMPLATE_PLACEHOLDERS: PlaceholdersCatalog = {
+  invoice: [
+    {
+      key: 'document.number',
+      label: 'Номер счёта',
+      description: 'Номер документа.',
+      example: 'INV-2026-0142',
+    },
+    {
+      key: 'document.issued_at',
+      label: 'Дата выставления',
+      description: 'Дата выставления счёта.',
+      example: '01.10.2026',
+    },
+    {
+      key: 'document.due_at',
+      label: 'Дата оплаты',
+      description: 'Срок оплаты по счёту.',
+      example: '15.10.2026',
+    },
+    {
+      key: 'legal_entity.name',
+      label: 'Наименование юрлица',
+      description: 'Наименование компании-поставщика.',
+      example: 'ООО «Финик»',
+    },
+    {
+      key: 'legal_entity.inn',
+      label: 'ИНН юрлица',
+      description: 'ИНН поставщика.',
+      example: '7701234567',
+    },
+    {
+      key: 'counterparty.name',
+      label: 'Контрагент',
+      description: 'Наименование контрагента.',
+      example: 'ООО «Ромашка»',
+    },
+    {
+      key: 'invoice.qr_code',
+      label: 'QR-код счёта',
+      description: 'QR-код с реквизитами счёта.',
+      example: 'PNG data URI',
+    },
+    {
+      key: 'amount.total',
+      label: 'Сумма',
+      description: 'Сумма документа с разделителями.',
+      example: '1 234,56 ₽',
+    },
+    {
+      key: 'amount.paid',
+      label: 'Оплачено',
+      description: 'Оплаченная сумма.',
+      example: '500,00 ₽',
+    },
+    {
+      key: 'tax.vat_title',
+      label: 'Название налога',
+      description: 'Короткое название налога.',
+      example: 'НДС',
+    },
+    {
+      key: 'payment.link',
+      label: 'Ссылка на оплату',
+      description: 'Ссылка на оплату счёта.',
+      example: 'https://pay.example/1',
+    },
+    {
+      key: 'generated_at',
+      label: 'Дата формирования',
+      description: 'Момент выгрузки документа в PDF.',
+      example: '05.10.2026 14:30',
+    },
+  ],
+  act: [
+    {
+      key: 'document.number',
+      label: 'Номер акта',
+      description: 'Номер акта выполненных работ.',
+      example: 'ACT-2026-0007',
+    },
+    {
+      key: 'document.issued_at',
+      label: 'Дата акта',
+      description: 'Дата подписания акта.',
+      example: '01.10.2026',
+    },
+    {
+      key: 'legal_entity.name',
+      label: 'Наименование юрлица',
+      description: 'Наименование компании-поставщика.',
+      example: 'ООО «Финик»',
+    },
+    {
+      key: 'counterparty.name',
+      label: 'Контрагент',
+      description: 'Наименование контрагента.',
+      example: 'ООО «Ромашка»',
+    },
+    {
+      key: 'amount.total',
+      label: 'Сумма',
+      description: 'Сумма акта.',
+      example: '1 234,56 ₽',
+    },
+    {
+      key: 'generated_at',
+      label: 'Дата формирования',
+      description: 'Момент выгрузки документа в PDF.',
+      example: '05.10.2026 14:30',
+    },
+  ],
+  contract: [
+    {
+      key: 'document.number',
+      label: 'Номер договора',
+      description: 'Номер договора.',
+      example: 'Д-2026-001',
+    },
+    {
+      key: 'document.issued_at',
+      label: 'Дата договора',
+      description: 'Дата заключения договора.',
+      example: '01.01.2026',
+    },
+    {
+      key: 'contract.date',
+      label: 'Дата договора',
+      description: 'Дата заключения договора.',
+      example: '01.01.2026',
+    },
+    {
+      key: 'counterparty.name',
+      label: 'Контрагент',
+      description: 'Наименование контрагента.',
+      example: 'ООО «Ромашка»',
+    },
+    {
+      key: 'amount.total',
+      label: 'Сумма',
+      description: 'Сумма договора.',
+      example: '1 234,56 ₽',
+    },
+    {
+      key: 'generated_at',
+      label: 'Дата формирования',
+      description: 'Момент выгрузки документа в PDF.',
+      example: '05.10.2026 14:30',
+    },
+  ],
+};
 
 export interface MockUisCallLogSeed {
   id?: number;
@@ -754,6 +917,21 @@ export interface ApiMockOptions {
   /** Шаблоны документов (GET /document-templates); по умолчанию — DOCX для счёта/акта/договора. */
   documentTemplates?: MockDocumentTemplateSeed[];
   documentTemplatesError?: boolean;
+  /** Справочник плейсхолдеров (GET /document-templates/placeholders); по умолчанию — демо-набор. */
+  documentTemplatesPlaceholders?: PlaceholdersCatalog;
+  documentTemplatesPlaceholdersError?: boolean;
+  /** Задержка ответа GET /document-templates (мс) для проверки скелетона. */
+  documentTemplatesDelayMs?: number;
+  /** Задержка ответа GET /document-templates/placeholders (мс). */
+  documentTemplatesPlaceholdersDelayMs?: number;
+  /** Серверный лимит perPage для GET /document-templates (имитация постраничной загрузки). */
+  documentTemplatesMaxPerPage?: number;
+  /** Точечные ошибки мутаций/скачивания шаблонов (500). */
+  documentTemplateErrors?: Partial<Record<DocumentTemplateErrorAction, boolean>>;
+  /** Переопределить роли в GET /auth/me (e2e-сценарии RBAC). */
+  roles?: string[];
+  /** Переопределить permissions в GET /auth/me (e2e-сценарии RBAC). */
+  permissions?: string[];
   /** Журнал звонков UIS и текущий внутренний номер для слотов сделки. */
   uisCallLogs?: MockUisCallLogSeed[];
   uisMe?: Record<string, unknown>;
@@ -4699,10 +4877,21 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     invoice: 'Счёт',
     act: 'Акт',
     contract: 'Договор',
+    'vat-invoice': 'Счёт-фактура',
+    'dividend-decision': 'Решение о дивидендах',
+    'reconciliation-statement': 'Акт сверки',
     upd: 'УПД',
     torg12: 'ТОРГ-12',
     ttn: 'ТТН',
-    other: 'Другой',
+    other: 'Прочий документ',
+  };
+  const templateMimeFromFileName = (fileName: string): string => {
+    const lower = fileName.toLowerCase();
+    if (lower.endsWith('.xlsx')) {
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+    if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
+    return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   };
   const defaultDocumentTemplates: MockDocumentTemplateSeed[] = [
     {
@@ -4727,24 +4916,88 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   const mockDocumentTemplates: Array<Record<string, unknown>> = (
     options.documentTemplates ?? defaultDocumentTemplates
   ).map((seed, index) => {
-    const id = seed.id !== undefined ? Number(seed.id) : index + 1;
+    const id = seed.id !== undefined ? seed.id : index + 1;
     const documentType = String(seed.documentType);
+    const fileName = seed.fileName ?? `${documentType}-template.docx`;
     return {
       id: String(id),
       name: seed.name,
       documentType,
       documentTypeLabel:
         seed.documentTypeLabel ?? documentTemplateTypeLabels[documentType] ?? documentType,
-      fileName: seed.fileName ?? `${documentType}-template.docx`,
-      mimeType:
-        seed.mimeType ?? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      fileName,
+      originalName: seed.originalName ?? null,
+      mimeType: seed.mimeType ?? templateMimeFromFileName(fileName),
       size: seed.size ?? 12000,
       isActive: seed.isActive ?? true,
+      isBuiltin: seed.isBuiltin ?? seed.builtin ?? false,
       uploadedBy: seed.uploadedBy ?? '1',
       createdAt: seed.createdAt ?? '2026-01-10T10:00:00+00:00',
       updatedAt: seed.updatedAt ?? null,
-      downloadUrl: `/document-templates/${id}/download`,
+      downloadUrl: `/document-templates/${String(id)}/download`,
     };
+  });
+  const numericTemplateIds = mockDocumentTemplates
+    .map((item) => Number(item.id))
+    .filter((value) => Number.isSafeInteger(value) && value > 0);
+  let nextDocumentTemplateId = Math.max(0, ...numericTemplateIds) + 1;
+  const findDocumentTemplate = (id: string): Record<string, unknown> | undefined =>
+    mockDocumentTemplates.find((item) => String(item.id) === id);
+  const deactivateDocumentTemplateSiblings = (documentType: string, exceptId: string): void => {
+    for (const item of mockDocumentTemplates) {
+      if (String(item.id) !== exceptId && item.documentType === documentType) {
+        item.isActive = false;
+      }
+    }
+  };
+  const parseMultipartRequest = (
+    request: {
+      headers(): Record<string, string>;
+      postData(): string | null;
+      postDataBuffer(): Buffer | null;
+    },
+  ): Record<string, unknown> => {
+    const raw = request.postDataBuffer()?.toString('utf8') ?? request.postData() ?? '';
+    const contentType = request.headers()['content-type'] ?? '';
+    const boundaryMatch = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+    if (!boundaryMatch) {
+      try {
+        return JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    }
+    const boundary = boundaryMatch[1] ?? boundaryMatch[2];
+    const result: Record<string, unknown> = {};
+    for (const part of raw.split(`--${boundary}`)) {
+      const separatorIndex = part.indexOf('\r\n\r\n');
+      if (separatorIndex === -1) continue;
+      const partHeaders = part.slice(0, separatorIndex);
+      let value = part.slice(separatorIndex + 4);
+      if (value.endsWith('\r\n')) value = value.slice(0, -2);
+      const nameMatch = /name="([^"]+)"/.exec(partHeaders);
+      if (!nameMatch) continue;
+      const fieldName = nameMatch[1];
+      const filenameMatch = /filename="([^"]*)"/.exec(partHeaders);
+      if (filenameMatch) {
+        result.file = {
+          name: filenameMatch[1],
+          size: Buffer.byteLength(value, 'utf8'),
+          content: value,
+        };
+      } else {
+        result[fieldName] = value;
+      }
+    }
+    return result;
+  };
+  const templateUploadOutcome = (
+    template: Record<string, unknown>,
+    warnings: { unknownPlaceholders?: string[]; withoutPlaceholders?: boolean } = {},
+  ): Record<string, unknown> => ({
+    template,
+    unknownPlaceholders: warnings.unknownPlaceholders ?? [],
+    withoutPlaceholders: warnings.withoutPlaceholders ?? false,
   });
 
   const buildDealFeed = (dealId: number): Record<string, unknown> => {
@@ -5192,14 +5445,17 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         lastName: role === 'admin' ? 'Алексей' : role === 'manager' ? 'Борис' : 'Виктор',
         middleName: '',
         phone: null,
-        roles: [role],
-        permissions: ROLE_PERMISSIONS[role],
+        roles: options.roles ?? [role],
+        permissions: options.permissions ?? ROLE_PERMISSIONS[role],
         modules: options.modules ?? {},
       });
     }
 
     // RBAC: роль без права на секцию → 403 (флоу probeSection и редиректы)
-    if (isDenied(pathname, role, method)) {
+    const explicitSettingsPermission =
+      options.permissions?.includes('setting/index') === true &&
+      (pathname === '/settings' || pathname.startsWith('/settings/'));
+    if (!explicitSettingsPermission && isDenied(pathname, role, method)) {
       return json(route, 403, { status: 'failed', error_message: 'Forbidden' });
     }
 
@@ -7533,8 +7789,94 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, invoice);
     }
 
-    // Шаблоны документов (DOCX) для генерации документов сделки
+    // Шаблоны документов (DOCX/XLSX/HTML) и справочник плейсхолдеров
+    if (method === 'GET' && pathname === '/document-templates/placeholders') {
+      if (options.documentTemplatesPlaceholdersDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.documentTemplatesPlaceholdersDelayMs));
+      }
+      if (options.documentTemplatesPlaceholdersError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Справочник плейсхолдеров временно недоступен',
+        });
+      }
+      const documentType = url.searchParams.get('documentType');
+      const catalog = options.documentTemplatesPlaceholders ?? DEFAULT_DOCUMENT_TEMPLATE_PLACEHOLDERS;
+      if (documentType && documentType !== 'all') {
+        return ok(route, { [documentType]: catalog[documentType] ?? [] });
+      }
+      return ok(route, catalog);
+    }
+    const documentTemplateDownloadMatch = pathname.match(
+      /^\/document-templates\/([^/]+)\/download$/,
+    );
+    if (method === 'GET' && documentTemplateDownloadMatch) {
+      if (options.documentTemplateErrors?.download) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Файл шаблона временно недоступен',
+        });
+      }
+      const id = decodeURIComponent(documentTemplateDownloadMatch[1]);
+      const template = findDocumentTemplate(id);
+      if (!template) {
+        return json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+      }
+      const fileName = String(template.originalName ?? template.fileName ?? 'template.docx');
+      const asciiName = fileName.replace(/["\r\n]/g, '');
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': String(template.mimeType ?? 'application/octet-stream'),
+          'Content-Disposition': `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+        },
+        body: Buffer.from(`mock document template: ${String(template.name)}`, 'utf8'),
+      });
+    }
+    const documentTemplateFileMatch = pathname.match(/^\/document-templates\/([^/]+)\/file$/);
+    if (method === 'POST' && documentTemplateFileMatch) {
+      if (options.documentTemplateErrors?.replace) {
+        return json(route, 500, {
+          status: 'failed',
+          error_message: 'Не удалось заменить файл шаблона: сервер недоступен',
+        });
+      }
+      const id = decodeURIComponent(documentTemplateFileMatch[1]);
+      const template = findDocumentTemplate(id);
+      if (!template) {
+        return json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+      }
+      if (template.isBuiltin === true) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Built-in template file cannot be replaced.',
+        });
+      }
+      const form = parseMultipartRequest(request);
+      const file = form.file as { name?: string; size?: number } | undefined;
+      if (!file) {
+        return json(route, 422, { status: 'failed', error_message: '"file" is required.' });
+      }
+      const fileName = file.name && file.name.trim() !== '' ? file.name : String(template.fileName);
+      template.fileName = fileName;
+      template.originalName = null;
+      template.mimeType = templateMimeFromFileName(fileName);
+      template.size = file.size ?? template.size;
+      if (typeof form.name === 'string' && form.name.trim() !== '') {
+        template.name = form.name.trim();
+      }
+      if (form.isActive !== undefined) {
+        const active = ['1', 'true', 'on', 'yes'].includes(String(form.isActive).toLowerCase());
+        if (active) deactivateDocumentTemplateSiblings(String(template.documentType), id);
+        template.isActive = active;
+      }
+      template.updatedAt = new Date().toISOString();
+      return ok(route, templateUploadOutcome(template));
+    }
     if (method === 'GET' && pathname === '/document-templates') {
+      if (options.documentTemplatesDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, options.documentTemplatesDelayMs));
+      }
       if (options.documentTemplatesError) {
         return json(route, 503, { status: 'failed', error_message: 'Шаблоны документов временно недоступны' });
       }
@@ -7544,9 +7886,20 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (documentType) rows = rows.filter((template) => template.documentType === documentType);
       if (isActiveRaw === 'true' || isActiveRaw === '1') {
         rows = rows.filter((template) => template.isActive === true);
+      } else if (isActiveRaw === 'false' || isActiveRaw === '0') {
+        rows = rows.filter((template) => template.isActive === false);
       }
-      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
-      const perPage = Math.min(200, Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50));
+      const rawPage = Number(url.searchParams.get('page') ?? 1);
+      const page = Math.max(1, Number.isFinite(rawPage) ? Math.trunc(rawPage) : 1);
+      const maxPerPage = Math.min(
+        200,
+        Math.max(1, Math.trunc(options.documentTemplatesMaxPerPage ?? 200) || 200),
+      );
+      const rawPerPage = Number(url.searchParams.get('perPage') ?? 50);
+      const perPage = Math.min(
+        maxPerPage,
+        Math.max(1, Number.isFinite(rawPerPage) ? Math.trunc(rawPerPage) : 50),
+      );
       const total = rows.length;
       const pages = Math.max(1, Math.ceil(total / perPage));
       return ok(route, {
@@ -7557,17 +7910,145 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         pages,
       });
     }
-    if (method === 'GET' && pathname === '/document-templates/placeholders') {
-      return ok(route, {});
+    if (method === 'POST' && pathname === '/document-templates') {
+      if (options.documentTemplateErrors?.create) {
+        return json(route, 500, {
+          status: 'failed',
+          error_message: 'Не удалось загрузить шаблон: сервер недоступен',
+        });
+      }
+      const form = parseMultipartRequest(request);
+      const file = form.file as { name?: string; size?: number } | undefined;
+      const name = typeof form.name === 'string' ? form.name.trim() : '';
+      const documentType = typeof form.documentType === 'string' ? form.documentType : '';
+      const errors: Record<string, string[]> = {};
+      if (name === '') errors.name = ['Укажите название шаблона'];
+      if (!(documentType in documentTemplateTypeLabels)) {
+        errors.documentType = ['Выберите вид документа'];
+      }
+      if (Object.keys(errors).length > 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: errors,
+        });
+      }
+      if (!file) {
+        return json(route, 422, { status: 'failed', error_message: '"file" is required.' });
+      }
+      const id = nextDocumentTemplateId++;
+      const fileName = file.name && file.name.trim() !== '' ? file.name : `${documentType}-template.docx`;
+      const now = new Date().toISOString();
+      const active = form.isActive !== undefined &&
+        ['1', 'true', 'on', 'yes'].includes(String(form.isActive).toLowerCase());
+      const row: Record<string, unknown> = {
+        id: String(id),
+        name,
+        documentType,
+        documentTypeLabel: documentTemplateTypeLabels[documentType] ?? documentType,
+        fileName,
+        originalName: null,
+        mimeType: templateMimeFromFileName(fileName),
+        size: file.size ?? 1000,
+        isActive: false,
+        isBuiltin: false,
+        uploadedBy: String(ROLE_USER_ID[role]),
+        createdAt: now,
+        updatedAt: now,
+        downloadUrl: `/document-templates/${id}/download`,
+      };
+      if (active) {
+        deactivateDocumentTemplateSiblings(documentType, String(id));
+        row.isActive = true;
+      }
+      mockDocumentTemplates.push(row);
+      return json(route, 201, {
+        status: 'success',
+        data: templateUploadOutcome(row),
+      });
     }
-    const documentTemplateById = pathname.match(/^\/document-templates\/(\d+)$/);
-    if (method === 'GET' && documentTemplateById) {
-      const template = mockDocumentTemplates.find(
-        (item) => Number(item.id) === Number(documentTemplateById[1]),
-      );
-      return template
-        ? ok(route, template)
-        : json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+    const documentTemplateById = pathname.match(/^\/document-templates\/([^/]+)$/);
+    if (documentTemplateById) {
+      const id = decodeURIComponent(documentTemplateById[1]);
+      const template = findDocumentTemplate(id);
+      if (method === 'GET') {
+        return template
+          ? ok(route, template)
+          : json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+      }
+      if (method === 'PATCH') {
+        if (options.documentTemplateErrors?.update) {
+          return json(route, 500, {
+            status: 'failed',
+            error_message: 'Не удалось обновить шаблон: сервер недоступен',
+          });
+        }
+        if (!template) {
+          return json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+        }
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const hasFields =
+          Object.prototype.hasOwnProperty.call(body, 'name') ||
+          Object.prototype.hasOwnProperty.call(body, 'documentType') ||
+          Object.prototype.hasOwnProperty.call(body, 'isActive');
+        if (!hasFields) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Nothing to update: pass name, documentType or isActive.',
+          });
+        }
+        const errors: Record<string, string[]> = {};
+        if (body.name !== undefined && (typeof body.name !== 'string' || body.name.trim() === '')) {
+          errors.name = ['Укажите название шаблона'];
+        }
+        if (
+          body.documentType !== undefined &&
+          (typeof body.documentType !== 'string' || !(body.documentType in documentTemplateTypeLabels))
+        ) {
+          errors.documentType = ['Недопустимый вид документа.'];
+        }
+        if (Object.keys(errors).length > 0) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: errors,
+          });
+        }
+        if (typeof body.name === 'string') template.name = body.name.trim();
+        if (typeof body.documentType === 'string' && body.documentType !== template.documentType) {
+          template.documentType = body.documentType;
+          template.documentTypeLabel =
+            documentTemplateTypeLabels[body.documentType] ?? body.documentType;
+          template.isActive = false;
+        }
+        if (body.isActive !== undefined) {
+          const active = body.isActive === true || ['1', 'true', 'on', 'yes'].includes(String(body.isActive).toLowerCase());
+          if (active) deactivateDocumentTemplateSiblings(String(template.documentType), id);
+          template.isActive = active;
+        }
+        template.updatedAt = new Date().toISOString();
+        return ok(route, template);
+      }
+      if (method === 'DELETE') {
+        if (options.documentTemplateErrors?.delete) {
+          return json(route, 500, {
+            status: 'failed',
+            error_message: 'Не удалось удалить шаблон: сервер недоступен',
+          });
+        }
+        if (!template) {
+          return json(route, 404, { status: 'failed', error_message: 'Document template not found.' });
+        }
+        if (template.isBuiltin === true) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Built-in template cannot be deleted.',
+          });
+        }
+        const index = mockDocumentTemplates.indexOf(template);
+        if (index >= 0) mockDocumentTemplates.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
     }
 
     // Документы — реестр, генерация из счёта, PDF и контрольные отчёты

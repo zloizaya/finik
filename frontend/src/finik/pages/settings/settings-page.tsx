@@ -21,10 +21,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DropdownMenu, Label, Table } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
-import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
+import { MEDIA_DESKTOP, useMediaQuery } from '../../shared/lib/use-media-query';
 import type { CurrencyCode } from '../../entities/currency';
 import type { Setting } from '../../entities/setting';
 import {
@@ -36,12 +36,22 @@ import {
   formatSettingValue,
   resolveSettingMetadata,
 } from '../../features/settings/lib/settings-metadata';
+import {
+  TAB_LABELS,
+  buildSettingsTabHash,
+  parseSettingsTabFromHash,
+  readSettingsTabStorage,
+  resolveInitialSettingsTab,
+  visibleSettingsTabs,
+  writeSettingsTabStorage,
+  type SettingsTab,
+} from '../../features/settings/lib/settings-navigation';
+import { SettingsNavigation } from '../../features/settings/ui/settings-navigation';
 import { SettingEditModal } from '../../features/settings/ui/setting-edit-modal';
 import { SecuritySettingsTab } from '../../features/settings/ui/security-settings-tab';
 import { ModulesSettingsTab } from '../../features/modules/ui/modules-settings-tab';
 import { useAuthStore } from '../../features/auth/model/auth-store';
 import { canViewSettings, canViewTaskSettings, canViewAbsenceSettings, hasRole } from '../../shared/lib/permissions';
-import { isModuleEnabled, type ModuleKey } from '../../entities/module';
 import { BankConnectionsTab } from '../../features/bank/ui/bank-connections-tab';
 import { CurrencyRatesTab } from '../../features/currency/ui/currency-rates-tab';
 import { DocumentTemplatesTab } from '../../features/document-template/ui/document-templates-tab';
@@ -54,6 +64,8 @@ import { DaDataSettingsTab } from '../../features/counterparties/ui/dadata-setti
 import { PayrollSettingsTab } from '../../features/payroll/ui/payroll-settings-tab';
 import { ModuleSlot } from '../../app/module-slot';
 import styles from './settings-page.module.css';
+
+export type { SettingsTab } from '../../features/settings/lib/settings-navigation';
 
 function isDefault(setting: Setting): boolean {
   return setting.value === setting.default;
@@ -110,136 +122,30 @@ function RowActions({
   );
 }
 
-export type SettingsTab =
-  | 'system'
-  | 'payroll'
-  | 'modules'
-  | 'bank'
-  | 'bots'
-  | 'crm'
-  | 'tasks'
-  | 'absences'
-  | 'onec'
-  | 'dadata'
-  | 'salebot'
-  | 'bizon365'
-  | 'uis'
-  | 'wazzup'
-  | 'currency'
-  | 'templates'
-  | 'numbering'
-  | 'security';
-
-const SETTINGS_TABS: SettingsTab[] = [
-  'system',
-  'payroll',
-  'modules',
-  'bank',
-  'bots',
-  'crm',
-  'tasks',
-  'absences',
-  'onec',
-  'dadata',
-  'salebot',
-  'bizon365',
-  'uis',
-  'wazzup',
-  'currency',
-  'templates',
-  'numbering',
-  'security',
-];
-
-const TAB_MODULE: Partial<Record<SettingsTab, ModuleKey>> = {
-  bank: 'bank',
-  bots: 'bot',
-  crm: 'crm',
-  tasks: 'task',
-  absences: 'absence',
-  onec: 'onec',
-  dadata: 'dadata',
-  salebot: 'salebot',
-  bizon365: 'bizon365',
-  uis: 'uis',
-  wazzup: 'wazzup',
-  templates: 'document-template',
-};
-
-const TAB_LABELS: Record<SettingsTab, string> = {
-  system: 'Системные',
-  payroll: 'Зарплата',
-  modules: 'Модули',
-  bank: 'Банки',
-  bots: 'Мессенджеры',
-  crm: 'CRM',
-  tasks: 'Задачи',
-  absences: 'Отсутствия',
-  onec: '1С',
-  dadata: 'DaData',
-  salebot: 'Salebot',
-  bizon365: 'Bizon365',
-  uis: 'UIS Телефония',
-  wazzup: 'Wazzup',
-  currency: 'Валюты',
-  templates: 'Шаблоны документов',
-  numbering: 'Нумерация документов',
-  security: 'Безопасность',
-};
-
-const SETTINGS_TAB_STORAGE_KEY = 'finik.settings.tab';
-
-function settingsTabFromStorage(): SettingsTab | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(SETTINGS_TAB_STORAGE_KEY);
-    return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : null;
-  } catch {
-    return null;
-  }
-}
-
-function settingsTabFromHash(fallback: SettingsTab): SettingsTab {
-  if (typeof window === 'undefined') return fallback;
-  const queryIndex = window.location.hash.indexOf('?');
-  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get(
-    'tab',
-  );
-  return raw && SETTINGS_TABS.includes(raw as SettingsTab) ? (raw as SettingsTab) : fallback;
-}
-
-function initialSettingsTab(fallback: SettingsTab): SettingsTab {
-  if (typeof window === 'undefined') return fallback;
-  const queryIndex = window.location.hash.indexOf('?');
-  const raw = new URLSearchParams(queryIndex === -1 ? '' : window.location.hash.slice(queryIndex + 1)).get(
-    'tab',
-  );
-  if (raw && SETTINGS_TABS.includes(raw as SettingsTab)) return raw as SettingsTab;
-  return settingsTabFromStorage() ?? fallback;
-}
-
 function persistSettingsTab(tab: SettingsTab): void {
   if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(SETTINGS_TAB_STORAGE_KEY, tab);
-  } catch {
-    // storage unavailable — ignore
-  }
+  writeSettingsTabStorage(window.localStorage, tab);
   const currentHash = window.location.hash || '#/settings';
-  const queryIndex = currentHash.indexOf('?');
-  const params = new URLSearchParams(queryIndex === -1 ? '' : currentHash.slice(queryIndex + 1));
-  if (params.get('tab') === tab) return;
-  params.set('tab', tab);
-  const base = queryIndex === -1 ? currentHash : currentHash.slice(0, queryIndex);
-  window.history.replaceState(null, '', `${base}?${params.toString()}`);
+  const nextHash = buildSettingsTabHash(currentHash, tab);
+  if (nextHash === currentHash) return;
+  window.history.replaceState(null, '', nextHash);
 }
 
 /** Settings page: GET /settings, PATCH /settings/{key}, DELETE /settings/{key}. */
 export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsTab }) {
-  const [activeTab, setActiveTab] = useState(() => initialSettingsTab(initialTab));
+  const [activeTab, setActiveTab] = useState(() =>
+    typeof window === 'undefined'
+      ? initialTab
+      : resolveInitialSettingsTab({
+          hash: window.location.hash,
+          stored: readSettingsTabStorage(window.localStorage),
+          fallback: initialTab,
+        }),
+  );
   const [wazzupDirty, setWazzupDirty] = useState(false);
   const [numberingDirty, setNumberingDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
+  const isDesktop = useMediaQuery(MEDIA_DESKTOP);
   const modules = useAuthStore((s) => s.modules);
   const roles = useAuthStore((s) => s.roles);
   const permissions = useAuthStore((s) => s.permissions);
@@ -250,29 +156,25 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
   const numberingVisible = hasRole({ roles }, 'admin') || permissions.includes('document-numbering/index');
 
   const visibleTabs = useMemo(
-    () => {
-      const moduleVisible = (tab: SettingsTab) => {
-        const moduleKey = TAB_MODULE[tab];
-        return moduleKey === undefined || isModuleEnabled(modules, moduleKey);
-      };
-
-      if (fullSettings) {
-        return SETTINGS_TABS.filter((tab) => {
-          if (tab === 'numbering') return numberingVisible;
-          return moduleVisible(tab) && (tab !== 'absences' || absenceSettings);
-        });
-      }
-      // Узкий доступ: manager/accountant открывают read-only «Задачи» и «Нумерацию документов».
-      const narrow: SettingsTab[] = [];
-      if (numberingVisible) narrow.push('numbering');
-      if (taskSettings && moduleVisible('tasks')) narrow.push('tasks');
-      return narrow;
-    },
+    () =>
+      visibleSettingsTabs({
+        fullSettings,
+        taskSettings,
+        absenceSettings,
+        numberingVisible,
+        modules,
+      }),
     [absenceSettings, fullSettings, modules, numberingVisible, taskSettings],
   );
 
   useEffect(() => {
-    const onHashChange = () => setActiveTab(settingsTabFromHash(settingsTabFromStorage() ?? initialTab));
+    const onHashChange = () => {
+      const next =
+        parseSettingsTabFromHash(window.location.hash) ??
+        readSettingsTabStorage(window.localStorage) ??
+        initialTab;
+      setActiveTab(next);
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [initialTab]);
@@ -316,51 +218,60 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         subtitle="Параметры приложения, банки, мессенджеры, курсы валют и шаблоны документов"
       />
 
-      <Tabs
-        size="m"
-        activeTab={currentTab}
-        items={visibleTabs.map((tab) => ({ id: tab, title: TAB_LABELS[tab] }))}
-        onSelectTab={(tabId) => {
-          selectTab(tabId as SettingsTab);
-        }}
-        className={styles.tabs}
-        qa="settings-tabs"
-      />
-
       {visibleTabs.length === 0 ? (
         <EmptyState
           title="Нет доступных разделов настроек"
           description="Обратитесь к администратору, чтобы получить доступ к настройкам."
         />
-      ) : null}
-      {currentTab === 'payroll' && <PayrollSettingsTab />}
-      {currentTab === 'modules' && <ModulesSettingsTab />}
-      {currentTab === 'bank' && <BankConnectionsTab />}
-      {currentTab === 'bots' && <BotSettingsTab />}
-      {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
-      {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
-      {currentTab === 'absences' && visibleTabs.includes('absences') && <AbsenceTypeSettingsTab />}
-      {currentTab === 'onec' && <OnecSettingsTab />}
-      {currentTab === 'dadata' && <DaDataSettingsTab />}
-      {currentTab === 'salebot' && <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />}
-      {currentTab === 'bizon365' && (
-        <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
+      ) : (
+        <div className={isDesktop ? styles.workspace : styles.compactWorkspace}>
+          <SettingsNavigation
+            isDesktop={isDesktop}
+            visibleTabs={visibleTabs}
+            activeTab={currentTab}
+            onSelectTab={selectTab}
+          />
+          <div
+            className={styles.content}
+            data-qa="settings-content"
+            role="region"
+            aria-label={TAB_LABELS[currentTab]}
+          >
+            {currentTab === 'payroll' && <PayrollSettingsTab />}
+            {currentTab === 'modules' && <ModulesSettingsTab />}
+            {currentTab === 'bank' && <BankConnectionsTab />}
+            {currentTab === 'bots' && <BotSettingsTab />}
+            {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
+            {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
+            {currentTab === 'absences' && visibleTabs.includes('absences') && (
+              <AbsenceTypeSettingsTab />
+            )}
+            {currentTab === 'onec' && <OnecSettingsTab />}
+            {currentTab === 'dadata' && <DaDataSettingsTab />}
+            {currentTab === 'salebot' && (
+              <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />
+            )}
+            {currentTab === 'bizon365' && (
+              <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
+            )}
+            {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
+            {currentTab === 'wazzup' && (
+              <ModuleSlot
+                module="wazzup"
+                exportName="WazzupSettingsTab"
+                props={{ onDirtyChange: setWazzupDirty }}
+              />
+            )}
+            {currentTab === 'currency' && <CurrencyRatesTab />}
+            {currentTab === 'templates' && <DocumentTemplatesTab />}
+            {currentTab === 'numbering' && visibleTabs.includes('numbering') && (
+              <DocumentNumberingTab onDirtyChange={setNumberingDirty} />
+            )}
+            {currentTab === 'security' && <SecuritySettingsTab />}
+            {currentTab === 'system' && <SystemSettingsTab />}
+          </div>
+        </div>
       )}
-      {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
-      {currentTab === 'wazzup' && (
-        <ModuleSlot
-          module="wazzup"
-          exportName="WazzupSettingsTab"
-          props={{ onDirtyChange: setWazzupDirty }}
-        />
-      )}
-      {currentTab === 'currency' && <CurrencyRatesTab />}
-      {currentTab === 'templates' && <DocumentTemplatesTab />}
-      {currentTab === 'numbering' && visibleTabs.includes('numbering') && (
-        <DocumentNumberingTab onDirtyChange={setNumberingDirty} />
-      )}
-      {currentTab === 'security' && <SecuritySettingsTab />}
-      {currentTab === 'system' && <SystemSettingsTab />}
       <ConfirmDialog
         open={pendingTab !== null}
         title={currentTab === 'wazzup' ? 'Выйти из настроек Wazzup?' : 'Выйти из раздела настроек?'}

@@ -20,7 +20,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiDownload, apiRequest, apiUpload } from '../../../shared/api/http-client';
-import { withPagination } from '../../../shared/api/pagination';
+import { fetchAllPages, withPagination } from '../../../shared/api/pagination';
 import type { PaginatedResponse } from '../../../shared/api/pagination';
 import type { PageParams } from '../../../shared/api/query-keys';
 import { qk } from '../../../shared/api/query-keys';
@@ -75,6 +75,38 @@ export function useDocumentTemplatesQuery(
         },
       );
       return { ...result, items: result.items.map(documentTemplateFromApi) };
+    },
+    enabled: options.enabled ?? true,
+  });
+}
+
+/**
+ * GET /document-templates — все страницы для текущего вида/активности.
+ *
+ * Бэкенд не поддерживает поиск и сортировку, поэтому вкладка настроек грузит
+ * полный отфильтрованный список (страницами по 200) и фильтрует/сортирует его
+ * на клиенте. Ключ начинается с `document-templates`, поэтому существующие
+ * мутации инвалидируют и этот запрос.
+ */
+export function useAllDocumentTemplatesQuery(
+  filters: DocumentTemplateFilters,
+  options: { enabled?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: qk.documentTemplates({
+      documentType: filters.documentType ?? null,
+      isActive: filters.isActive ?? null,
+      allPages: true,
+    }),
+    queryFn: async () => {
+      const rows = await fetchAllPages<DocumentTemplate & { id: string | number }>(
+        '/document-templates',
+        {
+          documentType: filters.documentType ?? undefined,
+          isActive: filters.isActive ?? undefined,
+        },
+      );
+      return rows.map(documentTemplateFromApi);
     },
     enabled: options.enabled ?? true,
   });

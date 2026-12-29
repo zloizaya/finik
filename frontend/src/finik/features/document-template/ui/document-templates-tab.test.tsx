@@ -16,35 +16,51 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '../../../../test/render';
-import type { DocumentTemplate } from '../../../entities/document-template';
+import type { DocumentTemplate, DocumentTemplateFilters } from '../../../entities/document-template';
+import { useAuthStore } from '../../auth/model/auth-store';
 import { DocumentTemplatesTab } from './document-templates-tab';
 
 const mocks = vi.hoisted(() => ({
   update: vi.fn(),
-  templates: [] as DocumentTemplate[],
+  deleteMutation: vi.fn(),
+  downloadMutation: vi.fn(),
   toggleHook: vi.fn(),
+  templates: [] as DocumentTemplate[],
+  lastFilters: null as DocumentTemplateFilters | null,
+  placeholdersData: {},
+  loading: false,
+  error: null as Error | null,
+  refetch: vi.fn(),
 }));
 
 vi.mock('../api/document-template-api', () => ({
-  useDocumentTemplatesQuery: () => ({
-    isLoading: false,
-    isError: false,
-    error: null,
-    data: { items: mocks.templates, total: mocks.templates.length, page: 1, perPage: 50, pages: 1 },
-    refetch: vi.fn(),
-  }),
+  useAllDocumentTemplatesQuery: (filters: DocumentTemplateFilters) => {
+    mocks.lastFilters = filters;
+    return {
+      isLoading: mocks.loading,
+      isSuccess: !mocks.loading && mocks.error === null,
+      isError: mocks.error !== null,
+      error: mocks.error,
+      data: mocks.error ? undefined : mocks.templates,
+      refetch: mocks.refetch,
+    };
+  },
   useDocumentTemplatePlaceholdersQuery: () => ({
     isLoading: false,
+    isSuccess: true,
     isError: false,
-    data: {},
+    data: mocks.placeholdersData,
     error: null,
+    refetch: vi.fn(),
   }),
-  useDeleteDocumentTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useDownloadDocumentTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useDeleteDocumentTemplateMutation: () => mocks.deleteMutation(),
+  useDownloadDocumentTemplateMutation: () => mocks.downloadMutation(),
   useUpdateDocumentTemplateMutation: () => mocks.toggleHook(),
+  useCreateDocumentTemplateMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useReplaceDocumentTemplateFileMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 function template(overrides: Partial<DocumentTemplate>): DocumentTemplate {
@@ -65,25 +81,46 @@ function template(overrides: Partial<DocumentTemplate>): DocumentTemplate {
   };
 }
 
+function hashParams(): URLSearchParams {
+  const hash = window.location.hash;
+  const queryIndex = hash.indexOf('?');
+  return new URLSearchParams(queryIndex === -1 ? '' : hash.slice(queryIndex + 1));
+}
+
 describe('DocumentTemplatesTab', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '#/settings?tab=document-templates');
+    useAuthStore.setState({ roles: ['admin'], permissions: [] });
     mocks.update = vi.fn().mockResolvedValue(undefined);
+    mocks.deleteMutation = vi.fn().mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mocks.downloadMutation = vi.fn().mockReturnValue({ mutateAsync: vi.fn(), isPending: false });
+    mocks.toggleHook = vi.fn().mockReturnValue({ mutateAsync: mocks.update, isPending: false });
     mocks.templates = [];
-    mocks.toggleHook.mockReturnValue({ mutateAsync: mocks.update, isPending: false });
+    mocks.lastFilters = null;
+    mocks.placeholdersData = {};
+    mocks.loading = false;
+    mocks.error = null;
+    mocks.refetch = vi.fn();
   });
 
-  it('renders user templates with their format', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '#/');
+  });
+
+  it('renders header and user templates with their format', () => {
     mocks.templates = [template({ id: 1, name: 'Счёт DOCX', fileName: 'invoice.docx' })];
 
     renderWithProviders(<DocumentTemplatesTab />);
 
+    expect(screen.getByRole('heading', { name: 'Шаблоны документов' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Загрузить шаблон/i })).toBeInTheDocument();
     expect(screen.getByText('Счёт DOCX')).toBeInTheDocument();
     expect(screen.getByText('invoice.docx')).toBeInTheDocument();
     expect(screen.getByText('DOCX')).toBeInTheDocument();
     expect(screen.queryByText('встроенный')).not.toBeInTheDocument();
   });
 
-  it('renders built-in HTML templates clearly and allows toggling activity', async () => {
+  it('renders built-in HTML templates with limited actions and confirms deactivation', async () => {
     mocks.templates = [
       template({
         id: 2,
@@ -104,19 +141,150 @@ describe('DocumentTemplatesTab', () => {
     expect(screen.getAllByText('HTML').length).toBeGreaterThan(0);
     expect(screen.getAllByText('invoice-builtin.html').length).toBeGreaterThan(0);
 
-    const actionsButton = document.querySelector('.g-dropdown-menu__switcher-button');
-    expect(actionsButton).not.toBeNull();
-    fireEvent.click(actionsButton as Element);
-    expect(await screen.findByText('Скачать шаблон')).toBeInTheDocument();
-    expect(screen.getByText('Деактивировать')).toBeInTheDocument();
-    expect(screen.queryByText('Заменить файл')).not.toBeInTheDocument();
-    expect(screen.queryByText('Изменить')).not.toBeInTheDocument();
-    expect(screen.queryByText('Удалить')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Скачать шаблон' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Сделать неактивным' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Заменить файл' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Действия с шаблоном/ })).toBeDisabled();
 
-    fireEvent.click(screen.getByText('Деактивировать'));
+    fireEvent.click(screen.getByRole('button', { name: 'Сделать неактивным' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Сделать шаблон неактивным?')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сделать неактивным' }));
 
     await waitFor(() => {
       expect(mocks.update).toHaveBeenCalledWith({ id: 2, payload: { isActive: false } });
     });
+  });
+
+  it('loads filters from the URL, shows chips and keeps tab/sort/pagination params', () => {
+    window.history.replaceState(
+      null,
+      '',
+      '#/settings?tab=document-templates&type=invoice&status=archive&q=договор&sort=name&order=asc&perPage=20',
+    );
+    mocks.templates = [
+      template({
+        id: 3,
+        name: 'Договор поставки',
+        documentType: 'contract',
+        documentTypeLabel: 'Договор',
+        isActive: false,
+      }),
+    ];
+
+    renderWithProviders(<DocumentTemplatesTab />);
+
+    expect(mocks.lastFilters).toEqual({ documentType: 'invoice', isActive: false });
+    expect(screen.getByPlaceholderText('Введите название шаблона')).toHaveValue('договор');
+    expect(screen.getByText('Поиск: «договор»')).toBeInTheDocument();
+    expect(screen.getByText('Вид: Счёт')).toBeInTheDocument();
+    expect(screen.getByText('Статус: Архивные')).toBeInTheDocument();
+    expect(screen.getByText('Активных фильтров: 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Убрать фильтр Вид: Счёт' }));
+
+    const params = hashParams();
+    expect(params.get('tab')).toBe('document-templates');
+    expect(params.get('type')).toBeNull();
+    expect(params.get('q')).toBe('договор');
+    expect(params.get('status')).toBe('archive');
+    expect(params.get('sort')).toBe('name');
+    expect(params.get('order')).toBe('asc');
+    expect(params.get('perPage')).toBe('20');
+  });
+
+  it('debounces search into the URL q parameter', async () => {
+    mocks.templates = [template({ id: 1, name: 'Счёт DOCX' })];
+
+    renderWithProviders(<DocumentTemplatesTab />);
+
+    fireEvent.change(screen.getByPlaceholderText('Введите название шаблона'), {
+      target: { value: 'счёт' },
+    });
+
+    await waitFor(
+      () => {
+        expect(hashParams().get('q')).toBe('счёт');
+      },
+      { timeout: 1500 },
+    );
+    expect(hashParams().get('tab')).toBe('document-templates');
+  });
+
+  it('shows empty state with upload CTA and filtered empty state with reset', async () => {
+    renderWithProviders(<DocumentTemplatesTab />);
+
+    expect(screen.getByText('Шаблонов пока нет')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Загрузить шаблон/i }).length).toBe(2);
+    expect(screen.getByRole('button', { name: 'Сбросить фильтры' })).toBeDisabled();
+  });
+
+  it('shows filtered empty state and resets filters', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '#/settings?tab=document-templates&q=несуществующий',
+    );
+    mocks.templates = [template({ id: 1, name: 'Счёт DOCX' })];
+
+    renderWithProviders(<DocumentTemplatesTab />);
+
+    expect(screen.getByText('Ничего не найдено')).toBeInTheDocument();
+    fireEvent.click(document.querySelector('[data-qa="document-template-empty-reset"]') as Element);
+
+    await waitFor(() => {
+      expect(hashParams().get('q')).toBeNull();
+      expect(hashParams().get('tab')).toBe('document-templates');
+    });
+    expect(screen.getByText('Счёт DOCX')).toBeInTheDocument();
+  });
+
+  it('shows error state with retry button', () => {
+    mocks.error = new Error('Сеть недоступна');
+
+    renderWithProviders(<DocumentTemplatesTab />);
+
+    expect(screen.getByText('Не удалось загрузить данные')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
+
+  it('disables actions without permissions', () => {
+    useAuthStore.setState({
+      roles: ['accountant'],
+      permissions: [
+        'document-template/index',
+        'document-template/placeholders',
+        'document-template/view',
+        'document-template/download',
+      ],
+    });
+    mocks.templates = [template({ id: 5, name: 'Счёт по умолчанию' })];
+
+    renderWithProviders(<DocumentTemplatesTab />);
+
+    expect(screen.getByRole('button', { name: 'Скачать шаблон' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Сделать неактивным' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Изменить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Заменить файл' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Действия с шаблоном/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Загрузить шаблон/i })).toBeDisabled();
+  });
+
+  it('paginates client-side and hides pagination on a single page', () => {
+    mocks.templates = Array.from({ length: 12 }, (_, index) =>
+      template({ id: index + 1, name: `Шаблон ${index + 1}` }),
+    );
+
+    const { unmount } = renderWithProviders(<DocumentTemplatesTab />);
+    expect(screen.getByText('Показано 1–10 из 12')).toBeInTheDocument();
+    expect(document.querySelector('[data-qa="document-template-pagination"]')).not.toBeNull();
+    unmount();
+
+    mocks.templates = [template({ id: 1, name: 'Единственный шаблон' })];
+    renderWithProviders(<DocumentTemplatesTab />);
+    expect(screen.getByText('Показано 1–1 из 1')).toBeInTheDocument();
+    expect(document.querySelector('[data-qa="document-template-pagination"]')).toBeNull();
   });
 });

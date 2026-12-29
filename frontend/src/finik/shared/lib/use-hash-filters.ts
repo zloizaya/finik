@@ -23,6 +23,9 @@ export type SortOrder = 'asc' | 'desc';
 export function useHashFilters<T extends object>(
   defaults: T,
   parse: (params: URLSearchParams) => T,
+  options?: {
+    shouldPersist?: (key: string, value: HashFilterValue, next: T, defaults: T) => boolean;
+  },
 ): readonly [T, (patch: Partial<T>, mode?: 'push' | 'replace') => void] {
   const read = useCallback((): T => {
     if (typeof window === 'undefined') return defaults;
@@ -36,6 +39,8 @@ export function useHashFilters<T extends object>(
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [read]);
+
+  const shouldPersist = options?.shouldPersist;
 
   const update = useCallback(
     (patch: Partial<T>, mode: 'push' | 'replace' = 'replace') => {
@@ -51,7 +56,10 @@ export function useHashFilters<T extends object>(
       }
       for (const [key, value] of Object.entries(next)) {
         if (value === undefined || value === null || value === '') continue;
-        if (value === defaultsRecord[key]) continue;
+        if (
+          value === defaultsRecord[key]
+          && !shouldPersist?.(key, value as HashFilterValue, next, defaults)
+        ) continue;
         params.set(key, String(value));
       }
       const base = window.location.hash.split('?')[0] || '#/';
@@ -59,7 +67,7 @@ export function useHashFilters<T extends object>(
       window.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', hash);
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     },
-    [defaults, read],
+    [defaults, read, shouldPersist],
   );
 
   return [filters, update] as const;
