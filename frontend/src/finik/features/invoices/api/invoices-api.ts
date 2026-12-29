@@ -37,20 +37,25 @@ import type { PaymentSystem } from '../../../entities/payment-system';
 import { API_BASE } from '../../../shared/config/env';
 import { triggerBlobDownload } from '../../../shared/lib/download';
 
-/** GET /invoices?kind=&status=&counterpartyId=&contractId=&overdue=&page=&perPage= */
-export function useInvoicesQuery(filters: InvoiceListFilters, options: { enabled?: boolean } = {}) {
+/** GET /invoices?kind=&status=&counterpartyId=&contractId=&dealId=&overdue=&page=&perPage= */
+export function useInvoicesQuery(
+  filters: InvoiceListFilters,
+  options: { enabled?: boolean; silentForbidden?: boolean } = {},
+) {
   return useQuery({
     queryKey: qk.invoices(filters),
     queryFn: async () => {
       const raw = await apiRequest<PaginatedResponse<Parameters<typeof invoiceFromApi>[0]>>(
         '/invoices',
         {
+          silentForbidden: options.silentForbidden ?? false,
           params: withPagination(
             {
               kind: filters.kind ?? null,
               status: filters.status ?? null,
               counterpartyId: filters.counterpartyId ?? null,
               contractId: filters.contractId ?? null,
+              dealId: filters.dealId ?? undefined,
               overdue: filters.overdue ? '1' : undefined,
               q: filters.q?.trim() || undefined,
               from: filters.from || undefined,

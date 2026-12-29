@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => ({
   useCreateDealCommentMutation: vi.fn(),
   useDealCustomFieldsQuery: vi.fn(),
   useDealFeedQuery: vi.fn(),
+  useDealHistoryQuery: vi.fn(),
+  useDealItemsQuery: vi.fn(),
   useDealPaymentsQuery: vi.fn(),
   useDealPipelinesQuery: vi.fn(),
   useDealQuery: vi.fn(),
@@ -46,6 +48,7 @@ const mocks = vi.hoisted(() => ({
   useDeleteDealMutation: vi.fn(),
   useDownloadDealDocxMutation: vi.fn(),
   useUpdateDealMutation: vi.fn(),
+  useReplaceDealItemsMutation: vi.fn(),
   useCurrencyCodesQuery: vi.fn(),
   useContactQuery: vi.fn(),
   useMeQuery: vi.fn(),
@@ -78,6 +81,7 @@ vi.mock('./module-exports.generated', () => ({
       UisSettingsTab: () => <div data-qa="slot-uis-settings" />,
       UisCallButton: () => <div data-qa="slot-uis-call-button" />,
       UisCallLogList: () => <div data-qa="slot-uis-call-log-list" />,
+      UisDealCallSummary: () => <div data-qa="slot-uis-deal-call-summary" />,
       UisCounterpartyCallsTab: () => <div data-qa="slot-uis-counterparty-calls" />,
     },
     crm: {
@@ -102,6 +106,9 @@ vi.mock('./module-exports.generated', () => ({
     },
     imbox: {
       ImboxPage: () => <div data-qa="slot-imbox-page" />,
+      ImboxDealSummary: ({ dealId }: { dealId?: number }) => (
+        <div data-qa="slot-imbox-deal-summary" data-deal-id={dealId} />
+      ),
       ImboxRecentConversations: ({
         contactId,
         counterpartyId,
@@ -151,6 +158,8 @@ vi.mock('../features/modules/ui/module-gate', () => ({
 vi.mock('../features/deals/api/deals-api', () => ({
   useCreateDealCommentMutation: mocks.useCreateDealCommentMutation,
   useDealFeedQuery: mocks.useDealFeedQuery,
+  useDealHistoryQuery: mocks.useDealHistoryQuery,
+  useDealItemsQuery: mocks.useDealItemsQuery,
   useDealPaymentsQuery: mocks.useDealPaymentsQuery,
   useDealPipelinesQuery: mocks.useDealPipelinesQuery,
   useDealQuery: mocks.useDealQuery,
@@ -159,6 +168,7 @@ vi.mock('../features/deals/api/deals-api', () => ({
   useDeleteDealMutation: mocks.useDeleteDealMutation,
   useDownloadDealDocxMutation: mocks.useDownloadDealDocxMutation,
   useUpdateDealMutation: mocks.useUpdateDealMutation,
+  useReplaceDealItemsMutation: mocks.useReplaceDealItemsMutation,
 }));
 
 vi.mock('../features/deals/api/deal-custom-fields-api', () => ({
@@ -179,6 +189,7 @@ vi.mock('../features/contacts/api/contacts-api', () => ({
 
 vi.mock('../features/auth/api/auth-api', () => ({
   useMeQuery: mocks.useMeQuery,
+  useUsersQuery: () => queryResult([]),
   authApi: {
     me: mocks.authApiMe,
   },
@@ -398,6 +409,8 @@ describe('module slots on core pages', () => {
     mocks.useCreateDealCommentMutation.mockReturnValue(mutation());
     mocks.useDealCustomFieldsQuery.mockReturnValue(queryResult([]));
     mocks.useDealFeedQuery.mockReturnValue(queryResult(undefined));
+    mocks.useDealHistoryQuery.mockReturnValue(queryResult([]));
+    mocks.useDealItemsQuery.mockReturnValue(queryResult([]));
     mocks.useDealPaymentsQuery.mockReturnValue(queryResult(undefined));
     mocks.useDealPipelinesQuery.mockReturnValue(queryResult([]));
     mocks.useDealQuery.mockReturnValue(queryResult(DEAL));
@@ -406,6 +419,7 @@ describe('module slots on core pages', () => {
     mocks.useDeleteDealMutation.mockReturnValue(mutation());
     mocks.useDownloadDealDocxMutation.mockReturnValue(mutation());
     mocks.useUpdateDealMutation.mockReturnValue(mutation());
+    mocks.useReplaceDealItemsMutation.mockReturnValue(mutation());
     mocks.useCurrencyCodesQuery.mockReturnValue(queryResult(['RUB']));
     mocks.useContactQuery.mockReturnValue(queryResult(null));
     mocks.useMeQuery.mockReturnValue(queryResult({ roles: ['admin'], userId: '1' }));
@@ -429,7 +443,7 @@ describe('module slots on core pages', () => {
     renderWithProviders(<DealDetailPage />);
 
     expect(document.querySelector('[data-qa="slot-uis-call-button"]')).not.toBeNull();
-    expect(document.querySelector('[data-qa="slot-uis-call-log-list"]')).not.toBeNull();
+    expect(document.querySelector('[data-qa="slot-uis-deal-call-summary"]')).not.toBeNull();
   });
 
   it('renders the UIS calls tab on the counterparty page', () => {
@@ -560,15 +574,14 @@ describe('module slots on core pages', () => {
     expect(slot?.getAttribute('data-limit')).toBe('10');
   });
 
-  it('renders the Imbox recent conversations slot with the deal id', () => {
+  it('renders the Imbox deal summary slot with the deal id', () => {
     window.history.replaceState(null, '', '#/deals/42');
 
     renderWithProviders(<DealDetailPage />);
 
-    const slot = document.querySelector('[data-qa="slot-imbox-recent"]');
+    const slot = document.querySelector('[data-qa="slot-imbox-deal-summary"]');
     expect(slot).not.toBeNull();
     expect(slot?.getAttribute('data-deal-id')).toBe('42');
-    expect(slot?.getAttribute('data-title')).toBe('Диалоги');
   });
 
   it('renders the CRM automation page slot on its route', async () => {

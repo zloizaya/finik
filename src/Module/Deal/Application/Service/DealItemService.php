@@ -97,6 +97,9 @@ final readonly class DealItemService implements DealItemServiceInterface
         if (array_key_exists('vatRate', $data)) {
             $item->changeVatRate($data['vatRate'] === null ? null : (int) $data['vatRate']);
         }
+        if (array_key_exists('discountPercent', $data)) {
+            $item->changeDiscountPercent((int) ($data['discountPercent'] ?? 0));
+        }
         if (array_key_exists('productId', $data)) {
             $productId = $data['productId'] === null ? null : (int) $data['productId'];
             $this->requireProductOrNull($productId);
@@ -192,6 +195,7 @@ final readonly class DealItemService implements DealItemServiceInterface
             sortOrder: $sortOrder,
             source: $source instanceof DealItemSource ? $source : DealItemSource::Manual,
             externalId: $externalId === null ? null : (string) $externalId,
+            discountPercent: (int) ($data['discountPercent'] ?? 0),
         );
     }
 
@@ -239,6 +243,9 @@ final readonly class DealItemService implements DealItemServiceInterface
                 }
                 if (array_key_exists('vatRate', $data)) {
                     $existing->changeVatRate($data['vatRate'] === null ? null : (int) $data['vatRate']);
+                }
+                if (array_key_exists('discountPercent', $data)) {
+                    $existing->changeDiscountPercent((int) ($data['discountPercent'] ?? 0));
                 }
                 $this->items->save($existing);
                 ++$count;

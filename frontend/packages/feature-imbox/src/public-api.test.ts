@@ -5,11 +5,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ImboxPage, ImboxRecentConversations } from '@finik/feature-imbox';
+import {
+  ImboxDealSummary,
+  ImboxPage,
+  ImboxRecentConversations,
+} from '@finik/feature-imbox';
 
 describe('@finik/feature-imbox public API', () => {
-  it('exports Imbox page and recent conversations slot', () => {
+  it('exports Imbox page, recent conversations and deal summary slots', () => {
     expect(ImboxPage).toBeTypeOf('function');
     expect(ImboxRecentConversations).toBeTypeOf('function');
+    expect(ImboxDealSummary).toBeTypeOf('function');
   });
 });

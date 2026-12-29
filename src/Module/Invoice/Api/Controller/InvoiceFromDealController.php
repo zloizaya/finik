@@ -133,10 +133,12 @@ final readonly class InvoiceFromDealController
                         'productId' => $item->getProductId(),
                         'unit' => $item->getUnit(),
                         'vatRate' => $item->getVatRate(),
+                        'discountPercent' => $item->getDiscountPercent(),
                         'sortOrder' => $index * 10,
                     ];
                 }
                 $this->invoiceItems->replace((int) $invoice->getId(), $rows);
+                $invoice = $this->invoices->findById((int) $invoice->getId()) ?? $invoice;
             }
         } catch (\Throwable $exception) {
             return $this->responseFactory->fail(

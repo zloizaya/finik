@@ -1,10 +1,23 @@
-/* Деталка сделки. */
+/* Деталка сделки: шапка, этапы, правая колонка, вкладки и ленты. */
 
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--g-spacing-4);
   min-width: 0;
+  max-width: 100%;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ---------- Хлебные крошки и шапка ---------- */
@@ -13,22 +26,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--g-spacing-2);
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-2-font-size);
-  line-height: var(--g-text-caption-2-line-height);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.crumbButton {
-  padding: 0;
-  color: var(--g-color-base-brand);
-  font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
+.crumbLink {
+  color: var(--g-color-text-secondary);
+  text-decoration: none;
 }
 
-.crumbButton:hover {
+.crumbLink:hover {
+  color: var(--g-color-text-primary);
   text-decoration: underline;
 }
 
@@ -37,7 +47,8 @@
 }
 
 .crumbCurrent {
-  color: var(--g-color-text-secondary);
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .header {
@@ -45,12 +56,13 @@
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--g-spacing-4);
+  min-width: 0;
 }
 
 .titleBlock {
   display: flex;
-  flex: 1 1 420px;
+  flex: 1 1 360px;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
@@ -59,75 +71,111 @@
 .titleRow {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--g-spacing-2);
   min-width: 0;
 }
 
 .title {
   margin: 0;
   color: var(--g-color-text-primary);
-  font-size: var(--g-text-header-2-font-size);
+  font-size: 26px;
   font-weight: 600;
-  line-height: var(--g-text-header-2-line-height);
+  line-height: 34px;
   overflow-wrap: anywhere;
+}
+
+.titleTrigger {
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--g-border-radius-s);
+  cursor: text;
+}
+
+.titleTrigger:hover {
+  color: var(--g-color-text-link-hover);
+}
+
+.titleTrigger:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.titleEditRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.titleEditField {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.titleInput {
+  width: 100%;
 }
 
 .meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--g-spacing-2);
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-  line-height: var(--g-text-caption-1-line-height);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .metaText {
   color: var(--g-color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: var(--g-spacing-2);
+  min-width: 0;
   margin-left: auto;
 }
 
-.actions button:not(:disabled) {
-  transition:
-    box-shadow 0.15s ease,
-    background-color 0.15s ease;
-}
-
-.actions button:not(:disabled):hover {
-  box-shadow: 0 2px 6px var(--g-color-sfx-shadow);
+.disabledWrap {
+  display: inline-flex;
 }
 
 /* ---------- Сетка ---------- */
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  gap: var(--g-spacing-4);
   align-items: start;
+  min-width: 0;
 }
 
 .main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--g-spacing-4);
   min-width: 0;
 }
 
-.side {
+.sideDesktop {
+  display: block;
   min-width: 0;
 }
 
-/* ---------- Компактный прогресс стадий ---------- */
+/* ---------- Этапы ---------- */
 
 .stageCard {
-  padding: 6px 8px;
+  padding: 6px 10px;
 }
 
 .stageProgress {
@@ -155,20 +203,21 @@
 
 .stageConnector {
   flex: none;
-  width: 8px;
+  width: 12px;
   height: 1px;
-  margin: 0 1px;
+  margin: 0 2px;
   background: var(--g-color-line-generic-solid);
 }
 
 .stageButton {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 7px;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-body-1-font-size);
-  line-height: var(--g-text-body-1-line-height);
+  font-size: 14px;
+  line-height: 20px;
   white-space: nowrap;
   background: transparent;
   border: 1px solid transparent;
@@ -181,8 +230,13 @@
   background: var(--g-color-base-generic-ultralight);
 }
 
+.stageButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
 .stageButton:disabled {
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .stageButtonCurrent {
@@ -193,7 +247,21 @@
 }
 
 .stageButtonCurrent:disabled {
+  cursor: default;
   opacity: 1;
+}
+
+.stageButtonPending {
+  cursor: progress;
+}
+
+.stageTooltipAnchor {
+  display: inline-flex;
+  border-radius: 16px;
+}
+
+.stageSpin {
+  flex: none;
 }
 
 .stageDot {
@@ -226,13 +294,12 @@
 }
 
 .stageAuto {
-  padding: 0 3px;
+  padding: 0 4px;
   color: var(--g-color-text-secondary);
-  font-size: 9px;
-  line-height: 12px;
-  text-transform: uppercase;
+  font-size: 12px;
+  line-height: 16px;
   background: var(--g-color-base-generic-ultralight);
-  border-radius: 4px;
+  border-radius: var(--g-border-radius-s);
 }
 
 /* ---------- Вкладки ---------- */
@@ -240,95 +307,380 @@
 .tabsCard {
   padding: 0;
   overflow: hidden;
+  min-width: 0;
+}
+
+.tabsWrap {
+  padding: 0 var(--g-spacing-3);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  scrollbar-width: thin;
 }
 
 .tabsBar {
   display: flex;
-  overflow-x: auto;
-  padding: 0 12px;
-  scrollbar-width: none;
-  --g-tabs-item-height: 48px;
-  --g-tabs-item-border-width: 3px;
-  --g-tabs-item-gap: 24px;
-  --g-color-line-brand: var(--g-color-base-brand);
+  align-items: center;
+  gap: 2px;
+  min-width: max-content;
 }
 
-.tabsBar::-webkit-scrollbar {
-  display: none;
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px;
+  color: var(--g-color-text-secondary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--g-border-radius-s) var(--g-border-radius-s) 0 0;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--g-color-text-primary);
+  background: var(--g-color-base-simple-hover);
+}
+
+.tabActive {
+  color: var(--g-color-text-primary);
+  font-weight: 600;
+  border-bottom-color: var(--g-color-base-brand);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.tabBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  background: var(--g-color-base-generic-ultralight);
+  border-radius: 10px;
 }
 
 .tabBody {
-  padding: 16px;
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  outline: none;
 }
 
-.paymentSummaryWrap {
-  margin-bottom: 12px;
+.tabBody:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
 }
 
-.tabCount {
-  margin-left: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tabCountEmpty {
-  margin-left: 4px;
-  color: var(--g-color-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---------- Сайдбар ---------- */
-
-.sidebar {
+.tabContent {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
-}
-
-.sidebarTop {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.amountBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  gap: var(--g-spacing-4);
   min-width: 0;
 }
 
-.sidebarAmount {
+/* ---------- Общие элементы вкладок ---------- */
+
+.tabToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.tabToolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.inlineActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.inlineAlert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  padding: 10px 12px;
+  color: var(--g-color-text-danger);
+  font-size: 14px;
+  line-height: 20px;
+  background: var(--g-color-base-danger-light);
+  border: 1px solid var(--g-color-line-danger);
+  border-radius: var(--g-border-radius-s);
+}
+
+.link {
+  color: var(--g-color-text-link);
+  text-decoration: none;
+}
+
+.link:hover {
+  color: var(--g-color-text-link-hover);
+  text-decoration: underline;
+}
+
+.linkButton {
+  padding: 0;
+  color: var(--g-color-text-link);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  border-radius: var(--g-border-radius-s);
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  text-decoration: underline;
+}
+
+.strongCell {
   color: var(--g-color-text-primary);
-  font-size: var(--g-text-header-1-font-size);
-  font-weight: 700;
-  line-height: var(--g-text-header-1-line-height);
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   overflow-wrap: anywhere;
+}
+
+.secondaryText {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.nowrapCell {
+  white-space: nowrap;
+}
+
+.numericValue {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.overdueText {
+  color: var(--g-color-text-danger);
+  font-weight: 500;
+}
+
+.inlineAction {
+  display: inline-flex;
+}
+
+/* ---------- Таблицы ---------- */
+
+.tableScroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.dataTable {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.dataTable th,
+.dataTable td {
+  padding: 10px 12px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--g-color-line-generic);
+  box-sizing: border-box;
+}
+
+.dataTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.dataTable tbody tr:hover {
+  background: var(--g-color-base-generic-hover);
+}
+
+.dataTable tbody tr:focus-within {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.dataTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.colNumeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.colName {
+  width: 34%;
+  min-width: 220px;
+}
+
+.colActions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.amountCell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.amountValue {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Мобильные карточки ---------- */
+
+.mobileCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobileCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding: var(--g-spacing-3);
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.mobileCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.mobileCardTitle {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.mobileCardRows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-2) var(--g-spacing-3);
+}
+
+.mobileCardRows > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Правая колонка ---------- */
+
+.sidebar {
+  padding: var(--g-spacing-4);
+}
+
+.sidebarSections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
 }
 
 .sidebarSection {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding-top: var(--g-spacing-4);
   border-top: 1px solid var(--g-color-line-generic);
+}
+
+.sidebarSection:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
 .sidebarSectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--g-spacing-2);
 }
 
-.sidebarMeta {
+.sidebarSectionTitle {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.financeAmountRow {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--g-color-line-generic);
+  gap: 2px;
+}
+
+.financeAmount {
+  color: var(--g-color-text-primary);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sidebarFields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  margin: 0;
 }
 
 .sidebarField {
@@ -340,9 +692,10 @@
 
 .sidebarLabel {
   color: var(--g-color-text-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  line-height: 16px;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
@@ -350,138 +703,497 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 4px 8px;
+  margin: 0;
   color: var(--g-color-text-primary);
-  font-size: var(--g-text-body-2-font-size);
-  line-height: var(--g-text-body-2-line-height);
+  font-size: 14px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
 .sidebarValueCaption {
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-2-font-size);
-  line-height: var(--g-text-caption-2-line-height);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.captionValue {
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
 }
 
 .contactStack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--g-spacing-1);
-  min-width: 0;
-}
-
-.fieldIcon {
-  display: inline-flex;
-  color: var(--g-color-text-secondary);
-}
-
-.muted {
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-body-2-font-size);
-}
-
-.tagsRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.customFieldsBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--g-color-line-generic);
-}
-
-.customFieldsTitle {
-  margin: 0;
-  color: var(--g-color-text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.sidebarFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--g-color-line-generic);
-}
-
-.sidebarHint {
-  margin-top: 2px;
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-  line-height: var(--g-text-caption-1-line-height);
-}
-
-/* ---------- Пустые состояния ---------- */
-
-.emptyState {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 20px 4px;
-}
-
-.emptyIcon {
-  display: inline-flex;
-  flex: none;
-  color: var(--g-color-text-secondary);
-}
-
-.emptyText {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
-.emptyTitle {
-  color: var(--g-color-text-primary);
-  font-size: var(--g-text-body-1-font-size);
-  font-weight: 600;
-  line-height: var(--g-text-body-1-line-height);
-}
-
-.emptyDescription {
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-2-font-size);
-  line-height: var(--g-text-caption-2-line-height);
-}
-
-/* ---------- Задачи и комментарии ---------- */
-
-.quickRow {
+.contactSummaryRow {
   display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  min-height: 32px;
 }
 
-.taskComposer {
+.tagsRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.responsiblePicker {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 12px;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+}
+
+.sidebarAccordion {
+  width: 100%;
+}
+
+.accordionSummary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--g-spacing-2);
+  width: 100%;
+  padding: 0;
+  color: var(--g-color-text-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.accordionSummary:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.accordionChevron {
+  flex: none;
+  color: var(--g-color-text-secondary);
+}
+
+.accordionCount {
+  margin-left: auto;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+
+.additionalBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.automationRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+}
+
+.automationText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.automationLabel {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.sidebarHint {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.switchWrap {
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--g-border-radius-s);
+}
+
+/* ---------- Мобильная финансовая строка и offcanvas ---------- */
+
+.mobileFinanceBar {
+  display: none;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: var(--g-spacing-3);
   background: var(--g-color-base-generic-ultralight);
   border: 1px solid var(--g-color-line-generic);
-  border-radius: 8px;
+  border-radius: var(--g-border-radius-m);
+}
+
+.mobileFinanceMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2) var(--g-spacing-5);
+  min-width: 0;
+}
+
+.mobileFinanceMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mobileFinanceValue {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.mobileFinanceActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.drawerContent {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  padding: var(--g-spacing-5);
+  min-width: 0;
+}
+
+.drawerTitle {
+  margin: 0;
+}
+
+/* ---------- Товары ---------- */
+
+.itemsToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.itemsToolbarMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.itemsToolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  margin-left: auto;
+}
+
+.dirtyIndicator {
+  color: var(--g-color-text-warning);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+.readOnlyHint {
+  padding: var(--g-spacing-2) var(--g-spacing-3);
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  background: var(--g-color-base-generic-ultralight);
+  border-radius: var(--g-border-radius-s);
+}
+
+.itemsLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--g-spacing-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.itemsEditor {
+  min-width: 0;
+}
+
+.itemsTotals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-xl);
+  box-sizing: border-box;
+}
+
+.totalsTitle {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.totalsList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  margin: 0;
+}
+
+.totalsRow,
+.totalsRowTotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.totalsRow dt {
+  color: var(--g-color-text-secondary);
+}
+
+.totalsRow dd {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.totalsRowTotal {
+  padding-top: var(--g-spacing-2);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.totalsRowTotal dt {
+  color: var(--g-color-text-primary);
+}
+
+.totalsRowTotal dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.controlWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.fieldError {
+  color: var(--g-color-text-danger);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.nameCell {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.itemIndex {
+  flex: none;
+  min-width: 20px;
+  padding-top: 6px;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantityCell {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.qtyInput {
+  width: 92px;
+}
+
+.unitInput {
+  width: 64px;
+}
+
+.priceInput {
+  width: 128px;
+  margin-inline-start: auto;
+}
+
+.discountInput {
+  width: 86px;
+  margin-inline-start: auto;
+}
+
+.readValue {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.itemCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itemCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding: var(--g-spacing-3);
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.itemCardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+}
+
+.itemCardHead .itemIndex {
+  padding-top: 0;
+}
+
+.cardField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cardFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.cardFieldLabel {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.itemCardTotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  padding-top: var(--g-spacing-2);
+  border-top: 1px solid var(--g-color-line-generic);
+  font-weight: 600;
+}
+
+/* ---------- Активности ---------- */
+
+.activityToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.activityFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.activitySearch {
+  width: 240px;
+  max-width: 100%;
+}
+
+.activityQuickAdd {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.activityQuickAdd > :only-child {
+  grid-column: 1 / -1;
+}
+
+.composerCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+  padding: var(--g-spacing-3);
+  background: var(--g-color-base-generic-ultralight);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.composerTitle {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
 }
 
 .taskComposerRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--g-spacing-2);
 }
 
 .taskComposerField {
-  flex: 0 1 180px;
+  flex: 1 1 160px;
   min-width: 140px;
 }
 
@@ -493,18 +1205,20 @@
 .taskComposerActions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
+  gap: var(--g-spacing-2);
+}
+
+.taskCheck,
+.taskCheckDone {
+  flex: none;
+  margin-top: 2px;
 }
 
 .taskCheck {
-  flex: none;
-  margin: 1px 0 0;
   color: var(--g-color-text-secondary);
 }
 
 .taskCheckDone {
-  flex: none;
-  margin: 1px 0 0;
   color: var(--g-color-text-positive-heavy);
 }
 
@@ -513,50 +1227,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.taskDescription {
-  display: block;
-  margin-top: 2px;
-  color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-1-font-size);
-  line-height: var(--g-text-caption-1-line-height);
-  overflow-wrap: anywhere;
-}
-
-.quickInput {
-  flex: 1 1 auto;
   min-width: 0;
-}
-
-.taskList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.taskRow {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: 6px;
-}
-
-.taskRowDone {
-  opacity: 0.7;
-}
-
-.taskTitle {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--g-color-text-primary);
-  font-size: var(--g-text-body-2-font-size);
-  overflow-wrap: anywhere;
 }
 
 .taskTitleDone {
@@ -564,91 +1235,319 @@
   text-decoration: line-through;
 }
 
-.taskMeta {
+.taskDescription {
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.activityTimeline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.activityGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.dateSeparator {
+  margin: 0;
+  padding: 4px 0;
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.activityList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activityListItem {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--g-color-base-background);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+}
+
+.activityBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.activityIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--g-color-text-secondary);
+  background: var(--g-color-base-generic-ultralight);
+  border-radius: 50%;
+}
+
+.activityEventHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+}
+
+.activityTitle {
+  color: var(--g-color-text-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.activityKindTag {
+  color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.activityMeta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-2-font-size);
+  font-size: 12px;
+  line-height: 16px;
 }
 
-.commentList {
+.activityRelative {
+  margin-left: auto;
+}
+
+.activityDetails {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--g-color-line-generic);
 }
 
-.comment {
-  padding: 10px;
-  background: var(--g-color-base-generic-ultralight);
-  border: 1px solid var(--g-color-line-generic);
-  border-radius: 6px;
+.activityDetailRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
-.commentMeta {
-  margin-bottom: 4px;
+.activityDetailRow dt {
   color: var(--g-color-text-secondary);
-  font-size: var(--g-text-caption-2-font-size);
+}
+
+.activityDetailRow dd {
+  margin: 0;
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .commentText {
   color: var(--g-color-text-primary);
-  font-size: var(--g-text-body-2-font-size);
+  font-size: 14px;
+  line-height: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.inlineActions {
+.activitySkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.activitySkeletonRow,
+.skeletonRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--g-spacing-3);
+}
+
+.activitySkeletonBody {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+/* ---------- Платежи ---------- */
+
+.paymentsSummaryStrip {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-start;
+  gap: var(--g-spacing-3) var(--g-spacing-5);
+  min-width: 0;
 }
 
-.documentActions {
+.paymentMetric {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.linkButton {
-  padding: 0;
-  color: var(--g-color-base-brand);
-  font: inherit;
-  text-align: left;
-  background: none;
-  border: 0;
-  cursor: pointer;
+.paymentMetricValue {
+  color: var(--g-color-text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.linkButton:hover {
-  text-decoration: underline;
+.positiveText {
+  color: var(--g-color-text-positive);
+}
+
+/* ---------- Скелетон страницы ---------- */
+
+.skeletonHeader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
 }
 
 /* ---------- Адаптив ---------- */
 
-@media (max-width: 1024px) {
+@media (max-width: 1399px) {
+  .itemsLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .itemsTotals {
+    max-width: 420px;
+  }
+}
+
+@media (max-width: 1199px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .actions {
-    margin-left: 0;
+  .sideDesktop {
+    display: none;
+  }
+
+  .mobileFinanceBar {
+    display: flex;
   }
 }
 
-@media (max-width: 640px) {
-  .quickRow {
+@media (max-width: 1023px) {
+  .header {
     flex-direction: column;
+    align-items: stretch;
   }
 
-  .header {
-    gap: 12px;
+  .actions {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .tabBody {
+    padding: var(--g-spacing-3);
+  }
+}
+
+@media (max-width: 767px) {
+  .title {
+    font-size: 22px;
+    line-height: 28px;
+  }
+
+  .actions {
+    gap: var(--g-spacing-2);
+  }
+
+  .activityQuickAdd {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .activitySearch {
+    width: 100%;
+  }
+
+  .activityFilters {
+    width: 100%;
+  }
+
+  .activityFilters > * {
+    flex: 0 1 auto;
+  }
+
+  .activityListItem {
+    gap: var(--g-spacing-2);
+    padding: var(--g-spacing-2);
+  }
+
+  .mobileCardRows,
+  .cardFieldGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .itemsTotals {
+    max-width: none;
+  }
+
+  .itemsToolbarActions {
+    margin-left: 0;
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .drawerContent {
+    padding: var(--g-spacing-4);
+  }
+
+  .sidebar {
+    padding: var(--g-spacing-3);
+  }
+
+  .quantityCell {
+    justify-content: flex-start;
+  }
+
+  .priceInput,
+  .discountInput {
+    margin-inline-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab,
+  .stageButton,
+  .crumbLink,
+  .link,
+  .titleTrigger {
+    transition: none;
   }
 }

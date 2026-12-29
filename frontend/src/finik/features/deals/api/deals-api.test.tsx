@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { makeQueryClient } from '../../../../test/render';
+import { asKopecks } from '../../../shared/lib/money';
 import type { DealStage } from '../../../entities/deal';
 
 vi.mock('../../../shared/api/http-client', () => ({
@@ -18,7 +19,7 @@ vi.mock('../../../shared/api/http-client', () => ({
 }));
 
 import { apiRequest } from '../../../shared/api/http-client';
-import { useKanbanStagePages } from './deals-api';
+import { useKanbanStagePages, useReplaceDealItemsMutation } from './deals-api';
 
 const mockedApiRequest = vi.mocked(apiRequest);
 
@@ -134,5 +135,58 @@ describe('useKanbanStagePages', () => {
         params: expect.objectContaining({ fresh: '1', mine: '1', stageId: 1 }),
       }),
     );
+  });
+});
+
+describe('useReplaceDealItemsMutation', () => {
+  it('sends PUT with discountPercent and maps computed totals from response', async () => {
+    const client = makeQueryClient();
+    mockedApiRequest.mockReset();
+    mockedApiRequest.mockResolvedValue([
+      {
+        id: 10,
+        dealId: 5,
+        name: 'Товар',
+        unit: 'шт',
+        quantity: '2',
+        price: 100000,
+        subtotal: 200000,
+        discountPercent: 10,
+        discountAmount: 20000,
+        amount: 180000,
+        vatRate: 20,
+        vatAmount: 30000,
+      },
+    ]);
+
+    const { result } = renderHook(() => useReplaceDealItemsMutation(5), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+
+    const payload = [
+      {
+        name: 'Товар',
+        quantity: '2',
+        price: asKopecks(100000),
+        unit: 'шт',
+        productId: null,
+        vatRate: 20,
+        sortOrder: 0,
+        discountPercent: 10,
+      },
+    ];
+    const saved = await result.current.mutateAsync({ items: payload });
+
+    expect(mockedApiRequest).toHaveBeenCalledWith(
+      '/deals/5/items',
+      { method: 'PUT', body: { items: payload } },
+    );
+    expect(saved?.[0]).toMatchObject({
+      discountPercent: 10,
+      discountAmount: 20000,
+      amount: 180000,
+    });
   });
 });
