@@ -49,20 +49,25 @@ final class InventoryValuationCalculator
     /**
      * @param list<StockMovement> $movements хронологически отсортированные движения
      * @param array<int, Warehouse> $warehousesById справочник складов для плеча-получателя MOVE
+     * @param list<array{product: Product, warehouse: Warehouse, quantity: int}> $stockItems
+     *        остатки на складах без движений: оцениваются по учётной себестоимости товара
      */
     public function calculate(
         array $movements,
         ?Warehouse $warehouseFilter = null,
         ?string $asOf = null,
         array $warehousesById = [],
+        array $stockItems = [],
     ): InventoryValuation {
-        /** @var array<int, array{product: Product, warehouse: Warehouse, qty: int, value: int, count: int}> $state */
+        /** @var array<string, array{product: Product, warehouse: Warehouse, qty: int, value: int, count: int, missingCost: bool, method: string}> $state */
         $state = [];
 
         foreach ($movements as $movement) {
             $product = $movement->getProduct();
             $type = $movement->getTypeEnum();
-            $unitCost = $movement->getUnitCost() ?? $product->getCostPrice();
+            $explicitUnitCost = $movement->getUnitCost();
+            $productCost = $product->getCostPriceOrNull();
+            $unitCost = $explicitUnitCost ?? $productCost ?? 0;
 
             /**
              * Плечи движения: обычное движение затрагивает один склад,
@@ -113,16 +118,25 @@ final class InventoryValuationCalculator
                         'qty' => 0,
                         'value' => 0,
                         'count' => 0,
+                        'missingCost' => false,
+                        'method' => 'moving_average',
                     ];
                 }
 
                 $entry = $state[$key];
                 $qtyBefore = $entry['qty'];
+                // Расход без собственной цены не требует себестоимости карточки:
+                // он списывает пропорционально текущей средней. Недостача важна
+                // только при поступлении или появлении остатка из нуля.
+                $costMissing = false;
 
                 if ($leg['incoming']) {
                     // Приход: стоимость пополняется по входной цене, средняя пересчитывается.
                     $entry['qty'] = $qtyBefore + $leg['quantity'];
                     $entry['value'] = $entry['value'] + $leg['quantity'] * $unitCost;
+                    $costMissing = $type !== StockMovementType::MOVE
+                        && $explicitUnitCost === null
+                        && $productCost === null;
                 } else {
                     $qtyAfter = $qtyBefore + $leg['signed'];
                     $entry['qty'] = $qtyAfter;
@@ -138,22 +152,57 @@ final class InventoryValuationCalculator
                     } else {
                         // Остаток появился из отрицательного — оцениваем по себестоимости товара.
                         $entry['value'] = $qtyAfter * $unitCost;
+                        $costMissing = $explicitUnitCost === null && $productCost === null;
                     }
                 }
 
+                if ($costMissing) {
+                    $entry['missingCost'] = true;
+                }
                 $entry['count']++;
                 $state[$key] = $entry;
             }
         }
 
+        // Остатки без движений: стоимость = количество × учётная себестоимость товара.
+        foreach ($stockItems as $stockItem) {
+            $product = $stockItem['product'];
+            $warehouse = $stockItem['warehouse'];
+            if ($warehouseFilter !== null && !self::isSameWarehouse($warehouse, $warehouseFilter)) {
+                continue;
+            }
+            $key = self::entityKey($product) . ':' . self::entityKey($warehouse);
+            if (array_key_exists($key, $state)) {
+                continue;
+            }
+            $qty = $stockItem['quantity'];
+            $cost = $product->getCostPriceOrNull();
+            $missing = $cost === null;
+            $value = $missing || $qty <= 0 ? 0 : $qty * $cost;
+            $state[$key] = [
+                'product' => $product,
+                'warehouse' => $warehouse,
+                'qty' => $qty,
+                'value' => $value,
+                'count' => 0,
+                'missingCost' => $missing,
+                'method' => 'product_cost',
+            ];
+        }
+
         $items = [];
         $totalValue = 0;
         $totalQuantity = 0;
+        $missingCostCount = 0;
 
         foreach ($state as $entry) {
             $qty = $entry['qty'];
-            $value = $entry['value'];
-            $average = $qty > 0 ? Rounding::halfUp($value, $qty) : 0;
+            $available = !$entry['missingCost'];
+            $value = $available ? $entry['value'] : 0;
+            $average = $qty > 0 && $available ? Rounding::halfUp($value, $qty) : 0;
+            if (!$available) {
+                $missingCostCount++;
+            }
 
             $items[] = new InventoryValuationItem(
                 product: $entry['product'],
@@ -162,6 +211,9 @@ final class InventoryValuationCalculator
                 averageUnitCost: $average,
                 totalValue: $value,
                 movementCount: $entry['count'],
+                costPriceSet: $entry['product']->hasCostPrice(),
+                valuationAvailable: $available,
+                valuationMethod: $entry['method'],
             );
 
             $totalValue += $value;
@@ -174,6 +226,7 @@ final class InventoryValuationCalculator
             totalQuantity: $totalQuantity,
             productCount: count($items),
             items: $items,
+            missingCostCount: $missingCostCount,
         );
     }
 

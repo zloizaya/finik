@@ -7,7 +7,7 @@
  */
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { Button, DropdownMenu, Select, Table } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Select, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
 import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
 import type { AppTabItem as TabsItemProps } from '@/finik/shared/ui/app-tabs';
@@ -24,6 +24,7 @@ import {
   useDeleteStockMovementMutation,
   useInventoryTurnoverQuery,
   useInventoryValuationQuery,
+  useRecalculateValuationMutation,
   useStockBalancesQuery,
   useStockMovementsQuery,
 } from '../../features/inventory/api/inventory-api';
@@ -31,6 +32,7 @@ import { StockMovementFormModal } from '../../features/inventory/ui/stock-moveme
 import { formatDateRu, fromApiDate, toApiDate, today, UI_DATE_FORMAT } from '../../shared/lib/date';
 import { isInteractiveRowClick } from '../../shared/lib/table';
 import { formatKopecks } from '../../shared/lib/money';
+import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
 import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
@@ -86,7 +88,7 @@ const DEFAULT_ORDER: Record<StockTab, SortOrder> = {
 };
 const SORT_FIELDS: Record<StockTab, string[]> = {
   movements: ['date', 'type', 'name', 'quantity', 'totalCost'],
-  balances: ['name', 'warehouse', 'quantity'],
+  balances: ['name', 'warehouse', 'quantity', 'averageUnitCost', 'totalValue'],
   valuation: ['name', 'warehouse', 'quantity', 'averageUnitCost', 'totalValue'],
   turnover: ['name', 'warehouse', 'incomingQuantity', 'outgoingQuantity', 'closingQuantity'],
 };
@@ -214,6 +216,12 @@ function sortBalances(items: StockBalance[], sort: string, order: SortOrder): St
       case 'quantity':
         result = a.quantity - b.quantity;
         break;
+      case 'averageUnitCost':
+        result = a.averageUnitCost - b.averageUnitCost;
+        break;
+      case 'totalValue':
+        result = a.totalValue - b.totalValue;
+        break;
       default:
         result = compareText(a.productName, b.productName);
     }
@@ -296,6 +304,11 @@ export function StockPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<StockMovement | null>(null);
   const [deleting, setDeleting] = useState<StockMovement | null>(null);
+  const [recalcPlan, setRecalcPlan] = useState<{
+    affectedPositions: number;
+    affectedMovements: number;
+  } | null>(null);
+  const canRecalc = usePermission(PERMISSIONS.inventoryMovementCreate);
 
   const warehousesQuery = useAllWarehousesQuery(true);
   const warehouseId = filters.warehouse === 'all' ? null : Number(filters.warehouse);
@@ -326,6 +339,7 @@ export function StockPage() {
     filters.tab === 'turnover',
   );
   const deleteMutation = useDeleteStockMovementMutation();
+  const recalcMutation = useRecalculateValuationMutation();
 
   const warehouseOptions = [
     { value: 'all', content: 'Все склады' },
@@ -399,6 +413,38 @@ export function StockPage() {
     () => clientPage(sortedValuation, filters.page, filters.perPage),
     [sortedValuation, filters.page, filters.perPage],
   );
+
+  const startRecalc = async () => {
+    try {
+      const plan = await recalcMutation.mutateAsync({ warehouseId: warehouseId ?? null, dryRun: true });
+      if (plan.affectedPositions === 0) {
+        notifySuccess('Пересчёт не требуется', 'Стоимость остатков уже соответствует себестоимости товаров.');
+        return;
+      }
+      setRecalcPlan({
+        affectedPositions: plan.affectedPositions,
+        affectedMovements: plan.affectedMovements,
+      });
+    } catch (error) {
+      notifyError(
+        'Не удалось рассчитать пересчёт',
+        error instanceof Error ? error.message : undefined,
+      );
+    }
+  };
+
+  const applyRecalc = async () => {
+    try {
+      const result = await recalcMutation.mutateAsync({ warehouseId: warehouseId ?? null, dryRun: false });
+      notifySuccess(
+        'Стоимость остатков пересчитана',
+        `Обновлено позиций: ${result.updatedPositions}, движений: ${result.updatedMovements}`,
+      );
+      setRecalcPlan(null);
+    } catch (error) {
+      notifyError('Не удалось пересчитать стоимость', error instanceof Error ? error.message : undefined);
+    }
+  };
 
   const deleteMovement = async () => {
     if (!deleting) return;
@@ -515,13 +561,44 @@ export function StockPage() {
     },
   ];
 
+  const methodologyHint = (method: string): string =>
+    method === 'product_cost'
+      ? 'Учётная себестоимость товара: остаток без приходов оценён как количество × себестоимость из карточки товара.'
+      : 'Средневзвешенная по приходам: явная цена прихода сохраняется исторически, приходы без цены используют учётную себестоимость товара.';
+
+  const missingCost = (productId: number, qaPrefix: string) => (
+    <span className={styles.missingCost} data-qa={`${qaPrefix}-missing-cost-${productId}`}>
+      <Text color="secondary" variant="body-2">
+        Себестоимость не задана
+      </Text>{' '}
+      <a
+        className={styles.fillLink}
+        href={`#/products/${productId}`}
+        data-qa={`${qaPrefix}-fill-cost-${productId}`}
+      >
+        Заполнить
+      </a>
+    </span>
+  );
+
+  const costCell = (value: Parameters<typeof formatKopecks>[0], method: string, available: boolean, productId: number, qaPrefix: string) =>
+    available ? (
+      <Tooltip content={methodologyHint(method)}>
+        <span tabIndex={0} className={styles.costTooltip}>
+          <NumberCell value={formatKopecks(value)} />
+        </span>
+      </Tooltip>
+    ) : (
+      missingCost(productId, qaPrefix)
+    );
+
   const balanceColumns: TableColumnConfig<StockBalance>[] = [
     {
       id: 'name',
       name: () => (
         <SortableHeader label="Товар" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
       ),
-      width: '52%',
+      width: '32%',
       template: (balance) => (
         <TwoLineCell
           primary={balance.productName}
@@ -534,7 +611,7 @@ export function StockPage() {
       name: () => (
         <SortableHeader label="Склад" field="warehouse" sort={filters.sort} order={filters.order} onSort={changeSort} />
       ),
-      width: '30%',
+      width: '18%',
       template: (balance) => balance.warehouseName,
     },
     {
@@ -543,7 +620,7 @@ export function StockPage() {
         <SortableHeader label="Остаток" field="quantity" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
       ),
       align: 'end',
-      width: '18%',
+      width: '12%',
       template: (balance) => (
         <NumberCell
           value={formatQuantity(balance.quantity)}
@@ -551,6 +628,36 @@ export function StockPage() {
           tone={balance.quantity < 0 ? 'danger' : 'default'}
         />
       ),
+    },
+    {
+      id: 'averageUnitCost',
+      name: () => (
+        <SortableHeader label="Себестоимость" field="averageUnitCost" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
+      align: 'end',
+      width: '20%',
+      template: (balance) =>
+        costCell(
+          balance.averageUnitCost,
+          balance.valuationMethod,
+          balance.valuationAvailable,
+          balance.productId,
+          'stock-balance',
+        ),
+    },
+    {
+      id: 'totalValue',
+      name: () => (
+        <SortableHeader label="Стоимость остатка" field="totalValue" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+      ),
+      align: 'end',
+      width: '18%',
+      template: (balance) =>
+        balance.valuationAvailable ? (
+          <NumberCell value={formatKopecks(balance.totalValue)} />
+        ) : (
+          <Text color="secondary">—</Text>
+        ),
     },
   ];
 
@@ -560,7 +667,7 @@ export function StockPage() {
       name: () => (
         <SortableHeader label="Товар" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
       ),
-      width: '40%',
+      width: '36%',
       template: (item) => (
         <TwoLineCell
           primary={item.name}
@@ -574,26 +681,38 @@ export function StockPage() {
         <SortableHeader label="Количество" field="quantity" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
       ),
       align: 'end',
-      width: '16%',
+      width: '14%',
       template: (item) => <NumberCell value={formatQuantity(item.quantity)} unit={item.unit} />,
     },
     {
       id: 'averageUnitCost',
       name: () => (
-        <SortableHeader label="Средняя себестоимость" field="averageUnitCost" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+        <SortableHeader label="Себестоимость" field="averageUnitCost" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
       ),
       align: 'end',
-      width: '22%',
-      template: (item) => <NumberCell value={formatKopecks(item.averageUnitCost)} />,
+      width: '25%',
+      template: (item) =>
+        costCell(
+          item.averageUnitCost,
+          item.valuationMethod,
+          item.valuationAvailable,
+          item.productId,
+          'stock-valuation',
+        ),
     },
     {
       id: 'totalValue',
       name: () => (
-        <SortableHeader label="Стоимость" field="totalValue" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+        <SortableHeader label="Стоимость остатка" field="totalValue" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
       ),
       align: 'end',
-      width: '22%',
-      template: (item) => <NumberCell value={formatKopecks(item.totalValue)} />,
+      width: '25%',
+      template: (item) =>
+        item.valuationAvailable ? (
+          <NumberCell value={formatKopecks(item.totalValue)} />
+        ) : (
+          <Text color="secondary">—</Text>
+        ),
     },
   ];
 
@@ -719,7 +838,7 @@ export function StockPage() {
     if (balancesQuery.isLoading) {
       content = (
         <ContentCard className={styles.tableCard} ariaLabel="Складские остатки">
-          <TableSkeleton rows={8} columns={3} label="Загрузка остатков" />
+          <TableSkeleton rows={8} columns={5} label="Загрузка остатков" />
         </ContentCard>
       );
     } else if (balancesQuery.isError) {
@@ -777,6 +896,18 @@ export function StockPage() {
                     unit={balance.unit}
                     tone={balance.quantity < 0 ? 'danger' : 'default'}
                   />
+                </DataCardRow>
+                <DataCardRow label="Себестоимость">
+                  {balance.valuationAvailable ? (
+                    <span title={methodologyHint(balance.valuationMethod)}>
+                      {formatKopecks(balance.averageUnitCost)}
+                    </span>
+                  ) : (
+                    missingCost(balance.productId, 'stock-balance')
+                  )}
+                </DataCardRow>
+                <DataCardRow label="Стоимость остатка">
+                  {balance.valuationAvailable ? formatKopecks(balance.totalValue) : '—'}
                 </DataCardRow>
               </DataCard>
             ))}
@@ -873,7 +1004,7 @@ export function StockPage() {
       <ContentCard className={styles.tableCard} ariaLabel="Оценка запасов">
         <EmptyState
           title="Нет данных для оценки"
-          description="Нет приходов на выбранную дату. Измените дату или добавьте движение."
+          description="Нет остатков на выбранную дату. Укажите себестоимость в карточке товара или добавьте приход."
           action={
             <Button view="action" onClick={() => setCreateOpen(true)}>
               Новое движение
@@ -905,10 +1036,18 @@ export function StockPage() {
               <DataCardRow label="Количество">
                 <NumberCell value={formatQuantity(item.quantity)} unit={item.unit} />
               </DataCardRow>
-              <DataCardRow label="Средняя себестоимость">
-                {formatKopecks(item.averageUnitCost)}
+              <DataCardRow label="Себестоимость">
+                {item.valuationAvailable ? (
+                  <span title={methodologyHint(item.valuationMethod)}>
+                    {formatKopecks(item.averageUnitCost)}
+                  </span>
+                ) : (
+                  missingCost(item.productId, 'stock-valuation')
+                )}
               </DataCardRow>
-              <DataCardRow label="Стоимость">{formatKopecks(item.totalValue)}</DataCardRow>
+              <DataCardRow label="Стоимость остатка">
+                {item.valuationAvailable ? formatKopecks(item.totalValue) : '—'}
+              </DataCardRow>
             </DataCard>
           ))}
         </DataCardList>
@@ -924,7 +1063,7 @@ export function StockPage() {
     <div className={styles.page}>
       <PageHeader
         title="Складские остатки"
-        subtitle="Движения, остатки и оценка запасов по средней себестоимости"
+        subtitle="Движения, остатки и оценка запасов: учётная себестоимость товара и средневзвешенная по приходам"
         actions={
           filters.tab === 'movements' ? (
             <Button view="action" onClick={() => setCreateOpen(true)} qa="movement-create-button">
@@ -932,6 +1071,15 @@ export function StockPage() {
                 <Plus />
               </Button.Icon>
               Новое движение
+            </Button>
+          ) : (filters.tab === 'balances' || filters.tab === 'valuation') && canRecalc ? (
+            <Button
+              view="outlined"
+              onClick={() => void startRecalc()}
+              loading={recalcMutation.isPending && recalcPlan === null}
+              qa="stock-recalculate-button"
+            >
+              Пересчитать стоимость остатков
             </Button>
           ) : undefined
         }
@@ -994,6 +1142,14 @@ export function StockPage() {
           <div className={styles.summaryCard}>
             <StatRow label="Всего единиц" value={formatQuantity(valuationQuery.data.totalQuantity)} />
           </div>
+          {valuationQuery.data.missingCostCount > 0 ? (
+            <div className={styles.missingWarning} data-qa="stock-valuation-missing-warning">
+              <Text color="warning" variant="body-2">
+                Позиций без себестоимости: {valuationQuery.data.missingCostCount}. Заполните себестоимость
+                в карточках товаров, чтобы оценить остатки.
+              </Text>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -1023,6 +1179,28 @@ export function StockPage() {
         loading={deleteMutation.isPending}
         onConfirm={() => void deleteMovement()}
         onClose={() => setDeleting(null)}
+      />
+      <ConfirmDialog
+        open={recalcPlan !== null}
+        title="Пересчитать стоимость остатков?"
+        message={
+          recalcPlan ? (
+            <>
+              Будет обновлена стоимость приходов у <b>{recalcPlan.affectedPositions}</b> позиций
+              (движений: <b>{recalcPlan.affectedMovements}</b>). Количество, даты, типы и состав движений
+              не изменятся; исторические документы сохранятся. Повторный пересчёт не создаёт дублей.
+            </>
+          ) : (
+            ''
+          )
+        }
+        confirmLabel="Пересчитать"
+        loading={recalcMutation.isPending}
+        onConfirm={() => void applyRecalc()}
+        onClose={() => {
+          if (!recalcMutation.isPending) setRecalcPlan(null);
+        }}
+        qa="stock-recalculate-dialog"
       />
     </div>
   );

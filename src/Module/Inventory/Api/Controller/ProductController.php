@@ -94,7 +94,7 @@ final readonly class ProductController
             self::stringOrNull($query, 'search'),
         );
 
-        return $this->responseFactory->paginated($page, new ProductPresenter($this->stockMap()));
+        return $this->responseFactory->paginated($page, new ProductPresenter($this->stockMap(), $this->service));
     }
 
     #[OA\Post(
@@ -107,7 +107,7 @@ final readonly class ProductController
                 new OA\Property(property: 'sku', type: 'string', example: 'TV-001'),
                 new OA\Property(property: 'name', type: 'string', example: 'Телевизор 55"'),
                 new OA\Property(property: 'unit', type: 'string', example: 'шт', description: 'Единица измерения (по умолчанию шт)'),
-                new OA\Property(property: 'costPrice', type: 'integer', description: 'Себестоимость в копейках', example: 4500000),
+                new OA\Property(property: 'costPrice', type: 'integer', nullable: true, description: 'Учётная себестоимость в копейках; null — не задана, 0 — явный ноль', example: 4500000),
                 new OA\Property(property: 'salePrice', type: 'integer', description: 'Цена продажи в копейках', example: 6990000),
                 new OA\Property(property: 'vatRate', type: 'integer', description: 'Ставка НДС, % (null — без НДС)', example: 20),
                 new OA\Property(property: 'isActive', type: 'boolean', example: true),
@@ -141,7 +141,7 @@ final readonly class ProductController
             'sku' => [new Required(), new StringValue(), new Length(min: 1, max: 64)],
             'name' => [new Required(), new StringValue(), new Length(min: 1, max: 255)],
             'unit' => [new StringValue(skipOnEmpty: true), new Length(min: 1, max: 16, skipOnEmpty: true)],
-            'costPrice' => [new Integer(min: 0, skipOnEmpty: true)],
+            'costPrice' => [new Integer(min: 0, skipOnEmpty: true, lessThanMinMessage: 'Себестоимость не может быть отрицательной.')],
             'salePrice' => [new Integer(min: 0, skipOnEmpty: true)],
             'vatRate' => [new Integer(min: 0, max: 100, skipOnEmpty: true)],
             'isActive' => [new BooleanValue(skipOnEmpty: true)],
@@ -180,7 +180,7 @@ final readonly class ProductController
                 (string) $data['sku'],
                 (string) $data['name'],
                 (string) ($data['unit'] ?? $data['uom'] ?? 'шт'),
-                isset($data['costPrice']) ? (int) $data['costPrice'] : 0,
+                !array_key_exists('costPrice', $data) || $data['costPrice'] === null || $data['costPrice'] === '' ? null : (int) $data['costPrice'],
                 isset($data['salePrice']) ? (int) $data['salePrice'] : 0,
                 isset($data['vatRate']) ? (int) $data['vatRate'] : null,
                 article: isset($data['article']) && $data['article'] !== '' ? (string) $data['article'] : null,
@@ -212,7 +212,7 @@ final readonly class ProductController
         }
 
         return $this->responseFactory
-            ->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0)))
+            ->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0), $this->service))
             ->withStatus(Status::CREATED);
     }
 
@@ -234,7 +234,7 @@ final readonly class ProductController
             return $this->responseFactory->notFound(ProductNotFoundException::forId($id)->getMessage());
         }
 
-        return $this->responseFactory->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0)));
+        return $this->responseFactory->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0), $this->service));
     }
 
     #[OA\Patch(
@@ -249,7 +249,7 @@ final readonly class ProductController
                 new OA\Property(property: 'sku', type: 'string'),
                 new OA\Property(property: 'name', type: 'string'),
                 new OA\Property(property: 'unit', type: 'string'),
-                new OA\Property(property: 'costPrice', type: 'integer'),
+                new OA\Property(property: 'costPrice', type: 'integer', nullable: true, description: 'Учётная себестоимость в копейках; null — не задана, 0 — явный ноль'),
                 new OA\Property(property: 'salePrice', type: 'integer'),
                 new OA\Property(property: 'vatRate', type: 'integer', description: 'null — без НДС'),
                 new OA\Property(property: 'isActive', type: 'boolean'),
@@ -294,7 +294,7 @@ final readonly class ProductController
         }
 
         if (array_key_exists('costPrice', $data)) {
-            $rules['costPrice'] = [new Integer(min: 0)];
+            $rules['costPrice'] = [new Integer(min: 0, skipOnEmpty: true, lessThanMinMessage: 'Себестоимость не может быть отрицательной.')];
         }
 
         if (array_key_exists('salePrice', $data)) {
@@ -393,7 +393,7 @@ final readonly class ProductController
             return $this->responseFactory->fail($e->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         }
 
-        return $this->responseFactory->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0)));
+        return $this->responseFactory->success($product, new ProductPresenter($this->stockMap($product->getId() ?? 0), $this->service));
     }
 
     #[OA\Delete(

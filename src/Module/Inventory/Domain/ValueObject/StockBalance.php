@@ -40,6 +40,12 @@ final readonly class StockBalance
         public int $quantity,
         public int $reserve = 0,
         public ?int $minStock = null,
+        public int $costPrice = 0,
+        public bool $costPriceSet = false,
+        public int $averageUnitCost = 0,
+        public int $totalValue = 0,
+        public bool $valuationAvailable = false,
+        public string $valuationMethod = 'moving_average',
     ) {
     }
 
@@ -68,6 +74,12 @@ final readonly class StockBalance
             'reserve' => $this->reserve,
             'available' => $this->getAvailable(),
             'minStock' => $this->minStock ?? $this->product->getMinStock(),
+            'costPrice' => $this->costPrice,
+            'costPriceSet' => $this->costPriceSet,
+            'averageUnitCost' => $this->averageUnitCost,
+            'totalValue' => $this->totalValue,
+            'valuationAvailable' => $this->valuationAvailable,
+            'valuationMethod' => $this->valuationMethod,
         ];
     }
 }

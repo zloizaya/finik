@@ -251,7 +251,12 @@ export function ProductsPage() {
       ),
       align: 'end',
       width: '15%',
-      template: (product) => <NumberCell value={formatKopecks(product.costPrice)} />,
+      template: (product) =>
+        product.costPriceSet === false ? (
+          <Text color="secondary">Не задана</Text>
+        ) : (
+          <NumberCell value={formatKopecks(product.costPrice)} />
+        ),
     },
     {
       id: 'salePrice',
@@ -389,7 +394,11 @@ export function ProductsPage() {
             <DataCardRow label="Ед. изм.">{product.unit}</DataCardRow>
             <DataCardRow label="Количество">{product.quantity ?? 0}</DataCardRow>
             <DataCardRow label="Себестоимость">
-              <NumberCell value={formatKopecks(product.costPrice)} />
+              {product.costPriceSet === false ? (
+                <Text color="secondary">Не задана</Text>
+              ) : (
+                <NumberCell value={formatKopecks(product.costPrice)} />
+              )}
             </DataCardRow>
             <DataCardRow label="Цена">
               <NumberCell value={formatKopecks(product.salePrice)} />

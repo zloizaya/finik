@@ -161,9 +161,11 @@ function vatForAmount(
 export function purchaseRequestDraftLinePricing(
   line: PurchaseRequestDraftLine,
 ): PurchaseRequestDraftLinePricing | null {
-  // Нулевая себестоимость в карточке означает, что цена ещё не задана:
-  // такую позицию не рассчитываем и не включаем в итог.
-  if (line.product === null || line.product.costPrice <= 0) return null;
+  // Пустая себестоимость означает, что цена ещё не задана. Явный 0 — валидная
+  // учётная себестоимость (например, бонусный товар), его рассчитываем.
+  if (line.product === null) return null;
+  if (line.product.costPriceSet === false) return null;
+  if (line.product.costPriceSet === undefined && line.product.costPrice <= 0) return null;
 
   const quantity = parseDraftQuantity(line.quantity);
   if (quantity === null) return null;

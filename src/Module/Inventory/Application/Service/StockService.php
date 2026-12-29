@@ -109,12 +109,16 @@ final class StockService implements StockServiceInterface
             throw new InvalidArgumentException('Quantity must be positive.');
         }
 
-        // Приход без входной цены недопустим: остаётся только нулевая стоимость,
-        // и оценка запасов потеряла бы смысл. Фолбэк — себестоимость карточки.
-        $unitCost ??= $product->getCostPrice();
-
-        if ($unitCost <= 0) {
-            throw new InvalidArgumentException('Unit cost must be positive for incoming stock.');
+        // Приход без входной цены использует учётную себестоимость карточки.
+        // Явный 0 допустим (бесплатный приход/подарок), отрицательный — нет.
+        if ($unitCost !== null && $unitCost < 0) {
+            throw new InvalidArgumentException('Unit cost must not be negative.');
+        }
+        $unitCost ??= $product->getCostPriceOrNull();
+        if ($unitCost === null) {
+            throw new InvalidArgumentException(
+                'Себестоимость не задана: укажите её в карточке товара или в движении прихода.',
+            );
         }
 
         return $this->create(
@@ -512,18 +516,30 @@ final class StockService implements StockServiceInterface
     ): StockBalance {
         $product = $this->findProduct($productId);
         $warehouse = $this->findWarehouse($warehouseId);
-        $stock = $this->stockRepository->findByProductWarehouse($productId, $warehouseId);
 
-        $quantity = $asOf === null && $stock !== null
-            ? $stock->getQuantity()
-            : $this->movementRepository->findQuantity($productId, $warehouseId, $asOf);
+        foreach ($this->listBalances($warehouseId, $asOf) as $balance) {
+            if ($balance->product->getId() === $productId) {
+                return $balance;
+            }
+        }
+
+        // Пары ещё нет ни в движениях, ни в stocks — явно отдаём нулевой остаток
+        // с признаком наличия себестоимости, а не молчаливый ноль.
+        $cost = $product->getCostPriceOrNull();
+        $available = $cost !== null;
 
         return new StockBalance(
             product: $product,
             warehouse: $warehouse,
-            quantity: $quantity,
-            reserve: $asOf === null && $stock !== null ? $stock->getReserve() : 0,
-            minStock: $stock?->getMinStock() ?? $product->getMinStock(),
+            quantity: 0,
+            reserve: 0,
+            minStock: $product->getMinStock(),
+            costPrice: $product->getCostPrice(),
+            costPriceSet: $available,
+            averageUnitCost: 0,
+            totalValue: 0,
+            valuationAvailable: $available,
+            valuationMethod: 'product_cost',
         );
     }
 
@@ -533,45 +549,38 @@ final class StockService implements StockServiceInterface
             $this->findWarehouse($warehouseId);
         }
 
-        $pairs = $this->movementRepository->findQuantityPairs($warehouseId, $asOf);
-
-        $products = $this->productRepository->findByIds(
-            array_values(array_unique(array_column($pairs, 'productId'))),
-        );
-        $warehouses = $this->warehouseRepository->findAll();
-
-        $productMap = [];
-        foreach ($products as $product) {
-            $productMap[$product->getId() ?? 0] = $product;
-        }
-
-        $warehouseMap = [];
-        foreach ($warehouses as $warehouse) {
-            $warehouseMap[$warehouse->getId() ?? 0] = $warehouse;
-        }
+        $valuation = $this->getValuation($warehouseId, $asOf);
 
         $balanceStocks = [];
-        foreach ($this->stockRepository->findAll() as $stock) {
-            $balanceStocks[$stock->getProductId() . ':' . $stock->getWarehouseId()] = $stock;
+        if ($asOf === null) {
+            foreach ($this->stockRepository->findAll($warehouseId) as $stock) {
+                $balanceStocks[$stock->getProductId() . ':' . $stock->getWarehouseId()] = $stock;
+            }
         }
 
         $balances = [];
-        foreach ($pairs as $pair) {
-            // Движения ссылаются на товары и склады по FK, так что обе карточки
-            // существуют; проверка защищает от гонки с удалением.
-            if (!isset($productMap[$pair['productId']], $warehouseMap[$pair['warehouseId']])) {
+        foreach ($valuation->items as $item) {
+            $product = $item->product;
+            $warehouse = $item->warehouse;
+            if ($warehouse === null) {
                 continue;
             }
-
-            $stock = $asOf === null ? ($balanceStocks[$pair['productId'] . ':' . $pair['warehouseId']] ?? null) : null;
-            $quantity = $stock !== null ? $stock->getQuantity() : $pair['quantity'];
+            $stock = $asOf === null
+                ? ($balanceStocks[($product->getId() ?? 0) . ':' . ($warehouse->getId() ?? 0)] ?? null)
+                : null;
 
             $balances[] = new StockBalance(
-                product: $productMap[$pair['productId']],
-                warehouse: $warehouseMap[$pair['warehouseId']],
-                quantity: $quantity,
+                product: $product,
+                warehouse: $warehouse,
+                quantity: $item->quantity,
                 reserve: $stock?->getReserve() ?? 0,
-                minStock: $stock?->getMinStock() ?? $productMap[$pair['productId']]->getMinStock(),
+                minStock: $stock?->getMinStock() ?? $product->getMinStock(),
+                costPrice: $product->getCostPrice(),
+                costPriceSet: $product->hasCostPrice(),
+                averageUnitCost: $item->averageUnitCost,
+                totalValue: $item->totalValue,
+                valuationAvailable: $item->valuationAvailable,
+                valuationMethod: $item->valuationMethod,
             );
         }
 
@@ -591,12 +600,119 @@ final class StockService implements StockServiceInterface
             }
         }
 
+        // Остатки без движений участвуют в оценке по учётной себестоимости товара.
+        // На историческую дату берём только движения, чтобы не подмешивать текущий stocks.
+        $stockItems = [];
+        if ($asOf === null) {
+            $productIds = [];
+            $stocks = $this->stockRepository->findAll($warehouseId);
+            foreach ($stocks as $stock) {
+                $productIds[$stock->getProductId()] = true;
+            }
+            $products = [];
+            foreach ($this->productRepository->findByIds(array_keys($productIds)) as $product) {
+                $id = $product->getId();
+                if ($id !== null) {
+                    $products[$id] = $product;
+                }
+            }
+            foreach ($stocks as $stock) {
+                $product = $products[$stock->getProductId()] ?? null;
+                $warehouseEntity = $warehousesById[$stock->getWarehouseId()] ?? null;
+                if ($product === null || $warehouseEntity === null) {
+                    continue;
+                }
+                $stockItems[] = [
+                    'product' => $product,
+                    'warehouse' => $warehouseEntity,
+                    'quantity' => $stock->getQuantity(),
+                ];
+            }
+        }
+
         return $this->valuationCalculator->calculate(
             $movements,
             $warehouse,
             $asOf?->format('Y-m-d'),
             $warehousesById,
+            $stockItems,
         );
+    }
+
+    /**
+     * Пересчёт стоимости остатков по текущей учётной себестоимости товаров.
+     *
+     * Меняет только unit_cost приходных движений, у которых он задан иначе;
+     * количество, даты, типы и состав движений не затрагиваются. Повторный
+     * вызов идемпотентен. dryRun возвращает план без записи в БД.
+     *
+     * @return array{dryRun: bool, affectedPositions: int, affectedMovements: int, updatedPositions: int, updatedMovements: int}
+     */
+    public function recalculateValuation(
+        ?int $productId = null,
+        ?int $warehouseId = null,
+        bool $dryRun = false,
+    ): array {
+        if ($productId !== null) {
+            $this->findProduct($productId);
+        }
+        if ($warehouseId !== null) {
+            $this->findWarehouse($warehouseId);
+        }
+
+        $targets = [];
+        $positions = [];
+        foreach ($this->movementRepository->findForValuation() as $movement) {
+            if (!$movement->getTypeEnum()->isIncoming()) {
+                continue;
+            }
+            $product = $movement->getProduct();
+            $pid = $product->getId() ?? 0;
+            $wid = $movement->getWarehouse()->getId() ?? 0;
+            if ($productId !== null && $pid !== $productId) {
+                continue;
+            }
+            if ($warehouseId !== null && $wid !== $warehouseId) {
+                continue;
+            }
+            $cost = $product->getCostPriceOrNull();
+            if ($cost === null) {
+                continue;
+            }
+            if ($movement->getUnitCost() === $cost) {
+                continue;
+            }
+            $targets[] = [$movement, $cost];
+            $positions[$pid . ':' . $wid] = true;
+        }
+
+        $apply = function () use ($targets, $positions): array {
+            foreach ($targets as [$movement, $cost]) {
+                /** @var StockMovement $movement */
+                $movement->changeUnitCost($cost);
+                $this->movementRepository->save($movement);
+            }
+
+            return [
+                'dryRun' => false,
+                'affectedPositions' => count($positions),
+                'affectedMovements' => count($targets),
+                'updatedPositions' => count($positions),
+                'updatedMovements' => count($targets),
+            ];
+        };
+
+        if ($dryRun) {
+            return [
+                'dryRun' => true,
+                'affectedPositions' => count($positions),
+                'affectedMovements' => count($targets),
+                'updatedPositions' => 0,
+                'updatedMovements' => 0,
+            ];
+        }
+
+        return $this->database->transaction($apply);
     }
 
     /**

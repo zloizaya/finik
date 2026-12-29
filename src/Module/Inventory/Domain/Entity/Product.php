@@ -49,9 +49,9 @@ class Product
     #[Column(type: 'string(16)', defaultValue: 'шт')]
     private string $unit = 'шт';
 
-    /** Себестоимость в копейках (цена закупки за единицу). */
-    #[Column(type: 'bigInteger', defaultValue: 0)]
-    private int $costPrice = 0;
+    /** Учётная себестоимость в копейках; null — не задана, 0 — явный ноль. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $costPrice = null;
 
     /** Цена продажи в копейках. */
     #[Column(type: 'bigInteger', defaultValue: 0)]
@@ -112,7 +112,7 @@ class Product
         string $sku,
         string $name,
         string $unit = 'шт',
-        int $costPrice = 0,
+        ?int $costPrice = null,
         int $salePrice = 0,
         ?int $vatRate = null,
         ?string $article = null,
@@ -224,9 +224,23 @@ class Product
         return $this->unit;
     }
 
+    /**
+     * Числовая себестоимость для обратной совместимости API (0 при null).
+     * Для различения «не задана» и явного нуля используйте getCostPriceOrNull()/hasCostPrice().
+     */
     public function getCostPrice(): int
     {
+        return $this->costPrice ?? 0;
+    }
+
+    public function getCostPriceOrNull(): ?int
+    {
         return $this->costPrice;
+    }
+
+    public function hasCostPrice(): bool
+    {
+        return $this->costPrice !== null;
     }
 
     public function getSalePrice(): int
@@ -284,9 +298,9 @@ class Product
         $this->unit = self::assertUnit($unit);
     }
 
-    public function changeCostPrice(int $costPrice): void
+    public function changeCostPrice(?int $costPrice): void
     {
-        $this->costPrice = self::assertPrice($costPrice, 'Cost price');
+        $this->costPrice = $costPrice === null ? null : self::assertPrice($costPrice, 'Cost price');
     }
 
     public function changeSalePrice(int $salePrice): void
