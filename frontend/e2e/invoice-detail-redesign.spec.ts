@@ -10,6 +10,7 @@ import {
   type ApiMockOptions,
   type MockAttachment,
   type MockAuditEntrySeed,
+  type MockDealItemSeed,
   type MockDocumentSeed,
   type MockInvoice,
   type MockInvoiceItemInput,
@@ -181,7 +182,11 @@ async function closeToasts(page: Page): Promise<void> {
   }
 }
 
-test('invoice card header, KPI summary, details, description and tab navigation', async ({
+async function scrollToCenter(locator: Locator): Promise<void> {
+  await locator.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+}
+
+test('invoice card header, KPI summary, always-visible positions, details and tab navigation', async ({
   page,
   context,
 }) => {
@@ -213,6 +218,10 @@ test('invoice card header, KPI summary, details, description and tab navigation'
   await expect(qa(page, 'invoice-detail-page')).toContainText('ООО Ромашка · Иван Петров');
   await expect(qa(page, 'invoice-detail-page')).toContainText('просрочен на');
 
+  // Header documents dropdown was removed.
+  await expect(qa(page, 'invoice-documents-button')).toHaveCount(0);
+  await expect(page.locator('[data-qa^="invoice-menu-"]')).toHaveCount(0);
+
   // KPI summary.
   await expect(qa(page, 'invoice-summary')).toBeVisible();
   await expectText(qa(page, 'invoice-kpi-total'), '1 080,00');
@@ -229,11 +238,24 @@ test('invoice card header, KPI summary, details, description and tab navigation'
 
   // No duplicate payment summary card below KPI cards.
   await expect(page.getByText('Оплата счёта', { exact: true })).toHaveCount(0);
+
+  // Positions are always visible full-width between KPI summary and details/tabs grid.
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-tab').getByRole('heading', { name: 'Позиции' })).toBeVisible();
+  await expect(qa(page, 'invoice-positions-count')).toHaveText('Позиций: 2 · Единиц: 3');
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
+  const summaryRect = await qa(page, 'invoice-summary').boundingBox();
+  const positionsRect = await qa(page, 'invoice-positions-tab').boundingBox();
   const detailsRect = await page.locator('[aria-label="Реквизиты счёта"]').boundingBox();
   const tabsRect = await page.locator('[data-qa="invoice-tabs"]').boundingBox();
+  expect(summaryRect).not.toBeNull();
+  expect(positionsRect).not.toBeNull();
   expect(detailsRect).not.toBeNull();
   expect(tabsRect).not.toBeNull();
-  if (detailsRect && tabsRect) {
+  if (summaryRect && positionsRect && detailsRect && tabsRect) {
+    expect(positionsRect.y).toBeGreaterThanOrEqual(summaryRect.y + summaryRect.height - 1);
+    expect(detailsRect.y).toBeGreaterThanOrEqual(positionsRect.y + positionsRect.height - 1);
+    expect(Math.abs(positionsRect.width - summaryRect.width)).toBeLessThanOrEqual(4);
     expect(tabsRect.x).toBeGreaterThan(detailsRect.x + detailsRect.width - 1);
     expect(Math.abs(tabsRect.y - detailsRect.y)).toBeLessThan(120);
   }
@@ -265,19 +287,31 @@ test('invoice card header, KPI summary, details, description and tab navigation'
   await descriptionToggle.click();
   await expect(descriptionToggle).toHaveText('Показать полностью');
 
-  // Tabs: URL sync, ARIA and keyboard navigation.
+  // Tabs: 3 tabs, payments default, URL sync, ARIA and keyboard navigation.
   const tablist = page.getByRole('tablist', { name: 'Разделы счёта' });
   await expect(tablist).toBeVisible();
   const tabs = tablist.getByRole('tab');
-  await expect(tabs).toHaveCount(5);
-  await expect(qa(page, 'invoice-tab-positions')).toHaveAttribute('aria-selected', 'true');
-
-  await qa(page, 'invoice-tab-payments').click();
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=payments');
+  await expect(tabs).toHaveCount(3);
+  await expect(tabs).toHaveText(['Платежи', 'Документы', 'История']);
   await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-tab-positions')).toHaveCount(0);
+  await expect(qa(page, 'invoice-tab-attachments')).toHaveCount(0);
   const paymentsPanel = page.getByRole('tabpanel', { name: 'Платежи' });
   await expect(paymentsPanel).toHaveAttribute('id', 'invoice-panel-payments');
   await expect(paymentsPanel).toBeVisible();
+
+  await qa(page, 'invoice-tab-documents').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=documents');
+  await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+  // Positions remain visible and editable above tab panels.
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-items-table')).toBeVisible();
+
+  await qa(page, 'invoice-tab-payments').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1');
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-payments-tab')).toBeVisible();
 
   await qa(page, 'invoice-tab-payments').focus();
   await page.keyboard.press('ArrowRight');
@@ -288,14 +322,16 @@ test('invoice card header, KPI summary, details, description and tab navigation'
   await page.keyboard.press('End');
   await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=history');
   await expect(qa(page, 'invoice-tab-history')).toBeFocused();
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
   await page.keyboard.press('Home');
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1');
-  await expect(qa(page, 'invoice-tab-positions')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
 
   // Direct URL tab deep link.
   await page.goto('/#/invoices/1?tab=documents');
   await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
   await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
 
   await closeToasts(page);
   // Counterparty navigation from details.
@@ -304,7 +340,42 @@ test('invoice card header, KPI summary, details, description and tab navigation'
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/counterparties/1');
 });
 
-test('positions editing: manual and catalog items, discounts, live totals, save and persistence', async ({
+test('legacy invoice tab URLs redirect: positions/items -> payments, attachments -> documents', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, 'admin', baseOptions());
+
+  await page.goto('/#/invoices/1?tab=positions');
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-payments-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1');
+
+  await page.evaluate(() => {
+    window.history.replaceState(null, '', '#/invoices/1?tab=items');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  });
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1');
+
+  await page.goto('/#/invoices/1?tab=items');
+  // Reload models opening a legacy bookmark in a fresh document.
+  await page.reload();
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-payments-tab')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1');
+
+  await page.goto('/#/invoices/1?tab=attachments');
+  await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-uploads-section')).toBeVisible();
+  await expect(qa(page, 'attachments-panel')).toBeVisible();
+  await expect(qa(page, 'invoice-tab-attachments')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/1?tab=documents');
+});
+
+test('positions editing: manual and catalog items, discounts, live totals, dirty KPI preview, save and persistence', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -313,14 +384,19 @@ test('positions editing: manual and catalog items, discounts, live totals, save 
   await page.goto('/#/invoices/1');
 
   await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-count')).toHaveText('Позиций: 2 · Единиц: 3');
   await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
-  const totals = qa(page, 'invoice-totals-panel');
-  await expectText(totals, '1 200,00');
-  await expectText(totals, '120,00');
-  await expectText(totals, '166,36');
-  await expectText(totals, '1 080,00');
-  await expect(qa(page, 'invoice-items-save')).toBeDisabled();
-  await expect(page.getByRole('status').filter({ hasText: 'Есть несохранённые изменения' })).toHaveCount(0);
+  await expectText(qa(page, 'invoice-totals-subtotal'), '1 200,00');
+  await expectText(qa(page, 'invoice-totals-line-discount'), '0,00');
+  await expectText(qa(page, 'invoice-totals-invoice-discount'), '−120,00');
+  await expectText(qa(page, 'invoice-totals-vat'), '166,36');
+  await expectText(qa(page, 'invoice-totals-total'), '1 080,00');
+  await expectText(qa(page, 'invoice-totals-paid'), '0,00');
+  await expectText(qa(page, 'invoice-totals-remaining'), '1 080,00');
+  // Save/Cancel and the dirty indicator render only when the draft is dirty.
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-discard')).toHaveCount(0);
+  await expect(qa(page, 'invoice-summary-dirty')).toHaveCount(0);
 
   // Manual line.
   await qa(page, 'invoice-item-add').click();
@@ -331,14 +407,23 @@ test('positions editing: manual and catalog items, discounts, live totals, save 
   await fillInput(page, 'invoice-item-discount-2', '5');
   await selectGravityOption(page, 'invoice-item-vat-2', 'НДС 20%');
 
+  await expect(qa(page, 'invoice-positions-count')).toHaveText('Позиций: 3 · Единиц: 5');
   await expectText(qa(page, 'invoice-item-amount-2'), '171,00');
-  await expectText(totals, '1 400,00');
-  await expectText(totals, '−10,00');
-  await expectText(totals, '−139,00');
-  await expectText(totals, '194,86');
-  await expectText(totals, '1 251,00');
-  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible();
+  await expectText(qa(page, 'invoice-totals-subtotal'), '1 400,00');
+  await expectText(qa(page, 'invoice-totals-line-discount'), '−10,00');
+  await expectText(qa(page, 'invoice-totals-invoice-discount'), '−139,00');
+  await expectText(qa(page, 'invoice-totals-vat'), '194,86');
+  await expectText(qa(page, 'invoice-totals-total'), '1 251,00');
+  await expectText(qa(page, 'invoice-totals-remaining'), '1 251,00');
+  const dirtyIndicator = qa(page, 'invoice-summary-dirty');
+  await expect(dirtyIndicator).toBeVisible();
+  await expect(dirtyIndicator).toHaveAttribute('role', 'status');
+  await expect(dirtyIndicator).toHaveText('Есть несохранённые изменения');
+  await expectText(qa(page, 'invoice-kpi-total'), '1 251,00');
+  await expectText(qa(page, 'invoice-kpi-outstanding'), '1 251,00');
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
   await expect(qa(page, 'invoice-items-save')).toBeEnabled();
+  await expect(qa(page, 'invoice-items-discard')).toBeVisible();
   await expect(qa(page, 'invoice-items-discard')).toBeEnabled();
 
   // Catalog line.
@@ -354,6 +439,7 @@ test('positions editing: manual and catalog items, discounts, live totals, save 
   await productOption.click({ force: true });
   await expect(listbox).toBeHidden().catch(() => undefined);
   await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(4);
+  await expect(qa(page, 'invoice-positions-count')).toHaveText('Позиций: 4 · Единиц: 6');
   // Product default: qty 1, price 500,00, VAT 20%, discount 0.
   await expect(qa(page, 'invoice-item-name-3')).toBeVisible();
 
@@ -361,8 +447,9 @@ test('positions editing: manual and catalog items, discounts, live totals, save 
   await qa(page, 'invoice-items-save').click();
   await expect(page.getByText('Позиции счёта сохранены').first()).toBeVisible();
   await expect.poll(() => requestLog.some((entry) => entry.startsWith('PUT /invoices/1/items'))).toBe(true);
-  await expect(page.getByText('Есть несохранённые изменения')).toHaveCount(0);
-  await expect(qa(page, 'invoice-items-save')).toBeDisabled();
+  await expect(qa(page, 'invoice-summary-dirty')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-discard')).toHaveCount(0);
   await expectText(qa(page, 'invoice-kpi-total'), '1 701,00');
 
   await page.reload();
@@ -370,11 +457,11 @@ test('positions editing: manual and catalog items, discounts, live totals, save 
   await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(4);
   await expect(qa(page, 'invoice-item-name-2').locator('input')).toHaveValue('Доп. работа');
   await expect(qa(page, 'invoice-item-price-2').locator('input')).toHaveValue('100,00');
-  await expectText(qa(page, 'invoice-totals-panel'), '1 701,00');
+  await expectText(qa(page, 'invoice-totals-total'), '1 701,00');
   await expectText(qa(page, 'invoice-kpi-total'), '1 701,00');
 });
 
-test('positions empty state, validation errors, paid floor and unsaved changes guard', async ({ page }) => {
+test('positions empty state, validation errors, discard and unsaved changes leave guard', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   const emptyInvoice = makeInvoice({
     id: 3,
@@ -392,37 +479,78 @@ test('positions empty state, validation errors, paid floor and unsaved changes g
 
   await expect(qa(page, 'invoice-items-empty')).toBeVisible();
   await expect(qa(page, 'invoice-items-empty')).toContainText('Позиций пока нет');
-  await expectText(qa(page, 'invoice-totals-panel'), '500,00');
+  await expect(qa(page, 'invoice-positions-count')).toHaveText('Позиций: 0 · Единиц: 0');
+  // Empty state has a single primary add CTA; header add appears only once rows exist.
+  await expect(qa(page, 'invoice-items-empty-add')).toBeVisible();
+  await expect(qa(page, 'invoice-item-add')).toHaveCount(0);
+  await expect(qa(page, 'invoice-item-product')).toBeVisible();
+  await expectText(qa(page, 'invoice-totals-total'), '500,00');
   await qa(page, 'invoice-items-empty-add').click();
   await expect(qa(page, 'invoice-item-row-0')).toBeVisible();
+  await expect(qa(page, 'invoice-items-empty')).toHaveCount(0);
+  await expect(qa(page, 'invoice-item-add')).toBeVisible();
 
   await fillInput(page, 'invoice-item-name-0', 'Проверка');
   await fillInput(page, 'invoice-item-quantity-0', '0');
   await fillInput(page, 'invoice-item-price-0', '-5');
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
   await qa(page, 'invoice-items-save').click();
 
   await expect(page.getByText('Количество > 0, до 4 знаков после запятой')).toBeVisible();
   await expect(page.getByText('Цена должна быть неотрицательным числом')).toBeVisible();
   await expect(qa(page, 'invoice-items-error')).toHaveCount(0);
 
-  // Fix line and make dirty, then verify unsaved-tab dialog.
+  // Fix line, verify dirty preview, then discard resets draft and action buttons.
   await fillInput(page, 'invoice-item-quantity-0', '1');
   await fillInput(page, 'invoice-item-price-0', '100');
-  await expect(page.getByText('Есть несохранённые изменения')).toBeVisible();
-  await qa(page, 'invoice-tab-payments').click();
-  const unsavedTabDialog = qa(page, 'invoice-unsaved-tab-dialog');
-  await expect(unsavedTabDialog).toBeVisible();
-  await expect(unsavedTabDialog).toContainText('Не сохранять изменения?');
-  await unsavedTabDialog.getByRole('button', { name: 'Остаться' }).click();
-  await expect(unsavedTabDialog).toBeHidden();
-  await expect(qa(page, 'invoice-tab-positions')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expectText(qa(page, 'invoice-kpi-total'), '100,00');
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
+  await expect(qa(page, 'invoice-items-discard')).toBeVisible();
+  await qa(page, 'invoice-items-discard').click();
+  await expect(qa(page, 'invoice-items-empty')).toBeVisible();
+  await expect(qa(page, 'invoice-summary-dirty')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-discard')).toHaveCount(0);
+  await expectText(qa(page, 'invoice-kpi-total'), '500,00');
+
+  // Dirty draft survives tab switches without a tab-switch dialog.
+  await qa(page, 'invoice-items-empty-add').click();
+  await fillInput(page, 'invoice-item-name-0', 'Проверка 2');
+  await fillInput(page, 'invoice-item-price-0', '100');
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
+  await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'invoice-unsaved-tab-dialog')).toHaveCount(0);
+  await expect(qa(page, 'invoice-unsaved-leave-dialog')).toHaveCount(0);
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=documents');
 
   await qa(page, 'invoice-tab-payments').click();
-  await expect(unsavedTabDialog).toBeVisible();
-  await unsavedTabDialog.getByRole('button', { name: 'Не сохранять' }).click();
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('tab=payments');
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
   await expect(qa(page, 'invoice-payments-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices/3');
 
+  // Navigation away from the dirty card asks for confirmation.
+  await qa(page, 'invoice-breadcrumbs').getByRole('link', { name: 'Счета' }).click();
+  const leaveDialog = qa(page, 'invoice-unsaved-leave-dialog');
+  await expect(leaveDialog).toBeVisible();
+  await expect(leaveDialog).toContainText('Покинуть карточку счёта?');
+  await expect(leaveDialog).toContainText('В позициях счёта есть несохранённые изменения. Они будут потеряны.');
+  await leaveDialog.getByRole('button', { name: 'Остаться' }).click();
+  await expect(leaveDialog).toBeHidden();
+  await expect(qa(page, 'invoice-detail-page')).toBeVisible();
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+
+  await qa(page, 'invoice-back-button').click();
+  await expect(leaveDialog).toBeVisible();
+  await leaveDialog.getByRole('button', { name: 'Покинуть' }).click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/invoices');
 });
 
 test('positions paid-amount floor is shown and enforced by mock', async ({ page }) => {
@@ -462,7 +590,11 @@ test('positions paid-amount floor is shown and enforced by mock', async ({ page 
   );
   await page.goto('/#/invoices/4');
   await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
   await fillInput(page, 'invoice-discount-percent', '30');
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
   await expect(qa(page, 'invoice-totals-below-paid')).toBeVisible();
   await expect(qa(page, 'invoice-totals-below-paid')).toContainText('меньше оплаченной суммы');
   await qa(page, 'invoice-items-save').click();
@@ -479,6 +611,149 @@ test('positions paid-amount floor is shown and enforced by mock', async ({ page 
   });
   expect(response.status).toBe(422);
   expect(response.body.error_message).toContain('меньше оплаченной суммы');
+});
+
+test('paid invoice shows positions read-only with reason and without edit actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const paidInvoice = makeInvoice({
+    id: 6,
+    number: 'СЧ-2026-0006',
+    status: 'paid',
+    dueAt: '2099-12-31',
+    paidAmount: asKopecks(108000),
+    outstanding: asKopecks(0),
+  });
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [paidInvoice],
+      invoiceItems: BASE_ITEMS.map((item) => ({ ...item, invoiceId: 6 })),
+    }),
+  );
+  await page.goto('/#/invoices/6');
+
+  await expect(qa(page, 'invoice-positions-readonly')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-readonly')).toContainText(
+    'Оплаченный или отменённый счёт нельзя редактировать.',
+  );
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
+  await expect(qa(page, 'invoice-items-table').locator('input')).toHaveCount(0);
+  await expect(qa(page, 'invoice-item-add')).toHaveCount(0);
+  await expect(qa(page, 'invoice-item-product')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+});
+
+test('positions load from deal lazily with overwrite confirmation, draft preview and save', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const requestLog: string[] = [];
+  const dealInvoice = makeInvoice({
+    id: 5,
+    number: 'СЧ-2026-0005',
+    dealId: 1,
+    discountPercent: 0,
+    lineDiscountAmount: asKopecks(0),
+    invoiceDiscountAmount: asKopecks(0),
+    subtotal: asKopecks(120000),
+    totalAmount: asKopecks(120000),
+    amount: asKopecks(120000),
+    outstanding: asKopecks(120000),
+  });
+  const dealItems: MockDealItemSeed[] = [
+    {
+      id: 1,
+      dealId: 1,
+      name: 'Позиция сделки 1',
+      unit: 'шт',
+      quantity: '2',
+      price: 30000,
+      discountPercent: 5,
+      vatRate: 20,
+      sortOrder: 0,
+    },
+    {
+      id: 2,
+      dealId: 1,
+      name: 'Позиция сделки 2',
+      unit: 'усл',
+      quantity: '1',
+      price: 10000,
+      vatRate: null,
+      sortOrder: 10,
+    },
+  ];
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      requestLog,
+      invoices: [dealInvoice],
+      invoiceItems: BASE_ITEMS.map((item) => ({ ...item, invoiceId: 5 })),
+      dealItems,
+    }),
+  );
+  await page.goto('/#/invoices/5');
+
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
+  await expect(qa(page, 'invoice-deal-load-button')).toBeVisible();
+  expect(requestLog.some((entry) => entry.startsWith('GET /deals/1/items'))).toBe(false);
+
+  // Cancel overwrite keeps current draft untouched.
+  await qa(page, 'invoice-deal-load-button').click();
+  const dealDialog = qa(page, 'invoice-deal-items-dialog');
+  await expect(dealDialog).toBeVisible();
+  await expect(dealDialog).toContainText(
+    'Текущие позиции счёта будут заменены позициями сделки № 1 (2 поз.).',
+  );
+  await expect
+    .poll(() => requestLog.some((entry) => entry.startsWith('GET /deals/1/items')))
+    .toBe(true);
+  await dealDialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(dealDialog).toBeHidden();
+  await expect(qa(page, 'invoice-item-name-0').locator('input')).toHaveValue('Разработка');
+  await expect(qa(page, 'invoice-summary-dirty')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+
+  // Confirm overwrite replaces the draft with deal lines.
+  await qa(page, 'invoice-deal-load-button').click();
+  await expect(dealDialog).toBeVisible();
+  await expect(dealDialog).toContainText('Текущие позиции счёта будут заменены позициями сделки');
+  await dealDialog.getByRole('button', { name: 'Загрузить' }).click();
+  await expect(dealDialog).toBeHidden();
+
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
+  await expect(qa(page, 'invoice-item-name-0').locator('input')).toHaveValue('Позиция сделки 1');
+  await expect(qa(page, 'invoice-item-name-1').locator('input')).toHaveValue('Позиция сделки 2');
+  await expect(qa(page, 'invoice-item-quantity-0').locator('input')).toHaveValue('2');
+  await expect(qa(page, 'invoice-item-price-0').locator('input')).toHaveValue('300,00');
+  await expect(qa(page, 'invoice-item-discount-0').locator('input')).toHaveValue('5');
+  await expect(qa(page, 'invoice-positions-count')).toHaveText('Позиций: 2 · Единиц: 3');
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
+  await expect(qa(page, 'invoice-items-discard')).toBeVisible();
+  await expectText(qa(page, 'invoice-totals-subtotal'), '700,00');
+  await expectText(qa(page, 'invoice-totals-line-discount'), '−30,00');
+  await expectText(qa(page, 'invoice-totals-invoice-discount'), '0,00');
+  await expectText(qa(page, 'invoice-totals-vat'), '95,00');
+  await expectText(qa(page, 'invoice-totals-total'), '670,00');
+  await expectText(qa(page, 'invoice-kpi-total'), '670,00');
+  await expectText(qa(page, 'invoice-kpi-outstanding'), '670,00');
+
+  await qa(page, 'invoice-items-save').click();
+  await expect(page.getByText('Позиции счёта сохранены').first()).toBeVisible();
+  await expect
+    .poll(() => requestLog.some((entry) => entry.startsWith('PUT /invoices/5/items')))
+    .toBe(true);
+  await expect(qa(page, 'invoice-summary-dirty')).toHaveCount(0);
+  await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
+
+  await page.reload();
+  await expect(qa(page, 'invoice-items-table').locator('tbody tr')).toHaveCount(2);
+  await expect(qa(page, 'invoice-item-name-0').locator('input')).toHaveValue('Позиция сделки 1');
+  await expectText(qa(page, 'invoice-totals-total'), '670,00');
+  await expectText(qa(page, 'invoice-kpi-total'), '670,00');
 });
 test('payments tab: bank source, modal validation, partial and full payment update KPI and history', async ({
   page,
@@ -651,19 +926,36 @@ test('documents tab: linked documents, PDF, generation, VAT invoice dialog and n
   await expect(qa(page, 'invoice-doc-open-10')).toBeVisible();
   await expect(qa(page, 'invoice-doc-pdf-10')).toBeVisible();
 
-  // Generate UPD, act and contract.
+  // Generate UPD, act and contract via dropdown menu (items render only when open).
+  await closeToasts(page);
+  const generateMenu = qa(page, 'invoice-doc-generate-menu');
+  await expect(generateMenu).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
+  await scrollToCenter(generateMenu);
+  await generateMenu.click();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
   await qa(page, 'invoice-doc-generate-upd').click();
   await expect(page.getByText('УПД сформирован').first()).toBeVisible();
   await expect(qa(page, 'invoice-documents-table')).toContainText('Документ по счёту СЧ-2026-0001');
   await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(4);
+  await expect(qa(page, 'invoice-doc-generate-act')).toHaveCount(0);
+  await closeToasts(page);
 
+  await scrollToCenter(generateMenu);
+  await generateMenu.click();
+  await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
   await qa(page, 'invoice-doc-generate-act').click();
   await expect(page.getByText('Акт сформирован').first()).toBeVisible();
   await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(5);
+  await closeToasts(page);
 
+  await scrollToCenter(generateMenu);
+  await generateMenu.click();
+  await expect(qa(page, 'invoice-doc-generate-contract')).toBeVisible();
   await qa(page, 'invoice-doc-generate-contract').click();
   await expect(page.getByText('Договор сформирован').first()).toBeVisible();
   await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(6);
+  await closeToasts(page);
 
   // VAT invoices list and create dialog.
   await expect(qa(page, 'invoice-vat-table')).toBeVisible();
@@ -691,6 +983,36 @@ test('documents tab: linked documents, PDF, generation, VAT invoice dialog and n
   // Contract open navigates by hash.
   await qa(page, 'invoice-doc-contract-open').click();
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/contracts/2');
+});
+
+test('documents tab empty state offers generate CTA and shows header menu after first document', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, 'admin', baseOptions());
+  await page.goto('/#/invoices/1?tab=documents');
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+
+  const emptyPanel = qa(page, 'invoice-documents-empty');
+  await expect(emptyPanel).toBeVisible();
+  await expect(emptyPanel).toContainText('Документы ещё не сформированы');
+  await expect(qa(page, 'invoice-doc-generate-menu')).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
+
+  const cta = qa(page, 'invoice-documents-empty-generate');
+  await expect(cta).toBeVisible();
+  await scrollToCenter(cta);
+  await cta.click();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
+  await qa(page, 'invoice-doc-generate-upd').click();
+  await expect(page.getByText('УПД сформирован').first()).toBeVisible();
+
+  await expect(qa(page, 'invoice-documents-empty')).toHaveCount(0);
+  await expect(qa(page, 'invoice-documents-table')).toBeVisible();
+  await expect(qa(page, 'invoice-documents-table')).toContainText(
+    'Документ по счёту СЧ-2026-0001',
+  );
+  await expect(qa(page, 'invoice-doc-generate-menu')).toBeVisible();
 });
 
 test('documents missing template response shows warning banner and settings link', async ({ page }) => {
@@ -723,7 +1045,7 @@ test('documents PDF error shows error toast without download', async ({ page }) 
   await expect(qa(page, 'invoice-template-required')).toHaveCount(0);
 });
 
-test('attachments tab: upload buffer, metadata, download and delete confirmation', async ({ page }) => {
+test('documents tab attachments: embedded upload buffer, metadata, download and delete confirmation', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
   const attachments: MockAttachment[] = [
     {
@@ -738,8 +1060,11 @@ test('attachments tab: upload buffer, metadata, download and delete confirmation
     },
   ];
   await login(page, 'admin', baseOptions({ attachments }));
-  await page.goto('/#/invoices/1?tab=attachments');
+  await page.goto('/#/invoices/1?tab=documents');
 
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-uploads-section')).toBeVisible();
+  await expect(qa(page, 'invoice-uploads-section')).toContainText('Загруженные файлы');
   const panel = qa(page, 'attachments-panel');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText('dogovor.pdf');
@@ -776,7 +1101,31 @@ test('attachments tab: upload buffer, metadata, download and delete confirmation
   await expect(panel).toContainText('dogovor.pdf');
 });
 
-test('attachments error state retries and loads seeded list', async ({ page }) => {
+test('documents tab embedded attachments empty state uses dropzone picker without duplicate CTA', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page, 'admin', baseOptions({ attachments: [] }));
+  await page.goto('/#/invoices/1?tab=documents');
+
+  await expect(qa(page, 'invoice-uploads-section')).toBeVisible();
+  const panel = qa(page, 'attachments-panel');
+  await expect(panel).toContainText('Вложений пока нет');
+  await expect(qa(page, 'attachments-empty-pick')).toHaveCount(0);
+  await expect(qa(page, 'attachments-dropzone')).toBeVisible();
+  await expect(qa(page, 'attachments-pick-files')).toBeVisible();
+
+  await qa(page, 'attachments-file-input').setInputFiles({
+    name: 'novyi.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n% empty state upload\n'),
+  });
+  await expect(page.getByText('Файл «novyi.pdf» загружен').first()).toBeVisible();
+  await expect(panel).toContainText('novyi.pdf');
+  await expect(panel.locator('[data-qa="attachment-item"]')).toHaveCount(1);
+});
+
+test('documents tab attachments error state retries and loads seeded list', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const options = baseOptions({
     attachments: [
@@ -792,7 +1141,8 @@ test('attachments error state retries and loads seeded list', async ({ page }) =
     attachmentsError: true,
   });
   await login(page, 'admin', options);
-  await page.goto('/#/invoices/1?tab=attachments');
+  await page.goto('/#/invoices/1?tab=documents');
+  await expect(qa(page, 'invoice-uploads-section')).toBeVisible();
   await expect(page.getByText('Не удалось загрузить список вложений')).toBeVisible();
   const retry = page.getByRole('button', { name: 'Повторить' });
   await expect(retry).toBeVisible();
@@ -942,23 +1292,26 @@ test('RBAC: accountant is read-only across invoice tabs but can view documents, 
   );
   await page.goto('/#/invoices/2');
 
-  // Header mutation controls are disabled, not actionable.
+  // Header mutation controls are disabled, not actionable; documents dropdown is gone.
   await expect(qa(page, 'invoice-edit-button')).toBeVisible();
   await expect(qa(page, 'invoice-edit-button')).toBeDisabled();
   await expect(qa(page, 'invoice-pay-button')).toBeVisible();
   await expect(qa(page, 'invoice-pay-button')).toBeDisabled();
-  await expect(qa(page, 'invoice-documents-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-documents-button')).toHaveCount(0);
   await expect(qa(page, 'invoice-tab-history')).toBeVisible();
 
-  // Positions are read-only.
-  await expect(qa(page, 'invoice-positions-tab')).toContainText(
+  // Positions are always visible and read-only with a reason.
+  await expect(qa(page, 'invoice-positions-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-readonly')).toBeVisible();
+  await expect(qa(page, 'invoice-positions-readonly')).toHaveText(
     'Недостаточно прав для редактирования позиций и скидок счёта.',
   );
   await expect(qa(page, 'invoice-item-add')).toHaveCount(0);
+  await expect(qa(page, 'invoice-item-product')).toHaveCount(0);
   await expect(qa(page, 'invoice-items-save')).toHaveCount(0);
 
-  // Payments are visible, add button disabled.
-  await qa(page, 'invoice-tab-payments').click();
+  // Payments are the default tab, visible with add button disabled.
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
   await expect(qa(page, 'invoice-payments-table')).toBeVisible();
   await expect(qa(page, 'invoice-payment-row-1')).toBeVisible();
   await expect(qa(page, 'invoice-payment-add-button')).toBeDisabled();
@@ -968,7 +1321,8 @@ test('RBAC: accountant is read-only across invoice tabs but can view documents, 
   await expect(qa(page, 'invoice-documents-table')).toBeVisible();
   await expect(qa(page, 'invoice-doc-invoice-pdf')).toBeEnabled();
   await expect(qa(page, 'invoice-doc-act-pdf')).toBeEnabled();
-  await expect(qa(page, 'invoice-doc-generate-upd')).toBeDisabled();
+  await expect(qa(page, 'invoice-doc-generate-menu')).toBeDisabled();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
   await expect(qa(page, 'invoice-vat-create-button')).toBeDisabled();
   await expect(qa(page, 'invoice-vat-table')).toContainText('СФ-2026-0005');
 
@@ -976,8 +1330,8 @@ test('RBAC: accountant is read-only across invoice tabs but can view documents, 
   await qa(page, 'invoice-doc-invoice-pdf').click();
   await pdfDownload;
 
-  // Attachments: view/download, no upload or delete.
-  await qa(page, 'invoice-tab-attachments').click();
+  // Attachments live inside Documents: view/download, no upload or delete.
+  await expect(qa(page, 'invoice-uploads-section')).toBeVisible();
   await expect(qa(page, 'attachments-panel')).toContainText('scan.pdf');
   await expect(qa(page, 'attachments-dropzone')).toHaveCount(0);
   await expect(qa(page, 'attachment-delete')).toHaveCount(0);
@@ -1000,21 +1354,45 @@ test('RBAC: manager can edit invoice positions', async ({ page }) => {
   await qa(page, 'invoice-item-add').click();
   await fillInput(page, 'invoice-item-name-2', 'Работа менеджера');
   await fillInput(page, 'invoice-item-price-2', '100');
+  await expect(qa(page, 'invoice-summary-dirty')).toBeVisible();
+  await expect(qa(page, 'invoice-items-save')).toBeVisible();
   await qa(page, 'invoice-items-save').click();
   await expect(page.getByText('Позиции счёта сохранены').first()).toBeVisible();
 });
 
 test('RBAC: admin has all invoice actions enabled', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
-  await login(page, 'admin', baseOptions());
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      documents: [
+        {
+          id: 10,
+          number: 'UPD-СЧ-2026-0001',
+          kind: 'upd',
+          status: 'signed',
+          issuedAt: '2026-03-05',
+          invoiceId: 1,
+          sourceEntityType: 'invoice',
+          sourceEntityId: 1,
+        },
+      ],
+    }),
+  );
   await page.goto('/#/invoices/1?tab=payments');
   await expect(qa(page, 'invoice-pay-button')).toBeEnabled();
   await expect(qa(page, 'invoice-payment-add-button')).toBeEnabled();
   await expect(qa(page, 'invoice-edit-button')).toBeEnabled();
-  await expect(qa(page, 'invoice-documents-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-documents-button')).toHaveCount(0);
+  await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-documents-table')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-menu')).toBeEnabled();
+  await expect(qa(page, 'invoice-vat-create-button')).toBeEnabled();
+  await expect(qa(page, 'attachments-dropzone')).toBeVisible();
 });
 
-test('actions: header send, documents menu, edit modal, cancel/delete confirmations and tooltips', async ({
+test('actions: header send, documents tab download, edit modal, cancel/delete confirmations and tooltips', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 1000 });
@@ -1076,19 +1454,31 @@ test('actions: header send, documents menu, edit modal, cancel/delete confirmati
   await login(page, 'admin', options);
   await page.goto('/#/invoices/20');
 
-  // Draft header.
+  // Draft header; the header documents dropdown was removed.
   await expect(qa(page, 'invoice-send-button')).toBeEnabled();
   await expect(qa(page, 'invoice-pay-button')).toHaveCount(0);
   await expect(qa(page, 'invoice-edit-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-documents-button')).toHaveCount(0);
+  await expect(page.locator('[data-qa^="invoice-menu-"]')).toHaveCount(0);
 
-  // Documents menu and disabled contract state.
-  await qa(page, 'invoice-documents-button').click();
-  await expect(page.getByText('Скачать счёт (PDF)', { exact: true })).toBeVisible();
-  await expect(page.getByText('Сформировать УПД', { exact: true })).toBeVisible();
-  const contractMenuItem = page.getByText('Договор', { exact: true }).last();
-  await expect(contractMenuItem).toBeVisible();
+  // Documents tab: empty-state generate dropdown (items only in DOM when open), PDF, no contract row.
+  await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+  await expect(qa(page, 'invoice-documents-empty')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-contract-row')).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-generate-menu')).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
+  const emptyGenerate = qa(page, 'invoice-documents-empty-generate');
+  await expect(emptyGenerate).toBeVisible();
+  await scrollToCenter(emptyGenerate);
+  await emptyGenerate.click();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-contract')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
   const downloadPromise = page.waitForEvent('download');
-  await page.getByText('Скачать счёт (PDF)', { exact: true }).click();
+  await qa(page, 'invoice-doc-invoice-pdf').click();
   await downloadPromise;
   await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
 
@@ -1195,18 +1585,20 @@ test('invoice detail responsive layouts 1440/1280/1024/768/375 without document 
     }
 
     if (viewport.width === 375) {
-      const tabsScroll = await page.evaluate(() => {
+      const tabsFit = await page.evaluate(() => {
         const tablist = document.querySelector<HTMLElement>('[data-qa="invoice-tabs"]');
         const wrap = tablist?.parentElement;
         if (!tablist || !wrap) return null;
-        const style = window.getComputedStyle(wrap);
         return {
-          overflowX: style.overflowX,
-          scrollable: wrap.scrollWidth > wrap.clientWidth,
+          count: tablist.querySelectorAll('[role="tab"]').length,
+          tablistWidth: tablist.scrollWidth,
+          wrapWidth: wrap.clientWidth,
         };
       });
-      expect(tabsScroll?.overflowX).toMatch(/auto|scroll/);
-      expect(tabsScroll?.scrollable).toBe(true);
+      expect(tabsFit).not.toBeNull();
+      if (!tabsFit) return;
+      expect(tabsFit.count).toBe(3);
+      expect(tabsFit.tablistWidth).toBeLessThanOrEqual(tabsFit.wrapWidth + 1);
       // Internal table scroll is allowed.
       const tableScroll = await page.evaluate(() => {
         const table = document.querySelector<HTMLElement>('[data-qa="invoice-items-table"]');
@@ -1234,7 +1626,7 @@ test('loading skeleton and error states retry for invoice card and tabs', async 
   await expect(qa(page, 'invoice-summary')).toBeVisible();
   options.invoiceDetailDelayMs = 0;
 
-  // Items error + retry.
+  // Items error + retry (positions are always visible outside the tabs).
   await expect(qa(page, 'invoice-positions-tab')).toContainText(
     'Не удалось загрузить позиции: Позиции временно недоступны',
   );
@@ -1242,8 +1634,8 @@ test('loading skeleton and error states retry for invoice card and tabs', async 
   await qa(page, 'invoice-positions-tab').getByRole('button', { name: 'Повторить' }).click();
   await expect(qa(page, 'invoice-items-table')).toBeVisible();
 
-  // Payments error + retry.
-  await qa(page, 'invoice-tab-payments').click();
+  // Payments error + retry (default tab).
+  await expect(qa(page, 'invoice-tab-payments')).toHaveAttribute('aria-selected', 'true');
   await expect(qa(page, 'invoice-payments-tab')).toContainText(
     'Не удалось загрузить платежи: Платежи временно недоступны',
   );

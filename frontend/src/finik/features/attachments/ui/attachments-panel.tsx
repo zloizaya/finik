@@ -47,6 +47,8 @@ export interface AttachmentsPanelProps {
   canManage: boolean;
   canUpload?: boolean;
   canDelete?: boolean;
+  /** Встроенная панель без внешних отступов (например, внутри вкладки «Документы»). */
+  embedded?: boolean;
 }
 
 interface UploadError {
@@ -81,6 +83,7 @@ export function AttachmentsPanel({
   canManage,
   canUpload,
   canDelete,
+  embedded = false,
 }: AttachmentsPanelProps) {
   const attachmentsQuery = useAttachmentsQuery(entityType, entityId);
   const uploadMutation = useUploadAttachmentMutation();
@@ -168,8 +171,15 @@ export function AttachmentsPanel({
     }
   };
 
+  const isEmpty = attachmentsQuery.isSuccess && attachmentsQuery.data.length === 0;
+
   return (
-    <Flex direction="column" gap={3} qa="attachments-panel" className={styles.panel}>
+    <Flex
+      direction="column"
+      gap={3}
+      qa="attachments-panel"
+      className={embedded ? `${styles.panel} ${styles.panelEmbedded}` : styles.panel}
+    >
       {allowUpload ? (
         <div
           className={dragActive ? `${styles.dropzone} ${styles.dropzoneActive}` : styles.dropzone}
@@ -197,7 +207,7 @@ export function AttachmentsPanel({
             </Text>
           </span>
           <Button
-            view="outlined"
+            view={embedded && isEmpty ? 'action' : 'outlined'}
             size="m"
             loading={uploadMutation.isPending}
             onClick={() => inputRef.current?.click()}
@@ -283,13 +293,13 @@ export function AttachmentsPanel({
         />
       ) : null}
 
-      {attachmentsQuery.isSuccess && attachmentsQuery.data.length === 0 ? (
+      {isEmpty ? (
         <EmptyState
           icon={<FileText width={40} height={40} aria-hidden />}
           title="Вложений пока нет"
           description="Загрузите договор, счёт-фактуру или скан документа — файлы будут доступны из карточки счёта."
           action={
-            allowUpload ? (
+            allowUpload && !embedded ? (
               <Button
                 view="outlined"
                 onClick={() => inputRef.current?.click()}

@@ -60,6 +60,64 @@ describe('InvoiceSummary', () => {
     expect(screen.queryByText('Оплата счёта')).not.toBeInTheDocument();
   });
 
+  it('previews draft amount, outstanding and progress while dirty', () => {
+    renderWithProviders(
+      <InvoiceSummary
+        invoice={makeInvoice()}
+        dirty
+        draft={{
+          subtotal: asKopecks(110000),
+          lineDiscountAmount: asKopecks(10000),
+          invoiceDiscountAmount: asKopecks(20000),
+          vatAmount: asKopecks(10000),
+          totalAmount: asKopecks(60000),
+        }}
+      />,
+    );
+
+    expect(document.querySelector('[data-qa="invoice-summary-dirty"]')?.textContent).toContain(
+      'Есть несохранённые изменения',
+    );
+    expect(document.querySelector('[data-qa="invoice-kpi-total"]')?.textContent).toContain('600,00');
+    expect(document.querySelector('[data-qa="invoice-kpi-paid"]')?.textContent).toContain('300,00');
+    expect(document.querySelector('[data-qa="invoice-kpi-outstanding"]')?.textContent).toContain(
+      '300,00',
+    );
+    expect(screen.getByText('50,0% от суммы')).toBeInTheDocument();
+    const progress = screen.getByRole('progressbar', { name: 'Прогресс оплаты счёта' });
+    expect(progress).toHaveAttribute('aria-valuenow', '50');
+    expect(progress).toHaveAttribute('aria-valuetext', '50,0% оплачено');
+    expect(screen.getByText(/Скидка 300,00/)).toBeInTheDocument();
+    expect(screen.getByText(/НДС 100,00/)).toBeInTheDocument();
+  });
+
+  it('ignores draft preview when not dirty and shows draft overpayment state', () => {
+    const draft = {
+      subtotal: asKopecks(10000),
+      lineDiscountAmount: asKopecks(0),
+      invoiceDiscountAmount: asKopecks(0),
+      vatAmount: asKopecks(0),
+      totalAmount: asKopecks(10000),
+    };
+    const { rerender } = renderWithProviders(
+      <InvoiceSummary invoice={makeInvoice()} draft={draft} dirty={false} />,
+    );
+    expect(document.querySelector('[data-qa="invoice-kpi-total"]')?.textContent).toContain('900,00');
+    expect(document.querySelector('[data-qa="invoice-summary-dirty"]')).toBeNull();
+
+    rerender(<InvoiceSummary invoice={makeInvoice()} draft={draft} dirty />);
+    expect(document.querySelector('[data-qa="invoice-summary-dirty"]')).not.toBeNull();
+    expect(document.querySelector('[data-qa="invoice-kpi-total"]')?.textContent).toContain('100,00');
+    expect(document.querySelector('[data-qa="invoice-kpi-outstanding"]')?.textContent).toContain(
+      '0,00',
+    );
+    expect(screen.getByText('Сумма черновика меньше оплаченной')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Прогресс оплаты счёта' })).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+  });
+
   it('highlights overdue due date and shows overdue days', () => {
     renderWithProviders(
       <InvoiceSummary

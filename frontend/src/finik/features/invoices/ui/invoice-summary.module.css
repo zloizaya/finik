@@ -29,10 +29,31 @@
   background: var(--g-color-base-danger-light);
 }
 
+.kpiLabelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
 .kpiLabel {
   color: var(--g-color-text-secondary);
   font-size: 13px;
   line-height: 18px;
+}
+
+.dirtyIndicator {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--g-spacing-2);
+  border-radius: var(--g-border-radius-s);
+  background: var(--g-color-base-warning-light);
+  color: var(--g-color-text-warning);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
 }
 
 .kpiValue {
@@ -54,6 +75,12 @@
 
 .kpiHint {
   color: var(--g-color-text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.kpiHintDanger {
+  color: var(--g-color-text-danger);
   font-size: 12px;
   line-height: 16px;
 }

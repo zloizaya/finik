@@ -25,7 +25,6 @@ import {
   ArrowLeft,
   Copy,
   EllipsisVertical,
-  FileArrowDown,
   FileText,
   Pencil,
   Plus,
@@ -40,7 +39,7 @@ import { ApiError } from '../../shared/api/http-client';
 import { formatDateRu, formatDateTimeRu, today } from '../../shared/lib/date';
 import { useHashFilters } from '../../shared/lib/use-hash-filters';
 import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
-import { notifyError, notifySuccess, notifySuccessLink } from '../../shared/lib/toasts';
+import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
   ConfirmDialog,
   ContentCard,
@@ -50,8 +49,6 @@ import {
 } from '../../shared/ui';
 import { TableSkeleton } from '../../shared/ui/data-table';
 import { AuditHistoryTab } from '../../features/audit/ui/audit-history-tab';
-import { RoleAwareAttachmentsPanel } from '../../features/attachments/ui/attachments-panel';
-import { useGenerateDocumentMutation } from '../../features/documents/api/documents-api';
 import {
   useCancelInvoiceMutation,
   useDeleteInvoiceMutation,
@@ -66,9 +63,11 @@ import {
   invoiceOverdueDays,
   invoiceTabsForPermissions,
   isInvoiceOverdue,
+  isLegacyInvoiceTabParam,
   parseInvoiceTabFilters,
   tabTitle,
   type InvoiceDetailTab,
+  type InvoiceDraftPreview,
   type InvoicePermissionSet,
 } from '../../features/invoices/model/invoice-detail-model';
 import { InvoiceDocumentsTab } from '../../features/invoices/ui/invoice-documents-tab';
@@ -78,10 +77,10 @@ import { InvoicePaymentsTab } from '../../features/invoices/ui/invoice-payments-
 import { InvoicePositionsTab } from '../../features/invoices/ui/invoice-positions-tab';
 import { InvoiceSummary } from '../../features/invoices/ui/invoice-summary';
 import { useModuleEnabled } from '../../features/modules/ui/module-gate';
-import { useDownloadPdfMutation } from '../../features/pdf/api/pdf-api';
 import { useProjectNameMap } from '../../features/projects/api/projects-api';
 import {
   currentInvoiceId,
+  hashSearchParams,
   navigate,
   navigateToContract,
   navigateToCounterparty,
@@ -250,19 +249,12 @@ export function InvoiceDetailPage() {
   const contractEnabled = useModuleEnabled('contract');
   const projectEnabled = useModuleEnabled('project');
   const dealEnabled = useModuleEnabled('deal');
-  const documentEnabled = useModuleEnabled('document');
-  const vatEnabled = useModuleEnabled('vat');
 
   const canUpdate = usePermission(PERMISSIONS.invoiceUpdate);
   const canDelete = usePermission(PERMISSIONS.invoiceDelete);
   const canSend = usePermission(PERMISSIONS.invoiceSend);
   const canCancel = usePermission(PERMISSIONS.invoiceCancel);
   const canPay = usePermission(PERMISSIONS.invoicePayments);
-  const canPdf = usePermission(PERMISSIONS.invoicePdf);
-  const canActPdf = usePermission(PERMISSIONS.invoiceActPdf);
-  const canGenerateDocument = usePermission(PERMISSIONS.documentGenerate);
-  const canContractPdf = usePermission(PERMISSIONS.contractPdf);
-  const canViewVat = usePermission(PERMISSIONS.vatInvoiceIndex);
   const canReplaceItems = usePermission(PERMISSIONS.invoiceItemReplace);
   const canEditPositions = canUpdate && canReplaceItems;
   const canViewHistory = usePermission(PERMISSIONS.auditHistory);
@@ -279,8 +271,6 @@ export function InvoiceDetailPage() {
   const deleteMutation = useDeleteInvoiceMutation();
   const sendMutation = useSendInvoiceMutation();
   const cancelMutation = useCancelInvoiceMutation();
-  const pdfMutation = useDownloadPdfMutation();
-  const generateDocumentMutation = useGenerateDocumentMutation();
 
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -289,8 +279,15 @@ export function InvoiceDetailPage() {
   const [cancelling, setCancelling] = useState(false);
   const [descriptionExpandedForId, setDescriptionExpandedForId] = useState<number | null>(null);
   const [positionsDirty, setPositionsDirty] = useState(false);
-  const [pendingTab, setPendingTab] = useState<InvoiceDetailTab | null>(null);
+  const [positionsDraft, setPositionsDraft] = useState<InvoiceDraftPreview | null>(null);
   const [pendingLeave, setPendingLeave] = useState(false);
+  const [hashRevision, setHashRevision] = useState(0);
+
+  useEffect(() => {
+    const onHashChange = () => setHashRevision((value) => value + 1);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const visibleTabs = invoiceTabsForPermissions(canViewHistory);
   const requestedTab = tabFilters.tab;
@@ -299,25 +296,15 @@ export function InvoiceDetailPage() {
     : DEFAULT_INVOICE_DETAIL_TAB;
 
   useEffect(() => {
-    if (tabFilters.tab !== activeTab) {
+    const rawTab =
+      typeof window === 'undefined' ? '' : hashSearchParams(window.location.hash).get('tab');
+    if (tabFilters.tab !== activeTab || isLegacyInvoiceTabParam(rawTab)) {
       updateTabFilters({ tab: activeTab });
     }
-  }, [tabFilters.tab, activeTab, updateTabFilters]);
+  }, [tabFilters.tab, activeTab, updateTabFilters, hashRevision]);
 
   const requestTab = (nextTab: InvoiceDetailTab) => {
     if (nextTab === activeTab) return;
-    if (positionsDirty && activeTab === 'positions') {
-      setPendingTab(nextTab);
-      return;
-    }
-    updateTabFilters({ tab: nextTab });
-  };
-
-  const confirmTabSwitch = () => {
-    if (!pendingTab) return;
-    const nextTab = pendingTab;
-    setPendingTab(null);
-    setPositionsDirty(false);
     updateTabFilters({ tab: nextTab });
   };
 
@@ -345,9 +332,7 @@ export function InvoiceDetailPage() {
     event.preventDefault();
     const nextTab = visibleTabs[nextIndex];
     requestTab(nextTab);
-    if (!(positionsDirty && activeTab === 'positions')) {
-      document.getElementById(`invoice-tab-${nextTab}`)?.focus();
-    }
+    document.getElementById(`invoice-tab-${nextTab}`)?.focus();
   };
 
   const handleDelete = () => {
@@ -402,56 +387,6 @@ export function InvoiceDetailPage() {
         setCancelling(false);
       },
     });
-  };
-
-  const successDocsLink = invoice
-    ? { label: 'Документы счёта', href: `#/invoices/${invoice.id}?tab=documents` }
-    : undefined;
-
-  const downloadInvoicePdf = () => {
-    if (!invoice) return;
-    pdfMutation.mutate({
-      kind: 'invoice',
-      id: invoice.id,
-      number: invoice.number,
-      ...(successDocsLink ? { successLink: successDocsLink } : {}),
-    });
-  };
-
-  const downloadActPdf = () => {
-    if (!invoice) return;
-    pdfMutation.mutate({
-      kind: 'act',
-      id: invoice.id,
-      number: invoice.number,
-      ...(successDocsLink ? { successLink: successDocsLink } : {}),
-    });
-  };
-
-  const downloadContractPdf = () => {
-    if (!invoice || invoice.contractId === null) return;
-    pdfMutation.mutate({
-      kind: 'contract',
-      id: invoice.contractId,
-      number: `contract-${invoice.contractId}`,
-      ...(successDocsLink ? { successLink: successDocsLink } : {}),
-    });
-  };
-
-  const generateUpd = () => {
-    if (!invoice) return;
-    generateDocumentMutation.mutate(
-      { kind: 'upd', sourceEntityType: 'invoice', sourceEntityId: invoice.id },
-      {
-        onSuccess: (document) => {
-          notifySuccessLink('УПД сформирован', `Документ ${document.number}`, {
-            label: 'Открыть документ',
-            href: `#/documents/${document.id}`,
-          });
-        },
-        onError: (error) => notifyError('Не удалось сформировать УПД', error.message),
-      },
-    );
   };
 
   if (id === null) {
@@ -521,65 +456,6 @@ export function InvoiceDetailPage() {
   const payGate = invoiceHeaderActionGate(invoice, 'pay', permissions);
   const editGate = invoiceHeaderActionGate(invoice, 'edit', permissions);
   const deleteGate = invoiceHeaderActionGate(invoice, 'delete', permissions);
-
-  const hasAnyDocPermission =
-    canPdf || canActPdf || canGenerateDocument || canViewVat || canContractPdf;
-  const contractItemDisabledReason =
-    invoice.contractId === null
-      ? 'К счёту не привязан договор'
-      : !contractEnabled
-        ? 'Модуль договоров отключён'
-        : !canContractPdf
-          ? 'Недостаточно прав для скачивания PDF договора'
-          : null;
-
-  const docMenuItems: DropdownMenuItem[] = [
-    {
-      text: 'Скачать счёт (PDF)',
-      disabled: !canPdf,
-      title: canPdf ? undefined : 'Недостаточно прав для скачивания PDF счёта',
-      action: downloadInvoicePdf,
-      qa: 'invoice-menu-pdf',
-    },
-    {
-      text: 'Скачать акт (PDF)',
-      disabled: !canActPdf,
-      title: canActPdf ? undefined : 'Недостаточно прав для скачивания PDF акта',
-      action: downloadActPdf,
-      qa: 'invoice-menu-act',
-    },
-    {
-      text: 'Сформировать УПД',
-      disabled: !canGenerateDocument || !documentEnabled,
-      title:
-        !documentEnabled
-          ? 'Модуль документов отключён'
-          : !canGenerateDocument
-            ? 'Недостаточно прав для формирования документов'
-            : undefined,
-      action: generateUpd,
-      qa: 'invoice-menu-upd',
-    },
-    {
-      text: 'Счёт-фактура',
-      disabled: !vatEnabled || !canViewVat,
-      title:
-        !vatEnabled
-          ? 'Модуль НДС отключён'
-          : !canViewVat
-            ? 'Недостаточно прав для счетов-фактур'
-            : undefined,
-      action: () => requestTab('documents'),
-      qa: 'invoice-menu-vat',
-    },
-    {
-      text: 'Договор',
-      disabled: contractItemDisabledReason !== null,
-      title: contractItemDisabledReason ?? undefined,
-      action: downloadContractPdf,
-      qa: 'invoice-menu-contract',
-    },
-  ];
 
   const overflowItems: DropdownMenuItem[] = [];
   if (cancelGate.visible) {
@@ -712,31 +588,6 @@ export function InvoiceDetailPage() {
             </GuardedButton>
           ) : null}
 
-          <Tooltip
-            content="Недостаточно прав для работы с документами"
-            disablePortal
-            disabled={hasAnyDocPermission}
-          >
-            <span className={styles.disabledWrap}>
-              <DropdownMenu
-                items={docMenuItems}
-                disabled={!hasAnyDocPermission}
-                switcher={
-                  <Button
-                    view="outlined"
-                    disabled={!hasAnyDocPermission}
-                    qa="invoice-documents-button"
-                  >
-                    <Button.Icon>
-                      <FileArrowDown width={16} height={16} aria-hidden />
-                    </Button.Icon>
-                    Документы
-                  </Button>
-                }
-              />
-            </span>
-          </Tooltip>
-
           {editGate.visible ? (
             <GuardedButton
               view="outlined"
@@ -766,7 +617,21 @@ export function InvoiceDetailPage() {
         </div>
       </header>
 
-      <InvoiceSummary invoice={invoice} />
+      <InvoiceSummary invoice={invoice} draft={positionsDraft} dirty={positionsDirty} />
+
+      <ContentCard className={styles.positionsCard}>
+        <InvoicePositionsTab
+          invoice={invoice}
+          canEdit={canEditPositions && canEditInvoice(invoice)}
+          readOnlyReason={
+            !canEditPositions
+              ? 'Недостаточно прав для редактирования позиций и скидок счёта.'
+              : 'Оплаченный или отменённый счёт нельзя редактировать.'
+          }
+          onDirtyChange={setPositionsDirty}
+          onDraftPreviewChange={setPositionsDraft}
+        />
+      </ContentCard>
 
       <div className={styles.contentGrid}>
       <ContentCard className={styles.detailsCard} ariaLabel="Реквизиты счёта">
@@ -965,18 +830,6 @@ export function InvoiceDetailPage() {
           tabIndex={0}
           className={styles.tabPanel}
         >
-          {activeTab === 'positions' ? (
-            <InvoicePositionsTab
-              invoice={invoice}
-              canEdit={canEditPositions && canEditInvoice(invoice)}
-              readOnlyReason={
-                !canEditPositions
-                  ? 'Недостаточно прав для редактирования позиций и скидок счёта.'
-                  : 'Оплаченный или отменённый счёт нельзя редактировать.'
-              }
-              onDirtyChange={setPositionsDirty}
-            />
-          ) : null}
           {activeTab === 'payments' ? (
             <InvoicePaymentsTab
               invoice={invoice}
@@ -986,9 +839,6 @@ export function InvoiceDetailPage() {
             />
           ) : null}
           {activeTab === 'documents' ? <InvoiceDocumentsTab invoice={invoice} /> : null}
-          {activeTab === 'attachments' ? (
-            <RoleAwareAttachmentsPanel entityType="invoice" entityId={invoice.id} />
-          ) : null}
           {activeTab === 'history' ? (
             <div className={styles.historyWrap}>
               <AuditHistoryTab entityType="invoice" entityId={String(invoice.id)} />
@@ -1045,18 +895,6 @@ export function InvoiceDetailPage() {
         loading={cancelMutation.isPending}
         onConfirm={handleCancel}
         onClose={() => setCancelling(false)}
-      />
-
-      <ConfirmDialog
-        open={pendingTab !== null}
-        title="Не сохранять изменения?"
-        message="В позициях счёта есть несохранённые изменения. При переходе на другую вкладку они будут потеряны."
-        confirmLabel="Не сохранять"
-        cancelLabel="Остаться"
-        danger
-        onConfirm={confirmTabSwitch}
-        onClose={() => setPendingTab(null)}
-        qa="invoice-unsaved-tab-dialog"
       />
 
       <ConfirmDialog
