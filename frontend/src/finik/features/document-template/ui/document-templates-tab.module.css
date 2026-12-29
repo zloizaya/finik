@@ -1,44 +1,446 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--g-spacing-5);
+  gap: var(--g-spacing-4);
+  min-width: 0;
 }
 
-.toolbar {
+.filtersCard {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--g-spacing-4);
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.filterFieldsDesktop {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.3fr) minmax(190px, 1fr) minmax(160px, 0.8fr);
+  gap: var(--g-spacing-3);
+  align-items: end;
+}
+
+.filterFieldsCompact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding-top: var(--g-spacing-3);
 }
 
 .filterField {
-  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.filtersDisclosureSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.filterFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+  padding-top: var(--g-spacing-3);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
+.filterFooterInfo {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chipButton {
+  max-width: min(320px, 100%);
+  overflow: hidden;
+}
+
+.layoutWide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 330px);
+  gap: var(--g-spacing-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.layoutStacked {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.mainColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.sideColumn {
+  min-width: 0;
+  position: sticky;
+  top: var(--g-spacing-4);
+  align-self: start;
+}
+
+.layoutStacked .sideColumn {
+  position: static;
 }
 
 .tableCard {
   padding: 0;
+  min-width: 0;
   overflow: hidden;
+}
+
+.tableScroll {
+  overflow: auto;
+  max-height: min(70vh, 720px);
+  min-width: 0;
+}
+
+.tableScroll table {
+  width: 100%;
+  min-width: 980px;
+}
+
+.tableScroll th,
+.tableScroll td {
+  padding: var(--g-spacing-3);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  vertical-align: middle;
+}
+
+.tableScroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--g-color-base-generic-ultralight);
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-caption-1-font-size);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tableScroll tbody tr:hover td {
+  background: var(--g-color-base-generic-hover);
+}
+
+.tableScroll tbody tr:focus-within {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: -2px;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: var(--g-border-radius-s);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.sortButton:hover {
+  background: var(--g-color-base-generic-hover);
+}
+
+.sortButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 1px;
+}
+
+.sortIdle {
+  opacity: 0.45;
 }
 
 .nameCell {
   display: flex;
   align-items: center;
-  gap: var(--g-spacing-1);
-  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.nameTextWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nameText {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--g-color-text-primary);
+}
+
+.fileIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--g-border-radius-m);
+  flex-shrink: 0;
+}
+
+.fileIconDocx {
+  background: var(--g-color-base-info-light);
+  color: var(--g-color-text-info-heavy);
+}
+
+.fileIconXlsx {
+  background: var(--g-color-base-positive-light);
+  color: var(--g-color-text-positive-heavy);
+}
+
+.fileIconHtml {
+  background: var(--g-color-base-warning-light);
+  color: var(--g-color-text-warning-heavy);
+}
+
+.fileIconOther {
+  background: var(--g-color-base-generic-ultralight);
+  color: var(--g-color-text-secondary);
 }
 
 .fileCell {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  max-width: 260px;
 }
 
 .fileNameRow {
   display: flex;
   align-items: center;
   gap: var(--g-spacing-1);
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--g-color-text-primary);
+}
+
+.fileMetaRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
   flex-wrap: wrap;
 }
+
+.statusCell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.statusBadge {
+  display: inline-flex;
+  border-radius: var(--g-border-radius-s);
+}
+
+.statusHint {
+  white-space: nowrap;
+}
+
+.ellipsisText {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--g-color-text-secondary);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+
+.iconButton {
+  min-width: 28px;
+  padding-inline: 4px;
+}
+
+.dropdownAnchor,
+.tooltipAnchor {
+  display: inline-flex;
+  border-radius: var(--g-border-radius-s);
+}
+
+.tooltipAnchor:focus-visible,
+.nameText:focus-visible,
+.fileName:focus-visible,
+.ellipsisText:focus-visible,
+.statusBadge:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.stateBox {
+  padding: var(--g-spacing-4);
+}
+
+.tableFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+  padding: var(--g-spacing-3) var(--g-spacing-4);
+  border-top: 1px solid var(--g-color-line-generic);
+}
+
 .catalogCard {
-  padding: var(--g-spacing-4) var(--g-spacing-5);
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.catalogDisclosure {
+  padding: var(--g-spacing-4);
+}
+
+.catalogSummary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.mobileCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3);
+}
+
+.mobileCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.mobileCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  flex-wrap: wrap;
+}
+
+.mobileMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+}
+
+.mobileMetaRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.mobileMetaRow > :first-child {
+  flex: 0 0 auto;
+}
+
+.mobileMetaRow > :last-child {
+  min-width: 0;
+  text-align: end;
+}
+
+.mobileActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--g-spacing-1);
+  padding-top: var(--g-spacing-3);
+  border-top: 1px solid var(--g-color-line-generic);
+  flex-wrap: wrap;
+}
+
+.mobileActions button {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+@media (max-width: 1023px) {
+  .filterFieldsDesktop {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .filtersCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .mobileCards {
+    padding: var(--g-spacing-2);
+  }
+
+  .mobileCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .tableFooter {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    transition: none;
+    animation: none;
+    scroll-behavior: auto;
+  }
 }
