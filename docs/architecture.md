@@ -108,8 +108,8 @@ path-репозиторий, а `extra.config-plugin` добавляет DI, м�
 | Currency | Курсы валют |
 | Vat | НДС, счета-фактуры, книга НДС |
 | Attachment | Вложения, каскадное удаление |
-| Pdf | PDF-формы из DOCX/XLSX-шаблонов (mPDF) |
-| DocumentTemplate | Office-шаблоны (.docx/.xlsx) |
+| Pdf | PDF-формы из DOCX/XLSX/HTML-шаблонов (mPDF) |
+| DocumentTemplate | Шаблоны печатных форм: Office (.docx/.xlsx) и HTML (.html/.htm) |
 | OneC | Обмен CommerceML 3.1 |
 | Tax | Налоговые режимы |
 | Approval | Пороговое согласование |
@@ -353,27 +353,48 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
 - Ключи плейсхолдеров — только `[A-Za-z0-9_.]+` (кириллица не распознаётся,
   попадает в `unknownPlaceholders`).
 - **Ошибка рендера НЕ проглатывается:** любой Throwable →
-  `DocumentTemplateRenderFailedException` → HTTP 400. Встроенных бланков и
-  отката на них больше нет.
+  `DocumentTemplateRenderFailedException` → HTTP 400.
 - Шаблон для печати разрешает `DocumentTemplateResolver`: без `templateId` —
   ровно один активный шаблон вида; ноль активных → `422
   document_template_missing`, несколько → `422 document_template_ambiguous` со
   списком `availableTemplates`. Явный `templateId` должен существовать, быть
   активным и совпадать по виду документа, иначе `422
   document_template_not_selectable`.
-- HTML — промежуточный формат: колонтитулы DOCX подставляются, но в HTML/PDF
-  не попадают (PhpWord Html writer их не вызывает).
+- Поддерживаются **DOCX/XLSX и HTML** (`.html`/`.htm`, `text/html`), тип
+  определяется по содержимому (`TemplateInspector` / `HtmlTemplateInspector`).
+  HTML проходит `HtmlTemplateSanitizer` (запрет script/iframe/object/embed,
+  inline-обработчиков, `javascript:` и внешних http(s)-ссылок/ресурсов; разрешены
+  таблицы, безопасный inline-CSS, data-URI raster-картинки).
+- HTML-синтаксис: `{{key}}` (значения экранируются), условные блоки
+  `{{#key}}...{{/key}}` и `{{^key}}...{{/key}}` с вложенностью, булевы режимные
+  флаги `forPDF`/`forPRINT` (`forPDF=true`, `forPRINT=false` при генерации PDF).
+  Серверные raw-HTML фрагменты — `TrustedHtml`/сентинелы таблиц позиций.
+- Встроенные HTML-бланки `Resources/defaults/invoice-qr.html` и `act.html`
+  устанавливаются активными по умолчанию аддитивной миграцией
+  `20270123.120200_0_default_seed_html_document_templates` и идемпотентным
+  `DefaultDocumentTemplateInstaller` (команда `document-template:install-defaults`,
+  `db:seed`); прежние активные пользовательские шаблоны деактивируются, но не
+  удаляются. Записи ссылаются на `builtin://…`, которые резолвит
+  `LocalTemplateStorage` (ресурсы read-only). Подробности и таблица старых тегов —
+  `docs/document-templates-html.md`.
+- PDF-реквизиты сторон: `LegalEntity` (`bank_correspondent_account`,
+  `director_name/status/basis`, `logo`, `signature`) и `Counterparty`
+  (`director_status`, `director_basis`) — аддитивные nullable-колонки.
+- HTML — промежуточный формат для DOCX: колонтитулы DOCX подставляются, но в
+  HTML/PDF не попадают (PhpWord Html writer их не вызывает).
 - Конвейер рендера: `fillPlaceholders()` (распаковка ZIP → `OfficeXmlPlaceholderReplacer`
-  → новый ZIP) → DOCX `Word2007`→HTML, XLSX `PhpSpreadsheet\Writer\Html` → PDF
-  через модуль Pdf (mPDF).
+  → новый ZIP) → DOCX `Word2007`→HTML, XLSX `PhpSpreadsheet\Writer\Html`; HTML
+  шаблон → `HtmlTemplateRenderer`; далее PDF через модуль Pdf (mPDF).
 - `OfficeXmlPlaceholderReplacer` — **строковый, не DOM**: группы «абзац/`<si>`/`<is>`»
   склеиваются перед поиском (Word режет `{{document.number}}` на раны), результат
   разносится обратно; кодирование **ровно один раз**
   (`htmlspecialchars(…, ENT_QUOTES | ENT_XML1)`).
 
 ### Pdf
-- mPDF (чистый PHP, UTF-8/кириллица, без внешних процессов). Встроенных
-  HTML-бланков счетов/договоров и `resources/templates/pdf/` больше нет.
+- mPDF (чистый PHP, UTF-8/кириллица, без внешних процессов). Встроенные
+  HTML-бланки счёта/акта теперь поставляются как HTML-шаблоны DocumentTemplate
+  (`builtin://invoice-qr.html`, `builtin://act.html`) и активны по умолчанию;
+  `resources/templates/pdf/` по-прежнему нет.
 - Исключение — системный бланк партии закупки
   (`Inventory\Infrastructure\Pdf\PurchaseBatchPdfRenderer`): для партии нет
   типа `DocumentTemplate`, а печать должна работать без загрузки DOCX/XLSX.
@@ -381,11 +402,21 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
 - `MpdfPdfGenerator` инжектит `DocumentTemplateServiceInterface` +
   `TemplateStorageInterface` + `TemplateRendererInterface` + `PlaceholderValuesBuilder`.
   Каждый метод сначала вызывает `resolveTemplate(documentType, templateId)`,
-  затем рендерит HTML из шаблона и конвертирует его в PDF.
+  затем рендерит HTML из шаблона и конвертирует его в PDF. Для HTML-шаблонов
+  передаются `forPDF=true`/`forPRINT=false`; сентинелы таблиц позиций
+  заменяются на raw HTML после рендера.
+- `PlaceholderValuesBuilder` собирает реквизиты юрлица/контрагента
+  (`PartyRequisitesProviderInterface`), НДС, QR-код счёта (`QrCodeGenerator`,
+  PNG data URI), расширенную таблицу позиций (№/Артикул/Наименование/Количество/
+  Ед./Цена/НДС/Сумма). Значения `invoice.items_table` /
+  `invoice.items_table_extended` — сентинелы, заменяемые на raw HTML после
+  рендера; `invoice.qr_code` — data URI PNG.
 - PDF-эндпоинты документов принимают необязательный `?templateId=`; ошибки
   разрешения шаблона контроллеры преобразуют в `422` через
   `PdfTemplateErrorResponder`. PDF партии закупки шаблон не принимает.
-- Кириллица в PDF — шрифт `dejavusans` mPDF.
+- Кириллица в PDF — шрифт `dejavusans` mPDF. В CSS HTML-бланков не
+  использовать `@page` (mPDF в WriteHTML даёт warning → 400); размер/поля
+  задаются опциями mPDF.
 
 ### Attachment
 - MIME определяется **по содержимому** (`finfo(FILEINFO_MIME_TYPE)->buffer()`),

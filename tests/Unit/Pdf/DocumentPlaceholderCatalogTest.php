@@ -6,14 +6,19 @@ namespace Tests\Unit\Pdf;
 
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\ValueObject\PlaceholderDefinition;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\LegalEntity\Domain\Entity\LegalEntity;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
+use App\Module\Pdf\Application\Service\PartyRequisitesProviderInterface;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
+use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Module\Vat\Domain\Enum\VatInvoiceKind;
 use App\Shared\Api\Pagination\PaginatedResult;
@@ -48,6 +53,9 @@ final class DocumentPlaceholderCatalogTest extends Unit
             new CatalogFakeContractRepository(),
             new CatalogFakeInvoiceRepository(),
             $this->createMock(InvoiceItemRepositoryInterface::class),
+            new CatalogFakePartyRequisitesProvider(),
+            $this->createMock(ProductRepositoryInterface::class),
+            new QrCodeGenerator(),
         );
     }
 
@@ -279,6 +287,20 @@ final class DocumentPlaceholderCatalogTest extends Unit
     }
 }
 
+/** Реквизиты сторон не нужны для проверки соответствия ключей — возвращаем пусто. */
+final class CatalogFakePartyRequisitesProvider implements PartyRequisitesProviderInterface
+{
+    public function legalEntity(?int $id): ?LegalEntity
+    {
+        return null;
+    }
+
+    public function counterparty(?int $id): ?Counterparty
+    {
+        return null;
+    }
+}
+
 /** Контрагент подставлен вручную, репозиторий договоров нужен только для номера. */
 final class CatalogFakeContractRepository implements ContractRepositoryInterface
 {
@@ -435,6 +457,11 @@ final class CatalogFakeInvoiceRepository implements InvoiceRepositoryInterface
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
+        ?string $q = null,
+        array $counterpartyIds = [],
+        array $contactIds = [],
+        ?string $sort = null,
+        ?string $order = null,
     ): PaginatedResult {
         return PaginatedResult::empty($params->page, $params->perPage);
     }

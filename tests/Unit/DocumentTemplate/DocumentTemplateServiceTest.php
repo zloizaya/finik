@@ -18,9 +18,14 @@ use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\DocumentTemplate\Domain\ValueObject\PlaceholderDefinition;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUpload;
+use App\Module\DocumentTemplate\Infrastructure\Html\HtmlTemplateInspector;
+use App\Module\DocumentTemplate\Infrastructure\Html\HtmlTemplateRenderer;
+use App\Module\DocumentTemplate\Infrastructure\Html\HtmlTemplateSanitizer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateInspector;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeXmlPlaceholderReplacer;
+use App\Module\DocumentTemplate\Infrastructure\TemplateInspector;
+use App\Module\DocumentTemplate\Infrastructure\TemplateRenderer;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use Codeception\Test\Unit;
@@ -261,6 +266,62 @@ final class DocumentTemplateServiceTest extends Unit
         $this->expectException(DocumentTemplateNotFoundException::class);
 
         $this->service->getTemplate(404);
+    }
+
+    public function testCreateHtmlTemplateStoresHtmlMimeAndReportsKeys(): void
+    {
+        $service = $this->htmlService();
+        $upload = new TemplateUpload(
+            'HTML счёт',
+            DocumentType::INVOICE,
+            'invoice.html',
+            '<!doctype html><html><body>{{document.number}} {{#forPDF}}{{unknown.key}}{{/forPDF}}</body></html>',
+            '1',
+        );
+
+        $result = $service->createTemplate($upload);
+
+        $this->assertSame('text/html', $result->template->getMimeType());
+        $this->assertStringEndsWith('.html', $result->template->getStoragePath());
+        $this->assertSame(['unknown.key'], $result->unknownPlaceholders);
+        $this->assertTrue($this->storage->exists($result->template->getStoragePath()));
+    }
+
+    public function testHtmlUploadWithUnsafeMarkupRejected(): void
+    {
+        $service = $this->htmlService();
+
+        $this->expectException(\App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateInvalidDocumentException::class);
+
+        $service->createTemplate(new TemplateUpload(
+            'HTML',
+            DocumentType::INVOICE,
+            'bad.html',
+            '<html><body><script>alert(1)</script></body></html>',
+            '1',
+        ));
+    }
+
+    private function htmlService(): DocumentTemplateService
+    {
+        $sanitizer = new HtmlTemplateSanitizer();
+        $inspector = new TemplateInspector(
+            new OfficeTemplateInspector(new OfficeXmlPlaceholderReplacer()),
+            new HtmlTemplateInspector($sanitizer),
+        );
+        $renderer = new TemplateRenderer(
+            new OfficeTemplateRenderer(new OfficeXmlPlaceholderReplacer()),
+            new HtmlTemplateRenderer($sanitizer),
+        );
+
+        return new DocumentTemplateService(
+            $this->repository,
+            $this->storage,
+            $inspector,
+            new FakePlaceholderCatalog(),
+            $renderer,
+            new DocumentTemplateResolver($this->repository),
+        );
     }
 
     public function testNonOfficeUploadRejected(): void

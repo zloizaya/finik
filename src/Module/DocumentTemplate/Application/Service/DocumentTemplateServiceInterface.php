@@ -52,6 +52,9 @@ interface DocumentTemplateServiceInterface
     /** MIME-тип DOCX-шаблона. */
     public const DOCX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+    /** MIME-тип HTML-шаблона. */
+    public const HTML_MIME_TYPE = 'text/html';
+
     /**
      * @return PaginatedResult<DocumentTemplate>
      */
@@ -81,7 +84,7 @@ interface DocumentTemplateServiceInterface
      * Загрузка шаблона: проверка по содержимому, запись в хранилище, карточка в БД.
      *
      * @throws DocumentTemplateTooLargeException файл больше {@see self::MAX_FILE_SIZE}
-     * @throws DocumentTemplateInvalidDocumentException не DOCX/XLSX либо битый пакет
+     * @throws DocumentTemplateInvalidDocumentException не DOCX/XLSX/HTML, битый пакет или небезопасный HTML
      */
     public function createTemplate(TemplateUpload $upload): TemplateUploadResult;
 

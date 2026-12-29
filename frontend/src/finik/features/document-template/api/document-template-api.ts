@@ -28,6 +28,7 @@ import type {
   CreateDocumentTemplatePayload,
   DocumentTemplate,
   DocumentTemplateFilters,
+  DocumentTemplateId,
   DocumentTemplateType,
   PlaceholdersCatalog,
   ReplaceDocumentTemplateFilePayload,
@@ -35,9 +36,20 @@ import type {
   UpdateDocumentTemplatePayload,
 } from '../../../entities/document-template';
 
-/** Бэкенд отдаёт `id` строкой (совместимость с RBAC) — приводим к number. */
+/**
+ * Бэкенд отдаёт `id` строкой (совместимость с RBAC) — числовые id приводим
+ * к number, а нечисловые (например, синтетические встроенные) сохраняем строкой.
+ */
 function documentTemplateFromApi(raw: DocumentTemplate & { id: string | number }): DocumentTemplate {
-  return { ...raw, id: Number(raw.id) };
+  if (typeof raw.id === 'number') return raw;
+  const trimmed = raw.id.trim();
+  if (/^-?\d+$/.test(trimmed)) {
+    const numeric = Number(trimmed);
+    if (Number.isSafeInteger(numeric)) {
+      return { ...raw, id: numeric };
+    }
+  }
+  return { ...raw, id: raw.id };
 }
 
 /** GET /document-templates — страница шаблонов с фильтрами по виду документа и активности. */
@@ -69,7 +81,7 @@ export function useDocumentTemplatesQuery(
 }
 
 /** GET /document-templates/{id}. */
-export function useDocumentTemplateQuery(id: number | null) {
+export function useDocumentTemplateQuery(id: DocumentTemplateId | null) {
   return useQuery({
     queryKey: qk.documentTemplate(id ?? 0),
     queryFn: async () =>
@@ -144,7 +156,7 @@ export function useUpdateDocumentTemplateMutation() {
       id,
       payload,
     }: {
-      id: number;
+      id: DocumentTemplateId;
       payload: UpdateDocumentTemplatePayload;
     }): Promise<DocumentTemplate> =>
       documentTemplateFromApi(
@@ -164,7 +176,7 @@ export function useUpdateDocumentTemplateMutation() {
 export function useDeleteDocumentTemplateMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) =>
+    mutationFn: (id: DocumentTemplateId) =>
       apiRequest<{ deleted: boolean }>(`/document-templates/${id}`, { method: 'DELETE' }),
     onSuccess: (_result, id) => {
       void queryClient.invalidateQueries({ queryKey: qk.documentTemplatesAll });
@@ -173,7 +185,7 @@ export function useDeleteDocumentTemplateMutation() {
   });
 }
 
-/** GET /document-templates/{id}/download — скачивание исходного Office-файла. */
+/** GET /document-templates/{id}/download — скачивание исходного файла шаблона. */
 export function useDownloadDocumentTemplateMutation() {
   return useMutation({
     mutationFn: (template: DocumentTemplate) =>

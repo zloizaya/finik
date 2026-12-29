@@ -56,7 +56,11 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
         ];
 
         $byType = match ($documentType) {
-            DocumentType::INVOICE => [...$this->invoiceDefinitions(), ...$this->paymentDefinitions()],
+            DocumentType::INVOICE => [
+                ...$this->invoiceDefinitions(),
+                ...$this->paymentDefinitions(),
+                ...$this->invoiceQrDefinitions(),
+            ],
             DocumentType::ACT => $this->invoiceDefinitions(),
             DocumentType::VAT_INVOICE => $this->vatInvoiceDefinitions(),
             DocumentType::CONTRACT => $this->contractDefinitions(),
@@ -106,6 +110,12 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
                 'Дата выставления счёта.',
                 '01.10.2026',
             ),
+            new PlaceholderDefinition(
+                'document.issued_at_label',
+                'Подпись даты',
+                'Название даты документа: «Дата счёта» или «Дата акта».',
+                'Дата счёта',
+            ),
             new PlaceholderDefinition('document.due_at', 'Дата оплаты', 'Срок оплаты по счёту.', '15.10.2026'),
             new PlaceholderDefinition(
                 'document.status',
@@ -130,6 +140,132 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
                 'HTML-таблица позиций счёта; вставляется в PDF вместо плейсхолдера. В DOCX-экспорте не поддерживается.',
                 'Таблица товаров',
             ),
+            new PlaceholderDefinition(
+                'invoice.items_table_extended',
+                'Расширенная таблица позиций',
+                'HTML-таблица позиций с колонками №/Артикул/Наименование/Количество/Ед./Цена/НДС/Сумма.',
+                'Таблица товаров с артикулами',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.name',
+                'Наименование юрлица',
+                'Наименование компании-поставщика (юрлица документа).',
+                'ООО «Финик»',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.inn',
+                'ИНН юрлица',
+                'ИНН поставщика.',
+                '7701234567',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.kpp',
+                'КПП юрлица',
+                'КПП поставщика.',
+                '770101001',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.ogrn',
+                'ОГРН юрлица',
+                'ОГРН/ОГРНИП поставщика.',
+                '1027700000001',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.bank_name',
+                'Банк юрлица',
+                'Наименование банка поставщика.',
+                'ПАО «Сбербанк»',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.bank_bik',
+                'БИК банка юрлица',
+                'БИК банка поставщика.',
+                '044525225',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.bank_account',
+                'Расчётный счёт юрлица',
+                'Расчётный счёт поставщика.',
+                '40702810900000000000',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.bank_correspondent_account',
+                'Корреспондентский счёт юрлица',
+                'Корреспондентский счёт банка поставщика.',
+                '30101810400000000225',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.director_name',
+                'Руководитель юрлица',
+                'ФИО руководителя поставщика.',
+                'Иванов И.И.',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.director_status',
+                'Должность руководителя юрлица',
+                'Должность руководителя поставщика.',
+                'Генеральный директор',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.director_basis',
+                'Основание полномочий руководителя юрлица',
+                'На основании чего действует руководитель поставщика.',
+                'Устава',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.logo',
+                'Логотип юрлица',
+                'Логотип поставщика в виде data:image/...;base64 (или пусто).',
+                'data:image/png;base64,iVBORw0KGgo=',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.signature',
+                'Подпись юрлица',
+                'Подпись руководителя/компании в виде data:image/...;base64 (или пусто).',
+                'data:image/png;base64,iVBORw0KGgo=',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.inn',
+                'ИНН контрагента',
+                'ИНН покупателя/заказчика.',
+                '7709876543',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.kpp',
+                'КПП контрагента',
+                'КПП покупателя/заказчика.',
+                '770901001',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.director_name',
+                'Руководитель контрагента',
+                'ФИО руководителя контрагента.',
+                'Петров П.П.',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.director_status',
+                'Должность руководителя контрагента',
+                'Должность руководителя контрагента.',
+                'Директор',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.director_basis',
+                'Основание полномочий руководителя контрагента',
+                'На основании чего действует руководитель контрагента.',
+                'Устава',
+            ),
+            new PlaceholderDefinition(
+                'tax.vat_title',
+                'Название налога',
+                'Короткое название налога (НДС).',
+                'НДС',
+            ),
+            new PlaceholderDefinition(
+                'tax.vat_label',
+                'Подпись НДС',
+                'Подпись строки НДС в итогах.',
+                'В том числе НДС',
+            ),
         ];
 
         $amounts = [
@@ -146,9 +282,24 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
                 'Сумма прописью по-русски.',
                 'одна тысяча двести тридцать четыре рубля пятьдесят шесть копеек',
             ),
+            new PlaceholderDefinition('amount.vat', 'Сумма НДС', 'Сумма НДС документа с разделителями.', '220,00 ₽'),
+            new PlaceholderDefinition('amount.vat_raw', 'Сумма НДС (числом)', 'Сумма НДС документом.', '220,00'),
         ];
 
         return [...$common, ...$amounts];
+    }
+
+    /** @return list<PlaceholderDefinition> */
+    private function invoiceQrDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition(
+                'invoice.qr_code',
+                'QR-код счёта',
+                'QR-код (data URI PNG) с реквизитами счёта и банковскими реквизитами поставщика.',
+                'data:image/png;base64,iVBORw0KGgo=',
+            ),
+        ];
     }
 
     /**

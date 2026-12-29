@@ -20,10 +20,24 @@
   overflow: hidden;
 }
 
+.nameCell {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  flex-wrap: wrap;
+}
+
 .fileCell {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.fileNameRow {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  flex-wrap: wrap;
 }
 .catalogCard {
   padding: var(--g-spacing-4) var(--g-spacing-5);

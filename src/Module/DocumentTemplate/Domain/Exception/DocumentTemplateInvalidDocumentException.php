@@ -26,8 +26,9 @@ use RuntimeException;
 use Yiisoft\ErrorHandler\Exception\UserException;
 
 /**
- * Файл не является корректным OOXML-документом (DOCX/XLSX): это не zip-архив,
- * в нём нет обязательных частей или плейсхолдеры записаны кривым синтаксисом.
+ * Файл не является корректным OOXML-документом (DOCX/XLSX) или HTML-шаблоном:
+ * это не архив/HTML, в нём нет обязательных частей, плейсхолдеры записаны
+ * кривым синтаксисом или HTML содержит небезопасную разметку.
  */
 #[UserException]
 final class DocumentTemplateInvalidDocumentException extends RuntimeException
@@ -45,5 +46,15 @@ final class DocumentTemplateInvalidDocumentException extends RuntimeException
     public static function malformedPlaceholder(string $token): self
     {
         return new self("Malformed placeholder '{$token}': expected the {{key.name}} form.");
+    }
+
+    public static function unsafeHtml(string $reason): self
+    {
+        return new self("HTML template contains unsafe markup: {$reason}");
+    }
+
+    public static function malformedHtml(string $fileName): self
+    {
+        return new self("Template file '{$fileName}' is not a valid HTML document.");
     }
 }

@@ -23,18 +23,28 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
-use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Shared\Domain\Money\MoneyFormatter;
 use App\Shared\Domain\Money\MoneyInWords;
 use DateTimeImmutable;
 
+use function array_filter;
+use function array_values;
 use function date;
+use function htmlspecialchars;
+use function implode;
+use function preg_match;
+use function trim;
 
 /**
  * Сборка значений для подстановки в пользовательский шаблон.
@@ -71,10 +81,17 @@ final readonly class PlaceholderValuesBuilder
 
     public const INVOICE_ITEMS_SENTINEL = '@@FINIK_INVOICE_ITEMS@@';
 
+    public const INVOICE_ITEMS_EXTENDED_SENTINEL = '@@FINIK_INVOICE_ITEMS_EXTENDED@@';
+
+    private const SAFE_IMAGE_DATA_URI = '#^data:image/(?:png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$#i';
+
     public function __construct(
         private ContractRepositoryInterface $contracts,
         private InvoiceRepositoryInterface $invoices,
         private InvoiceItemRepositoryInterface $invoiceItems,
+        private ?PartyRequisitesProviderInterface $parties = null,
+        private ?ProductRepositoryInterface $products = null,
+        private ?QrCodeGenerator $qrCode = null,
     ) {
     }
 
@@ -87,12 +104,34 @@ final readonly class PlaceholderValuesBuilder
         $outstanding = $invoice->getOutstanding();
         // Держим значение геттера в переменной, чтобы не зависеть от повторного вызова.
         $dueAt = $invoice->getDueAt();
+        $legalEntity = $this->parties?->legalEntity($invoice->getLegalEntityId());
+        $counterparty = $this->parties?->counterparty($invoice->getCounterpartyId());
+        $isAct = $documentType === DocumentType::ACT;
 
         $values = [
             'generated_at' => $this->generatedAt(),
             'counterparty.name' => $counterpartyName ?? self::EMPTY,
+            'counterparty.inn' => $counterparty?->getInn() ?? '',
+            'counterparty.kpp' => $counterparty?->getKpp() ?? '',
+            'counterparty.director_name' => $counterparty?->getDirectorName() ?? '',
+            'counterparty.director_status' => $counterparty?->getDirectorStatus() ?? '',
+            'counterparty.director_basis' => $counterparty?->getDirectorBasis() ?? '',
+            'legal_entity.name' => $legalEntity?->getName() ?? '',
+            'legal_entity.inn' => $legalEntity?->getInn() ?? '',
+            'legal_entity.kpp' => $legalEntity?->getKpp() ?? '',
+            'legal_entity.ogrn' => $legalEntity?->getOgrn() ?? '',
+            'legal_entity.bank_name' => $legalEntity?->getBankName() ?? '',
+            'legal_entity.bank_bik' => $legalEntity?->getBankBik() ?? '',
+            'legal_entity.bank_account' => $legalEntity?->getBankAccount() ?? '',
+            'legal_entity.bank_correspondent_account' => $legalEntity?->getBankCorrespondentAccount() ?? '',
+            'legal_entity.director_name' => $legalEntity?->getDirectorName() ?? '',
+            'legal_entity.director_status' => $legalEntity?->getDirectorStatus() ?? '',
+            'legal_entity.director_basis' => $legalEntity?->getDirectorBasis() ?? '',
+            'legal_entity.logo' => $this->safeImageDataUri($legalEntity?->getLogo()),
+            'legal_entity.signature' => $this->safeImageDataUri($legalEntity?->getSignature()),
             'document.number' => $invoice->getNumber(),
             'document.issued_at' => $this->formatDate($invoice->getIssuedAt()),
+            'document.issued_at_label' => $isAct ? 'Дата акта' : 'Дата счёта',
             'document.due_at' => $dueAt === null ? '' : $this->formatDate($dueAt),
             'document.status' => $invoice->getStatus(),
             'document.status_label' => self::STATUS_LABELS[$invoice->getStatus()] ?? $invoice->getStatus(),
@@ -104,15 +143,30 @@ final readonly class PlaceholderValuesBuilder
             'amount.total' => MoneyFormatter::format($invoice->getAmount(), $currency),
             'amount.total_raw' => MoneyFormatter::format($invoice->getAmount(), $currency, false),
             'amount.total_in_words' => MoneyInWords::format($invoice->getAmount(), $currency),
+            'amount.vat' => MoneyFormatter::format($invoice->getVatAmount(), $currency),
+            'amount.vat_raw' => MoneyFormatter::format($invoice->getVatAmount(), $currency, false),
+            'tax.vat_title' => 'НДС',
+            'tax.vat_label' => 'В том числе НДС',
             'amount.paid' => MoneyFormatter::format($invoice->getPaidAmount(), $currency),
             'amount.paid_raw' => MoneyFormatter::format($invoice->getPaidAmount(), $currency, false),
             'amount.outstanding' => MoneyFormatter::format($outstanding, $currency),
             'amount.outstanding_raw' => MoneyFormatter::format($outstanding, $currency, false),
             'invoice.items_table' => self::INVOICE_ITEMS_SENTINEL,
+            'invoice.items_table_extended' => self::INVOICE_ITEMS_EXTENDED_SENTINEL,
         ];
 
+        if (!$isAct) {
+            $values['invoice.qr_code'] = $this->invoiceQrCodeDataUri(
+                $invoice,
+                $legalEntity,
+                $counterparty,
+                $counterpartyName,
+                $currency,
+            );
+        }
+
         // У акта нет суммы оплаты и остатка — платёжная часть относится к счёту.
-        if ($documentType === DocumentType::ACT) {
+        if ($isAct) {
             unset(
                 $values['amount.paid'],
                 $values['amount.paid_raw'],
@@ -162,6 +216,72 @@ final readonly class PlaceholderValuesBuilder
             . '<th style="border:1px solid #999;padding:4px">№</th>'
             . '<th style="border:1px solid #999;padding:4px">Наименование</th>'
             . '<th style="border:1px solid #999;padding:4px">Кол-во</th>'
+            . '<th style="border:1px solid #999;padding:4px">Цена</th>'
+            . '<th style="border:1px solid #999;padding:4px">НДС</th>'
+            . '<th style="border:1px solid #999;padding:4px">Сумма</th>'
+            . '</tr></thead><tbody>' . $rows . '</tbody></table>';
+    }
+
+    /**
+     * Расширенная HTML-таблица позиций: № / Артикул / Наименование /
+     * Количество / Ед. / Цена / НДС / Сумма (без колонок «Комментарий»/«Доп.»).
+     */
+    public function invoiceItemsTableExtended(Invoice $invoice): string
+    {
+        $invoiceId = $invoice->getId();
+        if ($invoiceId === null) {
+            return '';
+        }
+
+        $items = $this->invoiceItems->findByInvoice($invoiceId);
+        if ($items === []) {
+            return '<p style="color:#666">Позиции не указаны.</p>';
+        }
+
+        $currency = $invoice->getCurrency();
+        $rows = '';
+        $index = 1;
+        /** @var array<int, string> $skuCache */
+        $skuCache = [];
+
+        foreach ($items as $item) {
+            $sku = '';
+            $productId = $item->getProductId();
+            if ($productId !== null) {
+                if (!\array_key_exists($productId, $skuCache)) {
+                    $skuCache[$productId] = $this->products?->findById($productId)?->getSku() ?? '';
+                }
+                $sku = $skuCache[$productId];
+            }
+
+            $name = self::escape($item->getName());
+            $unit = self::escape($item->getUnit());
+            $quantity = self::escape($item->getQuantity());
+            $vatRate = $item->getVatRate();
+            $skuCell = $sku === '' ? '—' : self::escape($sku);
+
+            $rows .= '<tr>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:center">' . $index++ . '</td>'
+                . '<td style="border:1px solid #999;padding:4px">' . $skuCell . '</td>'
+                . '<td style="border:1px solid #999;padding:4px">' . $name . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">' . $quantity . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:center">' . $unit . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">'
+                . MoneyFormatter::format($item->getPrice(), $currency) . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:center">'
+                . ($vatRate === null ? '—' : $vatRate . '%') . '</td>'
+                . '<td style="border:1px solid #999;padding:4px;text-align:right">'
+                . MoneyFormatter::format($item->getAmount(), $currency) . '</td>'
+                . '</tr>';
+        }
+
+        return '<table style="width:100%;border-collapse:collapse;font-size:10px">'
+            . '<thead><tr>'
+            . '<th style="border:1px solid #999;padding:4px">№</th>'
+            . '<th style="border:1px solid #999;padding:4px">Артикул</th>'
+            . '<th style="border:1px solid #999;padding:4px">Наименование</th>'
+            . '<th style="border:1px solid #999;padding:4px">Количество</th>'
+            . '<th style="border:1px solid #999;padding:4px">Ед.</th>'
             . '<th style="border:1px solid #999;padding:4px">Цена</th>'
             . '<th style="border:1px solid #999;padding:4px">НДС</th>'
             . '<th style="border:1px solid #999;padding:4px">Сумма</th>'
@@ -325,6 +445,83 @@ final readonly class PlaceholderValuesBuilder
             'totals.net' => MoneyFormatter::format((int) ($totals['net'] ?? 0), $currency),
             'rows.count' => (string) \count($rows),
         ];
+    }
+
+    private function invoiceQrCodeDataUri(
+        Invoice $invoice,
+        ?LegalEntity $legalEntity,
+        ?Counterparty $counterparty,
+        ?string $counterpartyName,
+        string $currency,
+    ): string {
+        $lines = [];
+        $lines[] = 'Счёт № ' . $invoice->getNumber() . ' от ' . $this->formatDate($invoice->getIssuedAt());
+
+        $providerLine = 'Поставщик: ' . ($legalEntity?->getName() ?? '');
+        $providerLine .= $this->requisitesSuffix($legalEntity?->getInn(), $legalEntity?->getKpp());
+        $lines[] = $providerLine;
+
+        $buyerName = $counterparty?->getName() ?? $counterpartyName ?? '';
+        $buyerLine = 'Покупатель: ' . $buyerName;
+        $buyerLine .= $this->requisitesSuffix($counterparty?->getInn(), $counterparty?->getKpp());
+        $lines[] = $buyerLine;
+
+        $lines[] = 'Итого: ' . MoneyFormatter::format($invoice->getAmount(), $currency, false) . ' ' . $currency;
+
+        if ($legalEntity !== null) {
+            if ($legalEntity->getBankName() !== null) {
+                $lines[] = 'Банк: ' . $legalEntity->getBankName();
+            }
+            $bankDetails = [];
+            if ($legalEntity->getBankBik() !== null) {
+                $bankDetails[] = 'БИК ' . $legalEntity->getBankBik();
+            }
+            if ($legalEntity->getBankAccount() !== null) {
+                $bankDetails[] = 'Р/с ' . $legalEntity->getBankAccount();
+            }
+            if ($legalEntity->getBankCorrespondentAccount() !== null) {
+                $bankDetails[] = 'К/с ' . $legalEntity->getBankCorrespondentAccount();
+            }
+            if ($bankDetails !== []) {
+                $lines[] = implode(', ', $bankDetails);
+            }
+        }
+
+        $payload = implode("\n", array_values(array_filter(
+            $lines,
+            static fn(string $line): bool => trim($line) !== '',
+        )));
+
+        return ($this->qrCode ?? new QrCodeGenerator())->pngDataUri($payload, 3, 4);
+    }
+
+    private function requisitesSuffix(?string $inn, ?string $kpp): string
+    {
+        $parts = [];
+        if ($inn !== null && $inn !== '') {
+            $parts[] = 'ИНН ' . $inn;
+        }
+        if ($kpp !== null && $kpp !== '') {
+            $parts[] = 'КПП ' . $kpp;
+        }
+
+        return $parts === [] ? '' : ', ' . implode(', ', $parts);
+    }
+
+    private function safeImageDataUri(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+
+        $value = trim($value);
+
+        return preg_match(self::SAFE_IMAGE_DATA_URI, $value) === 1 ? $value : '';
+    }
+
+    private static function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     /** '2026-10-13' → '13.10.2026'; пустое — прочерк. */

@@ -81,9 +81,7 @@ use App\Module\Employee\Domain\ValueObject\EmployeeDocumentKindDefaults;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use App\Module\DocumentFlow\Domain\Enum\DocumentStatus;
-use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
-use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
-use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
+use App\Module\DocumentTemplate\Application\Service\DefaultDocumentTemplateInstaller;
 use App\Module\FixedAsset\Domain\Entity\DepreciationEntry;
 use App\Module\FixedAsset\Domain\Entity\FixedAsset;
 use App\Module\FixedAsset\Domain\Enum\DepreciationMethod;
@@ -170,8 +168,6 @@ use App\Module\Wallet\Domain\Entity\Wallet;
 use Cycle\ORM\EntityManagerInterface;
 use Cycle\ORM\ORMInterface;
 use DateTimeImmutable;
-use PhpOffice\PhpWord\IOFactory;
-use PhpOffice\PhpWord\PhpWord;
 
 /**
  * Демо-данные для всех сущностей, которые не покрывает основной SeedCommand.
@@ -192,7 +188,7 @@ final class DemoDataSeeder
         private readonly ORMInterface $orm,
         private readonly AuthServiceInterface $authService,
         private readonly UserRepositoryInterface $userRepository,
-        private readonly TemplateStorageInterface $templateStorage,
+        private readonly DefaultDocumentTemplateInstaller $defaultDocumentTemplates,
         private readonly DealRepositoryInterface $dealRepository,
         private readonly TaskTypeRepositoryInterface $taskTypeRepository,
         private readonly TaskWorkspaceRepositoryInterface $taskWorkspaceRepository,
@@ -1622,87 +1618,11 @@ final class DemoDataSeeder
             ),
         );
 
-        $invoiceTemplatePath = 'seed/templates/invoice-template.docx';
-        if (!$this->templateStorage->exists($invoiceTemplatePath)) {
-            $this->templateStorage->write($invoiceTemplatePath, $this->demoTemplateDocx([
-                'Счёт на оплату № {{document.number}}',
-                'Дата: {{document.issued_at}}',
-                'Контрагент: {{counterparty.name}}',
-                'Сумма: {{amount.total}}',
-            ]));
-        }
-
-        $actTemplatePath = 'seed/templates/act-template.docx';
-        if (!$this->templateStorage->exists($actTemplatePath)) {
-            $this->templateStorage->write($actTemplatePath, $this->demoTemplateDocx([
-                'Акт выполненных работ № {{document.number}}',
-                'Дата: {{document.issued_at}}',
-                'Контрагент: {{counterparty.name}}',
-                'Сумма: {{amount.total}}',
-            ]));
-        }
-
-        $this->ensure(
-            DocumentTemplate::class,
-            ['name' => 'Шаблон счёта на оплату'],
-            fn(): DocumentTemplate => new DocumentTemplate(
-                'Шаблон счёта на оплату',
-                DocumentType::INVOICE,
-                'invoice-template.docx',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                $this->templateStorage->exists($invoiceTemplatePath)
-                    ? \strlen($this->templateStorage->read($invoiceTemplatePath))
-                    : 0,
-                $invoiceTemplatePath,
-                (string) $adminId,
-                true,
-            ),
-        );
-        $this->ensure(
-            DocumentTemplate::class,
-            ['name' => 'Шаблон акта выполненных работ'],
-            fn(): DocumentTemplate => new DocumentTemplate(
-                'Шаблон акта выполненных работ',
-                DocumentType::ACT,
-                'act-template.docx',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                $this->templateStorage->exists($actTemplatePath)
-                    ? \strlen($this->templateStorage->read($actTemplatePath))
-                    : 0,
-                $actTemplatePath,
-                (string) $adminId,
-                true,
-            ),
-        );
-    }
-
-    /**
-     * @param list<string> $lines
-     */
-    private function demoTemplateDocx(array $lines): string
-    {
-        $phpWord = new PhpWord();
-        $section = $phpWord->addSection();
-        foreach ($lines as $line) {
-            $section->addText($line);
-        }
-
-        $path = \tempnam(\sys_get_temp_dir(), 'finik-template-');
-        if ($path === false) {
-            throw new \RuntimeException('Cannot create temporary DOCX template file.');
-        }
-
-        try {
-            IOFactory::createWriter($phpWord, 'Word2007')->save($path);
-            $contents = \file_get_contents($path);
-            if ($contents === false) {
-                throw new \RuntimeException('Cannot read generated DOCX template.');
-            }
-
-            return $contents;
-        } finally {
-            if (\is_file($path)) {
-                \unlink($path);
+        // Встроенные HTML-шаблоны счёта и акта: идемпотентно, прежние
+        // пользовательские шаблоны не удаляются, а лишь теряют активность.
+        foreach ($this->defaultDocumentTemplates->install((string) $adminId) as $result) {
+            if ($result['created']) {
+                ++$this->created;
             }
         }
     }

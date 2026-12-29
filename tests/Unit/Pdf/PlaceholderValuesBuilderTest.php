@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit\Pdf;
+
+use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
+use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
+use App\Module\Inventory\Domain\Entity\Product;
+use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Module\Invoice\Domain\Entity\Invoice;
+use App\Module\Invoice\Domain\Entity\InvoiceItem;
+use App\Module\Invoice\Domain\Enum\InvoiceKind;
+use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
+use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\Invoice\Domain\ValueObject\InvoiceTotals;
+use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\Pdf\Application\Service\PartyRequisitesProviderInterface;
+use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
+use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
+use App\Shared\Domain\Money\MoneyFormatter;
+use Codeception\Test\Unit;
+use DateTimeImmutable;
+use ReflectionProperty;
+
+use function base64_decode;
+use function str_starts_with;
+use function substr;
+
+final class PlaceholderValuesBuilderTest extends Unit
+{
+    private PlaceholderValuesBuilder $builder;
+
+    private Invoice $invoice;
+
+    private LegalEntity $legalEntity;
+
+    private Counterparty $counterparty;
+
+    protected function _before(): void
+    {
+        $this->legalEntity = new LegalEntity(
+            name: 'ООО «Финик»',
+            inn: '7701234567',
+            kpp: '770101001',
+            ogrn: '1027700000001',
+            bankAccount: '40702810900000000000',
+            bankBik: '044525225',
+            bankName: 'ПАО «Сбербанк»',
+            bankCorrespondentAccount: '30101810400000000225',
+            directorName: 'Иванов И.И.',
+            directorStatus: 'Генеральный директор',
+            directorBasis: 'Устава',
+            logo: 'data:image/png;base64,iVBORw0KGgo=',
+            signature: 'https://evil.test/signature.png',
+        );
+        $this->counterparty = new Counterparty(
+            null,
+            'ООО «Ромашка»',
+            '7709876543',
+            '770901001',
+            directorName: 'Петров П.П.',
+            directorStatus: 'Директор',
+            directorBasis: 'Устава',
+        );
+
+        $this->invoice = new Invoice(
+            'СЧ-2026-0142',
+            5,
+            InvoiceKind::RECEIVABLE,
+            new DateTimeImmutable('2026-10-01'),
+            122000_00,
+            new DateTimeImmutable('2026-10-15'),
+            null,
+            'RUB',
+            'Оплата по договору',
+            legalEntityId: 7,
+        );
+        $this->invoice->applyCalculatedTotals(new InvoiceTotals(
+            subtotal: 122000_00,
+            lineDiscountAmount: 0,
+            invoiceDiscountAmount: 0,
+            amount: 122000_00,
+            vatAmount: 22000_00,
+        ));
+        (new ReflectionProperty($this->invoice, 'id'))->setValue($this->invoice, 42);
+
+        $items = [
+            new InvoiceItem(42, 'Товар A', '2', 100000, productId: 11, unit: 'шт', vatRate: 20),
+            new InvoiceItem(42, '<B>Услуга</B>', '1', 50000, unit: 'усл'),
+        ];
+
+        $contracts = $this->createMock(ContractRepositoryInterface::class);
+        $invoices = $this->createMock(InvoiceRepositoryInterface::class);
+        $invoiceItems = $this->createMock(InvoiceItemRepositoryInterface::class);
+        $invoiceItems->method('findByInvoice')->with(42)->willReturn($items);
+
+        $products = $this->createMock(ProductRepositoryInterface::class);
+        $products->method('findById')->willReturnCallback(
+            static fn(int $id): ?Product => $id === 11 ? new Product('SKU-001', 'Товар A', 'шт') : null,
+        );
+
+        $this->builder = new PlaceholderValuesBuilder(
+            $contracts,
+            $invoices,
+            $invoiceItems,
+            new TestPartyRequisitesProvider($this->legalEntity, $this->counterparty),
+            $products,
+            new QrCodeGenerator(),
+        );
+    }
+
+    public function testInvoiceValuesIncludeLegalEntityCounterpartyVatAndQr(): void
+    {
+        $values = $this->builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+
+        $this->assertSame('ООО «Ромашка»', $values['counterparty.name']);
+        $this->assertSame('7709876543', $values['counterparty.inn']);
+        $this->assertSame('770901001', $values['counterparty.kpp']);
+        $this->assertSame('Петров П.П.', $values['counterparty.director_name']);
+        $this->assertSame('Директор', $values['counterparty.director_status']);
+        $this->assertSame('Устава', $values['counterparty.director_basis']);
+
+        $this->assertSame('ООО «Финик»', $values['legal_entity.name']);
+        $this->assertSame('7701234567', $values['legal_entity.inn']);
+        $this->assertSame('770101001', $values['legal_entity.kpp']);
+        $this->assertSame('1027700000001', $values['legal_entity.ogrn']);
+        $this->assertSame('ПАО «Сбербанк»', $values['legal_entity.bank_name']);
+        $this->assertSame('044525225', $values['legal_entity.bank_bik']);
+        $this->assertSame('40702810900000000000', $values['legal_entity.bank_account']);
+        $this->assertSame('30101810400000000225', $values['legal_entity.bank_correspondent_account']);
+        $this->assertSame('Иванов И.И.', $values['legal_entity.director_name']);
+        $this->assertSame('Генеральный директор', $values['legal_entity.director_status']);
+        $this->assertSame('Устава', $values['legal_entity.director_basis']);
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $values['legal_entity.logo']);
+        $this->assertSame('', $values['legal_entity.signature'], 'Не-data-URI подпись не попадает в бланк.');
+
+        $this->assertSame('Дата счёта', $values['document.issued_at_label']);
+        $this->assertSame(MoneyFormatter::format(22000_00, 'RUB'), $values['amount.vat']);
+        $this->assertSame(MoneyFormatter::format(22000_00, 'RUB', false), $values['amount.vat_raw']);
+        $this->assertSame('НДС', $values['tax.vat_title']);
+        $this->assertSame('В том числе НДС', $values['tax.vat_label']);
+
+        $expectedPayload = "Счёт № СЧ-2026-0142 от 01.10.2026\n"
+            . "Поставщик: ООО «Финик», ИНН 7701234567, КПП 770101001\n"
+            . "Покупатель: ООО «Ромашка», ИНН 7709876543, КПП 770901001\n"
+            . 'Итого: ' . MoneyFormatter::format(122000_00, 'RUB', false) . " RUB\n"
+            . "Банк: ПАО «Сбербанк»\n"
+            . 'БИК 044525225, Р/с 40702810900000000000, К/с 30101810400000000225';
+        $expectedQr = (new QrCodeGenerator())->pngDataUri($expectedPayload, 3, 4);
+
+        $this->assertSame($expectedQr, $values['invoice.qr_code']);
+        $this->assertStringStartsWith('data:image/png;base64,', $values['invoice.qr_code']);
+        $png = base64_decode(substr($values['invoice.qr_code'], 22), true);
+        $this->assertIsString($png);
+        $this->assertTrue(str_starts_with($png, "\x89PNG"));
+    }
+
+    public function testActValuesHaveNoQrAndNoPaymentFields(): void
+    {
+        $values = $this->builder->forInvoice(DocumentType::ACT, $this->invoice, 'ООО «Ромашка»');
+
+        $this->assertSame('Дата акта', $values['document.issued_at_label']);
+        $this->assertArrayNotHasKey('invoice.qr_code', $values);
+        $this->assertArrayNotHasKey('amount.paid', $values);
+        $this->assertArrayNotHasKey('amount.outstanding', $values);
+        $this->assertArrayHasKey('amount.vat', $values);
+        $this->assertArrayHasKey('legal_entity.name', $values);
+        $this->assertArrayHasKey('invoice.items_table_extended', $values);
+    }
+
+    public function testExtendedItemsTableHasRequiredColumnsAndNoLegacyColumns(): void
+    {
+        $table = $this->builder->invoiceItemsTableExtended($this->invoice);
+
+        foreach (['№', 'Артикул', 'Наименование', 'Количество', 'Ед.', 'Цена', 'НДС', 'Сумма'] as $header) {
+            $this->assertStringContainsString('>' . $header . '</th>', $table);
+        }
+
+        $this->assertStringNotContainsString('Комментарий', $table);
+        $this->assertStringNotContainsString('Доп', $table);
+        $this->assertStringContainsString('SKU-001', $table);
+        $this->assertStringContainsString('Товар A', $table);
+        $this->assertStringContainsString('&lt;B&gt;Услуга&lt;/B&gt;', $table);
+        $this->assertStringContainsString('20%', $table);
+        $this->assertStringContainsString('>—</td>', $table);
+        $this->assertSame(8, substr_count($table, '<th '));
+        $this->assertSame(2, substr_count($table, '<tr>') - 1);
+    }
+}
+
+final readonly class TestPartyRequisitesProvider implements PartyRequisitesProviderInterface
+{
+    public function __construct(
+        private ?LegalEntity $legalEntity,
+        private ?Counterparty $counterparty,
+    ) {
+    }
+
+    public function legalEntity(?int $id): ?LegalEntity
+    {
+        return $this->legalEntity;
+    }
+
+    public function counterparty(?int $id): ?Counterparty
+    {
+        return $this->counterparty;
+    }
+}

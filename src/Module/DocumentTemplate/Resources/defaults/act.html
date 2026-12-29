@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Акт выполненных работ № {{document.number}}</title>
+<style>
+    body { font-family: dejavusans, sans-serif; font-size: 10pt; color: #1a1a1a; margin: 0; }
+    .header { width: 100%; border-collapse: collapse; margin-bottom: 5mm; }
+    .header td { vertical-align: top; }
+    .logo { max-width: 42mm; max-height: 20mm; margin-bottom: 2mm; }
+    .company-name { font-size: 12pt; font-weight: bold; }
+    .muted { color: #555; font-size: 9pt; }
+    .requisites { margin-top: 1mm; line-height: 1.45; }
+    .title { font-size: 15pt; font-weight: bold; margin: 3mm 0 1mm; }
+    .subtitle { color: #555; margin-bottom: 4mm; }
+    .parties { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
+    .parties td { width: 50%; vertical-align: top; padding-right: 5mm; }
+    .party-title { color: #555; font-size: 9pt; margin-bottom: 0.5mm; }
+    table.items { width: 100%; border-collapse: collapse; margin: 3mm 0; }
+    table.items th, table.items td { border: 0.25mm solid #b5b5b5; padding: 1.4mm; vertical-align: top; }
+    table.items th { background: #f0f0f0; font-weight: bold; text-align: center; }
+    table.items td.num { text-align: right; white-space: nowrap; }
+    table.totals { width: 100%; border-collapse: collapse; margin-top: 3mm; }
+    table.totals td { padding: 1.2mm 0; }
+    table.totals .label { text-align: right; color: #333; padding-right: 4mm; }
+    table.totals .value { width: 42mm; text-align: right; font-weight: bold; white-space: nowrap; }
+    .in-words { margin-top: 2mm; font-size: 9.5pt; }
+    .comment { margin-top: 2mm; }
+    .signatures { width: 100%; border-collapse: collapse; margin-top: 9mm; }
+    .signatures td { width: 50%; vertical-align: top; padding-right: 6mm; }
+    .sig-title { font-weight: bold; margin-bottom: 1mm; }
+    .signature-image { max-height: 14mm; max-width: 48mm; margin-bottom: 1mm; }
+    .sig-line { border-top: 0.25mm solid #333; margin-top: 9mm; padding-top: 1mm; font-size: 9pt; }
+    .print-note { margin-top: 5mm; color: #777; font-size: 8pt; text-align: center; }
+</style>
+</head>
+<body>
+<table class="header">
+    <tr>
+        <td>
+            {{#legal_entity.logo}}<img class="logo" src="{{legal_entity.logo}}" alt="Логотип">{{/legal_entity.logo}}
+            <div class="company-name">{{legal_entity.name}}</div>
+            <div class="requisites">
+                {{#legal_entity.inn}}<span>ИНН {{legal_entity.inn}}</span>{{/legal_entity.inn}}
+                {{#legal_entity.kpp}}<span> КПП {{legal_entity.kpp}}</span>{{/legal_entity.kpp}}
+                {{#legal_entity.ogrn}}<span> ОГРН {{legal_entity.ogrn}}</span>{{/legal_entity.ogrn}}
+            </div>
+            {{#legal_entity.bank_name}}
+            <div class="requisites muted">
+                {{legal_entity.bank_name}}
+                {{#legal_entity.bank_bik}} · БИК {{legal_entity.bank_bik}}{{/legal_entity.bank_bik}}
+                {{#legal_entity.bank_account}} · Р/с {{legal_entity.bank_account}}{{/legal_entity.bank_account}}
+                {{#legal_entity.bank_correspondent_account}} · К/с {{legal_entity.bank_correspondent_account}}{{/legal_entity.bank_correspondent_account}}
+            </div>
+            {{/legal_entity.bank_name}}
+        </td>
+    </tr>
+</table>
+
+<div class="title">Акт выполненных работ № {{document.number}}</div>
+<div class="subtitle">{{document.issued_at_label}}: {{document.issued_at}}</div>
+
+<table class="parties">
+    <tr>
+        <td>
+            <div class="party-title">Исполнитель:</div>
+            <div><strong>{{legal_entity.name}}</strong></div>
+            <div class="muted">
+                {{#legal_entity.inn}}ИНН {{legal_entity.inn}}{{/legal_entity.inn}}
+                {{#legal_entity.kpp}} КПП {{legal_entity.kpp}}{{/legal_entity.kpp}}
+            </div>
+        </td>
+        <td>
+            <div class="party-title">Заказчик:</div>
+            <div><strong>{{counterparty.name}}</strong></div>
+            <div class="muted">
+                {{#counterparty.inn}}ИНН {{counterparty.inn}}{{/counterparty.inn}}
+                {{#counterparty.kpp}} КПП {{counterparty.kpp}}{{/counterparty.kpp}}
+            </div>
+        </td>
+    </tr>
+</table>
+
+{{#document.description}}<div class="comment muted">Основание: {{document.description}}</div>{{/document.description}}
+
+{{invoice.items_table_extended}}
+
+<table class="totals">
+    <tr>
+        <td class="label">Итого:</td>
+        <td class="value">{{amount.total}}</td>
+    </tr>
+    <tr>
+        <td class="label">{{tax.vat_label}} ({{tax.vat_title}}):</td>
+        <td class="value">{{amount.vat}}</td>
+    </tr>
+</table>
+<div class="in-words">Сумма прописью: {{amount.total_in_words}}</div>
+
+<table class="signatures">
+    <tr>
+        <td>
+            <div class="sig-title">Исполнитель</div>
+            {{#legal_entity.signature}}<img class="signature-image" src="{{legal_entity.signature}}" alt="Подпись">{{/legal_entity.signature}}
+            {{#legal_entity.director_name}}
+            <div>{{legal_entity.director_status}} {{legal_entity.director_name}}{{#legal_entity.director_basis}} — {{legal_entity.director_basis}}{{/legal_entity.director_basis}}</div>
+            {{/legal_entity.director_name}}
+            <div class="sig-line">М.П.</div>
+        </td>
+        <td>
+            <div class="sig-title">Заказчик</div>
+            {{#counterparty.director_name}}
+            <div>{{counterparty.director_status}} {{counterparty.director_name}}{{#counterparty.director_basis}} — {{counterparty.director_basis}}{{/counterparty.director_basis}}</div>
+            {{/counterparty.director_name}}
+            <div class="sig-line">М.П.</div>
+        </td>
+    </tr>
+</table>
+
+{{#forPDF}}<div class="muted" style="margin-top: 4mm; text-align: right;">Документ сформирован в формате PDF</div>{{/forPDF}}
+{{#forPRINT}}<div class="print-note">Печатная форма сформирована {{generated_at}}</div>{{/forPRINT}}
+</body>
+</html>

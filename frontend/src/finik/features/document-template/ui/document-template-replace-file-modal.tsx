@@ -100,7 +100,8 @@ export function DocumentTemplateReplaceFileModal({
               qa="document-template-replace-file"
             />
             <Text color="secondary" className={styles.hint}>
-              Старый файл будет удалён, название и вид документа сохранятся.
+              Поддерживаются DOCX, XLSX, HTML и HTM. Старый файл будет удалён, название и вид
+              документа сохранятся.
             </Text>
           </div>
         )}

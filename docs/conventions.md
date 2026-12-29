@@ -276,6 +276,10 @@
 - Office (DocumentTemplate): ZIP-сигнатура `PK\x03\x04` + обязательные
   OOXML-части (`[Content_Types].xml`, `_rels/.rels`, `word/document.xml`
   / `xl/workbook.xml`).
+- HTML (DocumentTemplate): по содержимому начинается с разметки (`<...`), затем
+  проверяется `HtmlTemplateSanitizer` (белый список тегов, запрет script/iframe/
+  object/embed, inline-обработчиков, `javascript:`, внешних http(s)-ресурсов;
+  inline-CSS и `data:image/...;base64` разрешены).
 - CSV: автоопределение разделителя `; , | \t` и кодировки UTF-8/Windows-1251,
   срез BOM.
 - OneC: маркер `1CClientBankExchange` в первой строке (ClientBank).

@@ -52,4 +52,9 @@ final class DocumentTemplateRenderFailedException extends RuntimeException
             $exception,
         );
     }
+
+    public static function malformedTemplate(string $reason): self
+    {
+        return new self('Failed to render document from template: ' . $reason);
+    }
 }

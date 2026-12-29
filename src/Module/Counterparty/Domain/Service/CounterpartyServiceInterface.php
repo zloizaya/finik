@@ -54,6 +54,8 @@ interface CounterpartyServiceInterface
         ?string $directorName = null,
         ?string $externalId = null,
         ?string $status = null,
+        ?string $directorStatus = null,
+        ?string $directorBasis = null,
     ): Counterparty;
 
     /**
