@@ -22,7 +22,7 @@ import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import { z } from 'zod';
-import { Button, Checkbox, Select, Text, TextInput } from '@gravity-ui/uikit';
+import { Button, Checkbox, Select, Text, TextArea, TextInput } from '@gravity-ui/uikit';
 import { AppDialog, type AppDialogVariant } from '@/finik/shared/ui/app-dialog';
 import { ApiError } from '../../../shared/api/http-client';
 import { applyServerErrors } from '../../../shared/lib/form';
@@ -71,17 +71,29 @@ const schema = z.object({
 
 type ProductFormValues = z.infer<typeof schema>;
 
-function fromProduct(product?: Product | null, initialSku?: string | null): ProductFormValues {
+function fromProduct(
+  product?: Product | null,
+  initialSku?: string | null,
+  zeroCostDefaults = false,
+): ProductFormValues {
   return {
     sku: product?.sku ?? initialSku ?? '',
     name: product?.name ?? '',
     unit: product?.unit ?? 'шт',
     costPrice: product
       ? product.costPriceSet === false
-        ? ''
+        ? zeroCostDefaults
+          ? '0,00'
+          : ''
         : kopecksToRubles(product.costPrice).toFixed(2).replace('.', ',')
-      : '',
-    salePrice: product ? kopecksToRubles(product.salePrice).toFixed(2).replace('.', ',') : '',
+      : zeroCostDefaults
+        ? '0,00'
+        : '',
+    salePrice: product
+      ? kopecksToRubles(product.salePrice).toFixed(2).replace('.', ',')
+      : zeroCostDefaults
+        ? '0,00'
+        : '',
     vatRate:
       product?.vatRate !== null && product?.vatRate !== undefined ? String(product.vatRate) : '',
     isActive: product?.isActive ?? true,
@@ -111,6 +123,8 @@ export interface ProductFormModalProps {
   focusField?: string | null;
   /** Предпросмотр следующего SKU для нового товара (не резервирует значение). */
   initialSku?: string | null;
+  /** Для нового товара подставлять 0,00 в себестоимость и цену продажи (например, при создании из приёмки). */
+  zeroCostDefaults?: boolean;
 }
 
 /** Create/edit product dialog: POST /products, PATCH /products/{id}. */
@@ -122,6 +136,7 @@ export function ProductFormModal({
   variant = 'modal',
   focusField = null,
   initialSku = null,
+  zeroCostDefaults = false,
 }: ProductFormModalProps) {
   const isEdit = product !== undefined && product !== null;
   const createMutation = useCreateProductMutation();
@@ -135,15 +150,15 @@ export function ProductFormModal({
 
   const form = useForm<ProductFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: fromProduct(product, initialSku),
+    defaultValues: fromProduct(product, initialSku, zeroCostDefaults),
   });
 
   useEffect(() => {
     if (open) {
       initializedKeyRef.current = null;
-      form.reset(fromProduct(product, initialSku));
+      form.reset(fromProduct(product, initialSku, zeroCostDefaults));
     }
-  }, [open, product, initialSku, form]);
+  }, [open, product, initialSku, zeroCostDefaults, form]);
 
   useEffect(() => {
     if (!open || !focusField) return;
@@ -211,7 +226,12 @@ export function ProductFormModal({
       sku: values.sku,
       name: values.name,
       unit: values.unit === '' ? 'шт' : values.unit,
-      costPrice: values.costPrice.trim() === '' ? null : parseRublesInput(values.costPrice),
+      costPrice:
+        values.costPrice.trim() === ''
+          ? !isEdit && zeroCostDefaults
+            ? 0
+            : null
+          : parseRublesInput(values.costPrice),
       salePrice: parseRublesInput(values.salePrice) ?? 0,
       vatRate: values.vatRate.trim() === '' ? null : Number(values.vatRate.replace(',', '.')),
       isActive: values.isActive,
@@ -424,7 +444,16 @@ export function ProductFormModal({
                   qa="product-tracking-type-select"
                 />
               </div>
-              <TextInput label="Описание" placeholder="Описание товара" {...fieldProps('description')} qa="product-description-input" />
+            </div>
+            <div className={styles.field}>
+              <span className={styles.label}>Описание</span>
+              <TextArea
+                placeholder="Описание товара"
+                minRows={3}
+                {...fieldProps('description')}
+                className={styles.fullWidth}
+                qa="product-description-input"
+              />
             </div>
             <div className={styles.grid}>
               <Checkbox
