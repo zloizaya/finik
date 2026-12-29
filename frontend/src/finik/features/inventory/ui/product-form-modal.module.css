@@ -16,6 +16,10 @@
   gap: var(--g-spacing-1);
 }
 
+.fullWidth {
+  width: 100%;
+}
+
 .label {
   font-size: 13px;
   color: var(--g-color-text-secondary);

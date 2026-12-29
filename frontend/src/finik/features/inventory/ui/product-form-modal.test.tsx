@@ -34,6 +34,12 @@ function field(selector: string): HTMLInputElement {
   return document.querySelector<HTMLInputElement>(`[data-qa="${selector}"] input`) as HTMLInputElement;
 }
 
+function textarea(selector: string): HTMLTextAreaElement {
+  return document.querySelector<HTMLTextAreaElement>(
+    `[data-qa="${selector}"] textarea`,
+  ) as HTMLTextAreaElement;
+}
+
 function fillRequired(): void {
   fireEvent.change(field('product-sku-input'), { target: { value: 'SKU-1' } });
   fireEvent.change(field('product-name-input'), { target: { value: 'Товар' } });
@@ -127,6 +133,47 @@ describe('ProductFormModal', () => {
 
     expect(await screen.findByText('Себестоимость не может быть отрицательной')).toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+
+  it('prefills zero cost and sale price for inline receipt creation and submits cleared values as zero', async () => {
+    renderWithProviders(
+      <ProductFormModal open onClose={vi.fn()} variant="offcanvas" zeroCostDefaults />,
+    );
+
+    const costInput = field('product-cost-price-input');
+    const saleInput = field('product-sale-price-input');
+    expect(costInput).toHaveValue('0,00');
+    expect(saleInput).toHaveValue('0,00');
+
+    fillRequired();
+    fireEvent.change(costInput, { target: { value: '' } });
+    fireEvent.change(saleInput, { target: { value: '' } });
+    fireEvent.click(document.querySelector('[data-qa="product-submit"]') as HTMLButtonElement);
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ costPrice: 0, salePrice: 0 });
+  });
+
+  it('renders description as a full-width textarea on its own row', async () => {
+    renderWithProviders(<ProductFormModal open onClose={vi.fn()} />);
+
+    const description = textarea('product-description-input');
+    expect(description).toBeInTheDocument();
+    expect(description.closest('[class*="field"]')).not.toBeNull();
+    fillRequired();
+    fireEvent.change(description, { target: { value: 'Подробное описание' } });
+    fireEvent.click(document.querySelector('[data-qa="product-submit"]') as HTMLButtonElement);
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ description: 'Подробное описание' });
+  });
+
+  it('keeps general catalog create defaults empty for cost when zero defaults are not requested', async () => {
+    renderWithProviders(<ProductFormModal open onClose={vi.fn()} />);
+
+    expect(field('product-cost-price-input')).toHaveValue('');
+    expect(field('product-sale-price-input')).toHaveValue('');
   });
 
   it('keeps unset cost empty and warns when editing cost with stock movements', async () => {

@@ -1404,6 +1404,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
         open={productTargetKey !== null}
         variant="offcanvas"
         initialSku={nextSkuQuery.data?.sku ?? null}
+        zeroCostDefaults
         onClose={() => setProductTargetKey(null)}
         onCreated={handleProductCreated}
       />
