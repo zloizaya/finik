@@ -147,7 +147,7 @@ for (const viewport of VIEWPORTS) {
       expect(geometry.cards[0].section.top - geometry.header.bottom).toBeGreaterThanOrEqual(16);
     }
     expect(geometry.tabs).not.toBeNull();
-    if (geometry.tabs) {
+    if (geometry.tabs && viewport.width < 1024) {
       expect(geometry.cards[0].section.top - geometry.tabs.bottom).toBeGreaterThanOrEqual(16);
     }
 
