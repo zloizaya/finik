@@ -17,7 +17,9 @@ import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import {
   invoiceOverdueDays,
   invoicePaymentPercent,
+  invoicePaymentPercentForAmount,
   isInvoiceOverdue,
+  type InvoiceDraftPreview,
 } from '../model/invoice-detail-model';
 import styles from './invoice-summary.module.css';
 
@@ -29,25 +31,52 @@ function pluralDays(days: number): string {
   return `${days} дней`;
 }
 
+export interface InvoiceSummaryProps {
+  invoice: Invoice;
+  /** Предпросмотр черновика позиций/скидок, пока есть несохранённые изменения. */
+  draft?: InvoiceDraftPreview | null;
+  dirty?: boolean;
+}
+
 /** Сводка счёта: сумма, оплата, остаток, срок оплаты и прогресс оплаты. */
-export function InvoiceSummary({ invoice }: { invoice: Invoice }) {
+export function InvoiceSummary({ invoice, draft = null, dirty = false }: InvoiceSummaryProps) {
+  const activeDraft = dirty ? draft : null;
   const currency = invoice.currency;
-  const total = invoiceTotalAmount(invoice);
+  const total = activeDraft ? asKopecks(activeDraft.totalAmount) : invoiceTotalAmount(invoice);
   const overdue = isInvoiceOverdue(invoice);
   const overdueDays = invoiceOverdueDays(invoice, today());
-  const percent = invoicePaymentPercent(invoice);
-  const discountsTotal = asKopecks(
-    invoiceLineDiscountAmount(invoice) + invoiceDiscountAmount(invoice),
-  );
-  const vat = invoiceVatAmount(invoice);
   const paid = invoice.paidAmount;
-  const outstanding = invoice.outstanding;
+  const outstanding = activeDraft
+    ? asKopecks(Math.max(0, total - paid))
+    : invoice.outstanding;
+  const draftBelowPaid = activeDraft !== null && total < paid;
+  const percent = activeDraft
+    ? invoicePaymentPercentForAmount(total, paid)
+    : invoicePaymentPercent(invoice);
+  const discountsTotal = asKopecks(
+    activeDraft
+      ? activeDraft.lineDiscountAmount + activeDraft.invoiceDiscountAmount
+      : invoiceLineDiscountAmount(invoice) + invoiceDiscountAmount(invoice),
+  );
+  const vat = activeDraft ? activeDraft.vatAmount : invoiceVatAmount(invoice);
 
   return (
     <section className={styles.summary} aria-label="Сводка по счёту" data-qa="invoice-summary">
       <div className={styles.kpiGrid} data-qa="invoice-kpi-grid">
         <article className={styles.kpiCard} aria-label="Сумма счёта">
-          <span className={styles.kpiLabel}>Сумма</span>
+          <div className={styles.kpiLabelRow}>
+            <span className={styles.kpiLabel}>Сумма</span>
+            {dirty ? (
+              <span
+                className={styles.dirtyIndicator}
+                role="status"
+                aria-live="polite"
+                data-qa="invoice-summary-dirty"
+              >
+                Есть несохранённые изменения
+              </span>
+            ) : null}
+          </div>
           <span className={styles.kpiValue} data-qa="invoice-kpi-total">
             {formatKopecks(total, currency)}
           </span>
@@ -89,12 +118,16 @@ export function InvoiceSummary({ invoice }: { invoice: Invoice }) {
         <article className={styles.kpiCard} aria-label="Остаток к оплате">
           <span className={styles.kpiLabel}>Остаток</span>
           <span
-            className={`${styles.kpiValue} ${outstanding > 0 ? styles.kpiDanger : styles.kpiPositive}`}
+            className={`${styles.kpiValue} ${outstanding > 0 || draftBelowPaid ? styles.kpiDanger : styles.kpiPositive}`}
             data-qa="invoice-kpi-outstanding"
           >
-            {outstanding > 0 ? formatKopecks(outstanding, currency) : 'Оплачен полностью'}
+            {outstanding > 0 || draftBelowPaid
+              ? formatKopecks(outstanding, currency)
+              : 'Оплачен полностью'}
           </span>
-          {invoice.status === 'cancelled' ? (
+          {draftBelowPaid ? (
+            <span className={styles.kpiHintDanger}>Сумма черновика меньше оплаченной</span>
+          ) : invoice.status === 'cancelled' ? (
             <span className={styles.kpiHint}>Счёт отменён</span>
           ) : null}
         </article>

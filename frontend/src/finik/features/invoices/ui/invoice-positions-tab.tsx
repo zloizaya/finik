@@ -20,10 +20,11 @@ import { formatKopecks, asKopecks } from '../../../shared/lib/money';
 import { useDebouncedValue } from '../../../shared/lib/use-debounced-value';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
-import { ErrorState, MoneyInput } from '../../../shared/ui';
+import { ConfirmDialog, ErrorState, MoneyInput } from '../../../shared/ui';
 import { TableSkeleton } from '../../../shared/ui/data-table';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { useProductsQuery } from '../../inventory/api/inventory-api';
+import { useDealItemsQuery } from '../../deals/api/deals-api';
 import {
   useInvoiceItemsQuery,
   useReplaceInvoiceItemsMutation,
@@ -44,6 +45,8 @@ import {
   type InvoiceLineDraft,
   type InvoiceLineDraftErrors,
 } from '../model/invoice-totals';
+import { draftLineFromDealItem, invoiceDraftRowStats } from '../model/invoice-positions-model';
+import type { InvoiceDraftPreview } from '../model/invoice-detail-model';
 import styles from './invoice-positions-tab.module.css';
 
 interface InvoicePositionsTabProps {
@@ -51,6 +54,7 @@ interface InvoicePositionsTabProps {
   canEdit: boolean;
   readOnlyReason?: string | null;
   onDirtyChange?: (dirty: boolean) => void;
+  onDraftPreviewChange?: (preview: InvoiceDraftPreview | null) => void;
 }
 
 const VAT_EXTRA_OPTIONS = VAT_RATE_PRESETS;
@@ -149,12 +153,13 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
-/** Редактор позиций счёта: строки, скидки, НДС, живой пересчёт и сохранение через PUT. */
+/** Секция позиций счёта: строки, скидки, НДС, живой пересчёт и сохранение через PUT. */
 export function InvoicePositionsTab({
   invoice,
   canEdit,
   readOnlyReason,
   onDirtyChange,
+  onDraftPreviewChange,
 }: InvoicePositionsTabProps) {
   const canViewItems = usePermission(PERMISSIONS.invoiceItemIndex);
   const itemsQuery = useInvoiceItemsQuery(invoice.id, {
@@ -176,18 +181,27 @@ export function InvoicePositionsTab({
     discount: String(invoiceDiscountPercent(invoice)),
   });
   const [synced, setSynced] = useState(false);
+  const [forcedDirty, setForcedDirty] = useState(false);
   const [attemptedSave, setAttemptedSave] = useState(false);
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<InvoiceLineDraft | null>(null);
+  const [dealDialogOpen, setDealDialogOpen] = useState(false);
   const keyCounter = useRef(0);
   const nextKey = useCallback(() => {
     keyCounter.current += 1;
     return `new-${Date.now()}-${keyCounter.current}`;
   }, []);
 
+  const dealId = invoice.dealId ?? null;
+  const dealItemsQuery = useDealItemsQuery(dealId, {
+    enabled: canEdit && dealId !== null && dealDialogOpen,
+  });
+
   const dirty =
     synced &&
-    (serializeLines(lines) !== baseline.lines ||
+    (forcedDirty ||
+      serializeLines(lines) !== baseline.lines ||
       invoiceDiscountInput.trim() !== baseline.discount);
   const dirtyRef = useRef(dirty);
   useEffect(() => {
@@ -204,6 +218,7 @@ export function InvoicePositionsTab({
     setInvoiceDiscountInput(serverDiscount);
     setBaseline({ lines: serializeLines(serverLines), discount: serverDiscount });
     setSynced(true);
+    setForcedDirty(false);
     setAttemptedSave(false);
     setTouched(new Set());
     setSaveError(null);
@@ -227,29 +242,56 @@ export function InvoicePositionsTab({
     return () => window.removeEventListener('beforeunload', handler);
   }, [dirty]);
 
+  const serverSubtotal = invoiceSubtotal(invoice);
   const preview = useMemo(
     () => calculateDraftPreview(lines, invoiceDiscountInput),
     [lines, invoiceDiscountInput],
   );
-  const lineErrors = useMemo(() => lines.map(validateInvoiceLineDraft), [lines]);
-  const discountError = validateInvoiceDiscountInput(invoiceDiscountInput);
-
   const serverHasLines = (itemsQuery.data?.length ?? 0) > 0;
   const manualMode = lines.length === 0 && !serverHasLines;
-  const manualPreview = manualMode
-    ? calculateManualInvoicePreview(
-        invoiceSubtotal(invoice),
-        parseDiscountInputForPreview(invoiceDiscountInput),
-      )
-    : null;
+  const manualPreview = useMemo(
+    () =>
+      manualMode
+        ? calculateManualInvoicePreview(
+            serverSubtotal,
+            parseDiscountInputForPreview(invoiceDiscountInput),
+          )
+        : null,
+    [manualMode, serverSubtotal, invoiceDiscountInput],
+  );
   const activePreview = manualPreview ?? preview;
+
+  useEffect(() => {
+    onDraftPreviewChange?.(
+      dirty
+        ? {
+            subtotal: activePreview.subtotal,
+            lineDiscountAmount: activePreview.lineDiscountAmount,
+            invoiceDiscountAmount: activePreview.invoiceDiscountAmount,
+            vatAmount: activePreview.vatAmount,
+            totalAmount: activePreview.totalAmount,
+          }
+        : null,
+    );
+  }, [dirty, activePreview, onDraftPreviewChange]);
+
+  useEffect(() => {
+    return () => onDraftPreviewChange?.(null);
+  }, [onDraftPreviewChange]);
+
+  const lineErrors = useMemo(() => lines.map(validateInvoiceLineDraft), [lines]);
+  const discountError = validateInvoiceDiscountInput(invoiceDiscountInput);
+  const draftStats = useMemo(() => invoiceDraftRowStats(lines), [lines]);
+
   const total = activePreview.totalAmount;
   const subtotal = activePreview.subtotal;
   const lineDiscount = activePreview.lineDiscountAmount;
   const invoiceDiscount = activePreview.invoiceDiscountAmount;
   const vatAmount = activePreview.vatAmount;
+  const paidAmount = invoice.paidAmount;
+  const remainingAmount = asKopecks(Math.max(0, total - paidAmount));
 
-  const belowPaid = total < invoice.paidAmount;
+  const belowPaid = total < paidAmount;
   const pending = replaceItemsMutation.isPending || updateInvoiceMutation.isPending;
   const currency = invoice.currency;
 
@@ -290,6 +332,14 @@ export function InvoicePositionsTab({
 
   const removeLine = (key: string) => {
     setLines((previous) => previous.filter((line) => line.key !== key));
+    setTouched((previous) => {
+      const next = new Set(previous);
+      for (const item of next) {
+        if (item.startsWith(`${key}:`)) next.delete(item);
+      }
+      return next;
+    });
+    setPendingDelete(null);
     setSaveError(null);
   };
 
@@ -311,9 +361,26 @@ export function InvoicePositionsTab({
     setLines(serverLines);
     setInvoiceDiscountInput(serverDiscount);
     setBaseline({ lines: serializeLines(serverLines), discount: serverDiscount });
+    setForcedDirty(false);
     setAttemptedSave(false);
     setTouched(new Set());
     setSaveError(null);
+    setPendingDelete(null);
+  };
+
+  const confirmDealLoad = () => {
+    const dealItems = dealItemsQuery.data ?? [];
+    if (dealItemsQuery.isLoading || dealItemsQuery.isError) return;
+    if (dealItems.length === 0) {
+      setDealDialogOpen(false);
+      return;
+    }
+    setLines(dealItems.map((item) => draftLineFromDealItem(item, nextKey())));
+    setForcedDirty(true);
+    setAttemptedSave(false);
+    setTouched(new Set());
+    setSaveError(null);
+    setDealDialogOpen(false);
   };
 
   const handleSave = async () => {
@@ -339,7 +406,7 @@ export function InvoicePositionsTab({
     }
 
     const nextDiscount = Number(invoiceDiscountInput.trim());
-    const itemsChanged = serializeLines(lines) !== baseline.lines;
+    const itemsChanged = forcedDirty || serializeLines(lines) !== baseline.lines;
     const discountChanged = invoiceDiscountInput.trim() !== baseline.discount;
     if (!itemsChanged && !discountChanged) return;
 
@@ -365,6 +432,7 @@ export function InvoicePositionsTab({
       const nextDiscountValue = invoiceDiscountInput.trim();
       if (savedItems) setLines(nextLines);
       setBaseline({ lines: serializeLines(nextLines), discount: nextDiscountValue });
+      setForcedDirty(false);
       setAttemptedSave(false);
       setTouched(new Set());
       notifySuccess(
@@ -380,30 +448,30 @@ export function InvoicePositionsTab({
 
   if (!canViewItems) {
     return (
-      <div className={styles.tab} data-qa="invoice-positions-tab">
+      <section className={styles.section} data-qa="invoice-positions-tab">
         <div className={styles.readOnlyHint} role="note">
           Нет доступа к позициям счёта.
         </div>
-      </div>
+      </section>
     );
   }
 
   if (itemsQuery.isLoading || (itemsQuery.data !== undefined && !synced)) {
     return (
-      <div className={styles.tab} data-qa="invoice-positions-tab">
+      <section className={styles.section} data-qa="invoice-positions-tab">
         <TableSkeleton rows={4} columns={7} label="Загрузка позиций счёта" />
-      </div>
+      </section>
     );
   }
 
   if (itemsQuery.isError) {
     return (
-      <div className={styles.tab} data-qa="invoice-positions-tab">
+      <section className={styles.section} data-qa="invoice-positions-tab">
         <ErrorState
           message={`Не удалось загрузить позиции: ${itemsQuery.error.message}`}
           onRetry={() => void itemsQuery.refetch()}
         />
-      </div>
+      </section>
     );
   }
 
@@ -412,46 +480,69 @@ export function InvoicePositionsTab({
     : false;
 
   return (
-    <div className={styles.tab} data-qa="invoice-positions-tab">
-      {canEdit ? (
-        <div className={styles.toolbar}>
-          <div className={styles.toolbarMain}>
-            <Button view="action" onClick={addManualLine} qa="invoice-item-add">
-              <Plus width={16} height={16} aria-hidden />
-              Добавить позицию
-            </Button>
+    <section
+      className={styles.section}
+      aria-labelledby="invoice-positions-title"
+      data-qa="invoice-positions-tab"
+    >
+      <header className={styles.header}>
+        <div className={styles.headerTitle}>
+          <h2 id="invoice-positions-title" className={styles.title}>
+            Позиции
+          </h2>
+          <span className={styles.count} data-qa="invoice-positions-count">
+            Позиций: {draftStats.positions} · Единиц: {draftStats.unitsText}
+          </span>
+        </div>
+
+        {canEdit ? (
+          <div className={styles.headerActions}>
+            {lines.length > 0 ? (
+              <Button view="outlined" onClick={addManualLine} qa="invoice-item-add">
+                <Plus width={16} height={16} aria-hidden />
+                Добавить позицию
+              </Button>
+            ) : null}
             {canCatalog ? <CatalogProductSelect onSelect={addProductLine} /> : null}
+            {dealId !== null ? (
+              <Button
+                view="outlined"
+                onClick={() => setDealDialogOpen(true)}
+                qa="invoice-deal-load-button"
+              >
+                Загрузить из сделки
+              </Button>
+            ) : null}
             {dirty ? (
-              <span className={styles.dirtyIndicator} role="status">
-                Есть несохранённые изменения
-              </span>
+              <>
+                <Button
+                  view="outlined"
+                  onClick={discardChanges}
+                  disabled={pending}
+                  qa="invoice-items-discard"
+                >
+                  Отменить
+                </Button>
+                <Button
+                  view="action"
+                  onClick={() => void handleSave()}
+                  loading={pending}
+                  disabled={!synced || pending}
+                  qa="invoice-items-save"
+                >
+                  Сохранить
+                </Button>
+              </>
             ) : null}
           </div>
-          <div className={styles.toolbarActions}>
-            <Button
-              view="outlined"
-              onClick={discardChanges}
-              disabled={!dirty || pending}
-              qa="invoice-items-discard"
-            >
-              Отменить
-            </Button>
-            <Button
-              view="action"
-              onClick={() => void handleSave()}
-              loading={pending}
-              disabled={!dirty || !synced}
-              qa="invoice-items-save"
-            >
-              Сохранить
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className={styles.readOnlyHint} role="note">
+        ) : null}
+      </header>
+
+      {!canEdit ? (
+        <div className={styles.readOnlyHint} role="note" data-qa="invoice-positions-readonly">
           {readOnlyReason ?? 'Редактирование позиций недоступно.'}
         </div>
-      )}
+      ) : null}
 
       <div className={styles.layout}>
         <div className={styles.editor}>
@@ -462,7 +553,7 @@ export function InvoicePositionsTab({
               </span>
               <h3 className={styles.emptyTitle}>Позиций пока нет</h3>
               <p className={styles.emptyDescription}>
-                Добавьте товары из каталога или введите позицию вручную — суммы, скидки и НДС
+                Добавьте товар или услугу вручную или выберите из каталога — суммы, скидки и НДС
                 пересчитаются автоматически.
               </p>
               {canEdit ? (
@@ -480,16 +571,17 @@ export function InvoicePositionsTab({
                 <caption className={styles.srOnly}>Позиции счёта</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Наименование</th>
-                    <th scope="col">Ед.</th>
+                    <th scope="col" className={styles.colName}>
+                      Товар/услуга
+                    </th>
                     <th scope="col" className={styles.colNumeric}>
-                      Кол-во
+                      Количество
                     </th>
                     <th scope="col" className={styles.colNumeric}>
                       Цена
                     </th>
                     <th scope="col" className={styles.colNumeric}>
-                      Скидка, %
+                      Скидка
                     </th>
                     <th scope="col">НДС</th>
                     <th scope="col" className={styles.colNumeric}>
@@ -526,7 +618,9 @@ export function InvoicePositionsTab({
                                   onBlur={() => markTouched(line.key, 'name')}
                                   placeholder="Наименование товара или услуги"
                                   aria-label={`Наименование позиции ${index + 1}`}
-                                  validationState={fieldError(line.key, 'name', errors.name) ? 'invalid' : undefined}
+                                  validationState={
+                                    fieldError(line.key, 'name', errors.name) ? 'invalid' : undefined
+                                  }
                                   qa={`invoice-item-name-${index}`}
                                 />
                                 <FieldError message={fieldError(line.key, 'name', errors.name)} />
@@ -536,42 +630,53 @@ export function InvoicePositionsTab({
                             )}
                           </div>
                         </td>
-                        <td>
-                          {canEdit ? (
-                            <div className={styles.controlWrap}>
-                              <TextInput
-                                size="s"
-                                value={line.unit}
-                                onUpdate={(value) => updateLine(line.key, { unit: value })}
-                                onBlur={() => markTouched(line.key, 'unit')}
-                                aria-label={`Единица позиции ${index + 1}`}
-                                validationState={fieldError(line.key, 'unit', errors.unit) ? 'invalid' : undefined}
-                                qa={`invoice-item-unit-${index}`}
-                                className={styles.unitInput}
-                              />
-                              <FieldError message={fieldError(line.key, 'unit', errors.unit)} />
-                            </div>
-                          ) : (
-                            <span>{line.unit}</span>
-                          )}
-                        </td>
                         <td className={styles.colNumeric}>
                           {canEdit ? (
-                            <div className={styles.controlWrap}>
-                              <TextInput
-                                size="s"
-                                value={line.quantity}
-                                onUpdate={(value) => updateLine(line.key, { quantity: value })}
-                                onBlur={() => markTouched(line.key, 'quantity')}
-                                controlProps={{ inputMode: 'decimal', 'aria-label': `Количество позиции ${index + 1}` }}
-                                validationState={fieldError(line.key, 'quantity', errors.quantity) ? 'invalid' : undefined}
-                                qa={`invoice-item-quantity-${index}`}
-                                className={styles.qtyInput}
-                              />
-                              <FieldError message={fieldError(line.key, 'quantity', errors.quantity)} />
+                            <div className={styles.quantityCell}>
+                              <div className={styles.controlWrap}>
+                                <TextInput
+                                  size="s"
+                                  value={line.quantity}
+                                  onUpdate={(value) => updateLine(line.key, { quantity: value })}
+                                  onBlur={() => markTouched(line.key, 'quantity')}
+                                  controlProps={{
+                                    inputMode: 'decimal',
+                                    'aria-label': `Количество позиции ${index + 1}`,
+                                  }}
+                                  validationState={
+                                    fieldError(line.key, 'quantity', errors.quantity)
+                                      ? 'invalid'
+                                      : undefined
+                                  }
+                                  qa={`invoice-item-quantity-${index}`}
+                                  className={styles.qtyInput}
+                                />
+                                <FieldError
+                                  message={fieldError(line.key, 'quantity', errors.quantity)}
+                                />
+                              </div>
+                              <div className={styles.controlWrap}>
+                                <TextInput
+                                  size="s"
+                                  value={line.unit}
+                                  onUpdate={(value) => updateLine(line.key, { unit: value })}
+                                  onBlur={() => markTouched(line.key, 'unit')}
+                                  aria-label={`Единица позиции ${index + 1}`}
+                                  validationState={
+                                    fieldError(line.key, 'unit', errors.unit)
+                                      ? 'invalid'
+                                      : undefined
+                                  }
+                                  qa={`invoice-item-unit-${index}`}
+                                  className={styles.unitInput}
+                                />
+                                <FieldError message={fieldError(line.key, 'unit', errors.unit)} />
+                              </div>
                             </div>
                           ) : (
-                            <span className={styles.numeric}>{line.quantity}</span>
+                            <span className={styles.numeric}>
+                              {line.quantity} {line.unit}
+                            </span>
                           )}
                         </td>
                         <td className={styles.colNumeric}>
@@ -585,7 +690,9 @@ export function InvoicePositionsTab({
                                 currency={currency}
                                 align="end"
                                 aria-label={`Цена позиции ${index + 1}`}
-                                validationState={fieldError(line.key, 'price', errors.price) ? 'invalid' : undefined}
+                                validationState={
+                                  fieldError(line.key, 'price', errors.price) ? 'invalid' : undefined
+                                }
                                 qa={`invoice-item-price-${index}`}
                                 className={styles.priceInput}
                               />
@@ -612,12 +719,20 @@ export function InvoicePositionsTab({
                                   'aria-label': `Скидка позиции ${index + 1}, %`,
                                 }}
                                 endContent={<span aria-hidden>%</span>}
-                                validationState={fieldError(line.key, 'discountPercent', errors.discountPercent) ? 'invalid' : undefined}
+                                validationState={
+                                  fieldError(line.key, 'discountPercent', errors.discountPercent)
+                                    ? 'invalid'
+                                    : undefined
+                                }
                                 qa={`invoice-item-discount-${index}`}
                                 className={styles.discountInput}
                               />
                               <FieldError
-                                message={fieldError(line.key, 'discountPercent', errors.discountPercent)}
+                                message={fieldError(
+                                  line.key,
+                                  'discountPercent',
+                                  errors.discountPercent,
+                                )}
                               />
                             </div>
                           ) : (
@@ -641,7 +756,11 @@ export function InvoicePositionsTab({
                                   markTouched(line.key, 'vatRate');
                                 }}
                                 width={116}
-                                validationState={fieldError(line.key, 'vatRate', errors.vatRate) ? 'invalid' : undefined}
+                                validationState={
+                                  fieldError(line.key, 'vatRate', errors.vatRate)
+                                    ? 'invalid'
+                                    : undefined
+                                }
                                 aria-label={`Ставка НДС позиции ${index + 1}`}
                                 qa={`invoice-item-vat-${index}`}
                               />
@@ -688,7 +807,7 @@ export function InvoicePositionsTab({
                               <Button
                                 view="flat-danger"
                                 size="s"
-                                onClick={() => removeLine(line.key)}
+                                onClick={() => setPendingDelete(line)}
                                 aria-label={`Удалить позицию ${index + 1}`}
                                 qa={`invoice-item-delete-${index}`}
                               >
@@ -707,16 +826,20 @@ export function InvoicePositionsTab({
         </div>
 
         <aside className={styles.totals} aria-label="Итоги счёта" data-qa="invoice-totals-panel">
-          <h2 className={styles.totalsTitle}>Итоги</h2>
+          <h3 className={styles.totalsTitle}>Итоги</h3>
           <dl className={styles.totalsList}>
             <div className={styles.totalsRow}>
               <dt>Подытог</dt>
-              <dd className={styles.numeric}>{formatKopecks(subtotal, currency)}</dd>
+              <dd className={styles.numeric} data-qa="invoice-totals-subtotal">
+                {formatKopecks(subtotal, currency)}
+              </dd>
             </div>
             <div className={styles.totalsRow}>
               <dt>Скидка по позициям</dt>
-              <dd className={styles.numeric}>
-                {lineDiscount > 0 ? `−${formatKopecks(lineDiscount, currency)}` : formatKopecks(asKopecks(0), currency)}
+              <dd className={styles.numeric} data-qa="invoice-totals-line-discount">
+                {lineDiscount > 0
+                  ? `−${formatKopecks(lineDiscount, currency)}`
+                  : formatKopecks(asKopecks(0), currency)}
               </dd>
             </div>
             <div className={styles.totalsRowDiscount}>
@@ -746,7 +869,7 @@ export function InvoicePositionsTab({
                 ) : (
                   <span>{invoiceDiscountInput || '0'}%</span>
                 )}
-                <span className={styles.numeric}>
+                <span className={styles.numeric} data-qa="invoice-totals-invoice-discount">
                   {invoiceDiscount > 0
                     ? `−${formatKopecks(invoiceDiscount, currency)}`
                     : formatKopecks(asKopecks(0), currency)}
@@ -759,8 +882,10 @@ export function InvoicePositionsTab({
               </div>
             ) : null}
             <div className={styles.totalsRow}>
-              <dt>НДС (в т.ч.)</dt>
-              <dd className={styles.numeric}>{formatKopecks(vatAmount, currency)}</dd>
+              <dt>НДС</dt>
+              <dd className={styles.numeric} data-qa="invoice-totals-vat">
+                {formatKopecks(vatAmount, currency)}
+              </dd>
             </div>
             <div className={styles.totalRow}>
               <dt>Итого</dt>
@@ -775,19 +900,26 @@ export function InvoicePositionsTab({
               <Text variant="caption-2" color="secondary">
                 Оплачено
               </Text>
-              <span className={styles.numeric}>{formatKopecks(invoice.paidAmount, currency)}</span>
+              <span className={styles.numeric} data-qa="invoice-totals-paid">
+                {formatKopecks(paidAmount, currency)}
+              </span>
             </div>
             <div>
               <Text variant="caption-2" color="secondary">
                 Остаток
               </Text>
-              <span className={styles.numeric}>{formatKopecks(invoice.outstanding, currency)}</span>
+              <span
+                className={belowPaid ? `${styles.numeric} ${styles.remainingDanger}` : styles.numeric}
+                data-qa="invoice-totals-remaining"
+              >
+                {formatKopecks(remainingAmount, currency)}
+              </span>
             </div>
           </div>
 
           {belowPaid ? (
             <div className={styles.alert} role="alert" data-qa="invoice-totals-below-paid">
-              Итого меньше оплаченной суммы ({formatKopecks(invoice.paidAmount, currency)}). Уменьшите
+              Итого меньше оплаченной суммы ({formatKopecks(paidAmount, currency)}). Уменьшите
               скидку или измените позиции.
             </div>
           ) : null}
@@ -798,6 +930,60 @@ export function InvoicePositionsTab({
           ) : null}
         </aside>
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Удалить позицию?"
+        message={
+          <>
+            Позиция «{pendingDelete?.name.trim() || 'без названия'}» будет убрана из черновика.
+            Изменения применятся после нажатия «Сохранить».
+          </>
+        }
+        confirmLabel="Удалить"
+        danger
+        onConfirm={() => {
+          if (pendingDelete) removeLine(pendingDelete.key);
+        }}
+        onClose={() => setPendingDelete(null)}
+        qa="invoice-item-delete-dialog"
+      />
+
+      <ConfirmDialog
+        open={dealDialogOpen}
+        title="Загрузить позиции из сделки?"
+        message={
+          dealItemsQuery.isLoading || (dealItemsQuery.isFetching && dealItemsQuery.data === undefined) ? (
+            'Загружаем позиции сделки…'
+          ) : dealItemsQuery.isError ? (
+            <div className={styles.dealDialogError}>
+              <span>
+                Не удалось загрузить позиции сделки: {dealItemsQuery.error.message}
+              </span>
+              <Button
+                view="flat"
+                size="s"
+                onClick={() => void dealItemsQuery.refetch()}
+                qa="invoice-deal-items-retry"
+              >
+                Повторить
+              </Button>
+            </div>
+          ) : (dealItemsQuery.data?.length ?? 0) === 0 ? (
+            'В сделке нет позиций для загрузки.'
+          ) : (
+            <>
+              Текущие позиции счёта будут заменены позициями сделки{' '}
+              {dealId !== null ? `№ ${dealId}` : ''} ({dealItemsQuery.data?.length ?? 0} поз.).
+              Черновик не сохранится автоматически — проверьте состав и нажмите «Сохранить».
+            </>
+          )
+        }
+        confirmLabel="Загрузить"
+        onConfirm={confirmDealLoad}
+        onClose={() => setDealDialogOpen(false)}
+        qa="invoice-deal-items-dialog"
+      />
+    </section>
   );
 }
