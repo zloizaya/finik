@@ -473,6 +473,8 @@ export interface ApiMockOptions {
   absenceTypesError?: boolean;
   /** Настройки системы для in-memory мока `/settings`. */
   settings?: Array<Record<string, unknown>>;
+  /** Настройки нумерации документов (GET /document-numbering). */
+  documentNumbering?: Array<Record<string, unknown>>;
   /** Переопределить ответы `/reports/income-statement` (или функцию от URL). */
   reportIncomeStatement?: Record<string, unknown> | ((url: URL) => Record<string, unknown>);
   /** Имитировать ошибку загрузки P&L (503). */
@@ -1242,6 +1244,65 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   } = options;
 
   const mockSettings: Array<Record<string, unknown>> = (options.settings ?? []).map((setting) => ({ ...setting }));
+
+  const DEFAULT_NUMBERING_TYPES: Array<[string, string, string]> = [
+    ['invoice', 'Счёт на оплату', 'INV'],
+    ['act', 'Акт выполненных работ', 'ACT'],
+    ['upd', 'УПД', 'UPD'],
+    ['vat-invoice', 'Счёт-фактура (УПД)', 'SF'],
+    ['contract', 'Договор', 'CONTRACT'],
+    ['torg12', 'ТОРГ-12', 'TORG12'],
+    ['ttn', 'ТТН', 'TTN'],
+    ['dividend-decision', 'Решение о дивидендах', 'DIV'],
+    ['reconciliation-statement', 'Акт сверки', 'RECON'],
+    ['other', 'Документ', 'DOC'],
+  ];
+  const defaultNumbering = DEFAULT_NUMBERING_TYPES.map(([documentType, label, prefix]) => {
+    const defaults = {
+      template: '{prefix}{separator}{year}{separator}{number}',
+      prefix,
+      padding: 4,
+      startNumber: 1,
+      resetPeriod: 'yearly',
+      separator: '-',
+    };
+    return {
+      documentType,
+      label,
+      enabled: false,
+      template: defaults.template,
+      prefix: defaults.prefix,
+      padding: defaults.padding,
+      startNumber: defaults.startNumber,
+      resetPeriod: defaults.resetPeriod,
+      separator: defaults.separator,
+      customized: false,
+      defaults,
+      example: `${prefix}-2026-0001`,
+    };
+  });
+  const customNumbering = new Map<string, Record<string, unknown>>();
+  for (const item of options.documentNumbering ?? []) {
+    const type = String(item.documentType ?? '');
+    if (!type) continue;
+    const base = defaultNumbering.find((entry) => entry.documentType === type);
+    const merged = { ...(base ?? defaultNumbering[0]), ...item, documentType: type, customized: true };
+    customNumbering.set(type, merged);
+  }
+  const numberingItems = () =>
+    defaultNumbering.map((base) => customNumbering.get(base.documentType) ?? base);
+
+  const mockInvoices: Array<Record<string, unknown>> = invoices.map((invoice) => ({
+    ...invoice,
+    description: invoice.description ?? null,
+    paidAmount: invoice.paidAmount ?? 0,
+    outstanding: invoice.outstanding ?? invoice.amount,
+    departmentId: invoice.departmentId ?? null,
+    contactId: invoice.contactId ?? null,
+    contactName: invoice.contactName ?? null,
+    dueAt: invoice.dueAt ?? null,
+  }));
+  let nextInvoiceId = Math.max(0, ...mockInvoices.map((item) => Number(item.id))) + 1;
   const mockTaxProfiles: Array<Record<string, unknown>> = (options.taxProfiles ?? []).map((profile) => ({
     id: Number(profile.id ?? 0),
     name: null,
@@ -3451,8 +3512,122 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       });
     }
 
+    if (method === 'GET' && pathname === '/document-numbering') {
+      return ok(route, { items: numberingItems() });
+    }
+    const numberingMatch = pathname.match(/^\/document-numbering\/([^/]+)$/);
+    if (numberingMatch) {
+      const type = decodeURIComponent(numberingMatch[1]);
+      const base = defaultNumbering.find((entry) => entry.documentType === type);
+      if (!base) return json(route, 404, { status: 'failed', error_message: 'Unknown document type.' });
+      if (method === 'DELETE') {
+        customNumbering.delete(type);
+        return ok(route, base);
+      }
+      if (method === 'PUT') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const merged = { ...base, ...body, documentType: type, customized: true };
+        merged.example = `${String(merged.prefix ?? '')}${String(merged.separator ?? '')}2026${String(merged.separator ?? '')}${String(merged.startNumber ?? 1).padStart(Number(merged.padding ?? 4), '0')}`;
+        customNumbering.set(type, merged);
+        return ok(route, merged);
+      }
+    }
+
+    const filterInvoices = (url: URL) => {
+      const p = url.searchParams;
+      const q = (p.get('q') ?? '').trim().toLowerCase();
+      let rows = [...mockInvoices];
+      if (q) {
+        rows = rows.filter((item) =>
+          [item.number, item.counterpartyName, item.contactName, item.description]
+            .filter(Boolean)
+            .some((value) => String(value).toLowerCase().includes(q)),
+        );
+      }
+      if (p.get('kind')) rows = rows.filter((item) => item.kind === p.get('kind'));
+      if (p.get('status')) rows = rows.filter((item) => item.status === p.get('status'));
+      if (p.get('counterpartyId')) rows = rows.filter((item) => String(item.counterpartyId) === p.get('counterpartyId'));
+      if (p.get('from')) rows = rows.filter((item) => String(item.issuedAt) >= String(p.get('from')));
+      if (p.get('to')) rows = rows.filter((item) => String(item.issuedAt) <= String(p.get('to')));
+      const sort = p.get('sort') ?? 'issuedAt';
+      const order = p.get('order') === 'asc' ? 1 : -1;
+      const field = ({ issuedAt: 'issuedAt', number: 'number', amount: 'amount', dueAt: 'dueAt', status: 'status', id: 'id' } as Record<string, string>)[sort] ?? 'issuedAt';
+      rows.sort((a, b) => {
+        const av = a[field] ?? '';
+        const bv = b[field] ?? '';
+        const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv), 'ru-RU');
+        return (cmp || Number(a.id) - Number(b.id)) * order;
+      });
+      return rows;
+    };
+
     if (method === 'GET' && pathname === '/invoices') {
-      return ok(route, LIST(invoices));
+      const rows = filterInvoices(url);
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1));
+      const perPage = Math.max(1, Number(url.searchParams.get('perPage') ?? 20));
+      const items = rows.slice((page - 1) * perPage, page * perPage);
+      return ok(route, { items, total: rows.length, page, perPage, pages: Math.max(1, Math.ceil(rows.length / perPage)) });
+    }
+    if (method === 'GET' && pathname === '/invoices/export') {
+      const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean).map(Number);
+      const rows = ids.length > 0 ? mockInvoices.filter((item) => ids.includes(Number(item.id))) : filterInvoices(url);
+      const csv = ['Номер;Дата;Сумма', ...rows.map((item) => `${item.number};${item.issuedAt};${item.amount}`)].join('\r\n');
+      return route.fulfill({ status: 200, contentType: 'text/csv; charset=utf-8', body: csv });
+    }
+    if (method === 'POST' && pathname === '/invoices/bulk-status') {
+      const body = (request.postDataJSON() ?? {}) as { ids?: number[]; status?: string };
+      let applied = 0;
+      for (const id of body.ids ?? []) {
+        const invoice = mockInvoices.find((item) => Number(item.id) === Number(id));
+        if (!invoice) continue;
+        if (body.status === 'sent' && invoice.status === 'draft') { invoice.status = 'sent'; applied++; }
+        if (body.status === 'cancelled' && (invoice.status === 'draft' || invoice.status === 'sent')) { invoice.status = 'cancelled'; applied++; }
+      }
+      return ok(route, { applied, skipped: (body.ids?.length ?? 0) - applied, errors: [] });
+    }
+    if (method === 'POST' && pathname === '/invoices/bulk-delete') {
+      const body = (request.postDataJSON() ?? {}) as { ids?: number[] };
+      let deleted = 0;
+      for (const id of body.ids ?? []) {
+        const index = mockInvoices.findIndex((item) => Number(item.id) === Number(id));
+        if (index >= 0) { mockInvoices.splice(index, 1); deleted++; }
+      }
+      return ok(route, { deleted, skipped: (body.ids?.length ?? 0) - deleted, errors: [] });
+    }
+    if (method === 'POST' && pathname === '/invoices') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      let number = String(body.number ?? '').trim();
+      if (!number) {
+        const invoiceNumbering = customNumbering.get('invoice');
+        if (invoiceNumbering?.enabled) {
+          number = String(invoiceNumbering.example ?? 'INV-2026-0001');
+        }
+      }
+      const created = {
+        id: nextInvoiceId++,
+        number,
+        issuedAt: body.issuedAt ?? '2026-01-01',
+        dueAt: body.dueAt ?? null,
+        amount: Number(body.amount ?? 0),
+        paidAmount: 0,
+        outstanding: Number(body.amount ?? 0),
+        currency: body.currency ?? 'RUB',
+        status: 'draft',
+        kind: body.kind ?? 'receivable',
+        counterpartyId: body.counterpartyId ?? null,
+        counterpartyName: mockCounterparties.find((item) => Number(item.id) === Number(body.counterpartyId))?.name ?? null,
+        contactId: body.contactId ?? null,
+        contactName: null,
+        contractId: body.contractId ?? null,
+        projectId: body.projectId ?? null,
+        legalEntityId: null,
+        departmentId: body.departmentId ?? null,
+        description: body.description ?? null,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+      };
+      mockInvoices.unshift(created);
+      return json(route, 201, { status: 'success', data: created });
     }
     if (method === 'GET' && pathname === '/invoices/payment-systems') {
       return ok(route, [
@@ -3470,14 +3645,33 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       ]);
     }
     const invoiceById = pathname.match(/^\/invoices\/(\d+)$/);
-    if (method === 'GET' && invoiceById) {
-      const invoice = invoices.find((item) => String(item.id) === invoiceById[1]);
-      return invoice ? ok(route, invoice) : json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+    if (invoiceById) {
+      const invoice = mockInvoices.find((item) => String(item.id) === invoiceById[1]);
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      if (method === 'GET') return ok(route, invoice);
+      if (method === 'PATCH') {
+        Object.assign(invoice, (request.postDataJSON() ?? {}) as Record<string, unknown>);
+        return ok(route, invoice);
+      }
+      if (method === 'DELETE') {
+        const index = mockInvoices.findIndex((item) => String(item.id) === invoiceById[1]);
+        if (index >= 0) mockInvoices.splice(index, 1);
+        return ok(route, { deleted: true });
+      }
     }
     const invoiceSend = pathname.match(/^\/invoices\/(\d+)\/send$/);
     if (method === 'POST' && invoiceSend) {
-      const invoice = invoices.find((item) => String(item.id) === invoiceSend[1]);
-      return invoice ? ok(route, invoice) : json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      const invoice = mockInvoices.find((item) => String(item.id) === invoiceSend[1]);
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      invoice.status = 'sent';
+      return ok(route, invoice);
+    }
+    const invoiceCancel = pathname.match(/^\/invoices\/(\d+)\/cancel$/);
+    if (method === 'POST' && invoiceCancel) {
+      const invoice = mockInvoices.find((item) => String(item.id) === invoiceCancel[1]);
+      if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Invoice not found.' });
+      invoice.status = 'cancelled';
+      return ok(route, invoice);
     }
 
     // Документы — реестр и контрольные отчёты

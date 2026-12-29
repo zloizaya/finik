@@ -196,6 +196,11 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?array $legalEntityFilter = null,
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
+        ?string $q = null,
+        array $counterpartyIds = [],
+        array $contactIds = [],
+        ?string $sort = null,
+        ?string $order = null,
     ): PaginatedResult {
         if (($allowedProjectIds !== null && $allowedProjectIds === [])
             || ($legalEntityFilter !== null && $legalEntityFilter === [])) {
@@ -205,9 +210,22 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
             return $empty;
         }
 
+        $dir = strtolower((string) $order) === 'asc' ? 'ASC' : 'DESC';
+        $sortMap = [
+            'number' => 'number',
+            'issuedAt' => 'issued_at',
+            'amount' => 'amount',
+            'dueAt' => 'due_at',
+            'status' => 'status',
+            'id' => 'id',
+        ];
+        $orderColumns = ($sort !== null && isset($sortMap[$sort]))
+            ? [$sortMap[$sort] => $dir, 'id' => $dir]
+            : ['id' => 'ASC'];
+
         return $this->paginate(
-            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter, $allowedProjectIds, $departmentId),
-            ['id' => 'ASC'],
+            $this->criteriaSelect($kind, $status, $counterpartyId, $contractId, $from, $to, $includeDeleted, $legalEntityFilter, $allowedProjectIds, $departmentId, null, $q, $counterpartyIds, $contactIds),
+            $orderColumns,
             $params,
         );
     }
@@ -227,6 +245,9 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         ?array $allowedProjectIds = null,
         ?int $departmentId = null,
         ?int $dealId = null,
+        ?string $q = null,
+        array $counterpartyIds = [],
+        array $contactIds = [],
     ): Select {
         /** @var Select<Invoice> $select */
         $select = $includeDeleted
@@ -265,6 +286,19 @@ final class CycleInvoiceRepository extends AbstractCycleRepository implements In
         }
         if ($to !== null) {
             $select->andWhere('issued_at', '<=', $to);
+        }
+        $term = trim((string) $q);
+        if ($term !== '') {
+            $like = '%' . $term . '%';
+            $select->andWhere(static function (QueryBuilder $builder) use ($like, $counterpartyIds, $contactIds): void {
+                $builder->where('number', 'LIKE', $like)->orWhere('description', 'LIKE', $like);
+                if ($counterpartyIds !== []) {
+                    $builder->orWhere('counterparty_id', 'IN', $counterpartyIds);
+                }
+                if ($contactIds !== []) {
+                    $builder->orWhere('contact_id', 'IN', $contactIds);
+                }
+            });
         }
 
         return $select;

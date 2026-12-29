@@ -65,7 +65,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         $number = trim((string) ($data['number'] ?? ''));
         $skipNumbering = ($data['skip_numbering'] ?? false) === true;
         if ($number === '' && !$skipNumbering) {
-            $number = $this->numbers->generate($kind, (int) $issuedAt->format('Y'));
+            $number = $this->numbers->generate($kind, $issuedAt);
         }
         $counterpartyId = $this->nullableInt($data['counterparty_id'] ?? null);
         if ($number !== '' && $this->documents->existsNumber($kind->value, $number, $counterpartyId)) {
@@ -109,7 +109,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         if (array_key_exists('kind', $data) && $data['kind'] !== null) {
             $document->changeKind($this->kind($data['kind']));
             if ($document->getNumber() !== '') {
-                $document->changeNumber($this->numbers->generate($document->getKind(), (int) $document->getIssuedAt()->format('Y')));
+                $document->changeNumber($this->numbers->generate($document->getKind(), $document->getIssuedAt()));
             }
         }
         if (array_key_exists('number', $data) && is_string($data['number']) && trim($data['number']) !== '') {
@@ -256,10 +256,11 @@ final readonly class DocumentService implements DocumentServiceInterface
             'source_entity_id' => $sourceEntityId,
         ];
 
+        $customNumbering = $this->numbers->isCustomEnabled($documentKind);
         if ($sourceEntityType === 'invoice') {
             $invoice = $this->invoices->findById($sourceEntityId) ?? throw DocumentNotFoundException::forId($sourceEntityId);
             $data += [
-                'number' => 'DOC-' . $invoice->getNumber(),
+                ...($customNumbering ? [] : ['number' => 'DOC-' . $invoice->getNumber()]),
                 'issued_at' => $invoice->getIssuedAt()->format('Y-m-d'),
                 'counterparty_id' => $invoice->getCounterpartyId(),
                 'amount' => $invoice->getAmount(),
@@ -270,7 +271,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         } elseif ($sourceEntityType === 'transaction') {
             $transaction = $this->transactions->findById($sourceEntityId) ?? throw DocumentNotFoundException::forId($sourceEntityId);
             $data += [
-                'number' => 'DOC-TX-' . $sourceEntityId,
+                ...($customNumbering ? [] : ['number' => 'DOC-TX-' . $sourceEntityId]),
                 'issued_at' => $transaction->getDate()->format('Y-m-d'),
                 'counterparty_id' => $transaction->getCounterpartyId(),
                 'amount' => $transaction->getAmount(),

@@ -84,6 +84,7 @@ use App\Module\Accounting\Api\Controller\AccountingRuleController;
 use App\Module\Accounting\Api\Controller\TrialBalanceController;
 use App\Module\Currency\Api\Controller\CurrencyController;
 use App\Module\Currency\Api\Controller\CurrencyDirectoryController;
+use App\Module\DocumentNumbering\Api\Controller\DocumentNumberingController;
 use App\Module\DocumentFlow\Api\Controller\DocumentController;
 use App\Module\DocumentTemplate\Api\Controller\DocumentTemplateController;
 use App\Module\Export\Api\Controller\ExportController;
@@ -245,6 +246,15 @@ return [
         ->action([UserController::class, 'delete'])
         ->name('user/delete'),
 
+    Route::get('/document-numbering')
+        ->action([DocumentNumberingController::class, 'index'])
+        ->name('document-numbering/index'),
+    Route::put('/document-numbering/{documentType}')
+        ->action([DocumentNumberingController::class, 'update'])
+        ->name('document-numbering/update'),
+    Route::delete('/document-numbering/{documentType}')
+        ->action([DocumentNumberingController::class, 'reset'])
+        ->name('document-numbering/reset'),
     Route::get('/audit')
         ->action([AuditController::class, 'index'])
         ->name('audit/index'),
@@ -1240,6 +1250,15 @@ return [
     Route::get('/invoices/payment-systems')
         ->action([InvoiceController::class, 'paymentSystems'])
         ->name('invoice/payment-systems'),
+    Route::get('/invoices/export')
+        ->action([InvoiceController::class, 'export'])
+        ->name('invoice/export'),
+    Route::post('/invoices/bulk-status')
+        ->action([InvoiceController::class, 'bulkStatus'])
+        ->name('invoice/bulk-status'),
+    Route::post('/invoices/bulk-delete')
+        ->action([InvoiceController::class, 'bulkDelete'])
+        ->name('invoice/bulk-delete'),
     Route::get('/invoices/{id}/items')
         ->action([InvoiceItemController::class, 'index'])
         ->name('invoice-item/index'),

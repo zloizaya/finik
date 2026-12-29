@@ -90,12 +90,17 @@ export interface InvoiceListFilters {
   counterpartyId?: number | null;
   contractId?: number | null;
   overdue?: boolean;
+  q?: string;
+  from?: string;
+  to?: string;
+  sort?: string;
+  order?: 'asc' | 'desc';
   page?: number;
   perPage?: number;
 }
 
 export interface CreateInvoicePayload {
-  number: string;
+  number?: string;
   counterpartyId?: number | null;
   contactId?: number | null;
   contractId?: number | null;

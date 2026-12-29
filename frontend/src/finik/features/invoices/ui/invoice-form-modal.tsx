@@ -44,6 +44,7 @@ import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { useDocumentNumberingQuery } from '../../document-numbering/api/document-numbering-api';
 import {
   useCreateInvoiceMutation,
   useUpdateInvoiceMutation,
@@ -63,7 +64,7 @@ const CURRENCY_OPTIONS = ['RUB', 'USD', 'EUR'];
 
 const schema = z
   .object({
-    number: z.string().trim().min(1, 'Введите номер счёта').max(64, 'Не больше 64 символов'),
+    number: z.string().trim().max(64, 'Не больше 64 символов'),
     counterpartyId: z.string(),
     contactId: z.string().optional(),
     projectId: z.string(),
@@ -160,6 +161,9 @@ export function InvoiceFormModal({
   onClose: () => void;
 }) {
   const isEdit = invoice !== null;
+  const numberingQuery = useDocumentNumberingQuery(true);
+  const invoiceNumbering = numberingQuery.data?.find((item) => item.documentType === 'invoice');
+  const autoNumbering = !isEdit && invoiceNumbering?.enabled === true;
   const createMutation = useCreateInvoiceMutation();
   const updateMutation = useUpdateInvoiceMutation();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -443,10 +447,14 @@ export function InvoiceFormModal({
   const submit = form.handleSubmit(async (values) => {
     // Пока данные сделки догружаются, не отправляем форму с пустыми полями.
     if (prefillBusy) return;
+    if (!autoNumbering && !isEdit && values.number.trim() === '') {
+      form.setError('number', { type: 'manual', message: 'Введите номер счёта' });
+      return;
+    }
     const amount = parseRublesInput(values.amount);
     if (amount === null) return;
     const payload = {
-      number: values.number,
+      number: autoNumbering ? undefined : values.number,
       ...(counterpartyEnabled
         ? { counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId) }
         : {}),
@@ -467,8 +475,8 @@ export function InvoiceFormModal({
         await updateMutation.mutateAsync({ id: invoice.id, payload });
         notifySuccess('Счёт обновлён', payload.number);
       } else {
-        await createMutation.mutateAsync(payload);
-        notifySuccess('Счёт создан', payload.number);
+        const created = await createMutation.mutateAsync(payload);
+        notifySuccess('Счёт создан', created?.number ?? payload.number ?? 'Номер присвоен автоматически');
       }
       onClose();
     } catch (error) {
@@ -522,7 +530,21 @@ export function InvoiceFormModal({
               </div>
             ) : null}
             <div className={styles.grid}>
-              <TextInput label="Номер счёта" placeholder="С-2026-001" {...fieldProps(form, 'number')} qa="invoice-number-input" />
+              {autoNumbering ? (
+                <div className={styles.field}>
+                  <TextInput
+                    label="Номер счёта"
+                    value={invoiceNumbering?.example ?? ''}
+                    disabled
+                    qa="invoice-auto-number"
+                  />
+                  <Text variant="caption-2" color="secondary">
+                    Номер будет присвоен автоматически при сохранении по правилам раздела «Нумерация документов».
+                  </Text>
+                </div>
+              ) : (
+                <TextInput label="Номер счёта" placeholder="С-2026-001" {...fieldProps(form, 'number')} qa="invoice-number-input" />
+              )}
               <div className={styles.selectWrap}>
                 <Select
                   label="Направление"

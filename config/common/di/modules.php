@@ -218,6 +218,12 @@ use App\Module\Pdf\Application\Service\MpdfPdfGenerator;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
+use App\Module\DocumentNumbering\Application\Service\DocumentNumberingService;
+use App\Module\DocumentNumbering\Domain\Repository\DocumentNumberingCounterRepositoryInterface;
+use App\Module\DocumentNumbering\Domain\Repository\DocumentNumberingSettingRepositoryInterface;
+use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
+use App\Module\DocumentNumbering\Infrastructure\Repository\CycleDocumentNumberingCounterRepository;
+use App\Module\DocumentNumbering\Infrastructure\Repository\CycleDocumentNumberingSettingRepository;
 use App\Module\DocumentFlow\Application\Service\DocumentControlService;
 use App\Module\DocumentFlow\Application\Service\DocumentRegistryService;
 use App\Module\DocumentFlow\Application\Service\DocumentService;
@@ -1267,6 +1273,9 @@ return [
     },
 
     // DocumentFlow
+    DocumentNumberingSettingRepositoryInterface::class => CycleDocumentNumberingSettingRepository::class,
+    DocumentNumberingCounterRepositoryInterface::class => CycleDocumentNumberingCounterRepository::class,
+    DocumentNumberingServiceInterface::class => DocumentNumberingService::class,
     DocumentRepositoryInterface::class => CycleDocumentRepository::class,
     DocumentRequirementRepositoryInterface::class => CycleDocumentRequirementRepository::class,
     DocumentAttachmentGuardInterface::class => AttachmentDocumentGuard::class,
