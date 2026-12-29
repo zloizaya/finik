@@ -322,6 +322,9 @@ export function isNavItemCurrent(item: NavDefinition, route: RouteName): boolean
     );
   }
   if (item.route === 'procurement') return route === 'procurement-batch';
+  if (item.route === 'stock-receipts') {
+    return route === 'stock-receipts' || route === 'stock-receipt-new' || route === 'stock-receipt';
+  }
   if (item.route === 'payroll') {
     return route === 'payroll' || route === 'sick-leave-new' || route === 'sick-leave-edit' || route === 'payroll-employee-history';
   }

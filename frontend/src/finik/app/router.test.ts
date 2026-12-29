@@ -20,12 +20,15 @@ import {
   navigateToImboxConversation,
   navigateToNewSickLeave,
   navigateToSickLeaves,
+  navigate,
   procurementBatchIdFromPath,
   purchaseRequestEditIdFromPath,
   purchaseRequestIdFromPath,
   automationRuleIdFromPath,
   isAutomationRuleNewPath,
   sickLeaveEditIdFromPath,
+  stockReceiptIdFromPath,
+  isStockReceiptNewPath,
   useHashRoute,
 } from './router';
 
@@ -153,5 +156,35 @@ describe('sick leave routing helpers', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(result.current).toBe('sick-leave-edit');
+  });
+});
+
+describe('stock receipt routing helpers', () => {
+  it('navigates to canonical receipt routes from navigation keys', () => {
+    navigate('stock-receipts');
+    expect(window.location.hash).toBe('#/stock/receipts');
+    navigate('stock-receipt-new');
+    expect(window.location.hash).toBe('#/stock/receipts/new');
+  });
+
+  it('resolves canonical and legacy receipt hash paths', () => {
+    expect(stockReceiptIdFromPath('stock/receipts/42')).toBe(42);
+    expect(stockReceiptIdFromPath('stock-receipts/42')).toBe(42);
+    expect(stockReceiptIdFromPath('stock/receipts/0')).toBeNull();
+    expect(isStockReceiptNewPath('stock/receipts/new')).toBe(true);
+    expect(isStockReceiptNewPath('stock-receipts/new')).toBe(true);
+    const { result } = renderHook(() => useHashRoute());
+    for (const [hash, expected] of [
+      ['#/stock-receipts', 'stock-receipts'],
+      ['#/stock/receipts', 'stock-receipts'],
+      ['#/stock/receipts/new', 'stock-receipt-new'],
+      ['#/stock/receipts/42', 'stock-receipt'],
+    ] as const) {
+      act(() => {
+        window.history.replaceState(null, '', hash);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      expect(result.current).toBe(expected);
+    }
   });
 });

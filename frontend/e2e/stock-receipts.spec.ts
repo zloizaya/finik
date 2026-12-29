@@ -739,3 +739,28 @@ test('receipts list and form stay responsive without horizontal overflow', async
     });
   }
 });
+
+test('receipts navigation uses canonical hash route and legacy hash still opens list', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await login(page, 'admin', { ...baseOptions(), stockReceipts: LIST_RECEIPTS });
+  await page.goto('/#/stock/receipts');
+  await expect(qa(page, 'stock-receipts-page')).toBeVisible();
+
+  await page.goto('/');
+  await page.locator('[data-qa="navbar-sidebar-toggle"]').click();
+  const navItem = page.getByText('Приёмки товаров', { exact: true }).first();
+  if (!(await navItem.isVisible().catch(() => false))) {
+    await page.getByText('Склад', { exact: true }).first().click();
+  }
+  await expect(navItem).toBeVisible();
+  await navItem.click();
+  await expect(page).toHaveURL(/#\/stock\/receipts$/);
+  await expect(qa(page, 'stock-receipts-page')).toBeVisible();
+  await expect(qa(page, 'not-found-page')).toHaveCount(0);
+
+  await page.goto('/#/stock-receipts');
+  await expect(qa(page, 'stock-receipts-page')).toBeVisible();
+  await page.goto('/#/stock-receipts/new');
+  await expect(qa(page, 'stock-receipt-form-page')).toBeVisible();
+  await expect(qa(page, 'not-found-page')).toHaveCount(0);
+});
