@@ -315,7 +315,17 @@ test('create receipt: duplicate merge, inline product with SKU preview, totals, 
   const productDialog = qa(page, 'product-form-dialog');
   await expect(productDialog).toBeVisible();
   await expect(qa(page, 'product-sku-input').locator('input')).toHaveValue('SKU-0002');
+  await expect(qa(page, 'product-cost-price-input').locator('input')).toHaveValue('0,00');
+  await expect(qa(page, 'product-sale-price-input').locator('input')).toHaveValue('0,00');
+  const description = qa(page, 'product-description-input').locator('textarea');
+  await expect(description).toBeVisible();
+  const descriptionBox = await description.boundingBox();
+  const dialogBox = await productDialog.boundingBox();
+  expect(descriptionBox && dialogBox && descriptionBox.width).toBeGreaterThan(
+    (dialogBox?.width ?? 0) * 0.7,
+  );
   await qa(page, 'product-name-input').locator('input').fill('Новый товар');
+  await description.fill('Описание из приёмки');
   await qa(page, 'product-submit').click();
   await expect(productDialog).toBeHidden();
   await dismissToasts(page);
