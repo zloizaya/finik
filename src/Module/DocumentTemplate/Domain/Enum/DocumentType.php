@@ -56,6 +56,11 @@ enum DocumentType: string
     case HR_ORDER_TERMINATION = 'hr-order-termination';
     case HR_ORDER_VACATION = 'hr-order-vacation';
 
+    /** Автонумерация SKU товаров (не вид PDF-шаблона). */
+    case PRODUCT_SKU = 'product-sku';
+    /** Приёмка товаров на склад (не вид PDF-шаблона). */
+    case STOCK_RECEIPT = 'stock-receipt';
+
     public function label(): string
     {
         return match ($this) {
@@ -74,6 +79,8 @@ enum DocumentType: string
             self::HR_ORDER_PROMOTION => 'Приказ о повышении',
             self::HR_ORDER_TERMINATION => 'Приказ об увольнении',
             self::HR_ORDER_VACATION => 'Приказ об отпуске',
+            self::PRODUCT_SKU => 'Артикул товара (SKU)',
+            self::STOCK_RECEIPT => 'Приёмка товаров',
         };
     }
 
@@ -83,8 +90,48 @@ enum DocumentType: string
         return $this->label();
     }
 
-    /** @return list<string> */
+    /**
+     * Тип можно использовать как вид печатного шаблона (PDF/DOCX/XLSX).
+     * Служебные типы автонумерации (SKU, приёмки) в шаблонах не участвуют.
+     */
+    public function supportsTemplate(): bool
+    {
+        return $this !== self::PRODUCT_SKU && $this !== self::STOCK_RECEIPT;
+    }
+
+    /** Включена ли автонумерация по умолчанию (без сохранённой настройки). */
+    public function numberingEnabledByDefault(): bool
+    {
+        return $this === self::PRODUCT_SKU || $this === self::STOCK_RECEIPT;
+    }
+
+    /**
+     * @return list<self>
+     */
+    public static function templateCases(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            static fn(self $case): bool => $case->supportsTemplate(),
+        ));
+    }
+
+    /**
+     * Значения видов документов для шаблонов / PDF (без служебной нумерации).
+     *
+     * @return list<string>
+     */
     public static function values(): array
+    {
+        return array_map(static fn(self $case): string => $case->value, self::templateCases());
+    }
+
+    /**
+     * Все значения enum, включая служебные типы нумерации.
+     *
+     * @return list<string>
+     */
+    public static function allValues(): array
     {
         return array_map(static fn(self $case): string => $case->value, self::cases());
     }

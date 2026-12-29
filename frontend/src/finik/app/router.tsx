@@ -90,6 +90,9 @@ export type RouteName =
   | 'product'
   | 'warehouses'
   | 'stock'
+  | 'stock-receipts'
+  | 'stock-receipt-new'
+  | 'stock-receipt'
   | 'purchase-requests'
   | 'purchase-request'
   | 'purchase-request-new'
@@ -159,6 +162,8 @@ const PATH_TO_ROUTE: Record<string, RouteName> = {
   products: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'stock/receipts': 'stock-receipts',
+  'stock/receipts/new': 'stock-receipt-new',
   'purchase-requests': 'purchase-requests',
   'purchase-requests/new': 'purchase-request-new',
   procurement: 'procurement',
@@ -353,8 +358,36 @@ export function isAutomationRuleNewPath(path: string): boolean {
   return path === 'crm/automation/rules/new';
 }
 
+/** Parses stock receipt id (`#/stock/receipts/123`). */
+export function stockReceiptIdFromPath(path: string): number | null {
+  const match = /^stock\/receipts\/(\d+)$/.exec(path);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** True for the new stock receipt route (`#/stock/receipts/new`). */
+export function isStockReceiptNewPath(path: string): boolean {
+  return path === 'stock/receipts/new';
+}
+
+/** Current stock receipt id. */
+export function currentStockReceiptId(): number | null {
+  if (typeof window === 'undefined') return null;
+  return stockReceiptIdFromPath(hashPath(window.location.hash));
+}
+
+/** Navigates to a stock receipt card. */
+export function navigateToStockReceipt(id: number): void {
+  if (typeof window === 'undefined') return;
+  const nextHash = `#/stock/receipts/${id}`;
+  if (window.location.hash === nextHash) return;
+  window.location.hash = nextHash;
+}
+
 function parseHash(hash: string): RouteName {
   const raw = hashPath(hash);
+  if (stockReceiptIdFromPath(raw) !== null) return 'stock-receipt';
   if (automationRuleIdFromPath(raw) !== null) return 'crm-automation-rule';
   if (isAutomationRuleNewPath(raw)) return 'crm-automation-new';
   if (taskIdFromPath(raw) !== null) return 'task';

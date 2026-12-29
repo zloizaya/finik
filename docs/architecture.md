@@ -389,6 +389,14 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
 - Типы задач: `bank:statement:sync`, `recurring:run`, `notification:process`,
   `pdf:generate`, `currency:import-cbr`, `invoice:overdue-detection`.
 
+- Приёмки товара (`stock_receipts`, `stock_receipt_items`) — черновик/проведён:
+  номер (авто из нумерации или ручной уникальный), дата, склад, контрагент,
+  комментарий, позиции с товаром/количеством/ценой без НДС/ставкой НДС/серией
+  и сроком; итоги и НДС считаются в копейках. Проведение в транзакции
+  создаёт `IN` движения (`stock_movements.stock_receipt_id`) с явным
+  `unitCost`, обновляет остатки и пишет аудит; повтор идемпотентен,
+  проведённый документ не редактируется. Вложения — через общий модуль
+  Attachment (`entityType=stock-receipt`). Подробности: `docs/stock-receipts.md`.
 ### Inventory (закупки)
 - Заявка на закупку (`purchase_requests`) — потребность без склада, даты и
   поставщика. Позиции хранят снапшоты товара/единицы/цены/НДС; удаление

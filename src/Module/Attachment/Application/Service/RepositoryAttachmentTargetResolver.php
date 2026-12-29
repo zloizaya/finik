@@ -29,6 +29,7 @@ use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockReceiptRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\EmployeeRepositoryInterface;
 use App\Module\Payroll\Domain\Repository\PayrollReportExportRepositoryInterface;
@@ -52,6 +53,7 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
         private DocumentRepositoryInterface $documentRepository,
         private ContactRepositoryInterface $contactRepository,
         private EmployeeRepositoryInterface $employeeRepository,
+        private StockReceiptRepositoryInterface $stockReceiptRepository,
         private ?PayrollReportExportRepositoryInterface $payrollReportExports = null,
     ) {
     }
@@ -68,6 +70,7 @@ final readonly class RepositoryAttachmentTargetResolver implements AttachmentTar
             Attachment::ENTITY_TYPE_CONTACT => $this->contactRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_EMPLOYEE => $this->employeeRepository->findById($this->toId($entityId)) !== null,
             Attachment::ENTITY_TYPE_PAYROLL_REPORT => $this->payrollReportExports?->findById($this->toId($entityId)) !== null,
+            Attachment::ENTITY_TYPE_STOCK_RECEIPT => $this->stockReceiptRepository->findById($this->toId($entityId)) !== null,
             default => false,
         };
 

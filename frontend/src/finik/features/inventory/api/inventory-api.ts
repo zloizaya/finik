@@ -40,6 +40,7 @@ import {
   type Warehouse,
   type WarehouseFilters,
 } from '../../../entities/inventory';
+import type { ProductFilterOptions, ProductNextSku } from '../model/product-filters';
 
 /** GET /products?search=&isActive= */
 export function useProductsQuery(
@@ -405,4 +406,22 @@ function invalidateInventory(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: ['inventory-stock'] });
   void queryClient.invalidateQueries({ queryKey: ['inventory-turnover'] });
   void queryClient.invalidateQueries({ queryKey: ['reports'] });
+}
+
+/** GET /products/filter-options — справочники для расширенных фильтров товаров. */
+export function useProductFilterOptionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['products', 'filter-options'],
+    queryFn: () => apiRequest<ProductFilterOptions>('/products/filter-options'),
+    enabled,
+  });
+}
+
+/** GET /products/next-sku — предпросмотр следующего SKU (не резервирует значение). */
+export function useNextSkuQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['products', 'next-sku'],
+    queryFn: () => apiRequest<ProductNextSku>('/products/next-sku'),
+    enabled,
+  });
 }

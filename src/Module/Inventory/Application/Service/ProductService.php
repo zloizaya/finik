@@ -29,6 +29,10 @@ use App\Module\Inventory\Domain\Exception\ProductNotFoundException;
 use App\Module\Inventory\Domain\Exception\ProductSkuAlreadyExistsException;
 use App\Module\Inventory\Domain\Repository\ProductFolderRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
+use App\Module\Inventory\Domain\Enum\ProductTrackingType;
+use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
+use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
 use App\Module\Inventory\Domain\Service\InventoryServiceInterface;
 use App\Module\Inventory\Domain\Service\ProductServiceInterface;
@@ -51,7 +55,237 @@ final class ProductService implements ProductServiceInterface
         private readonly ?ProductFolderRepositoryInterface $folderRepository = null,
         private readonly ?InventoryServiceInterface $inventoryService = null,
         private readonly ?DatabaseInterface $database = null,
+        private readonly ?WarehouseRepositoryInterface $warehouseRepository = null,
+        private readonly ?DocumentNumberingServiceInterface $numberingService = null,
     ) {
+    }
+
+    /**
+     * Расширенный серверный поиск/фильтрация/сортировка товаров.
+     *
+     * Фильтры применяются к реальным полям товара и складским остаткам;
+     * поиск разбивается на токены (AND), поддерживает ключевые слова статуса.
+     *
+     * @param array<string, mixed> $filters
+     * @return PaginatedResult<Product>
+     */
+    public function filteredPage(array $filters, PaginationParams $params): PaginatedResult
+    {
+        $products = $this->productRepository->findAll();
+        $stocks = $this->inventoryService?->listStock() ?? [];
+        /** @var array<int, list<\App\Module\Inventory\Domain\ValueObject\StockBalance>> $byProduct */
+        $byProduct = [];
+        foreach ($stocks as $stock) {
+            $pid = $stock->product->getId();
+            if ($pid !== null) {
+                $byProduct[$pid][] = $stock;
+            }
+        }
+
+        $warehouseId = self::intOrNull($filters, 'warehouseId');
+        $q = trim((string) ($filters['q'] ?? $filters['search'] ?? ''));
+        $tokens = preg_split('/\s+/u', mb_strtolower($q)) ?: [];
+        $tokens = array_values(array_filter($tokens, static fn (string $t): bool => $t !== ''));
+        $statusFilter = isset($filters['status']) && in_array($filters['status'], ['active', 'archived'], true)
+            ? $filters['status'] : null;
+        $tokenStatus = null;
+        $textTokens = [];
+        foreach ($tokens as $token) {
+            if (in_array($token, ['активен', 'активный', 'active'], true)) {
+                $tokenStatus = 'active';
+            } elseif (in_array($token, ['архив', 'архивный', 'archived'], true)) {
+                $tokenStatus = 'archived';
+            } else {
+                $textTokens[] = $token;
+            }
+        }
+        if ($tokenStatus !== null) {
+            if ($statusFilter !== null && $statusFilter !== $tokenStatus) {
+                return new PaginatedResult([], 0, $params->page, $params->perPage);
+            }
+            $statusFilter = $tokenStatus;
+        }
+
+        $filtered = [];
+        foreach ($products as $product) {
+            $pid = $product->getId();
+            if ($pid === null) continue;
+            $productStocks = $byProduct[$pid] ?? [];
+            $qtyForWarehouse = 0;
+            foreach ($productStocks as $sb) {
+                if ($warehouseId === null || $sb->warehouse->getId() === $warehouseId) {
+                    $qtyForWarehouse += $sb->quantity;
+                }
+            }
+            $qty = $warehouseId === null ? array_sum(array_map(static fn ($sb): int => $sb->quantity, $productStocks)) : $qtyForWarehouse;
+
+            if ($statusFilter === 'active' && !$product->isActive()) continue;
+            if ($statusFilter === 'archived' && $product->isActive()) continue;
+            if (self::boolOrNull($filters, 'inStock') === true && $qty <= 0) continue;
+            if (self::boolOrNull($filters, 'inStock') === false && ($warehouseId !== null || $productStocks !== []) && $qty > 0) continue;
+            if (self::boolOrNull($filters, 'inStock') === false && $productStocks === [] && $warehouseId === null) { /* no stock => not in stock */ }
+
+            if (!self::matchText($product, self::stringOrNull($filters, 'sku'))) continue;
+            if (!self::matchText($product, self::stringOrNull($filters, 'article'))) continue;
+            if (!self::matchText($product, self::stringOrNull($filters, 'code'))) continue;
+            $barcodeFilter = self::stringOrNull($filters, 'barcode');
+            if ($barcodeFilter !== null) {
+                $found = false;
+                foreach ($product->getBarcodes() as $bc) {
+                    if (mb_stripos($bc, $barcodeFilter) !== false) { $found = true; break; }
+                }
+                if (!$found) continue;
+            }
+            if ($textTokens !== []) {
+                $haystack = mb_strtolower(implode(' ', array_filter([
+                    $product->getSku(), $product->getName(), $product->getArticle(), $product->getCode(),
+                    implode(' ', $product->getBarcodes()), $product->getUnit(),
+                ], static fn (?string $v): bool => $v !== null && $v !== '')));
+                $ok = true;
+                foreach ($textTokens as $token) {
+                    if (!str_contains($haystack, $token)) { $ok = false; break; }
+                }
+                if (!$ok) continue;
+            }
+            $qf = self::intOrNull($filters, 'quantityFrom');
+            $qt = self::intOrNull($filters, 'quantityTo');
+            if ($qf !== null && $qty < $qf) continue;
+            if ($qt !== null && $qty > $qt) continue;
+            $cf = self::intOrNull($filters, 'costFrom');
+            $ct = self::intOrNull($filters, 'costTo');
+            $cost = $product->getCostPriceOrNull();
+            if ($cf !== null && ($cost === null || $cost < $cf)) continue;
+            if ($ct !== null && ($cost === null || $cost > $ct)) continue;
+            $sf = self::intOrNull($filters, 'saleFrom');
+            $st = self::intOrNull($filters, 'saleTo');
+            if ($sf !== null && $product->getSalePrice() < $sf) continue;
+            if ($st !== null && $product->getSalePrice() > $st) continue;
+            $vatEnabled = self::boolOrNull($filters, 'vatEnabled');
+            if ($vatEnabled !== null && $product->isVatEnabled() !== $vatEnabled) continue;
+            $vatRate = self::intOrNull($filters, 'vatRate');
+            if ($vatRate !== null && $product->getVatRate() !== $vatRate) continue;
+            $unit = self::stringOrNull($filters, 'unit');
+            if ($unit !== null && $product->getUnit() !== $unit) continue;
+            $tracking = self::stringOrNull($filters, 'trackingType');
+            if ($tracking !== null && $product->getTrackingType() !== $tracking) continue;
+            $folderId = self::intOrNull($filters, 'folderId');
+            if ($folderId !== null && $product->getFolderId() !== $folderId) continue;
+            $weighted = self::boolOrNull($filters, 'isWeighted');
+            if ($weighted !== null && $product->isWeighted() !== $weighted) continue;
+            $serial = self::boolOrNull($filters, 'isSerialTrackable');
+            if ($serial !== null && $product->isSerialTrackable() !== $serial) continue;
+            $writeOff = self::boolOrNull($filters, 'writeOffStock');
+            if ($writeOff !== null && $product->isWriteOffStock() !== $writeOff) continue;
+            $minState = self::stringOrNull($filters, 'minStockState');
+            if ($minState !== null) {
+                $min = $product->getMinStock();
+                if ($minState === 'below' && ($min === null || $qty >= $min)) continue;
+                if ($minState === 'above' && ($min === null || $qty <= $min)) continue;
+            }
+            $filtered[] = ['product' => $product, 'quantity' => $qty];
+        }
+
+        $sort = (string) ($filters['sort'] ?? '');
+        $order = strtolower((string) ($filters['order'] ?? 'asc')) === 'desc' ? -1 : 1;
+        $sorters = [
+            'name' => static fn(array $a, array $b): int => strnatcasecmp($a['product']->getName(), $b['product']->getName()),
+            'sku' => static fn(array $a, array $b): int => strnatcasecmp($a['product']->getSku(), $b['product']->getSku()),
+            'quantity' => static fn(array $a, array $b): int => $a['quantity'] <=> $b['quantity'],
+            'costPrice' => static fn(array $a, array $b): int => ($a['product']->getCostPriceOrNull() ?? -1) <=> ($b['product']->getCostPriceOrNull() ?? -1),
+            'salePrice' => static fn(array $a, array $b): int => $a['product']->getSalePrice() <=> $b['product']->getSalePrice(),
+            'vatRate' => static fn(array $a, array $b): int => ($a['product']->getVatRate() ?? -1) <=> ($b['product']->getVatRate() ?? -1),
+            'isActive' => static fn(array $a, array $b): int => ((int) $a['product']->isActive()) <=> ((int) $b['product']->isActive()),
+        ];
+        if (isset($sorters[$sort])) {
+            usort($filtered, static function (array $a, array $b) use ($sorters, $sort, $order): int {
+                $cmp = $sorters[$sort]($a, $b);
+                if ($cmp === 0) $cmp = $a['product']->getId() <=> $b['product']->getId();
+                return $cmp * $order;
+            });
+        } else {
+            usort($filtered, static fn(array $a, array $b): int => $a['product']->getId() <=> $b['product']->getId());
+        }
+
+        $total = count($filtered);
+        $items = array_map(static fn(array $row): Product => $row['product'], array_slice($filtered, $params->offset(), $params->perPage));
+        return new PaginatedResult($items, $total, $params->page, $params->perPage);
+    }
+
+    /** @return array{units: list<string>, folders: list<array{id:int,name:string}>, warehouses: list<array{id:int,name:string}>, trackingTypes: list<array{value:string,label:string}>} */
+    public function filterOptions(): array
+    {
+        $units = [];
+        foreach ($this->productRepository->findAll() as $product) {
+            $units[$product->getUnit()] = true;
+        }
+        $unitList = array_keys($units);
+        sort($unitList, SORT_NATURAL | SORT_FLAG_CASE);
+        $folders = [];
+        if ($this->folderRepository !== null) {
+            foreach ($this->folderRepository->findAll() as $folder) {
+                $id = $folder->getId();
+                if ($id !== null) $folders[] = ['id' => $id, 'name' => $folder->getName()];
+            }
+        }
+        $warehouses = [];
+        if ($this->warehouseRepository !== null) {
+            foreach ($this->warehouseRepository->findAll() as $warehouse) {
+                $id = $warehouse->getId();
+                if ($id !== null) $warehouses[] = ['id' => $id, 'name' => $warehouse->getName()];
+            }
+        }
+        $tracking = [];
+        foreach (ProductTrackingType::cases() as $case) {
+            $tracking[] = ['value' => $case->value, 'label' => $case->label()];
+        }
+        return ['units' => $unitList, 'folders' => $folders, 'warehouses' => $warehouses, 'trackingTypes' => $tracking];
+    }
+
+    /** Следующий свободный SKU по шаблону нумерации, без расхода счётчика. */
+    public function nextSku(): string
+    {
+        if ($this->numberingService === null) {
+            return 'SKU-0001';
+        }
+        $date = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        for ($i = 0; $i < 10000; $i++) {
+            $sku = $this->numberingService->preview(DocumentType::PRODUCT_SKU->value, $date, $i);
+            if (!$this->productRepository->existsSku($sku)) {
+                return $sku;
+            }
+        }
+        return 'SKU-' . strtoupper(bin2hex(random_bytes(4)));
+    }
+
+    private static function matchText(Product $product, ?string $value): bool
+    {
+        if ($value === null) return true;
+        $v = mb_strtolower($value);
+        $hay = mb_strtolower(implode(' ', array_filter([
+            $product->getSku(), $product->getName(), $product->getArticle(), $product->getCode(),
+            implode(' ', $product->getBarcodes()),
+        ], static fn (?string $x): bool => $x !== null && $x !== '')));
+        return str_contains($hay, $v);
+    }
+
+    private static function stringOrNull(array $data, string $key): ?string
+    {
+        if (!array_key_exists($key, $data)) return null;
+        $v = trim((string) $data[$key]);
+        return $v === '' ? null : $v;
+    }
+
+    private static function intOrNull(array $data, string $key): ?int
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === '' || $data[$key] === null) return null;
+        return (int) $data[$key];
+    }
+
+    private static function boolOrNull(array $data, string $key): ?bool
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === '' || $data[$key] === null) return null;
+        $v = filter_var($data[$key], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        return $v === null ? null : (bool) $v;
     }
 
     public function findPage(

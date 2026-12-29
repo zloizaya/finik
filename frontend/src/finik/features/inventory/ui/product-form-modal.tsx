@@ -71,9 +71,9 @@ const schema = z.object({
 
 type ProductFormValues = z.infer<typeof schema>;
 
-function fromProduct(product?: Product | null): ProductFormValues {
+function fromProduct(product?: Product | null, initialSku?: string | null): ProductFormValues {
   return {
-    sku: product?.sku ?? '',
+    sku: product?.sku ?? initialSku ?? '',
     name: product?.name ?? '',
     unit: product?.unit ?? 'шт',
     costPrice: product
@@ -109,10 +109,20 @@ export interface ProductFormModalProps {
   variant?: AppDialogVariant;
   /** Поле, на котором сфокусироваться после открытия формы. */
   focusField?: string | null;
+  /** Предпросмотр следующего SKU для нового товара (не резервирует значение). */
+  initialSku?: string | null;
 }
 
 /** Create/edit product dialog: POST /products, PATCH /products/{id}. */
-export function ProductFormModal({ open, product, onClose, onCreated, variant = 'modal', focusField = null }: ProductFormModalProps) {
+export function ProductFormModal({
+  open,
+  product,
+  onClose,
+  onCreated,
+  variant = 'modal',
+  focusField = null,
+  initialSku = null,
+}: ProductFormModalProps) {
   const isEdit = product !== undefined && product !== null;
   const createMutation = useCreateProductMutation();
   const updateMutation = useUpdateProductMutation();
@@ -125,15 +135,15 @@ export function ProductFormModal({ open, product, onClose, onCreated, variant = 
 
   const form = useForm<ProductFormValues>({
     resolver: standardSchemaResolver(schema),
-    defaultValues: fromProduct(product),
+    defaultValues: fromProduct(product, initialSku),
   });
 
   useEffect(() => {
     if (open) {
       initializedKeyRef.current = null;
-      form.reset(fromProduct(product));
+      form.reset(fromProduct(product, initialSku));
     }
-  }, [open, product, form]);
+  }, [open, product, initialSku, form]);
 
   useEffect(() => {
     if (!open || !focusField) return;

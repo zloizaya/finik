@@ -32,4 +32,11 @@ final class AttachmentUnsupportedTypeException extends RuntimeException
     {
         return new self("Unsupported file type: {$mimeType}.");
     }
+
+    public static function forStockReceiptMimeType(string $mimeType): self
+    {
+        return new self(
+            'Для вложений приёмки допустимы только PDF, JPEG, PNG, XLSX и DOCX (получен ' . $mimeType . ').',
+        );
+    }
 }

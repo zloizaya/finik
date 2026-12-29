@@ -326,6 +326,7 @@ use App\Module\Inventory\Application\Service\PurchaseBatchEmailSenderInterface;
 use App\Module\Inventory\Application\Service\PurchaseBatchPdfRendererInterface;
 use App\Module\Inventory\Application\Service\PurchaseBatchService;
 use App\Module\Inventory\Application\Service\PurchaseRequestService;
+use App\Module\Inventory\Application\Service\StockReceiptService;
 use App\Module\Inventory\Application\Service\StockService;
 use App\Module\Inventory\Application\Service\WarehouseService;
 use App\Module\Inventory\Domain\Repository\ProductFolderRepositoryInterface;
@@ -337,6 +338,8 @@ use App\Module\Inventory\Domain\Repository\PurchaseRequestApprovalRepositoryInte
 use App\Module\Inventory\Domain\Repository\PurchaseRequestItemRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\PurchaseRequestRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockMovementRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockReceiptItemRepositoryInterface;
+use App\Module\Inventory\Domain\Repository\StockReceiptRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\StockRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\WarehouseRepositoryInterface;
 use App\Module\Inventory\Domain\Service\InventoryValuationCalculator;
@@ -345,6 +348,7 @@ use App\Module\Inventory\Domain\Service\ProductServiceInterface;
 use App\Module\Inventory\Domain\Service\PurchaseBatchServiceInterface;
 use App\Module\Inventory\Domain\Service\PurchaseRequestServiceInterface;
 use App\Module\Inventory\Domain\Service\StockCalculator;
+use App\Module\Inventory\Domain\Service\StockReceiptServiceInterface;
 use App\Module\Inventory\Domain\Service\StockServiceInterface;
 use App\Module\Inventory\Domain\Service\WarehouseServiceInterface;
 use App\Module\Inventory\Infrastructure\Repository\CycleProductFolderRepository;
@@ -358,6 +362,8 @@ use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestApprovalR
 use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestItemRepository;
 use App\Module\Inventory\Infrastructure\Repository\CyclePurchaseRequestRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleStockMovementRepository;
+use App\Module\Inventory\Infrastructure\Repository\CycleStockReceiptItemRepository;
+use App\Module\Inventory\Infrastructure\Repository\CycleStockReceiptRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleStockRepository;
 use App\Module\Inventory\Infrastructure\Repository\CycleWarehouseRepository;
 use App\Module\Absence\Application\Service\AbsencePayrollProvider;
@@ -831,6 +837,8 @@ return [
     WarehouseRepositoryInterface::class => CycleWarehouseRepository::class,
     StockMovementRepositoryInterface::class => CycleStockMovementRepository::class,
     StockRepositoryInterface::class => CycleStockRepository::class,
+    StockReceiptRepositoryInterface::class => CycleStockReceiptRepository::class,
+    StockReceiptItemRepositoryInterface::class => CycleStockReceiptItemRepository::class,
     PurchaseRequestRepositoryInterface::class => CyclePurchaseRequestRepository::class,
     PurchaseRequestItemRepositoryInterface::class => CyclePurchaseRequestItemRepository::class,
     PurchaseRequestApprovalRepositoryInterface::class => CyclePurchaseRequestApprovalRepository::class,
@@ -843,6 +851,7 @@ return [
     InventoryValuationCalculator::class => InventoryValuationCalculator::class,
     StockCalculator::class => StockCalculator::class,
     StockServiceInterface::class => StockService::class,
+    StockReceiptServiceInterface::class => StockReceiptService::class,
     InventoryServiceInterface::class => InventoryService::class,
     PurchaseRequestServiceInterface::class => PurchaseRequestService::class,
     PurchaseBatchPdfRendererInterface::class => PurchaseBatchPdfRenderer::class,

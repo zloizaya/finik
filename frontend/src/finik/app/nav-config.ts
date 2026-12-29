@@ -199,6 +199,13 @@ export const NAV_ITEMS: NavDefinition[] = [
     groupId: 'warehouse',
   },
   {
+    route: 'stock-receipts',
+    section: 'stock-receipts',
+    title: 'Приёмки товаров',
+    icon: Receipt,
+    groupId: 'warehouse',
+  },
+  {
     route: 'purchase-requests',
     section: 'purchase-requests',
     title: 'Заявки на закупку',

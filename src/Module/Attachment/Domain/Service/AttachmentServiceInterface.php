@@ -67,6 +67,15 @@ interface AttachmentServiceInterface
     public function readContents(Attachment $attachment): string;
 
     /**
+     * Обновить метаданные вложения (в т.ч. documentType: receipt|invoice|upd|other).
+     *
+     * @param array<string, mixed>|null $meta
+     * @throws \App\Module\Attachment\Domain\Exception\AttachmentNotFoundException
+     * @throws \App\Module\Attachment\Domain\Exception\AttachmentValidationException
+     */
+    public function updateMeta(int $id, ?array $meta, ?int $actorId = null): Attachment;
+
+    /**
      * Удаление вложения вместе с файлом.
      *
      * @throws \App\Module\Attachment\Domain\Exception\AttachmentNotFoundException

@@ -76,6 +76,7 @@ export type SectionKey =
   | 'products'
   | 'warehouses'
   | 'stock'
+  | 'stock-receipts'
   | 'purchase-requests'
   | 'procurement'
   | 'payment-requests'
@@ -155,6 +156,7 @@ const emptyGrants: Grants = {
   products: undefined,
   warehouses: undefined,
   stock: undefined,
+  'stock-receipts': undefined,
   'purchase-requests': undefined,
   procurement: undefined,
   'payment-requests': undefined,

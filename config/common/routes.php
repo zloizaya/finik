@@ -99,6 +99,7 @@ use App\Module\Inventory\Api\Controller\ProductFolderController;
 use App\Module\Inventory\Api\Controller\PurchaseBatchController;
 use App\Module\Inventory\Api\Controller\PurchaseRequestController;
 use App\Module\Inventory\Api\Controller\StockController;
+use App\Module\Inventory\Api\Controller\StockReceiptController;
 use App\Module\Inventory\Api\Controller\WarehouseController;
 use App\Module\Approval\Api\Controller\ApprovalController;
 use App\Module\Payroll\Api\Controller\EmployeeController;
@@ -341,6 +342,9 @@ return [
     Route::post('/attachments')
         ->action([AttachmentController::class, 'upload'])
         ->name('attachment/create'),
+    Route::patch('/attachments/{id}')
+        ->action([AttachmentController::class, 'update'])
+        ->name('attachment/update'),
     Route::delete('/attachments/{id}')
         ->action([AttachmentController::class, 'delete'])
         ->name('attachment/delete'),
@@ -2047,6 +2051,12 @@ return [
         ->middleware(IdempotencyMiddleware::class)
         ->action([ProductController::class, 'create'])
         ->name('product/create'),
+    Route::get('/products/filter-options')
+        ->action([ProductController::class, 'filterOptions'])
+        ->name('product/filter-options'),
+    Route::get('/products/next-sku')
+        ->action([ProductController::class, 'nextSku'])
+        ->name('product/next-sku'),
     Route::get('/products/{id}')
         ->action([ProductController::class, 'view'])
         ->name('product/view'),
@@ -2113,6 +2123,32 @@ return [
     Route::post('/stock/recalculate-valuation')
         ->action([StockController::class, 'recalculateValuation'])
         ->name('stock/recalculate-valuation'),
+    Route::get('/stock/receipts')
+        ->action([StockReceiptController::class, 'index'])
+        ->name('stock/receipt-index'),
+    Route::get('/stock/receipts/export')
+        ->action([StockReceiptController::class, 'export'])
+        ->name('stock/receipt-export'),
+    Route::get('/stock/receipts/next-number')
+        ->action([StockReceiptController::class, 'nextNumber'])
+        ->name('stock/receipt-next-number'),
+    Route::post('/stock/receipts')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StockReceiptController::class, 'create'])
+        ->name('stock/receipt-create'),
+    Route::get('/stock/receipts/{id}')
+        ->action([StockReceiptController::class, 'view'])
+        ->name('stock/receipt-view'),
+    Route::patch('/stock/receipts/{id}')
+        ->action([StockReceiptController::class, 'update'])
+        ->name('stock/receipt-update'),
+    Route::delete('/stock/receipts/{id}')
+        ->action([StockReceiptController::class, 'delete'])
+        ->name('stock/receipt-delete'),
+    Route::post('/stock/receipts/{id}/post')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([StockReceiptController::class, 'post'])
+        ->name('stock/receipt-post'),
     Route::get('/reports/inventory-valuation')
         ->action([InventoryReportController::class, 'valuation'])
         ->name('stock/inventory-valuation'),

@@ -268,7 +268,7 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
 
     public function placeholders(?DocumentType $documentType = null): array
     {
-        $types = $documentType === null ? DocumentType::cases() : [$documentType];
+        $types = $documentType === null ? DocumentType::templateCases() : [$documentType];
         $result = [];
 
         foreach ($types as $type) {
