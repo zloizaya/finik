@@ -19,13 +19,11 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, Label, Select, Table, Text, Tooltip } from '@gravity-ui/uikit';
+import { Button, Card, Label, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { AppTabs as Tabs } from '@/finik/shared/ui/app-tabs';
-import { Chart } from '@gravity-ui/charts';
-import type { ChartData } from '@gravity-ui/charts';
 import { formatDateRu } from '../../shared/lib/date';
-import { asKopecks, formatKopecks, kopecksToRubles, type Kopecks } from '../../shared/lib/money';
+import { asKopecks, formatKopecks, kopecksToRubles } from '../../shared/lib/money';
 import { triggerBlobDownload } from '../../shared/lib/download';
 import {
   DataPagination,
@@ -33,7 +31,6 @@ import {
   ErrorState,
   PageHeader,
   ReportWarnings,
-  SectionLoader,
   StatRow,
 } from '../../shared/ui';
 import { SortableHeader, TableSkeleton, type SortOrder } from '../../shared/ui/data-table';
@@ -47,7 +44,6 @@ import type {
   ReportMethod,
 } from '../../entities/report';
 import type { TrialBalanceRow } from '../../entities/trial-balance';
-import type { CustomerCohortCell, CustomerProfitabilityRow } from '../../entities/customer-analytics';
 import {
   useArApQuery,
   useBalanceSheetQuery,
@@ -55,16 +51,12 @@ import {
 } from '../../features/reports/api/report-api';
 import { useTrialBalanceQuery } from '../../features/reports/api/trial-balance-api';
 import { AccountCardModal } from '../../features/reports/ui/account-card-modal';
-import {
-  useCustomerCohortsQuery,
-  useCustomerProfitabilityQuery,
-  type CustomerProfitabilitySort,
-} from '../../features/customer-analytics/api/customer-analytics-api';
 import { useReportMethodStore } from '../../features/reports/model/report-method-store';
 import { useReportDepartmentStore } from '../../features/reports/model/report-department-store';
 import { useLegalEntityScopeStore } from '../../features/legal-entity/model/legal-entity-scope-store';
 import { PnlSection } from '../../features/reports/ui/pnl-section';
 import { ReportsFiltersCard } from '../../features/reports/ui/reports-filters-card';
+import { CustomersSection } from '../../features/reports/ui/customers-section';
 import {
   formatReportsPeriod,
   useReportsViewState,
@@ -994,326 +986,6 @@ function ArApSection({
 }
 
 
-/** Опции сортировки таблицы рентабельности (`?sort=`, этап P1). */
-const CUSTOMER_SORT_OPTIONS: { value: CustomerProfitabilitySort; content: string }[] = [
-  { value: 'margin', content: 'По марже' },
-  { value: 'income', content: 'По доходу' },
-  { value: 'ltv', content: 'По LTV' },
-];
-
-/** LTV когорт — брендовый синий Finik. */
-const COHORT_LTV_COLOR = '#2563eb';
-
-/** «YYYY-MM-01» → «YYYY-MM» для заголовков когортной матрицы. */
-function formatMonth(value: string): string {
-  return value.slice(0, 7);
-}
-
-/** GET /reports/customer-cohorts — когортная матрица (этап P1). */
-function CohortsCard() {
-  const query = useCustomerCohortsQuery(12);
-
-  const cells = useMemo(() => {
-    const rows = query.data?.cohorts ?? [];
-    return [...rows].sort(
-      (a, b) => a.cohortMonth.localeCompare(b.cohortMonth) || a.month.localeCompare(b.month),
-    );
-  }, [query.data]);
-
-  const chartData = useMemo<ChartData | null>(() => {
-    if (cells.length === 0) return null;
-    // LTV у всех ячеек когорты одинаков — берём первое вхождение.
-    const ltvByCohort = new Map<string, Kopecks>();
-    for (const cell of cells) {
-      if (!ltvByCohort.has(cell.cohortMonth)) ltvByCohort.set(cell.cohortMonth, cell.ltv);
-    }
-    const categories = [...ltvByCohort.keys()].sort();
-    return {
-      xAxis: { type: 'category', categories: categories.map(formatMonth) },
-      legend: { enabled: false },
-      series: {
-        data: [
-          {
-            type: 'bar-x',
-            name: 'LTV',
-            color: COHORT_LTV_COLOR,
-            data: categories.map((month) => ({
-              x: formatMonth(month),
-              y: kopecksToRubles(ltvByCohort.get(month) ?? asKopecks(0)),
-            })),
-          },
-        ],
-      },
-    };
-  }, [cells]);
-
-  const columns: TableColumnConfig<CustomerCohortCell>[] = [
-    {
-      id: 'cohortMonth',
-      name: 'Когорта',
-      template: (cell) => <span className={styles.walletName}>{formatMonth(cell.cohortMonth)}</span>,
-    },
-    { id: 'month', name: 'Месяц', template: (cell) => formatMonth(cell.month) },
-    { id: 'newCustomers', name: 'Новых', align: 'end' },
-    { id: 'activeCustomers', name: 'Активных', align: 'end' },
-    { id: 'retainedCustomers', name: 'С поступлениями', align: 'end' },
-    {
-      id: 'retentionPercent',
-      name: 'Retention, %',
-      align: 'end',
-      template: (cell) => `${cell.retentionPercent}%`,
-    },
-    {
-      id: 'income',
-      name: 'Доход',
-      align: 'end',
-      template: (cell) => <span className={styles.amount}>{formatKopecks(cell.income)}</span>,
-    },
-    {
-      id: 'margin',
-      name: 'Маржа',
-      align: 'end',
-      template: (cell) => (
-        <span className={cell.margin < 0 ? styles.amountDanger : styles.amount}>
-          {formatKopecks(cell.margin)}
-        </span>
-      ),
-    },
-    {
-      id: 'ltv',
-      name: 'LTV',
-      align: 'end',
-      template: (cell) => <span className={styles.amount}>{formatKopecks(cell.ltv)}</span>,
-    },
-  ];
-
-  let content: React.ReactNode;
-  if (query.isLoading) {
-    content = <SectionLoader />;
-  } else if (query.isError) {
-    content = (
-      <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />
-    );
-  } else if (cells.length === 0) {
-    content = (
-      <EmptyState
-        title="Когорт пока нет"
-        description="За последние 12 месяцев не было ни одной оплаты"
-      />
-    );
-  } else {
-    content = (
-      <>
-        {chartData ? (
-          <div className={styles.chartContainer} data-qa="cohort-chart">
-            <Chart data={chartData} lang="ru" />
-          </div>
-        ) : null}
-        <Table
-          columns={columns}
-          data={cells}
-          qa="cohort-table"
-          width="max"
-          getRowId={(cell) => `${cell.cohortMonth}|${cell.month}`}
-        />
-      </>
-    );
-  }
-
-  return (
-    <Card view="raised" className={styles.tableCard}>
-      <div className={styles.tableCardHeader}>
-        <CardTitle>Когорты и LTV</CardTitle>
-        <CardCaption>
-          Когорта — месяцы первой оплаты; Retention — доля клиентов с поступлениями в месяце
-        </CardCaption>
-      </div>
-      <ReportWarnings warnings={query.data?.warnings ?? []} qa="cohort-report-warnings" />
-      {content}
-    </Card>
-  );
-}
-
-/** GET /reports/customer-profitability — вкладка «Клиенты» (этап P1). */
-function CustomersSection({ from, to, projectId, resetAction }: PeriodRange & { projectId: number | null; resetAction?: React.ReactNode }) {
-  const pageState = usePageState(50);
-  const [sort, setSort] = useState<CustomerProfitabilitySort>('margin');
-  const query = useCustomerProfitabilityQuery(from, to, true, {
-    projectId,
-    ...pageState.params,
-    sort,
-  });
-
-  const resetPage = pageState.reset;
-
-  // Смена периода/сортировки/проекта возвращает на первую страницу.
-  useEffect(() => {
-    resetPage();
-  }, [from, to, projectId, sort, resetPage]);
-
-  const columns: TableColumnConfig<CustomerProfitabilityRow>[] = [
-    {
-      id: 'counterpartyName',
-      name: 'Контрагент',
-      template: (row) => <span className={styles.walletName}>{row.counterpartyName}</span>,
-    },
-    {
-      id: 'income',
-      name: 'Доход',
-      align: 'end',
-      template: (row) => <span className={styles.amount}>{formatKopecks(row.income)}</span>,
-    },
-    {
-      id: 'directExpense',
-      name: 'Прямые расходы',
-      align: 'end',
-      template: (row) => <span className={styles.amount}>{formatKopecks(row.directExpense)}</span>,
-    },
-    {
-      id: 'margin',
-      name: 'Маржа',
-      align: 'end',
-      template: (row) => (
-        <span className={row.margin < 0 ? styles.amountDanger : styles.amount}>
-          {formatKopecks(row.margin)}
-        </span>
-      ),
-    },
-    {
-      id: 'marginPercent',
-      name: 'Маржа, %',
-      align: 'end',
-      template: (row) =>
-        row.marginPercent === null ? <Text color="secondary">—</Text> : `${row.marginPercent}%`,
-    },
-    { id: 'invoiceCount', name: 'Оплат', align: 'end' },
-    {
-      id: 'avgInvoiceAmount',
-      name: 'Средний чек',
-      align: 'end',
-      template: (row) => <span className={styles.amount}>{formatKopecks(row.avgInvoiceAmount)}</span>,
-    },
-    {
-      id: 'firstIncomeAt',
-      name: 'Первая оплата',
-      template: (row) =>
-        row.firstIncomeAt ? formatDateRu(row.firstIncomeAt) : <Text color="secondary">—</Text>,
-    },
-    {
-      id: 'lastIncomeAt',
-      name: 'Последняя оплата',
-      template: (row) =>
-        row.lastIncomeAt ? formatDateRu(row.lastIncomeAt) : <Text color="secondary">—</Text>,
-    },
-    {
-      id: 'lifetimeDays',
-      name: 'Жизнь, дн.',
-      align: 'end',
-      template: (row) =>
-        row.lifetimeDays === null ? <Text color="secondary">—</Text> : row.lifetimeDays,
-    },
-    {
-      id: 'currency',
-      name: 'Валюта',
-      template: (row) =>
-        row.warning === null ? (
-          <Label theme="info" size="xs">
-            {row.currency}
-          </Label>
-        ) : (
-          <Label theme="warning" size="xs" qa={`customers-warning-${row.counterpartyId}`}>
-            {row.currency} ⚠
-          </Label>
-        ),
-    },
-  ];
-
-  if (query.isLoading) {
-    return <TableSkeleton rows={5} columns={5} label="Загрузка рентабельности клиентов" />;
-  }
-  if (query.isError) {
-    return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
-  }
-  if (!query.data) {
-    return <EmptyState title="Нет данных" description="За выбранный период операций не было" action={resetAction} />;
-  }
-
-  const data = query.data;
-  const marginTone: 'success' | 'danger' = data.totals.margin >= 0 ? 'success' : 'danger';
-
-  return (
-    <div className={styles.section}>
-      <Card view="raised" className={styles.paddedCard}>
-        <CardTitle>Итоги по клиентам</CardTitle>
-        <CardCaption>
-          {formatDateRu(data.from)} — {formatDateRu(data.to)} · только прямые расходы по
-          контрагенту
-        </CardCaption>
-        <div className={styles.statList} data-qa="customers-totals">
-          <StatRow label="Доходы" value={formatKopecks(data.totals.income)} tone="success" />
-          <StatRow label="Прямые расходы" value={formatKopecks(data.totals.expense)} tone="danger" />
-          <StatRow label="Маржа" value={formatKopecks(data.totals.margin)} tone={marginTone} />
-          <StatRow
-            label="Маржа, %"
-            value={data.totals.marginPercent === null ? '—' : `${data.totals.marginPercent}%`}
-            tone={marginTone}
-          />
-          <StatRow label="Клиентов" value={String(data.totals.customers)} />
-        </div>
-      </Card>
-
-      <ReportWarnings warnings={data.warnings} qa="customers-report-warnings" />
-
-      <Card view="raised" className={styles.tableCard}>
-        <div className={styles.tableCardHeader}>
-          <CardTitle>Рентабельность по контрагентам</CardTitle>
-          <div className={styles.filterField} data-qa="customers-sort-select">
-            <span className={styles.filterLabel}>Сортировка</span>
-            <Select
-              value={[sort]}
-              options={CUSTOMER_SORT_OPTIONS}
-              onUpdate={(value) => {
-                const raw = value[0];
-                if (raw === 'margin' || raw === 'income' || raw === 'ltv') setSort(raw);
-              }}
-            />
-          </div>
-        </div>
-        {data.byCounterparty.length === 0 ? (
-          <div className={styles.tableCardEmpty}>
-            <EmptyState
-              title="Нет клиентов"
-              description="За выбранный период не было поступлений по контрагентам"
-              action={resetAction}
-            />
-          </div>
-        ) : (
-          <Table
-            columns={columns}
-            data={data.byCounterparty}
-            qa="customers-table"
-            width="max"
-            getRowId={(row) => String(row.counterpartyId)}
-            onRowClick={(row) => navigateToCounterparty(row.counterpartyId)}
-          />
-        )}
-        <DataPagination
-          page={{
-            items: data.byCounterparty,
-            total: data.total,
-            page: data.page,
-            perPage: data.perPage,
-            pages: data.pages,
-          }}
-          onPageChange={pageState.onPageChange}
-        />
-      </Card>
-
-      <CohortsCard />
-    </div>
-  );
-}
-
 /** Reports page: unified filters, period/as-of reports. */
 export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
   const projectEnabled = useModuleEnabled('project');
@@ -1489,6 +1161,8 @@ export function ReportsPage({ initialTab }: { initialTab?: ReportTab } = {}) {
             from={filters.from}
             to={filters.to}
             projectId={filters.projectId}
+            departmentId={filters.departmentId}
+            method={filters.method}
             resetAction={resetAction}
           />
         </div>
