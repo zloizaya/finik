@@ -483,6 +483,14 @@ export interface ApiMockOptions {
   reportIncomeStatementError?: boolean;
   /** Задержка ответа P&L для e2e проверки загрузки/обновления. */
   reportIncomeStatementDelayMs?: number;
+  /** Переопределить ответы `/reports/customer-profitability` (или функцию от URL). */
+  reportCustomerProfitability?: Record<string, unknown> | ((url: URL) => Record<string, unknown>);
+  /** Переопределить ответы `/reports/customer-cohorts` (или функцию от URL). */
+  reportCustomerCohorts?: Record<string, unknown> | ((url: URL) => Record<string, unknown>);
+  /** Имитировать ошибку загрузки рентабельности клиентов (503). */
+  reportCustomerProfitabilityError?: boolean;
+  /** Имитировать ошибку загрузки когорт (503). */
+  reportCustomerCohortsError?: boolean;
   /** Налоговые профили для in-memory мока `/tax/profiles`. */
   taxProfiles?: Array<Record<string, unknown>>;
   /** Правила налогового календаря для in-memory мока `/tax/calendar/rules`. */
@@ -6938,6 +6946,53 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (override) {
         return ok(route, { ...(REPORT_DATA['/reports/income-statement'] as Record<string, unknown>), ...override });
       }
+    }
+
+    if (method === 'GET' && pathname === '/reports/customer-profitability') {
+      if (options.reportCustomerProfitabilityError) {
+        return json(route, 503, { status: 'failed', error_message: 'Отчёт временно недоступен' });
+      }
+      const override =
+        typeof options.reportCustomerProfitability === 'function'
+          ? options.reportCustomerProfitability(url)
+          : options.reportCustomerProfitability;
+      return ok(
+        route,
+        override ?? {
+          from: url.searchParams.get('from') ?? '',
+          to: url.searchParams.get('to') ?? '',
+          baseCurrency: 'RUB',
+          methodology: 'direct_costs_only',
+          totals: { income: 0, expense: 0, margin: 0, marginPercent: null, customers: 0 },
+          byCounterparty: [],
+          warnings: [],
+          page: Number(url.searchParams.get('page') ?? 1),
+          perPage: Number(url.searchParams.get('perPage') ?? 50),
+          total: 0,
+          pages: 0,
+        },
+      );
+    }
+
+    if (method === 'GET' && pathname === '/reports/customer-cohorts') {
+      if (options.reportCustomerCohortsError) {
+        return json(route, 503, { status: 'failed', error_message: 'Отчёт временно недоступен' });
+      }
+      const override =
+        typeof options.reportCustomerCohorts === 'function'
+          ? options.reportCustomerCohorts(url)
+          : options.reportCustomerCohorts;
+      return ok(
+        route,
+        override ?? {
+          from: url.searchParams.get('from') ?? '',
+          to: url.searchParams.get('to') ?? '',
+          baseCurrency: 'RUB',
+          months: [],
+          cohorts: [],
+          warnings: [],
+        },
+      );
     }
 
     // Отчёты — объектная форма для дашборда

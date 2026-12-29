@@ -85,6 +85,41 @@ export function useCustomerProfitabilityQuery(
   });
 }
 
+/** Загружает страницу рентабельности по контрагентам (в т.ч. для экспорта CSV). */
+export async function fetchCustomerProfitabilityPage(
+  from: string,
+  to: string,
+  params: CustomerProfitabilityParams = {},
+) {
+  const legalEntityId = useLegalEntityScopeStore.getState().legalEntityId;
+  const projectId = params.projectId ?? null;
+  const counterpartyId = params.counterpartyId ?? null;
+  const page = params.page ?? 1;
+  const perPage = params.perPage ?? 50;
+  const sort = params.sort ?? 'margin';
+  const raw = await apiRequest<Parameters<typeof customerProfitabilityFromApi>[0]>(
+    '/reports/customer-profitability',
+    {
+      params: {
+        from,
+        to,
+        page,
+        perPage,
+        sort,
+        ...(projectId !== null ? { projectId } : {}),
+        ...(counterpartyId !== null ? { counterpartyId } : {}),
+        ...(legalEntityId !== null ? { legalEntityId } : {}),
+      },
+    },
+  );
+  return customerProfitabilityFromApi(raw) as CustomerProfitabilityReport & {
+    page: number;
+    perPage: number;
+    total: number;
+    pages: number;
+  };
+}
+
 /** GET /reports/customer-cohorts?months=12 (этап P1). */
 export function useCustomerCohortsQuery(months = 12, enabled = true) {
   const legalEntityId = useLegalEntityScopeId();

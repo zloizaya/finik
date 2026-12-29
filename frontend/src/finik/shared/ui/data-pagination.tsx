@@ -30,6 +30,8 @@ interface DataPaginationProps {
   showTotal?: boolean;
   /** Если страница одна, оставить только компактный счётчик без Pagination. */
   hideControlsOnSinglePage?: boolean;
+  /** Показать диапазон «Показано X–Y из N» рядом с общим числом. */
+  showRange?: boolean;
 }
 
 /**
@@ -41,6 +43,7 @@ export function DataPagination({
   onPageChange,
   showTotal = true,
   hideControlsOnSinglePage = false,
+  showRange = false,
 }: DataPaginationProps) {
   if (!page || page.total === 0) return null;
 
@@ -52,11 +55,23 @@ export function DataPagination({
       role="navigation"
       aria-label="Постраничная навигация"
     >
-      {showTotal && (
+      {showTotal || showRange ? (
         <span className={styles.paginationTotal} role="status" aria-live="polite">
-          Найдено: {page.total}
+          {showTotal ? `Найдено: ${page.total}` : null}
+          {showRange ? (
+            <span data-qa="pagination-range">
+              {showTotal ? ' · ' : ''}
+              {(() => {
+                const currentPage = page.page || 1;
+                const perPage = page.perPage || DEFAULT_PER_PAGE;
+                const start = (currentPage - 1) * perPage + 1;
+                const end = Math.min(page.total, start + Math.max(0, page.items?.length ?? perPage) - 1);
+                return `Показано ${start}–${end} из ${page.total}`;
+              })()}
+            </span>
+          ) : null}
         </span>
-      )}
+      ) : null}
       {showControls ? (
         <Pagination
           page={page.page || 1}
