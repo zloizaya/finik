@@ -1595,8 +1595,10 @@ test('invoice detail responsive layouts 1440/1280/1024/768/375 without document 
           wrapWidth: wrap.clientWidth,
         };
       });
-      expect(tabsFit?.count).toBe(3);
-      expect(tabsFit!.tablistWidth).toBeLessThanOrEqual(tabsFit!.wrapWidth + 1);
+      expect(tabsFit).not.toBeNull();
+      if (!tabsFit) return;
+      expect(tabsFit.count).toBe(3);
+      expect(tabsFit.tablistWidth).toBeLessThanOrEqual(tabsFit.wrapWidth + 1);
       // Internal table scroll is allowed.
       const tableScroll = await page.evaluate(() => {
         const table = document.querySelector<HTMLElement>('[data-qa="invoice-items-table"]');
