@@ -129,7 +129,7 @@ export function stockReceiptFormFromReceipt(receipt: StockReceipt): StockReceipt
     warehouseId: receipt.warehouseId ? String(receipt.warehouseId) : '',
     counterpartyId: receipt.counterpartyId === null ? '' : String(receipt.counterpartyId),
     comment: receipt.comment ?? '',
-    items: items.length > 0 ? items : [createEmptyReceiptRow()],
+    items,
   };
 }
 
@@ -140,7 +140,7 @@ export function initialNewReceiptForm(date: string): StockReceiptFormState {
     warehouseId: '',
     counterpartyId: '',
     comment: '',
-    items: [createEmptyReceiptRow()],
+    items: [],
   };
 }
 

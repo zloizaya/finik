@@ -5,7 +5,9 @@ import {
   applyProductToReceiptRow,
   buildStockReceiptPayload,
   createEmptyReceiptRow,
+  initialNewReceiptForm,
   receiptRowPricing,
+  stockReceiptFormFromReceipt,
   stockReceiptTotals,
   validateStockReceiptForm,
 } from './stock-receipt-form';
@@ -122,6 +124,38 @@ describe('stock receipt form model', () => {
         },
       ],
     });
+  });
+
+  it('starts new receipts and empty receipts without a placeholder row', () => {
+    expect(initialNewReceiptForm('2026-12-29')).toMatchObject({
+      number: '',
+      date: '2026-12-29',
+      warehouseId: '',
+      counterpartyId: '',
+      comment: '',
+      items: [],
+    });
+
+    const receipt = stockReceiptFromApi({
+      id: 6,
+      number: 'ПР-2026-0006',
+      date: '2026-12-29',
+      warehouseId: 2,
+      status: 'draft',
+      items: [],
+    });
+    expect(stockReceiptFormFromReceipt(receipt).items).toEqual([]);
+
+    const validation = validateStockReceiptForm({
+      number: 'ПР-2026-0006',
+      date: '2026-12-29',
+      warehouseId: '2',
+      counterpartyId: '',
+      comment: '',
+      items: [],
+    });
+    expect(validation.valid).toBe(false);
+    expect(validation.errors.general).toBe('Добавьте хотя бы одну позицию');
   });
 
   it('prefills product fields, VAT and cost', () => {

@@ -148,6 +148,46 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
+function collectValidationIssues(
+  errors: StockReceiptFormErrors,
+  rows: readonly StockReceiptFormRow[],
+): string[] {
+  const issues: string[] = [];
+  if (errors.number) issues.push('номер приёмки');
+  if (errors.date) issues.push('дата');
+  if (errors.warehouseId) issues.push('склад');
+  if (errors.counterpartyId) issues.push('поставщик');
+  if (errors.comment) issues.push('комментарий');
+  if (errors.general) issues.push(errors.general.toLowerCase());
+  for (const [rowKey, rowErrors] of Object.entries(errors.items)) {
+    const rowIndex = rows.findIndex((row) => row.key === rowKey);
+    const number = rowIndex >= 0 ? rowIndex + 1 : 1;
+    const fields: string[] = [];
+    if (rowErrors.productId) fields.push('товар');
+    if (rowErrors.quantity) fields.push('количество');
+    if (rowErrors.unitCost) fields.push('цена закупки');
+    if (rowErrors.vatRate) fields.push('НДС');
+    if (rowErrors.series) fields.push('серия');
+    if (rowErrors.expiresAt) fields.push('годен до');
+    if (fields.length > 0) {
+      issues.push(`позиция ${number}: ${fields.join(', ')}`);
+    }
+  }
+  return issues;
+}
+
+function describeValidationErrors(
+  errors: StockReceiptFormErrors,
+  rows: readonly StockReceiptFormRow[],
+): string {
+  if (rows.length === 0) {
+    return errors.general ?? 'Добавьте хотя бы одну позицию';
+  }
+  const issues = collectValidationIssues(errors, rows);
+  if (issues.length === 0) return 'Проверьте корректность полей приёмки';
+  return `Заполните обязательные поля: ${issues.join('; ')}`;
+}
+
 function Breadcrumbs({
   current,
   onNavigate,
@@ -300,6 +340,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
   const [dirty, setDirty] = useState(false);
   const [errors, setErrors] = useState<StockReceiptFormErrors>(() => emptyReceiptErrors());
   const [formError, setFormError] = useState<string | null>(null);
+  const [lastFailedAction, setLastFailedAction] = useState<'save' | 'post' | null>(null);
   const [savingAction, setSavingAction] = useState<'save' | 'post' | 'delete' | null>(null);
   const [confirmPostOpen, setConfirmPostOpen] = useState(false);
   const [postPayload, setPostPayload] = useState<StockReceiptPayload | null>(null);
@@ -453,8 +494,20 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
 
   const totals = useMemo(() => stockReceiptTotals(form.items), [form.items]);
 
+  const liveValidation = useMemo(
+    () => validateStockReceiptForm(effectiveForm),
+    [effectiveForm],
+  );
+  const postDisabled = busy || !liveValidation.valid;
+  const postDisabledReason = busy
+    ? savingAction === 'post'
+      ? 'Приёмка проводится…'
+      : 'Дождитесь завершения операции'
+    : describeValidationErrors(liveValidation.errors, effectiveForm.items);
+
   const clearErrors = () => {
     setFormError(null);
+    setLastFailedAction(null);
   };
 
   const updateField = <
@@ -579,13 +632,10 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
   };
 
   const removeRow = (rowKey: string) => {
-    setForm((current) => {
-      const next = current.items.filter((row) => row.key !== rowKey);
-      return {
-        ...current,
-        items: next.length > 0 ? next : [createEmptyReceiptRow()],
-      };
-    });
+    setForm((current) => ({
+      ...current,
+      items: current.items.filter((row) => row.key !== rowKey),
+    }));
     clearRowError(rowKey);
     clearErrors();
     setDirty(true);
@@ -595,7 +645,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
   const requestRemoveRow = (row: StockReceiptFormRow, index: number) => {
     if (readOnly || busy) return;
     if (!rowHasData(row)) {
-      if (form.items.length > 1) removeRow(row.key);
+      removeRow(row.key);
       return;
     }
     setRemoveTarget({ key: row.key, index });
@@ -615,9 +665,11 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
     const result = validateStockReceiptForm(effectiveForm);
     if (!result.valid) {
       setErrors(result.errors);
+      const summary = describeValidationErrors(result.errors, effectiveForm.items);
+      setFormError(summary);
       notifyError(
         'Проверьте форму приёмки',
-        result.errors.general ?? 'Заполните обязательные поля и исправьте ошибки',
+        result.errors.general ?? summary,
       );
       return null;
     }
@@ -703,6 +755,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
     setDirty(false);
     setErrors(emptyReceiptErrors());
     setFormError(null);
+    setLastFailedAction(null);
   };
 
   const handleSave = async () => {
@@ -723,6 +776,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
         await filesRef.current?.uploadPending(created.id);
       }
     } catch (error) {
+      setLastFailedAction('save');
       handleSubmitError(error, 'Не удалось сохранить приёмку');
     } finally {
       setSavingAction(null);
@@ -735,6 +789,15 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
     if (!payload) return;
     setPostPayload(payload);
     setConfirmPostOpen(true);
+  };
+
+  const retryLastAction = () => {
+    if (readOnly || busy) return;
+    if (lastFailedAction === 'save') {
+      void handleSave();
+    } else if (lastFailedAction === 'post') {
+      requestPost();
+    }
   };
 
   const handlePostConfirm = async () => {
@@ -767,6 +830,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
         `№ ${posted.number}. Товары оприходованы на склад.`,
       );
     } catch (error) {
+      setLastFailedAction('post');
       handleSubmitError(error, 'Не удалось провести приёмку');
     } finally {
       setPostPayload(null);
@@ -864,6 +928,13 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
 
       <PageHeader
         title="Приёмка товара"
+        titleAddon={
+          <span data-qa="stock-receipt-status">
+            <Label theme={isPosted ? 'success' : 'warning'} size="s">
+              {statusLabel}
+            </Label>
+          </span>
+        }
         subtitle={
           isPosted
             ? 'Проведённый документ доступен только для просмотра'
@@ -871,13 +942,9 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
         }
         actions={
           <div className={styles.headerActions}>
-            <span data-qa="stock-receipt-status">
-              <Label theme={isPosted ? 'success' : 'warning'} size="s">
-                {statusLabel}
-              </Label>
-            </span>
             <Button
-              view="flat"
+              type="button"
+              view="normal"
               onClick={() => requestLeave()}
               disabled={busy}
               qa="stock-receipt-back"
@@ -908,9 +975,21 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
 
       {formError || errors.general ? (
         <div className={styles.formError} role="alert" data-qa="stock-receipt-form-error">
-          <Text color="danger" variant="body-2">
+          <Text color="danger" variant="body-2" className={styles.formErrorText}>
             {formError ?? errors.general}
           </Text>
+          {lastFailedAction ? (
+            <Button
+              type="button"
+              view="outlined"
+              size="s"
+              onClick={retryLastAction}
+              disabled={busy}
+              qa="stock-receipt-form-retry"
+            >
+              Повторить
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -932,8 +1011,11 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
               </Text>
               <div className={styles.mainGrid}>
                 <div className={styles.field}>
-                  <span className={styles.fieldLabel}>Номер приёмки *</span>
+                  <label className={styles.fieldLabel} htmlFor="stock-receipt-number-input">
+                    Номер приёмки *
+                  </label>
                   <TextInput
+                    id="stock-receipt-number-input"
                     value={effectiveNumber}
                     onUpdate={(value) => updateField('number', value)}
                     readOnly={readOnly}
@@ -946,9 +1028,12 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                   />
                 </div>
                 <div className={styles.field}>
-                  <span className={styles.fieldLabel}>Дата *</span>
+                  <label className={styles.fieldLabel} htmlFor="stock-receipt-date-input">
+                    Дата *
+                  </label>
                   <div className={styles.dateControl} data-qa="stock-receipt-date">
                     <DatePicker
+                      id="stock-receipt-date-input"
                       format={UI_DATE_FORMAT}
                       value={fromApiDate(form.date)}
                       onUpdate={(value) =>
@@ -961,8 +1046,11 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                   <FieldError message={fieldError('date')} />
                 </div>
                 <div className={styles.field}>
-                  <span className={styles.fieldLabel}>Склад *</span>
+                  <label className={styles.fieldLabel} htmlFor="stock-receipt-warehouse-select">
+                    Склад *
+                  </label>
                   <Select
+                    id="stock-receipt-warehouse-select"
                     width="max"
                     filterable
                     placeholder="Выберите склад"
@@ -982,8 +1070,11 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                   ) : null}
                 </div>
                 <div className={styles.field}>
-                  <span className={styles.fieldLabel}>Поставщик</span>
+                  <label className={styles.fieldLabel} htmlFor="stock-receipt-counterparty-select">
+                    Поставщик
+                  </label>
                   <Select
+                    id="stock-receipt-counterparty-select"
                     width="max"
                     filterable
                     placeholder="Не выбран"
@@ -1009,8 +1100,11 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                 </div>
               </div>
               <div className={styles.field}>
-                <span className={styles.fieldLabel}>Комментарий</span>
+                <label className={styles.fieldLabel} htmlFor="stock-receipt-comment-input">
+                  Комментарий
+                </label>
                 <TextArea
+                  id="stock-receipt-comment-input"
                   value={form.comment}
                   onUpdate={(value) => updateField('comment', value)}
                   readOnly={readOnly}
@@ -1030,15 +1124,15 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
           <Card view="raised" className={styles.card}>
             <div className={styles.itemsWrap} data-qa="stock-receipt-items">
               <div className={styles.sectionHeader}>
-                <div>
+                <div className={styles.sectionHeading}>
                   <Text variant="subheader-2" as="h2" className={styles.sectionTitle}>
                     Позиции приёмки
                   </Text>
-                  <Text color="secondary" variant="body-2">
-                    {form.items.length} поз. · {totals.quantity} ед.
+                  <Text color="secondary" variant="body-1" className={styles.sectionMeta}>
+                    Позиций: {totals.positions} · Единиц: {totals.quantity}
                   </Text>
                 </div>
-                {!readOnly ? (
+                {!readOnly && form.items.length > 0 ? (
                   <Button
                     type="button"
                     view="outlined"
@@ -1055,82 +1149,106 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
               </div>
 
               {productsQuery.isError ? (
-                <Text color="warning" variant="body-2">
+                <Text color="warning" variant="body-1">
                   Не удалось загрузить справочник товаров — попробуйте обновить страницу.
                 </Text>
               ) : null}
 
-              <div className={styles.itemsHeader} aria-hidden>
-                <span>Товар *</span>
-                <span>SKU</span>
-                <span>Ед.</span>
-                <span>Количество *</span>
-                <span>Цена закупки без НДС *</span>
-                <span>Сумма</span>
-                <span>НДС</span>
-                <span />
-              </div>
-
-              <div className={styles.itemsList}>
-                {form.items.map((row, index) => {
-                  const pricing = receiptRowPricing(row);
-                  const serial = hasSerialFields(row);
-                  const qtyError = rowError(row.key, 'quantity');
-                  const costError = rowError(row.key, 'unitCost');
-                  const productError = rowError(row.key, 'productId');
-                  const vatError = rowError(row.key, 'vatRate');
-                  const seriesError = rowError(row.key, 'series');
-                  const expiresError = rowError(row.key, 'expiresAt');
-                  const removeDisabled =
-                    readOnly ||
-                    busy ||
-                    (form.items.length === 1 && !rowHasData(row));
-                  return (
-                    <div
-                      key={row.key}
-                      className={styles.itemRow}
-                      data-qa={`stock-receipt-item-${index}`}
+              {form.items.length === 0 ? (
+                <div className={styles.emptyItems} data-qa="stock-receipt-items-empty">
+                  <span className={styles.emptyItemsIcon} aria-hidden>
+                    <Plus width={24} height={24} />
+                  </span>
+                  <Text variant="subheader-2" as="h3" className={styles.emptyItemsTitle}>
+                    Позиций пока нет
+                  </Text>
+                  <Text color="secondary" variant="body-2" className={styles.emptyItemsText}>
+                    {readOnly
+                      ? 'В приёмке нет позиций.'
+                      : 'Добавьте товары, которые поступили по приёмке, чтобы указать количество и закупочную цену.'}
+                  </Text>
+                  {!readOnly ? (
+                    <Button
+                      type="button"
+                      view="action"
+                      onClick={addRow}
+                      disabled={busy}
+                      qa="stock-receipt-add-item"
                     >
-                      <div className={styles.cellProduct}>
-                        <span className={styles.cellLabel}>Товар *</span>
-                        <Select
-                          width="max"
-                          filterable
-                          placeholder="Выберите товар"
-                          value={row.productId === '' ? [] : [row.productId]}
-                          options={productOptionsForRow(row)}
-                          onUpdate={(values) =>
-                            selectProductForRow(row.key, values[0] ?? '')
-                          }
-                          loading={productsQuery.isLoading}
-                          disabled={readOnly || busy}
-                          validationState={productError ? 'invalid' : undefined}
-                          errorMessage={productError}
-                          qa={`stock-receipt-item-product-${index}`}
-                        />
-                        {!readOnly ? (
-                          canCreateProduct ? (
-                            <Button
-                              type="button"
-                              view="flat"
-                              size="s"
-                              onClick={() => setProductTargetKey(row.key)}
-                              disabled={busy}
-                              qa="stock-receipt-create-product"
-                            >
-                              <Button.Icon>
-                                <Plus width={14} height={14} aria-hidden />
-                              </Button.Icon>
-                              Создать товар
-                            </Button>
-                          ) : (
-                            <Tooltip content="Нет прав на создание товара">
-                              <span className={styles.disabledWrap}>
+                      <Button.Icon>
+                        <Plus width={16} height={16} aria-hidden />
+                      </Button.Icon>
+                      Добавить позицию
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <div className={styles.itemsHeader} aria-hidden>
+                    <span>Товар *</span>
+                    <span>SKU</span>
+                    <span>Ед.</span>
+                    <span>Количество *</span>
+                    <span>Цена закупки без НДС *</span>
+                    <span className={styles.headerAmount}>Сумма</span>
+                    <span>НДС</span>
+                    <span />
+                  </div>
+
+                  <div className={styles.itemsList}>
+                    {form.items.map((row, index) => {
+                      const pricing = receiptRowPricing(row);
+                      const serial = hasSerialFields(row);
+                      const qtyError = rowError(row.key, 'quantity');
+                      const costError = rowError(row.key, 'unitCost');
+                      const productError = rowError(row.key, 'productId');
+                      const vatError = rowError(row.key, 'vatRate');
+                      const seriesError = rowError(row.key, 'series');
+                      const expiresError = rowError(row.key, 'expiresAt');
+                      const removeDisabled = readOnly || busy;
+                      const productFieldId = `stock-receipt-item-product-${row.key}`;
+                      const skuFieldId = `stock-receipt-item-sku-${row.key}`;
+                      const qtyFieldId = `stock-receipt-item-qty-${row.key}`;
+                      const costFieldId = `stock-receipt-item-cost-${row.key}`;
+                      const vatFieldId = `stock-receipt-item-vat-${row.key}`;
+                      const seriesFieldId = `stock-receipt-item-series-${row.key}`;
+                      const expiresFieldId = `stock-receipt-item-expires-${row.key}`;
+                      return (
+                        <div
+                          key={row.key}
+                          className={styles.itemRow}
+                          data-qa={`stock-receipt-item-${index}`}
+                        >
+                          <div className={styles.cellProduct}>
+                            <label className={styles.cellLabel} htmlFor={productFieldId}>
+                              Товар *
+                            </label>
+                            <Select
+                              id={productFieldId}
+                              width="max"
+                              filterable
+                              placeholder="Выберите товар"
+                              aria-label="Товар"
+                              value={row.productId === '' ? [] : [row.productId]}
+                              options={productOptionsForRow(row)}
+                              onUpdate={(values) =>
+                                selectProductForRow(row.key, values[0] ?? '')
+                              }
+                              loading={productsQuery.isLoading}
+                              disabled={readOnly || busy}
+                              validationState={productError ? 'invalid' : undefined}
+                              errorMessage={productError}
+                              qa={`stock-receipt-item-product-${index}`}
+                            />
+                            {!readOnly ? (
+                              canCreateProduct ? (
                                 <Button
                                   type="button"
                                   view="flat"
                                   size="s"
-                                  disabled
+                                  className={styles.createProductButton}
+                                  onClick={() => setProductTargetKey(row.key)}
+                                  disabled={busy}
                                   qa="stock-receipt-create-product"
                                 >
                                   <Button.Icon>
@@ -1138,155 +1256,205 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                                   </Button.Icon>
                                   Создать товар
                                 </Button>
-                              </span>
-                            </Tooltip>
-                          )
-                        ) : null}
-                      </div>
+                              ) : (
+                                <Tooltip content="Нет прав на создание товара">
+                                  <span className={styles.disabledWrap}>
+                                    <Button
+                                      type="button"
+                                      view="flat"
+                                      size="s"
+                                      className={styles.createProductButton}
+                                      disabled
+                                      qa="stock-receipt-create-product"
+                                    >
+                                      <Button.Icon>
+                                        <Plus width={14} height={14} aria-hidden />
+                                      </Button.Icon>
+                                      Создать товар
+                                    </Button>
+                                  </span>
+                                </Tooltip>
+                              )
+                            ) : null}
+                          </div>
 
-                      <div className={styles.cell}>
-                        <span className={styles.cellLabel}>SKU</span>
-                        <TextInput
-                          value={row.sku}
-                          readOnly
-                          placeholder="Из товара"
-                          disabled={busy}
-                          qa={`stock-receipt-item-sku-${index}`}
-                        />
-                      </div>
-
-                      <div className={styles.cellUnit}>
-                        <span className={styles.cellLabel}>Ед.</span>
-                        <span
-                          className={styles.unitValue}
-                          data-qa={`stock-receipt-item-unit-${index}`}
-                        >
-                          {row.unit || '—'}
-                        </span>
-                      </div>
-
-                      <div className={styles.cell} data-qa={`stock-receipt-item-quantity-${index}`}>
-                        <span className={styles.cellLabel}>Количество *</span>
-                        <TextInput
-                          value={row.quantity}
-                          onUpdate={(value) =>
-                            patchRow(row.key, { quantity: maskIntegerInput(value) })
-                          }
-                          readOnly={readOnly}
-                          disabled={busy}
-                          placeholder="0"
-                          validationState={qtyError ? 'invalid' : undefined}
-                          errorMessage={qtyError}
-                          controlProps={{
-                            inputMode: 'numeric',
-                            pattern: '[0-9]*',
-                            autoComplete: 'off',
-                            'aria-label': 'Количество',
-                          }}
-                          qa={`stock-receipt-item-qty-${index}`}
-                        />
-                      </div>
-
-                      <div className={styles.cell}>
-                        <span className={styles.cellLabel}>Цена закупки без НДС *</span>
-                        <MoneyInput
-                          value={row.unitCost}
-                          onUpdate={(value) => patchRow(row.key, { unitCost: value })}
-                          readOnly={readOnly}
-                          disabled={busy}
-                          placeholder="0,00"
-                          validationState={costError ? 'invalid' : undefined}
-                          errorMessage={costError}
-                          controlProps={{ 'aria-label': 'Цена закупки без НДС' }}
-                          qa={`stock-receipt-item-cost-${index}`}
-                        />
-                      </div>
-
-                      <div className={styles.cell}>
-                        <span className={styles.cellLabel}>Сумма</span>
-                        <span
-                          className={styles.amountValue}
-                          data-qa={`stock-receipt-item-amount-${index}`}
-                        >
-                          {pricing ? formatKopecks(pricing.amount) : '—'}
-                        </span>
-                      </div>
-
-                      <div className={styles.cell}>
-                        <span className={styles.cellLabel}>НДС</span>
-                        <Select
-                          width="max"
-                          value={[row.vatRate || 'none']}
-                          options={vatOptionsForRate(row.vatRate).map((option) => ({
-                            value: option.value,
-                            content: option.label,
-                          }))}
-                          onUpdate={(values) =>
-                            patchRow(row.key, { vatRate: values[0] ?? 'none' })
-                          }
-                          disabled={readOnly || busy}
-                          validationState={vatError ? 'invalid' : undefined}
-                          errorMessage={vatError}
-                          qa={`stock-receipt-item-vat-${index}`}
-                        />
-                      </div>
-
-                      <div className={styles.cellRemove}>
-                        <Button
-                          type="button"
-                          view="flat"
-                          size="s"
-                          onClick={() => requestRemoveRow(row, index)}
-                          disabled={removeDisabled}
-                          aria-label={`Удалить позицию ${index + 1}`}
-                          qa={`stock-receipt-item-remove-${index}`}
-                        >
-                          <TrashBin width={16} height={16} aria-hidden />
-                        </Button>
-                      </div>
-
-                      {serial ? (
-                        <div className={styles.serialRow}>
                           <div className={styles.cell}>
-                            <span className={styles.cellLabel}>Серия</span>
+                            <label className={styles.cellLabel} htmlFor={skuFieldId}>
+                              SKU
+                            </label>
                             <TextInput
-                              value={row.series}
-                              onUpdate={(value) => patchRow(row.key, { series: value })}
-                              readOnly={readOnly}
+                              id={skuFieldId}
+                              className={styles.readonlyInput}
+                              value={row.sku}
+                              readOnly
+                              placeholder="Из товара"
                               disabled={busy}
-                              placeholder="Необязательно"
-                              validationState={seriesError ? 'invalid' : undefined}
-                              errorMessage={seriesError}
-                              controlProps={{ maxLength: MAX_SERIES_LENGTH }}
-                              qa={`stock-receipt-item-series-${index}`}
+                              controlProps={{ 'aria-label': 'SKU' }}
+                              qa={`stock-receipt-item-sku-${index}`}
                             />
                           </div>
-                          <div className={styles.cell}>
-                            <span className={styles.cellLabel}>Годен до</span>
-                            <div
-                              className={styles.dateControl}
-                              data-qa={`stock-receipt-item-expires-${index}`}
-                            >
-                              <DatePicker
-                                format={UI_DATE_FORMAT}
-                                value={fromApiDate(row.expiresAt)}
-                                onUpdate={(value) =>
-                                  patchRow(row.key, {
-                                    expiresAt: value ? toApiDate(value) : '',
-                                  })
-                                }
-                                disabled={readOnly || busy}
-                              />
-                            </div>
-                            <FieldError message={expiresError} />
-                          </div>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
 
+                          <div className={styles.cellUnit}>
+                            <span className={styles.cellLabel}>Ед.</span>
+                            <span
+                              className={styles.unitValue}
+                              data-qa={`stock-receipt-item-unit-${index}`}
+                            >
+                              {row.unit || '—'}
+                            </span>
+                          </div>
+
+                          <div
+                            className={styles.cell}
+                            data-qa={`stock-receipt-item-quantity-${index}`}
+                          >
+                            <label className={styles.cellLabel} htmlFor={qtyFieldId}>
+                              Количество *
+                            </label>
+                            <TextInput
+                              id={qtyFieldId}
+                              value={row.quantity}
+                              onUpdate={(value) =>
+                                patchRow(row.key, { quantity: maskIntegerInput(value) })
+                              }
+                              readOnly={readOnly}
+                              disabled={busy}
+                              placeholder="0"
+                              validationState={qtyError ? 'invalid' : undefined}
+                              errorMessage={qtyError}
+                              controlProps={{
+                                inputMode: 'numeric',
+                                pattern: '[0-9]*',
+                                autoComplete: 'off',
+                                'aria-label': 'Количество',
+                              }}
+                              qa={`stock-receipt-item-qty-${index}`}
+                            />
+                          </div>
+
+                          <div className={styles.cell}>
+                            <label className={styles.cellLabel} htmlFor={costFieldId}>
+                              Цена закупки без НДС *
+                            </label>
+                            <MoneyInput
+                              id={costFieldId}
+                              value={row.unitCost}
+                              onUpdate={(value) => patchRow(row.key, { unitCost: value })}
+                              readOnly={readOnly}
+                              disabled={busy}
+                              placeholder="0,00"
+                              validationState={costError ? 'invalid' : undefined}
+                              errorMessage={costError}
+                              controlProps={{ 'aria-label': 'Цена закупки без НДС' }}
+                              qa={`stock-receipt-item-cost-${index}`}
+                            />
+                          </div>
+
+                          <div className={`${styles.cell} ${styles.cellAmount}`}>
+                            <span className={styles.cellLabel}>Сумма</span>
+                            <span
+                              className={styles.amountValue}
+                              data-qa={`stock-receipt-item-amount-${index}`}
+                            >
+                              {pricing ? formatKopecks(pricing.amount) : '—'}
+                            </span>
+                          </div>
+
+                          <div className={styles.cell}>
+                            <label className={styles.cellLabel} htmlFor={vatFieldId}>
+                              НДС
+                            </label>
+                            <Select
+                              id={vatFieldId}
+                              width="max"
+                              aria-label="НДС"
+                              value={[row.vatRate || 'none']}
+                              options={vatOptionsForRate(row.vatRate).map((option) => ({
+                                value: option.value,
+                                content: option.label,
+                              }))}
+                              onUpdate={(values) =>
+                                patchRow(row.key, { vatRate: values[0] ?? 'none' })
+                              }
+                              disabled={readOnly || busy}
+                              validationState={vatError ? 'invalid' : undefined}
+                              errorMessage={vatError}
+                              qa={`stock-receipt-item-vat-${index}`}
+                            />
+                          </div>
+
+                          <div className={styles.cellRemove}>
+                            <Button
+                              type="button"
+                              view="flat"
+                              size="m"
+                              onClick={() => requestRemoveRow(row, index)}
+                              disabled={removeDisabled}
+                              aria-label={`Удалить позицию ${index + 1}`}
+                              title="Удалить позицию"
+                              qa={`stock-receipt-item-remove-${index}`}
+                            >
+                              <TrashBin width={16} height={16} aria-hidden />
+                            </Button>
+                          </div>
+
+                          {serial ? (
+                            <div className={styles.serialRow}>
+                              <div className={styles.cell}>
+                                <label className={styles.cellLabel} htmlFor={seriesFieldId}>
+                                  Серия
+                                </label>
+                                <TextInput
+                                  id={seriesFieldId}
+                                  value={row.series}
+                                  onUpdate={(value) => patchRow(row.key, { series: value })}
+                                  readOnly={readOnly}
+                                  disabled={busy}
+                                  placeholder="Необязательно"
+                                  validationState={seriesError ? 'invalid' : undefined}
+                                  errorMessage={seriesError}
+                                  controlProps={{
+                                    maxLength: MAX_SERIES_LENGTH,
+                                    'aria-label': 'Серия',
+                                  }}
+                                  qa={`stock-receipt-item-series-${index}`}
+                                />
+                              </div>
+                              <div className={styles.cell}>
+                                <label className={styles.cellLabel} htmlFor={expiresFieldId}>
+                                  Годен до
+                                </label>
+                                <div
+                                  className={styles.dateControl}
+                                  data-qa={`stock-receipt-item-expires-${index}`}
+                                >
+                                  <DatePicker
+                                    id={expiresFieldId}
+                                    format={UI_DATE_FORMAT}
+                                    value={fromApiDate(row.expiresAt)}
+                                    onUpdate={(value) =>
+                                      patchRow(row.key, {
+                                        expiresAt: value ? toApiDate(value) : '',
+                                      })
+                                    }
+                                    disabled={readOnly || busy}
+                                  />
+                                </div>
+                                <FieldError message={expiresError} />
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </Card>
+
+          <div className={styles.totalsSection}>
+            <Card view="raised" className={styles.totalsCard}>
               <div
                 className={styles.totals}
                 data-qa="stock-receipt-totals"
@@ -1314,8 +1482,8 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                   <span className={styles.totalValue}>{formatKopecks(totals.total)}</span>
                 </div>
               </div>
-            </div>
-          </Card>
+            </Card>
+          </div>
 
           <Card view="raised" className={styles.card}>
             <div className={styles.cardBody}>
@@ -1372,16 +1540,33 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
                   >
                     Сохранить черновик
                   </Button>
-                  <Button
-                    type="button"
-                    view="action"
-                    onClick={requestPost}
-                    loading={savingAction === 'post'}
-                    disabled={busy}
-                    qa="stock-receipt-post"
-                  >
-                    Провести приёмку
-                  </Button>
+                  {postDisabled ? (
+                    <Tooltip content={postDisabledReason}>
+                      <span className={styles.disabledWrap}>
+                        <Button
+                          type="button"
+                          view="action"
+                          onClick={requestPost}
+                          loading={savingAction === 'post'}
+                          disabled
+                          qa="stock-receipt-post"
+                        >
+                          Провести приёмку
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  ) : (
+                    <Button
+                      type="button"
+                      view="action"
+                      onClick={requestPost}
+                      loading={savingAction === 'post'}
+                      disabled={busy}
+                      qa="stock-receipt-post"
+                    >
+                      Провести приёмку
+                    </Button>
+                  )}
                 </div>
               </>
             ) : (
@@ -1397,6 +1582,7 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
               </div>
             )}
           </div>
+          <div className={styles.bottomSpacer} aria-hidden />
         </div>
       </form>
 
