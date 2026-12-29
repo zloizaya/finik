@@ -1,0 +1,479 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.summaryCard {
+  padding: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.headingBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.explanationRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-2);
+  margin-top: var(--g-spacing-4);
+}
+
+.explanation {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-body-2-font);
+}
+
+.kpiPrimaryGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  margin-top: var(--g-spacing-4);
+}
+
+.kpiSecondaryGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+  margin-top: var(--g-spacing-3);
+}
+
+.kpiCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-background);
+}
+
+.kpiCardPrimary {
+  background: var(--g-color-base-float);
+  border-color: var(--g-color-line-generic-accent);
+}
+
+.kpiLabel {
+  align-self: flex-start;
+  max-width: 100%;
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-body-2-font);
+  cursor: help;
+  border-bottom: 1px dotted var(--g-color-line-generic);
+  overflow-wrap: anywhere;
+}
+
+.kpiAmount {
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 26px;
+  line-height: 1.2;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.kpiCardPrimary .kpiAmount {
+  font-size: 30px;
+}
+
+.kpiAmountDefault {
+  color: var(--g-color-text-primary);
+}
+
+.kpiAmountPositive {
+  color: var(--g-color-text-positive);
+}
+
+.kpiAmountDanger {
+  color: var(--g-color-text-danger);
+}
+
+.negativeTag {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.tableCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  gap: var(--g-spacing-4);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--g-spacing-2);
+}
+
+.sortControl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.controlLabel {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.tableEmpty {
+  display: flex;
+  justify-content: center;
+  padding: var(--g-spacing-4) 0;
+}
+
+.tableWrap {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+
+.tableWrap table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.tableWrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: var(--g-spacing-3) var(--g-spacing-2);
+  background: var(--g-color-base-background);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  text-align: left;
+  vertical-align: bottom;
+  white-space: normal;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.tableWrap tbody td {
+  padding: var(--g-spacing-3) var(--g-spacing-2);
+  border-bottom: 1px solid var(--g-color-line-generic);
+  vertical-align: top;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+
+.tableWrap tbody tr:nth-child(even) td {
+  background: var(--g-color-base-generic-ultralight);
+}
+
+.tableWrap tbody tr:hover td {
+  background: var(--g-color-base-simple-hover);
+}
+
+.tableWrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.ellipsis {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strong {
+  font-weight: 600;
+  color: var(--g-color-text-primary);
+}
+
+.muted {
+  color: var(--g-color-text-secondary);
+}
+
+.amount {
+  display: inline-block;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--g-color-text-primary);
+}
+
+.amountDanger {
+  color: var(--g-color-text-danger);
+}
+
+.date {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--g-color-text-secondary);
+}
+
+.badgeWrap {
+  display: inline-flex;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+
+.headerHint {
+  display: inline-block;
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+  border-bottom: 1px dotted var(--g-color-line-generic);
+  cursor: help;
+}
+
+.operationCell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.secondaryLine {
+  display: block;
+  min-width: 0;
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.operationMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.cards,
+.cohortCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.customerCard,
+.cohortCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-background);
+}
+
+.customerCardHead,
+.cohortCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  min-width: 0;
+}
+
+.customerNameButton {
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  padding: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+.customerNameButton > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cardMetrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--g-spacing-2);
+  margin: 0;
+}
+
+.cardMetric {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+}
+
+.cardMetric:first-child {
+  grid-column: 1 / -1;
+}
+
+.cardMetric dt {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.cardMetric dd {
+  margin: 0;
+  font: var(--g-text-body-2-font);
+  color: var(--g-color-text-primary);
+  min-width: 0;
+}
+
+.cardValue {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cardValueMuted {
+  color: var(--g-color-text-secondary);
+}
+
+.cardNegativeNote {
+  display: block;
+  margin-top: var(--g-spacing-1);
+  color: var(--g-color-text-danger);
+  font: var(--g-text-caption-2-font);
+}
+
+.paginationWrap {
+  min-width: 0;
+}
+
+.cohortSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+}
+
+.chartWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: var(--g-color-base-background);
+}
+
+.chartCaption {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.chartCanvas {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  height: 280px;
+}
+
+.cohortCaption {
+  color: var(--g-color-text-secondary);
+  font: var(--g-text-caption-2-font);
+}
+
+.section :focus-visible,
+.summaryCard :focus-visible,
+.tableCard :focus-visible,
+.customerCard :focus-visible,
+.cohortCard :focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1023px) {
+  .kpiPrimaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpiSecondaryGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpiCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .kpiCardPrimary .kpiAmount {
+    font-size: 26px;
+  }
+
+  .kpiAmount {
+    font-size: 22px;
+  }
+
+  .tableCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .tableWrap thead th,
+  .tableWrap tbody td {
+    padding: var(--g-spacing-2) var(--g-spacing-1);
+  }
+}
+
+@media (max-width: 767px) {
+  .summaryCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .cardHeader {
+    align-items: stretch;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .sortControl {
+    flex: 1 1 180px;
+  }
+
+  .customerCard,
+  .cohortCard {
+    padding: var(--g-spacing-3);
+  }
+
+  .chartCanvas {
+    height: 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section *,
+  .section *::before,
+  .section *::after {
+    transition: none;
+    animation: none;
+  }
+}

@@ -267,7 +267,7 @@ export function ReportsFiltersCard({
               )}
             </div>
             <div className={styles.filterField} data-qa="report-method-select">
-              <Tooltip content="Кассовый метод — по факту движения денег; начисленный — по документам периода.">
+              <Tooltip content="Кассовый — по оплате, Начисления — по отгрузке">
                 <span className={styles.filterLabel} tabIndex={0}>
                   Метод учёта
                 </span>
