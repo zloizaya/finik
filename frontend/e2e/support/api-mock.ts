@@ -82,7 +82,7 @@ export type MockInvoice = Invoice;
 export interface MockTransaction {
   id: number;
   date: string;
-  type: 'income' | 'expense';
+  type: 'income' | 'expense' | 'transfer';
   amount: number;
   walletId: number;
   walletName: string;
@@ -475,6 +475,8 @@ export interface ApiMockOptions {
   settings?: Array<Record<string, unknown>>;
   /** Настройки нумерации документов (GET /document-numbering). */
   documentNumbering?: Array<Record<string, unknown>>;
+  /** Имитировать ошибку загрузки списка транзакций (503). */
+  transactionsError?: boolean;
   /** Переопределить ответы `/reports/income-statement` (или функцию от URL). */
   reportIncomeStatement?: Record<string, unknown> | ((url: URL) => Record<string, unknown>);
   /** Имитировать ошибку загрузки P&L (503). */
@@ -2997,7 +2999,32 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       });
     }
     if (method === 'GET' && pathname === '/transactions') {
-      return ok(route, LIST(transactions));
+      if (options.transactionsError) {
+        return json(route, 503, { status: 'failed', error_message: 'Транзакции временно недоступны' });
+      }
+      const pageNumber = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPageNumber = Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50);
+      const walletFilter = url.searchParams.get('walletId');
+      const typeFilter = url.searchParams.get('type');
+      const fromFilter = url.searchParams.get('from');
+      const toFilter = url.searchParams.get('to');
+      const filtered = transactions.filter((transaction) => {
+        if (walletFilter && String(transaction.walletId) !== walletFilter) return false;
+        if (typeFilter && transaction.type !== typeFilter) return false;
+        if (fromFilter && transaction.date < fromFilter) return false;
+        if (toFilter && transaction.date > toFilter) return false;
+        return true;
+      });
+      const total = filtered.length;
+      const pages = Math.max(1, Math.ceil(total / perPageNumber));
+      const start = (pageNumber - 1) * perPageNumber;
+      return ok(route, {
+        items: filtered.slice(start, start + perPageNumber),
+        total,
+        page: pageNumber,
+        perPage: perPageNumber,
+        pages,
+      });
     }
     const transactionById = pathname.match(/^\/transactions\/(\d+)$/);
     if (method === 'GET' && transactionById) {
