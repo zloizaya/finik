@@ -242,6 +242,14 @@ const StockPage = dynamic(
   () => import('../pages/inventory/stock-page').then((module) => module.StockPage),
   { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
 );
+const StockReceiptsPage = dynamic(
+  () => import('../pages/inventory/stock-receipts-page').then((module) => module.StockReceiptsPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
+const StockReceiptFormPage = dynamic(
+  () => import('../pages/inventory/stock-receipt-form-page').then((module) => module.StockReceiptFormPage),
+  { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
+);
 const PurchaseRequestsPage = dynamic(
   () => import('../pages/purchase-requests/purchase-requests-page').then((module) => module.PurchaseRequestsPage),
   { ssr: false, loading: () => <SectionLoader label="Загрузка страницы" /> },
@@ -382,6 +390,9 @@ const ROUTE_MODULE: Partial<Record<RouteName, ModuleKey>> = {
   product: 'inventory',
   warehouses: 'inventory',
   stock: 'inventory',
+  'stock-receipts': 'inventory',
+  'stock-receipt-new': 'inventory',
+  'stock-receipt': 'inventory',
   'purchase-requests': 'inventory',
   'purchase-request': 'inventory',
   'purchase-request-new': 'inventory',
@@ -460,6 +471,9 @@ const ROUTE_SECTION: Record<
   product: 'products',
   warehouses: 'warehouses',
   stock: 'stock',
+  'stock-receipts': 'stock-receipts',
+  'stock-receipt-new': 'stock-receipts',
+  'stock-receipt': 'stock-receipts',
   'purchase-requests': 'purchase-requests',
   'purchase-request': 'purchase-requests',
   'purchase-request-new': 'purchase-requests',
@@ -551,6 +565,9 @@ const ROUTE_PAGE: Record<
   product: () => <ProductDetailPage />,
   warehouses: () => <WarehousesPage />,
   stock: () => <StockPage />,
+  'stock-receipts': () => <StockReceiptsPage />,
+  'stock-receipt-new': () => <StockReceiptFormPage key="stock-receipt-new" />,
+  'stock-receipt': () => <StockReceiptFormPage key="stock-receipt-edit" />,
   'purchase-requests': () => <PurchaseRequestsPage />,
   'purchase-request': () => <PurchaseRequestDetailPage />,
   'purchase-request-new': () => <PurchaseRequestCreatePage />,

@@ -125,6 +125,7 @@ interface StockServiceInterface
         ?string $documentNumber = null,
         ?string $comment = null,
         ?int $dealId = null,
+        ?int $stockReceiptId = null,
     ): StockMovement;
 
     /**

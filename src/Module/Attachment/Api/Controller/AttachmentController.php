@@ -32,6 +32,7 @@ use App\Module\Attachment\Domain\Exception\AttachmentFileTooLargeException;
 use App\Module\Attachment\Domain\Exception\AttachmentNotFoundException;
 use App\Module\Attachment\Domain\Exception\AttachmentUnsupportedTypeException;
 use App\Module\Attachment\Domain\Exception\AttachmentUploadFailedException;
+use App\Module\Attachment\Domain\Exception\AttachmentValidationException;
 use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
 use App\Shared\Api\Pagination\PaginationParams;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -46,7 +47,10 @@ use Yiisoft\Validator\Rule\Required;
 use Yiisoft\Validator\Rule\StringValue;
 use Yiisoft\Validator\ValidatorInterface;
 
+use function array_key_exists;
+use function ctype_digit;
 use function is_array;
+use function json_decode;
 use function is_scalar;
 use function rawurlencode;
 use function str_replace;
@@ -68,7 +72,7 @@ final readonly class AttachmentController
         summary: 'Список вложений',
         tags: ['Attachment'],
         parameters: [
-            new OA\Parameter(name: 'entityType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact', 'document', 'employee', 'payroll-report'])),
+            new OA\Parameter(name: 'entityType', in: 'query', schema: new OA\Schema(type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact', 'document', 'employee', 'payroll-report', 'stock-receipt'])),
             new OA\Parameter(name: 'entityId', in: 'query', schema: new OA\Schema(type: 'string')),
             new OA\Parameter(name: 'page', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 200)),
@@ -114,9 +118,9 @@ final readonly class AttachmentController
                     required: ['file', 'entityType', 'entityId'],
                     properties: [
                         new OA\Property(property: 'file', type: 'string', format: 'binary'),
-                        new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact', 'document', 'employee', 'payroll-report']),
+                        new OA\Property(property: 'entityType', type: 'string', enum: ['transaction', 'invoice', 'vat-invoice', 'contract', 'counterparty', 'contact', 'document', 'employee', 'payroll-report', 'stock-receipt']),
                         new OA\Property(property: 'entityId', type: 'string', example: '1'),
-                        new OA\Property(property: 'meta', type: 'string', description: 'JSON-объект метаданных, например {"documentId":1}', nullable: true),
+                        new OA\Property(property: 'meta', type: 'string', description: 'JSON-объект метаданных, например {"documentId":1,"documentType":"receipt"}', nullable: true),
                     ],
                 ),
             ),
@@ -136,7 +140,6 @@ final readonly class AttachmentController
         $result = $this->validator->validate($data, [
             'entityType' => [new Required(), new In(Attachment::ENTITY_TYPES)],
             'entityId' => [new Required(), new Regex('/^[1-9][0-9]{0,17}$/')],
-            'meta' => [new StringValue(skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -176,8 +179,10 @@ final readonly class AttachmentController
                 'File is too large (limit: ' . AttachmentService::MAX_FILE_SIZE . ' bytes).',
                 httpCode: Status::PAYLOAD_TOO_LARGE,
             );
-        } catch (AttachmentUnsupportedTypeException) {
-            return $this->responseFactory->fail('Unsupported file type.', httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (AttachmentUnsupportedTypeException $exception) {
+            return $this->responseFactory->fail($exception->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        } catch (AttachmentValidationException $exception) {
+            return $this->responseFactory->fail($exception->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
         } catch (AttachmentEntityNotFoundException) {
             return $this->responseFactory->notFound('Entity not found.');
         } catch (AttachmentUploadFailedException) {
@@ -224,6 +229,79 @@ final readonly class AttachmentController
                 'Content-Disposition',
                 'attachment; filename="' . $asciiName . '"; filename*=UTF-8\'\'' . rawurlencode($fileName),
             );
+    }
+
+    #[OA\Patch(
+        path: '/attachments/{id}',
+        summary: 'Обновить метаданные вложения',
+        description: 'Можно передать meta как JSON-объект (в т.ч. documentType: receipt|invoice|upd|other) или верхнеуровневый documentType.',
+        tags: ['Attachment'],
+        parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'integer'))],
+        requestBody: new OA\RequestBody(
+            required: true,
+            content: new OA\JsonContent(properties: [
+                new OA\Property(property: 'meta', type: 'object', nullable: true),
+                new OA\Property(property: 'documentType', type: 'string', enum: ['receipt', 'invoice', 'upd', 'other']),
+            ]),
+        ),
+        responses: [
+            new OA\Response(response: 200, description: 'Метаданные вложения обновлены'),
+            new OA\Response(response: 404, description: 'Вложение не найдено', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+            new OA\Response(response: 422, description: 'Ошибка валидации', content: new OA\JsonContent(ref: '#/components/schemas/ErrorResponse')),
+        ],
+    )]
+    public function update(#[RouteArgument] int $id, ServerRequestInterface $request): ResponseInterface
+    {
+        $body = $request->getParsedBody();
+        $data = is_array($body) ? $body : [];
+        $hasMeta = array_key_exists('meta', $data);
+        $hasDocumentType = array_key_exists('documentType', $data);
+        if (!$hasMeta && !$hasDocumentType) {
+            return $this->responseFactory->fail(
+                'Поле meta или documentType обязательно.',
+                httpCode: Status::UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $meta = null;
+        if ($hasMeta && $data['meta'] !== null && $data['meta'] !== '') {
+            $decoded = is_array($data['meta']) ? $data['meta'] : json_decode((string) $data['meta'], true);
+            if (!is_array($decoded)) {
+                return $this->responseFactory->fail(
+                    'meta: должен быть JSON-объектом.',
+                    httpCode: Status::UNPROCESSABLE_ENTITY,
+                );
+            }
+            $meta = $decoded;
+        }
+
+        if ($hasDocumentType) {
+            if (!$hasMeta) {
+                try {
+                    $current = $this->service->get($id);
+                    $meta = $current->getMeta() ?? [];
+                } catch (AttachmentNotFoundException) {
+                    return $this->responseFactory->notFound('Attachment not found.');
+                }
+            }
+            if ($meta === null) {
+                $meta = [];
+            }
+            $meta['documentType'] = $data['documentType'];
+        }
+
+        $userId = $request->getAttribute('userId');
+        $actorId = is_scalar($userId) && ctype_digit((string) $userId) ? (int) $userId : null;
+
+        try {
+            $attachment = $this->service->updateMeta($id, $meta, $actorId);
+        } catch (AttachmentNotFoundException) {
+            return $this->responseFactory->notFound('Attachment not found.');
+        } catch (AttachmentValidationException $exception) {
+            return $this->responseFactory->fail($exception->getMessage(), httpCode: Status::UNPROCESSABLE_ENTITY);
+        }
+
+        return $this->responseFactory->success($attachment, new AttachmentPresenter());
     }
 
     #[OA\Delete(

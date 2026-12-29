@@ -32,6 +32,7 @@ interface AttachmentRaw {
   uploadedBy: string;
   createdAt: string;
   downloadUrl: string;
+  meta?: Record<string, unknown> | null;
 }
 
 /** Server-side limit of the upload endpoint (10 МБ). */
@@ -55,6 +56,42 @@ export const ATTACHMENT_ACCEPT = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ].join(',');
+
+/** Document kinds supported by stock receipt attachments (Attachment::DOCUMENT_TYPES). */
+export type StockReceiptDocumentType = 'receipt' | 'invoice' | 'upd' | 'other';
+
+export const STOCK_RECEIPT_DOCUMENT_TYPE_OPTIONS: ReadonlyArray<{
+  value: StockReceiptDocumentType;
+  label: string;
+}> = [
+  { value: 'receipt', label: 'Товарная накладная' },
+  { value: 'invoice', label: 'Счёт-фактура' },
+  { value: 'upd', label: 'УПД' },
+  { value: 'other', label: 'Прочее' },
+];
+
+export function stockReceiptDocumentTypeLabel(value: unknown): string {
+  return (
+    STOCK_RECEIPT_DOCUMENT_TYPE_OPTIONS.find((option) => option.value === value)?.label ??
+    'Прочее'
+  );
+}
+
+/** Whitelist of stock receipt attachments (AttachmentService::STOCK_RECEIPT_MIME_TYPES). */
+export const STOCK_RECEIPT_ATTACHMENT_MIME_TYPES: readonly string[] = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+];
+
+const STOCK_RECEIPT_ATTACHMENT_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png', 'docx', 'xlsx'] as const;
+
+/** `accept` for the stock receipt file picker (PDF, JPG/JPEG, PNG, DOCX, XLSX). */
+export const STOCK_RECEIPT_ATTACHMENT_ACCEPT = STOCK_RECEIPT_ATTACHMENT_EXTENSIONS
+  .map((extension) => `.${extension}`)
+  .join(',');
 
 /** GET /attachments?entityType=&entityId= — вложения документа. */
 export function useAttachmentsQuery(entityType: AttachmentEntityType, entityId: number | null) {
@@ -95,6 +132,36 @@ export function useUploadAttachmentMutation() {
   });
 }
 
+/** PATCH /attachments/{id} — обновление метаданных вложения (например, documentType). */
+export function useUpdateAttachmentMetaMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      meta,
+      documentType,
+    }: {
+      id: string;
+      entityType: AttachmentEntityType;
+      entityId: number;
+      meta?: Record<string, unknown>;
+      documentType?: StockReceiptDocumentType;
+    }) => {
+      const response = await apiRequest<AttachmentRaw>(`/attachments/${id}`, {
+        method: 'PATCH',
+        body: {
+          ...(meta !== undefined ? { meta } : {}),
+          ...(documentType !== undefined ? { documentType } : {}),
+        },
+      });
+      return attachmentFromApi(response);
+    },
+    onSuccess: (_attachment, input) => {
+      void queryClient.invalidateQueries({ queryKey: qk.attachments(input.entityType, String(input.entityId)) });
+    },
+  });
+}
+
 /** DELETE /attachments/{id} */
 export function useDeleteAttachmentMutation() {
   const queryClient = useQueryClient();
@@ -116,6 +183,30 @@ export function downloadAttachment(attachment: Attachment): Promise<{ blob: Blob
 export function validateAttachmentFile(file: File): string | null {
   if (file.size === 0) return 'Файл пуст.';
   if (file.size > ATTACHMENT_MAX_SIZE) return 'Файл больше 10 МБ.';
+  return null;
+}
+
+function fileExtension(fileName: string): string {
+  const dot = fileName.lastIndexOf('.');
+  return dot === -1 ? '' : fileName.slice(dot + 1).toLowerCase();
+}
+
+/**
+ * Проверка файла приёмки до загрузки: только PDF, JPG/JPEG, PNG, DOCX, XLSX
+ * и не больше 10 МБ. Сервер проверяет MIME и размер повторно.
+ */
+export function validateStockReceiptAttachmentFile(file: File): string | null {
+  const basic = validateAttachmentFile(file);
+  if (basic) return basic;
+  const extensionAllowed = (STOCK_RECEIPT_ATTACHMENT_EXTENSIONS as readonly string[]).includes(
+    fileExtension(file.name),
+  );
+  const mime = file.type.trim().toLowerCase();
+  const mimeKnown = mime !== '' && mime !== 'application/octet-stream';
+  const mimeAllowed = !mimeKnown || STOCK_RECEIPT_ATTACHMENT_MIME_TYPES.includes(mime);
+  if (!extensionAllowed || !mimeAllowed) {
+    return 'Недопустимый тип файла. Разрешены PDF, JPG, PNG, DOCX и XLSX.';
+  }
   return null;
 }
 

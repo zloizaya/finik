@@ -47,6 +47,17 @@ interface ProductServiceInterface
      */
     public function findAll(?bool $activeOnly = null, ?string $search = null): array;
 
+    /**
+     * @param array<string, mixed> $filters
+     * @return PaginatedResult<Product>
+     */
+    public function filteredPage(array $filters, PaginationParams $params): PaginatedResult;
+
+    /** @return array{units: list<string>, folders: list<array{id:int,name:string}>, warehouses: list<array{id:int,name:string}>, trackingTypes: list<array{value:string,label:string}>} */
+    public function filterOptions(): array;
+
+    public function nextSku(): string;
+
     public function findById(int $id): ?Product;
 
     /**

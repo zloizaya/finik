@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { Buffer } from 'node:buffer';
 import type { Page, Route } from '@playwright/test';
 import type { Invoice } from '../../src/finik/entities/invoice';
 import type { User } from '../../src/finik/entities/user';
@@ -114,11 +115,17 @@ export interface MockProduct {
   hasMovements?: boolean;
   salePrice: number | null;
   vatRate?: number | null;
+  vatEnabled?: boolean;
   quantity?: number;
   article?: string | null;
   code?: string | null;
+  barcodes?: string[];
+  isWeighted?: boolean;
+  isSerialTrackable?: boolean;
+  folderId?: number | null;
   description?: string | null;
   minStock?: number | null;
+  writeOffStock?: boolean;
   trackingType?: string | null;
   createdAt?: string;
   updatedAt?: string | null;
@@ -170,6 +177,69 @@ export interface MockWarehouse {
   legalEntityId?: number | null;
   createdAt?: string;
   updatedAt?: string | null;
+}
+
+export interface MockProductFolder {
+  id: number;
+  name: string;
+}
+
+export interface MockStockReceiptItem {
+  id?: number;
+  productId: number | null;
+  sku?: string | null;
+  name?: string | null;
+  unit?: string | null;
+  quantity: number;
+  /** Копейки без НДС. */
+  unitCost: number;
+  vatRate?: number | null;
+  amount?: number;
+  vatAmount?: number;
+  series?: string | null;
+  expiresAt?: string | null;
+  position?: number;
+}
+
+export interface MockStockReceipt {
+  id: number;
+  number: string;
+  date: string;
+  warehouseId: number;
+  warehouseName?: string | null;
+  counterpartyId?: number | null;
+  counterpartyName?: string | null;
+  comment?: string | null;
+  status?: 'draft' | 'posted';
+  statusLabel?: string;
+  totalQuantity?: number;
+  totalAmount?: number;
+  totalVat?: number;
+  items?: MockStockReceiptItem[];
+  createdById?: number | null;
+  createdByName?: string | null;
+  createdBy?: number | null;
+  postedById?: number | null;
+  postedByName?: string | null;
+  postedBy?: number | null;
+  postedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string | null;
+}
+
+export interface MockAttachment {
+  id?: string | number;
+  entityType: string;
+  entityId: string | number;
+  fileName: string;
+  mimeType?: string;
+  size?: number;
+  uploadedBy?: string;
+  createdAt?: string;
+  downloadUrl?: string;
+  meta?: Record<string, unknown> | null;
+  /** Содержимое для скачивания (по умолчанию генерируется по типу файла). */
+  contents?: string | Uint8Array;
 }
 
 export interface MockProject {
@@ -443,12 +513,25 @@ export interface ApiMockOptions {
   invoices?: MockInvoice[];
   transactions?: MockTransaction[];
   products?: MockProduct[];
+  productFolders?: MockProductFolder[];
   stockBalances?: MockStockBalance[];
   stockMovements?: MockStockMovement[];
   warehouses?: MockWarehouse[];
+  /** Приёмки товаров на склад (in-memory CRUD + проведение). */
+  stockReceipts?: MockStockReceipt[];
+  /** Вложения документов (in-memory upload/meta/delete/download). */
+  attachments?: MockAttachment[];
   stockBalancesError?: boolean;
   stockMovementsError?: boolean;
   inventoryValuationError?: boolean;
+  /** Имитировать недоступность списка товаров (503) для e2e состояния ошибки. */
+  productsError?: boolean;
+  /** Имитировать недоступность списка приёмок (503). */
+  stockReceiptsError?: boolean;
+  /** Имитировать недоступность карточки приёмки (503). */
+  stockReceiptError?: boolean;
+  /** Имитировать недоступность списка вложений (503). */
+  attachmentsError?: boolean;
   purchaseRequests?: MockPurchaseRequest[];
   purchaseBatches?: MockPurchaseBatch[];
   /** Типы задач (in-memory, мутируют POST/PATCH/DELETE `/task-types`). */
@@ -636,6 +719,16 @@ function isDenied(pathname: string, role: DemoRole, method = 'GET'): boolean {
     return true;
   }
   if (pathname.startsWith('/absence-types') && method !== 'GET' && role !== 'admin') return true;
+  // Бухгалтер читает приёмки товаров и их вложения, но не остальные складские маршруты.
+  if (
+    role === 'accountant' &&
+    method === 'GET' &&
+    (pathname === '/stock/receipts' ||
+      pathname === '/stock/receipts/export' ||
+      /^\/stock\/receipts\/\d+$/.test(pathname))
+  ) {
+    return false;
+  }
   if (pathname.startsWith('/crm/automation')) {
     if (role === 'admin') return false;
     if (role === 'accountant') return true;
@@ -670,6 +763,10 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'absence/delete',
     'absence-type/index',
     'product/create',
+    'inventory/movement-create',
+    'stock/receipt-index',
+    'stock/receipt-view',
+    'stock/receipt-export',
     'purchase-request/create',
     'purchase-request/update',
     'purchase-request/delete',
@@ -708,6 +805,10 @@ const ROLE_PERMISSIONS: Record<DemoRole, string[]> = {
     'task-stage/index',
     'purchase-request/approve',
     'purchase-request/reject',
+    // Приёмки товаров: бухгалтер только читает/экспортирует (без права создания).
+    'stock/receipt-index',
+    'stock/receipt-view',
+    'stock/receipt-export',
     // ФОТ: бухгалтер читает и ведёт операционные документы (префикс payroll/
     // в RBAC), но политики и календарь только читает.
     'payroll/index',
@@ -1470,26 +1571,66 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     updatedAt: null,
     ...warehouse,
   }));
+  const normalizeMockProductRecord = (input: Record<string, unknown>): Record<string, unknown> => {
+    const costPriceSet = input.costPriceSet === true;
+    const quantityRaw = Number(input.quantity ?? 0);
+    const quantity = Number.isFinite(quantityRaw) ? quantityRaw : 0;
+    const reserveRaw = Number(input.reserveQuantity ?? 0);
+    const reserveQuantity = Number.isFinite(reserveRaw) ? reserveRaw : 0;
+    const availableRaw = Number(input.availableQuantity);
+    const barcodes = Array.isArray(input.barcodes)
+      ? input.barcodes.map((barcode) => String(barcode)).filter((barcode) => barcode !== '')
+      : [];
+    return {
+      ...input,
+      article: input.article ?? null,
+      code: input.code ?? null,
+      barcodes,
+      isWeighted: input.isWeighted === true,
+      isSerialTrackable: input.isSerialTrackable === true,
+      trackingType: input.trackingType ?? null,
+      vatEnabled: input.vatEnabled !== false,
+      folderId: input.folderId ?? null,
+      description: input.description ?? null,
+      minStock: input.minStock ?? null,
+      writeOffStock: input.writeOffStock !== false,
+      isActive: input.isActive !== false,
+      salePrices: Array.isArray(input.salePrices) ? input.salePrices : [],
+      quantity,
+      reserveQuantity,
+      availableQuantity: Number.isFinite(availableRaw) ? availableRaw : quantity,
+      costPrice: costPriceSet ? Number(input.costPrice ?? 0) : 0,
+      costPriceSet,
+      hasMovements: input.hasMovements === true,
+    };
+  };
   const mockProducts: Array<Record<string, unknown>> = products.map((product) => {
     const costPriceSet =
       product.costPriceSet ?? (product.costPrice !== null && product.costPrice !== undefined && product.costPrice > 0);
-    return {
+    return normalizeMockProductRecord({
       article: null,
       code: null,
       description: null,
+      barcodes: [],
+      isWeighted: false,
+      isSerialTrackable: false,
+      trackingType: null,
+      vatEnabled: true,
+      folderId: null,
       vatRate: null,
       minStock: null,
-      trackingType: null,
+      writeOffStock: true,
       quantity: 0,
       reserveQuantity: 0,
       availableQuantity: 0,
+      salePrices: [],
       createdAt: '2026-01-01T00:00:00+00:00',
       updatedAt: '2026-01-01T00:00:00+00:00',
       ...product,
       costPrice: product.costPrice ?? 0,
       costPriceSet,
       hasMovements: product.hasMovements ?? false,
-    };
+    });
   });
   let productNextId = Math.max(0, ...products.map((product) => product.id)) + 1;
   const mockBalances: Array<Record<string, unknown>> = (options.stockBalances ?? []).map((balance) => {
@@ -1513,12 +1654,28 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     signedQuantity: movement.signedQuantity ?? movement.quantity,
     ...movement,
   }));
-  const presentMockProduct = (product: Record<string, unknown>) => ({
-    ...product,
-    costPrice: product.costPriceSet ? product.costPrice : 0,
-    costPriceSet: product.costPriceSet === true,
-    hasMovements: product.hasMovements === true,
-  });
+  let movementNextId = Math.max(0, ...mockMovements.map((movement) => Number(movement.id ?? 0))) + 1;
+  const presentMockProduct = (product: Record<string, unknown>) => {
+    const quantityRaw = Number(product.quantity ?? 0);
+    return {
+      ...product,
+      article: product.article ?? null,
+      code: product.code ?? null,
+      barcodes: Array.isArray(product.barcodes) ? product.barcodes : [],
+      isWeighted: product.isWeighted === true,
+      isSerialTrackable: product.isSerialTrackable === true,
+      trackingType: product.trackingType ?? null,
+      vatEnabled: product.vatEnabled !== false,
+      folderId: product.folderId ?? null,
+      minStock: product.minStock ?? null,
+      writeOffStock: product.writeOffStock !== false,
+      isActive: product.isActive !== false,
+      quantity: Number.isFinite(quantityRaw) ? quantityRaw : 0,
+      costPrice: product.costPriceSet ? product.costPrice : 0,
+      costPriceSet: product.costPriceSet === true,
+      hasMovements: product.hasMovements === true,
+    };
+  };
   const presentMockBalance = (balance: Record<string, unknown>) => ({
     ...balance,
     costPrice: balance.costPriceSet ? balance.costPrice : 0,
@@ -1536,6 +1693,755 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         balance.valuationAvailable = product.costPriceSet === true;
       }
     }
+  };
+
+  const productTrackingTypes = [
+    { value: 'NOT_TRACKED', label: 'Не маркируется' },
+    { value: 'FOOD_SUPPLEMENT', label: 'Пищевые добавки' },
+    { value: 'MEDICAL_DEVICES', label: 'Медицинские изделия' },
+    { value: 'PET_FOOD', label: 'Корма для животных' },
+    { value: 'AUTO_FLUIDS', label: 'Автомобильные жидкости' },
+    { value: 'GROCERY', label: 'Бакалея' },
+    { value: 'CHEMISTRY', label: 'Химия' },
+  ];
+
+  const productStockQuantity = (product: Record<string, unknown>, warehouseId: number | null): number => {
+    const productId = Number(product.id);
+    const balances = mockBalances.filter((balance) => Number(balance.productId) === productId);
+    if (warehouseId !== null) {
+      return balances
+        .filter((balance) => Number(balance.warehouseId) === warehouseId)
+        .reduce((sum, balance) => sum + Number(balance.quantity ?? 0), 0);
+    }
+    if (balances.length > 0) {
+      return balances.reduce((sum, balance) => sum + Number(balance.quantity ?? 0), 0);
+    }
+    return Number(product.quantity ?? 0);
+  };
+
+  const filterMockProducts = (url: URL) => {
+    const params = url.searchParams;
+    const page = Math.max(1, Number(params.get('page')) || 1);
+    const perPage = Math.min(200, Math.max(1, Number(params.get('perPage')) || 50));
+    const hasPaginationParams = params.has('page') || params.has('perPage');
+    const queryBool = (key: string): boolean | null => {
+      const raw = params.get(key);
+      if (raw === null || raw === '') return null;
+      if (raw === 'true' || raw === '1') return true;
+      if (raw === 'false' || raw === '0') return false;
+      return null;
+    };
+    const queryInt = (key: string): number | null => {
+      const raw = params.get(key);
+      if (raw === null || raw.trim() === '') return null;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    const queryId = (key: string): number | null => {
+      const raw = params.get(key);
+      if (raw === null || !/^[1-9]\d*$/.test(raw)) return null;
+      return Number(raw);
+    };
+
+    const warehouseId = queryId('warehouseId');
+    const q = (params.get('q') ?? params.get('search') ?? '').trim();
+    const tokens = q.toLowerCase().split(/\s+/).filter(Boolean);
+    const rawStatus = params.get('status');
+    let statusFilter: 'active' | 'archived' | null =
+      rawStatus === 'active' || rawStatus === 'archived' ? rawStatus : null;
+    if (!rawStatus) {
+      const legacyActive = queryBool('isActive');
+      if (legacyActive === true) statusFilter = 'active';
+      else if (legacyActive === false) statusFilter = 'archived';
+    }
+    let tokenStatus: 'active' | 'archived' | null = null;
+    const textTokens: string[] = [];
+    for (const token of tokens) {
+      if (['активен', 'активный', 'active'].includes(token)) tokenStatus = 'active';
+      else if (['архив', 'архивный', 'archived'].includes(token)) tokenStatus = 'archived';
+      else textTokens.push(token);
+    }
+    const statusConflict =
+      tokenStatus !== null && statusFilter !== null && tokenStatus !== statusFilter;
+    if (tokenStatus !== null) statusFilter = tokenStatus;
+
+    const skuFilter = (params.get('sku') ?? '').trim().toLowerCase();
+    const articleFilter = (params.get('article') ?? '').trim().toLowerCase();
+    const codeFilter = (params.get('code') ?? '').trim().toLowerCase();
+    const barcodeFilter = (params.get('barcode') ?? '').trim().toLowerCase();
+    const inStock = queryBool('inStock');
+    const quantityFrom = queryInt('quantityFrom');
+    const quantityTo = queryInt('quantityTo');
+    const costFrom = queryInt('costFrom');
+    const costTo = queryInt('costTo');
+    const saleFrom = queryInt('saleFrom');
+    const saleTo = queryInt('saleTo');
+    const vatEnabled = queryBool('vatEnabled');
+    const vatRateRaw = params.get('vatRate');
+    const vatRate = vatRateRaw !== null && vatRateRaw.trim() !== '' ? Number(vatRateRaw) : null;
+    const unitFilter = (params.get('unit') ?? '').trim();
+    const trackingTypeFilter = (params.get('trackingType') ?? '').trim();
+    const folderId = queryId('folderId');
+    const isWeighted = queryBool('isWeighted');
+    const isSerialTrackable = queryBool('isSerialTrackable');
+    const writeOffStock = queryBool('writeOffStock');
+    const minStockState = params.get('minStockState');
+
+    const rows: Array<{ product: Record<string, unknown>; quantity: number }> = [];
+    if (!statusConflict) {
+      for (const product of mockProducts) {
+        const isActive = product.isActive !== false;
+        if (statusFilter === 'active' && !isActive) continue;
+        if (statusFilter === 'archived' && isActive) continue;
+        const quantity = productStockQuantity(product, warehouseId);
+        if (inStock === true && quantity <= 0) continue;
+        if (inStock === false && quantity > 0) continue;
+
+        const barcodes = Array.isArray(product.barcodes)
+          ? product.barcodes.map((barcode) => String(barcode))
+          : [];
+        const constTextValues = [
+          product.sku,
+          product.name,
+          product.article,
+          product.code,
+          barcodes.join(' '),
+        ]
+          .filter((value) => value !== null && value !== undefined && String(value) !== '')
+          .map((value) => String(value).toLowerCase());
+        const haystack = constTextValues.join(' ');
+        const haystackWithUnit = `${haystack} ${String(product.unit ?? '').toLowerCase()}`.trim();
+        if (skuFilter !== '' && !haystack.includes(skuFilter)) continue;
+        if (articleFilter !== '' && !haystack.includes(articleFilter)) continue;
+        if (codeFilter !== '' && !haystack.includes(codeFilter)) continue;
+        if (
+          barcodeFilter !== '' &&
+          !barcodes.some((barcode) => barcode.toLowerCase().includes(barcodeFilter))
+        ) {
+          continue;
+        }
+        if (
+          textTokens.length > 0 &&
+          !textTokens.every((token) => haystackWithUnit.includes(token))
+        ) {
+          continue;
+        }
+
+        if (quantityFrom !== null && quantity < quantityFrom) continue;
+        if (quantityTo !== null && quantity > quantityTo) continue;
+        const cost =
+          product.costPriceSet === true ? Number(product.costPrice ?? 0) : null;
+        if (costFrom !== null && (cost === null || cost < costFrom)) continue;
+        if (costTo !== null && (cost === null || cost > costTo)) continue;
+        const salePrice = Number(product.salePrice ?? 0);
+        if (saleFrom !== null && salePrice < saleFrom) continue;
+        if (saleTo !== null && salePrice > saleTo) continue;
+        if (vatEnabled !== null && (product.vatEnabled !== false) !== vatEnabled) continue;
+        if (vatRate !== null) {
+          const productVatRate =
+            product.vatRate === null || product.vatRate === undefined
+              ? null
+              : Number(product.vatRate);
+          if (productVatRate !== vatRate) continue;
+        }
+        if (unitFilter !== '' && String(product.unit ?? '') !== unitFilter) continue;
+        if (
+          trackingTypeFilter !== '' &&
+          String(product.trackingType ?? '') !== trackingTypeFilter
+        ) {
+          continue;
+        }
+        if (
+          folderId !== null &&
+          (product.folderId === null ||
+            product.folderId === undefined ||
+            Number(product.folderId) !== folderId)
+        ) {
+          continue;
+        }
+        if (isWeighted !== null && (product.isWeighted === true) !== isWeighted) continue;
+        if (
+          isSerialTrackable !== null &&
+          (product.isSerialTrackable === true) !== isSerialTrackable
+        ) {
+          continue;
+        }
+        if (writeOffStock !== null && (product.writeOffStock !== false) !== writeOffStock) {
+          continue;
+        }
+        if (minStockState === 'below' || minStockState === 'above') {
+          const minStock =
+            product.minStock === null || product.minStock === undefined
+              ? null
+              : Number(product.minStock);
+          if (minStock === null) continue;
+          if (minStockState === 'below' && quantity >= minStock) continue;
+          if (minStockState === 'above' && quantity <= minStock) continue;
+        }
+        rows.push({ product, quantity });
+      }
+    }
+
+    const sortRaw = params.get('sort') ?? '';
+    const orderFactor = params.get('order') === 'desc' ? -1 : 1;
+    const sorters: Record<
+      string,
+      (left: { product: Record<string, unknown>; quantity: number }, right: { product: Record<string, unknown>; quantity: number }) => number
+    > = {
+      name: (left, right) =>
+        String(left.product.name).localeCompare(String(right.product.name), 'ru', {
+          numeric: true,
+          sensitivity: 'base',
+        }),
+      sku: (left, right) =>
+        String(left.product.sku).localeCompare(String(right.product.sku), 'ru', {
+          numeric: true,
+          sensitivity: 'base',
+        }),
+      quantity: (left, right) => left.quantity - right.quantity,
+      costPrice: (left, right) =>
+        (left.product.costPriceSet === true ? Number(left.product.costPrice ?? 0) : -1) -
+        (right.product.costPriceSet === true ? Number(right.product.costPrice ?? 0) : -1),
+      salePrice: (left, right) =>
+        Number(left.product.salePrice ?? 0) - Number(right.product.salePrice ?? 0),
+      vatRate: (left, right) =>
+        (left.product.vatRate === null || left.product.vatRate === undefined
+          ? -1
+          : Number(left.product.vatRate)) -
+        (right.product.vatRate === null || right.product.vatRate === undefined
+          ? -1
+          : Number(right.product.vatRate)),
+      isActive: (left, right) =>
+        (left.product.isActive !== false ? 1 : 0) - (right.product.isActive !== false ? 1 : 0),
+    };
+    if (Object.prototype.hasOwnProperty.call(sorters, sortRaw)) {
+      const sorter = sorters[sortRaw] as NonNullable<(typeof sorters)[string]>;
+      rows.sort((left, right) => {
+        const cmp =
+          sorter(left, right) || Number(left.product.id) - Number(right.product.id);
+        return cmp * orderFactor;
+      });
+    }
+
+    const total = rows.length;
+    const pages = Math.max(1, Math.ceil(total / perPage));
+    const sliced = hasPaginationParams
+      ? rows.slice((page - 1) * perPage, page * perPage)
+      : rows;
+    return {
+      items: sliced.map((row) => presentMockProduct(row.product)),
+      total,
+      page: hasPaginationParams ? page : 1,
+      perPage: hasPaginationParams ? perPage : 50,
+      pages: hasPaginationParams ? pages : 1,
+    };
+  };
+
+  const productFilterOptions = () => {
+    const units = Array.from(
+      new Set(
+        mockProducts
+          .map((product) => String(product.unit ?? '').trim())
+          .filter((unit) => unit !== ''),
+      ),
+    ).sort((left, right) =>
+      left.localeCompare(right, 'ru', { numeric: true, sensitivity: 'base' }),
+    );
+    const folderNames = new Map<number, string>();
+    for (const folder of options.productFolders ?? []) {
+      folderNames.set(Number(folder.id), folder.name);
+    }
+    for (const product of mockProducts) {
+      if (product.folderId === null || product.folderId === undefined) continue;
+      const folderId = Number(product.folderId);
+      if (!folderNames.has(folderId)) folderNames.set(folderId, `Папка #${folderId}`);
+    }
+    const folders = [...folderNames.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((left, right) => left.id - right.id);
+    const warehouses = mockWarehouses.map((warehouse) => ({
+      id: warehouse.id,
+      name: warehouse.name,
+    }));
+    return {
+      units,
+      folders,
+      warehouses,
+      trackingTypes: productTrackingTypes,
+    };
+  };
+
+  const nextProductSku = (): string => {
+    const used = new Set(mockProducts.map((product) => String(product.sku ?? '').trim()));
+    for (let index = 1; index < 10000; index += 1) {
+      const sku = `SKU-${String(index).padStart(4, '0')}`;
+      if (!used.has(sku)) return sku;
+    }
+    return `SKU-${String(Date.now()).slice(-8)}`;
+  };
+
+  const mockActorName = (userId: number | null | undefined): string | null => {
+    if (userId === null || userId === undefined) return null;
+    const entry = (Object.entries(ROLE_USER_ID) as Array<[DemoRole, number]>).find(
+      ([, id]) => id === userId,
+    );
+    if (!entry) return `Пользователь #${userId}`;
+    return {
+      admin: 'Абрамов Алексей',
+      manager: 'Борисов Борис',
+      accountant: 'Волков Виктор',
+    }[entry[0]];
+  };
+
+  const halfUpDiv = (value: number, divisor: number): number =>
+    divisor <= 0 ? 0 : Math.floor((2 * value + divisor) / (2 * divisor));
+
+  type MockReceiptRecord = {
+    id: number;
+    number: string;
+    date: string;
+    warehouseId: number;
+    warehouseName?: string | null;
+    counterpartyId: number | null;
+    counterpartyName?: string | null;
+    comment: string | null;
+    status: 'draft' | 'posted';
+    createdById: number | null;
+    postedById: number | null;
+    postedAt: string | null;
+    createdAt: string;
+    updatedAt: string | null;
+    items: Array<{
+      id: number;
+      productId: number | null;
+      sku: string | null;
+      name: string | null;
+      unit: string;
+      quantity: number;
+      unitCost: number;
+      vatRate: number | null;
+      series: string | null;
+      expiresAt: string | null;
+      position: number;
+    }>;
+  };
+
+  let receiptItemNextId = 1;
+  const resolveSeededReceiptItem = (
+    input: MockStockReceiptItem,
+    index: number,
+  ): MockReceiptRecord['items'][number] => {
+    const productId =
+      input.productId === null || input.productId === undefined ? null : Number(input.productId);
+    const product =
+      productId === null
+        ? undefined
+        : mockProducts.find((candidate) => Number(candidate.id) === productId);
+    let itemId = receiptItemNextId;
+    if (input.id !== undefined) {
+      itemId = Number(input.id);
+      receiptItemNextId = Math.max(receiptItemNextId, itemId + 1);
+    } else {
+      receiptItemNextId += 1;
+    }
+    const productVatRate =
+      product?.vatRate === null || product?.vatRate === undefined
+        ? null
+        : Number(product.vatRate);
+    return {
+      id: itemId,
+      productId,
+      sku: input.sku ?? (product?.sku as string | undefined) ?? null,
+      name: input.name ?? (product?.name as string | undefined) ?? null,
+      unit: input.unit ?? (product?.unit as string | undefined) ?? 'шт',
+      quantity: Number(input.quantity ?? 0),
+      unitCost: Number(input.unitCost ?? 0),
+      vatRate:
+        input.vatRate === undefined
+          ? productVatRate
+          : input.vatRate === null
+            ? null
+            : Number(input.vatRate),
+      series: input.series ?? null,
+      expiresAt: input.expiresAt ?? null,
+      position: input.position ?? index + 1,
+    };
+  };
+  const mockReceipts: MockReceiptRecord[] = (options.stockReceipts ?? []).map((receipt) => {
+    const status: 'draft' | 'posted' = receipt.status === 'posted' ? 'posted' : 'draft';
+    const createdById =
+      receipt.createdById ?? receipt.createdBy ?? ROLE_USER_ID.manager;
+    const postedById =
+      receipt.postedById ?? receipt.postedBy ?? (status === 'posted' ? ROLE_USER_ID.manager : null);
+    return {
+      id: receipt.id,
+      number: receipt.number,
+      date: receipt.date,
+      warehouseId: Number(receipt.warehouseId),
+      warehouseName: receipt.warehouseName ?? null,
+      counterpartyId:
+        receipt.counterpartyId === null || receipt.counterpartyId === undefined
+          ? null
+          : Number(receipt.counterpartyId),
+      counterpartyName: receipt.counterpartyName ?? null,
+      comment: receipt.comment ?? null,
+      status,
+      createdById,
+      postedById,
+      postedAt:
+        receipt.postedAt ?? (status === 'posted' ? '2026-01-01T00:00:00+00:00' : null),
+      createdAt: receipt.createdAt ?? '2026-01-01T00:00:00+00:00',
+      updatedAt: receipt.updatedAt ?? null,
+      items: (receipt.items ?? []).map((item, index) => resolveSeededReceiptItem(item, index)),
+    };
+  });
+  let receiptNextId = Math.max(0, ...mockReceipts.map((receipt) => receipt.id)) + 1;
+
+  const presentMockReceipt = (receipt: MockReceiptRecord) => {
+    const warehouseName =
+      mockWarehouses.find((warehouse) => warehouse.id === receipt.warehouseId)?.name ??
+      receipt.warehouseName ??
+      null;
+    const counterpartyName =
+      receipt.counterpartyId === null
+        ? null
+        : (mockCounterparties.find(
+            (counterparty) => counterparty.id === receipt.counterpartyId,
+          )?.name ??
+          receipt.counterpartyName ??
+          null);
+    const items = [...receipt.items]
+      .sort((left, right) => left.position - right.position)
+      .map((item) => {
+        const amount = item.quantity * item.unitCost;
+        const vatAmount =
+          item.vatRate !== null && item.vatRate > 0
+            ? Math.floor((amount * item.vatRate + 50) / 100)
+            : 0;
+        return { ...item, amount, vatAmount };
+      });
+    return {
+      id: receipt.id,
+      number: receipt.number,
+      date: receipt.date,
+      warehouseId: receipt.warehouseId,
+      warehouseName,
+      counterpartyId: receipt.counterpartyId,
+      counterpartyName,
+      comment: receipt.comment,
+      status: receipt.status,
+      statusLabel: receipt.status === 'posted' ? 'Проведена' : 'Черновик',
+      totalQuantity: items.reduce((sum, item) => sum + item.quantity, 0),
+      totalAmount: items.reduce((sum, item) => sum + item.amount, 0),
+      totalVat: items.reduce((sum, item) => sum + item.vatAmount, 0),
+      items,
+      createdById: receipt.createdById,
+      createdByName: mockActorName(receipt.createdById),
+      createdBy: receipt.createdById,
+      postedById: receipt.postedById,
+      postedByName: mockActorName(receipt.postedById),
+      postedBy: receipt.postedById,
+      postedAt: receipt.postedAt,
+      createdAt: receipt.createdAt,
+      updatedAt: receipt.updatedAt,
+    };
+  };
+
+  const nextStockReceiptNumber = (date: string | null | undefined): string => {
+    const year =
+      date && /^\d{4}/.test(date) ? date.slice(0, 4) : String(new Date().getFullYear());
+    const pattern = new RegExp(`^ПР-${year}-(\\d+)$`);
+    let max = 0;
+    for (const receipt of mockReceipts) {
+      const match = pattern.exec(receipt.number);
+      if (match) max = Math.max(max, Number(match[1]));
+    }
+    return `ПР-${year}-${String(max + 1).padStart(4, '0')}`;
+  };
+
+  const buildReceiptItemsFromPayload = (
+    rawItems: unknown,
+  ): MockReceiptRecord['items'] | null => {
+    if (!Array.isArray(rawItems) || rawItems.length === 0) return null;
+    const items: MockReceiptRecord['items'] = [];
+    for (let index = 0; index < rawItems.length; index += 1) {
+      const raw = rawItems[index];
+      if (raw === null || typeof raw !== 'object') return null;
+      const row = raw as Record<string, unknown>;
+      const productId = Number(row['productId']);
+      const product = mockProducts.find((candidate) => Number(candidate.id) === productId);
+      if (!Number.isInteger(productId) || productId < 1 || !product) return null;
+      const quantity = Number(row['quantity']);
+      const unitCost =
+        row['unitCost'] === null || row['unitCost'] === undefined
+          ? Number(product.costPrice ?? 0)
+          : Number(row['unitCost']);
+      if (!Number.isInteger(quantity) || quantity <= 0) return null;
+      if (!Number.isInteger(unitCost) || unitCost < 0) return null;
+      const vatRaw = row['vatRate'];
+      const vatRate =
+        vatRaw === null || vatRaw === undefined || vatRaw === ''
+          ? null
+          : Number(vatRaw);
+      if (vatRate !== null && (!Number.isInteger(vatRate) || vatRate < 0 || vatRate > 100)) {
+        return null;
+      }
+      items.push({
+        id: receiptItemNextId++,
+        productId,
+        sku: (product.sku as string | undefined) ?? null,
+        name: (product.name as string | undefined) ?? null,
+        unit: (product.unit as string | undefined) ?? 'шт',
+        quantity,
+        unitCost,
+        vatRate,
+        series: typeof row['series'] === 'string' && row['series'] !== '' ? row['series'] : null,
+        expiresAt:
+          typeof row['expiresAt'] === 'string' && row['expiresAt'] !== ''
+            ? row['expiresAt']
+            : null,
+        position: index + 1,
+      });
+    }
+    return items;
+  };
+
+  const filterMockReceipts = (params: URLSearchParams): MockReceiptRecord[] => {
+    const status = params.get('status');
+    const warehouseRaw = params.get('warehouseId');
+    const warehouseId =
+      warehouseRaw && /^[1-9]\d*$/.test(warehouseRaw) ? Number(warehouseRaw) : null;
+    const dateFrom = params.get('dateFrom') ?? '';
+    const dateTo = params.get('dateTo') ?? '';
+    const q = (params.get('q') ?? '').trim().toLowerCase();
+    const filtered = mockReceipts.filter((receipt) => {
+      if (status === 'draft' || status === 'posted') {
+        if (receipt.status !== status) return false;
+      }
+      if (warehouseId !== null && receipt.warehouseId !== warehouseId) return false;
+      if (dateFrom !== '' && receipt.date < dateFrom) return false;
+      if (dateTo !== '' && receipt.date > dateTo) return false;
+      if (q !== '') {
+        const haystack = `${receipt.number} ${receipt.comment ?? ''}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+    const sortRaw = params.get('sort') ?? 'date';
+    const orderFactor = params.get('order') === 'asc' ? 1 : -1;
+    const sortField =
+      sortRaw === 'number' || sortRaw === 'status' || sortRaw === 'id' ? sortRaw : 'date';
+    filtered.sort((left, right) => {
+      let cmp = 0;
+      if (sortField === 'id') cmp = left.id - right.id;
+      else if (sortField === 'status') cmp = left.status.localeCompare(right.status);
+      else if (sortField === 'number') cmp = left.number.localeCompare(right.number, 'ru');
+      else cmp = left.date.localeCompare(right.date);
+      if (cmp === 0) cmp = left.id - right.id;
+      return cmp * orderFactor;
+    });
+    return filtered;
+  };
+
+  const attachmentDefaultContents = (fileName: string, mimeType: string): Buffer => {
+    if (mimeType.includes('pdf') || fileName.toLowerCase().endsWith('.pdf')) {
+      return Buffer.from('%PDF-1.4\n% Finik mock attachment\n', 'utf8');
+    }
+    if (mimeType.startsWith('image/')) {
+      return Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      );
+    }
+    return Buffer.from(`Finik mock attachment: ${fileName}\n`, 'utf8');
+  };
+
+  type MockAttachmentRecord = {
+    id: string;
+    entityType: string;
+    entityId: string;
+    fileName: string;
+    mimeType: string;
+    size: number;
+    uploadedBy: string;
+    createdAt: string;
+    downloadUrl: string;
+    meta: Record<string, unknown> | null;
+    contents: Buffer;
+  };
+  const usedAttachmentIds = new Set(
+    (options.attachments ?? [])
+      .filter((attachment) => attachment.id !== undefined)
+      .map((attachment) => String(attachment.id)),
+  );
+  let attachmentNextId = 1;
+  const allocateAttachmentId = (): string => {
+    while (usedAttachmentIds.has(String(attachmentNextId))) attachmentNextId += 1;
+    const id = String(attachmentNextId);
+    attachmentNextId += 1;
+    usedAttachmentIds.add(id);
+    return id;
+  };
+  const mockAttachments: MockAttachmentRecord[] = (options.attachments ?? []).map(
+    (attachment) => {
+      const id = attachment.id !== undefined ? String(attachment.id) : allocateAttachmentId();
+      const mimeType = attachment.mimeType ?? 'application/octet-stream';
+      const contents =
+        attachment.contents !== undefined
+          ? Buffer.from(attachment.contents)
+          : attachmentDefaultContents(attachment.fileName, mimeType);
+      return {
+        id,
+        entityType: attachment.entityType,
+        entityId: String(attachment.entityId),
+        fileName: attachment.fileName,
+        mimeType,
+        size: attachment.size ?? contents.length,
+        uploadedBy: attachment.uploadedBy ?? String(ROLE_USER_ID[role]),
+        createdAt: attachment.createdAt ?? '2026-12-01T10:00:00+00:00',
+        downloadUrl: attachment.downloadUrl ?? `/attachments/${id}`,
+        meta: attachment.meta ? { ...attachment.meta } : null,
+        contents,
+      };
+    },
+  );
+  const presentMockAttachment = (attachment: MockAttachmentRecord) => ({
+    id: attachment.id,
+    entityType: attachment.entityType,
+    entityId: attachment.entityId,
+    fileName: attachment.fileName,
+    mimeType: attachment.mimeType,
+    size: attachment.size,
+    uploadedBy: attachment.uploadedBy,
+    createdAt: attachment.createdAt,
+    downloadUrl: attachment.downloadUrl,
+    meta: attachment.meta,
+  });
+
+  const parseMultipartFormData = (
+    buffer: Buffer,
+    contentType: string,
+  ): {
+    fields: Record<string, string>;
+    file: { fileName: string; mimeType: string; data: Buffer } | null;
+  } => {
+    const boundaryMatch = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
+    const boundary = (boundaryMatch?.[1] ?? boundaryMatch?.[2] ?? '').trim();
+    const fields: Record<string, string> = {};
+    let file: { fileName: string; mimeType: string; data: Buffer } | null = null;
+    if (boundary === '') return { fields, file };
+    const delimiter = Buffer.from(`--${boundary}`);
+    let cursor = buffer.indexOf(delimiter);
+    while (cursor !== -1) {
+      const partStart = cursor + delimiter.length;
+      if (buffer.subarray(partStart, partStart + 2).toString('latin1') === '--') break;
+      const nextCursor = buffer.indexOf(delimiter, partStart);
+      if (nextCursor === -1) break;
+      let part = buffer.subarray(partStart, nextCursor);
+      if (part.subarray(0, 2).toString('latin1') === '\r\n') part = part.subarray(2);
+      if (part.length >= 2 && part.subarray(part.length - 2).toString('latin1') === '\r\n') {
+        part = part.subarray(0, part.length - 2);
+      }
+      const headerEnd = part.indexOf('\r\n\r\n');
+      if (headerEnd !== -1) {
+        const headers = part.subarray(0, headerEnd).toString('utf8');
+        const data = part.subarray(headerEnd + 4);
+        const nameMatch = /name="([^"]+)"/i.exec(headers);
+        const fileNameMatch = /filename="([^"]*)"/i.exec(headers);
+        const mimeMatch = /content-type:\s*([^\r\n]+)/i.exec(headers);
+        const name = nameMatch?.[1];
+        if (name !== undefined) {
+          if (fileNameMatch !== null) {
+            file = {
+              fileName: fileNameMatch[1] || 'file',
+              mimeType: mimeMatch?.[1]?.trim() || 'application/octet-stream',
+              data: Buffer.from(data),
+            };
+          } else {
+            fields[name] = data.toString('utf8');
+          }
+        }
+      }
+      cursor = nextCursor;
+    }
+    return { fields, file };
+  };
+
+  const uploadReceiptToStock = (
+    receipt: MockReceiptRecord,
+    item: MockReceiptRecord['items'][number],
+  ): void => {
+    const product = mockProducts.find((candidate) => Number(candidate.id) === item.productId);
+    if (!product) return;
+    const warehouse = mockWarehouses.find(
+      (candidate) => Number(candidate.id) === receipt.warehouseId,
+    );
+    const warehouseName =
+      warehouse?.name ?? receipt.warehouseName ?? `Склад #${receipt.warehouseId}`;
+    let balance = mockBalances.find(
+      (candidate) =>
+        Number(candidate.productId) === Number(product.id) &&
+        Number(candidate.warehouseId) === receipt.warehouseId,
+    );
+    if (balance) {
+      const quantityBefore = Number(balance.quantity ?? 0);
+      const reserve = Number(balance.reserve ?? 0);
+      const valueBefore =
+        balance.valuationAvailable === true
+          ? Number(balance.totalValue ?? 0)
+          : balance.costPriceSet === true
+            ? quantityBefore * Number(balance.costPrice ?? 0)
+            : 0;
+      const quantityAfter = quantityBefore + item.quantity;
+      const valueAfter = valueBefore + item.quantity * item.unitCost;
+      balance.quantity = quantityAfter;
+      balance.available = quantityAfter - reserve;
+      balance.averageUnitCost = halfUpDiv(valueAfter, quantityAfter);
+      balance.totalValue = valueAfter;
+      balance.valuationAvailable = true;
+      balance.valuationMethod = 'moving_average';
+      balance.costPrice = product.costPriceSet === true ? product.costPrice : 0;
+      balance.costPriceSet = product.costPriceSet === true;
+      balance.minStock = product.minStock ?? balance.minStock ?? null;
+      balance.productSku = product.sku;
+      balance.productName = product.name;
+      balance.unit = product.unit ?? 'шт';
+    } else {
+      balance = {
+        productId: product.id,
+        productSku: product.sku,
+        productName: product.name,
+        unit: product.unit ?? 'шт',
+        warehouseId: receipt.warehouseId,
+        warehouseName,
+        quantity: item.quantity,
+        reserve: 0,
+        available: item.quantity,
+        minStock: product.minStock ?? null,
+        costPrice: product.costPriceSet === true ? product.costPrice : 0,
+        costPriceSet: product.costPriceSet === true,
+        averageUnitCost: item.unitCost,
+        totalValue: item.quantity * item.unitCost,
+        valuationAvailable: true,
+        valuationMethod: 'moving_average',
+      };
+      mockBalances.push(balance);
+    }
+    const productBalances = mockBalances.filter(
+      (candidate) => Number(candidate.productId) === Number(product.id),
+    );
+    const totalQuantity = productBalances.reduce(
+      (sum, candidate) => sum + Number(candidate.quantity ?? 0),
+      0,
+    );
+    const totalReserve = productBalances.reduce(
+      (sum, candidate) => sum + Number(candidate.reserve ?? 0),
+      0,
+    );
+    product.quantity = totalQuantity;
+    product.reserveQuantity = totalReserve;
+    product.availableQuantity = totalQuantity - totalReserve;
+    product.hasMovements = true;
   };
   const presentMockValuation = (warehouseId: number | null) => {
     const balances = mockBalances.filter(
@@ -3229,6 +4135,526 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         employeeName: transaction.employeeName ?? null,
       });
     }
+    // Вложения документов (in-memory upload/meta/delete/download)
+    if (method === 'GET' && pathname === '/attachments') {
+      if (options.attachmentsError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Вложения временно недоступны',
+        });
+      }
+      const entityType = url.searchParams.get('entityType');
+      const entityId = url.searchParams.get('entityId');
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(
+        200,
+        Math.max(1, Number(url.searchParams.get('perPage') ?? 50) || 50),
+      );
+      const filtered = mockAttachments.filter((attachment) => {
+        if (entityType && attachment.entityType !== entityType) return false;
+        if (entityId && attachment.entityId !== entityId) return false;
+        return true;
+      });
+      const total = filtered.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      const start = (page - 1) * perPage;
+      return ok(route, {
+        items: filtered.slice(start, start + perPage).map(presentMockAttachment),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+    if (method === 'POST' && pathname === '/attachments') {
+      const contentType = request.headers()['content-type'] ?? '';
+      const buffer = request.postDataBuffer();
+      if (!buffer) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Некорректный multipart-запрос.',
+        });
+      }
+      const parsed = parseMultipartFormData(buffer, contentType);
+      const entityType = (parsed.fields.entityType ?? '').trim();
+      const entityId = (parsed.fields.entityId ?? '').trim();
+      if (!entityType || !entityId || !parsed.file) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+        });
+      }
+      if (parsed.file.data.length === 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Файл пуст.',
+        });
+      }
+      if (parsed.file.data.length > 10 * 1024 * 1024) {
+        return json(route, 413, {
+          status: 'failed',
+          error_message: 'File is too large (limit: 10485760 bytes).',
+        });
+      }
+      let meta: Record<string, unknown> | null = null;
+      if ((parsed.fields.meta ?? '').trim() !== '') {
+        try {
+          const decoded = JSON.parse(parsed.fields.meta) as unknown;
+          if (decoded === null || typeof decoded !== 'object' || Array.isArray(decoded)) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'meta: must be a JSON object.',
+            });
+          }
+          meta = decoded as Record<string, unknown>;
+        } catch {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'meta: must be a JSON object.',
+          });
+        }
+      }
+      const id = allocateAttachmentId();
+      const record: MockAttachmentRecord = {
+        id,
+        entityType,
+        entityId,
+        fileName: parsed.file.fileName,
+        mimeType: parsed.file.mimeType,
+        size: parsed.file.data.length,
+        uploadedBy: String(ROLE_USER_ID[role]),
+        createdAt: new Date().toISOString(),
+        downloadUrl: `/attachments/${id}`,
+        meta,
+        contents: parsed.file.data,
+      };
+      mockAttachments.push(record);
+      return json(route, 201, {
+        status: 'success',
+        data: presentMockAttachment(record),
+      });
+    }
+    const attachmentById = pathname.match(/^\/attachments\/([^/]+)$/);
+    if (method === 'GET' && attachmentById) {
+      const id = decodeURIComponent(attachmentById[1]);
+      const attachment = mockAttachments.find((candidate) => candidate.id === id);
+      if (!attachment) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Attachment not found.',
+        });
+      }
+      const safeName = attachment.fileName.replace(/["\r\n]/g, '');
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': attachment.mimeType || 'application/octet-stream',
+          'Content-Length': String(attachment.contents.length),
+          'Content-Disposition': `attachment; filename="${safeName}"; filename*=UTF-8''${encodeURIComponent(attachment.fileName)}`,
+        },
+        body: attachment.contents,
+      });
+    }
+    if (method === 'PATCH' && attachmentById) {
+      const id = decodeURIComponent(attachmentById[1]);
+      const attachment = mockAttachments.find((candidate) => candidate.id === id);
+      if (!attachment) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Attachment not found.',
+        });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const hasMeta = Object.prototype.hasOwnProperty.call(body, 'meta');
+      const hasDocumentType = Object.prototype.hasOwnProperty.call(body, 'documentType');
+      if (!hasMeta && !hasDocumentType) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Поле meta или documentType обязательно.',
+        });
+      }
+      let nextMeta: Record<string, unknown> | null = attachment.meta
+        ? { ...attachment.meta }
+        : null;
+      if (hasMeta) {
+        if (body.meta === null || body.meta === '') {
+          nextMeta = null;
+        } else if (
+          body.meta !== null &&
+          typeof body.meta === 'object' &&
+          !Array.isArray(body.meta)
+        ) {
+          nextMeta = { ...(body.meta as Record<string, unknown>) };
+        } else {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'meta: должен быть JSON-объектом.',
+          });
+        }
+      }
+      if (hasDocumentType) {
+        nextMeta = { ...(nextMeta ?? {}), documentType: body.documentType };
+      }
+      attachment.meta = nextMeta;
+      return ok(route, presentMockAttachment(attachment));
+    }
+    if (method === 'DELETE' && attachmentById) {
+      const id = decodeURIComponent(attachmentById[1]);
+      const index = mockAttachments.findIndex((candidate) => candidate.id === id);
+      if (index === -1) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Attachment not found.',
+        });
+      }
+      mockAttachments.splice(index, 1);
+      return ok(route, { deleted: true });
+    }
+
+    // Приёмки товаров на склад (in-memory CRUD, проведение и экспорт)
+    if (method === 'GET' && pathname === '/stock/receipts') {
+      if (options.stockReceiptsError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Приёмки временно недоступны',
+        });
+      }
+      const rows = filterMockReceipts(url.searchParams);
+      const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+      const perPage = Math.min(
+        200,
+        Math.max(1, Number(url.searchParams.get('perPage') ?? 20) || 20),
+      );
+      const total = rows.length;
+      const pages = Math.max(1, Math.ceil(total / perPage));
+      const start = (page - 1) * perPage;
+      return ok(route, {
+        items: rows.slice(start, start + perPage).map(presentMockReceipt),
+        total,
+        page,
+        perPage,
+        pages,
+      });
+    }
+    if (method === 'GET' && pathname === '/stock/receipts/export') {
+      const rows = filterMockReceipts(url.searchParams).map(presentMockReceipt);
+      const header = [
+        'number',
+        'date',
+        'warehouse',
+        'status',
+        'itemsCount',
+        'totalQuantity',
+        'totalAmount',
+        'totalVat',
+      ];
+      const lines = rows.map((receipt) =>
+        [
+          receipt.number,
+          receipt.date,
+          receipt.warehouseName ?? '',
+          receipt.status,
+          receipt.items.length,
+          receipt.totalQuantity,
+          receipt.totalAmount,
+          receipt.totalVat,
+        ]
+          .map((value) => `"${String(value).replace(/"/g, '""')}"`)
+          .join(';'),
+      );
+      const csv = `\uFEFF${[header.join(';'), ...lines].join('\r\n')}`;
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="stock-receipts.csv"',
+        },
+        body: csv,
+      });
+    }
+    if (method === 'GET' && pathname === '/stock/receipts/next-number') {
+      const date = url.searchParams.get('date');
+      if (date !== null && date !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Некорректная дата.',
+        });
+      }
+      return ok(route, { number: nextStockReceiptNumber(date) });
+    }
+    if (method === 'POST' && pathname === '/stock/receipts') {
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const dateValue =
+        typeof body.date === 'string' && body.date !== ''
+          ? body.date
+          : new Date().toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { date: ['Некорректная дата.'] },
+        });
+      }
+      const warehouseId = Number(body.warehouseId);
+      if (!Number.isInteger(warehouseId) || warehouseId < 1) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { warehouseId: ['Выберите склад.'] },
+        });
+      }
+      const items = buildReceiptItemsFromPayload(body.items);
+      if (items === null) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Validation failed.',
+          error_data: { items: ['Проверьте состав позиций приёмки.'] },
+        });
+      }
+      let number = typeof body.number === 'string' ? body.number.trim() : '';
+      if (number === '') {
+        number = nextStockReceiptNumber(dateValue);
+      } else if (mockReceipts.some((receipt) => receipt.number === number)) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Приёмка с таким номером уже существует.',
+          error_data: { number: ['Номер уже занят.'] },
+        });
+      }
+      const counterpartyRaw = body.counterpartyId;
+      const counterpartyId =
+        counterpartyRaw === null || counterpartyRaw === undefined || counterpartyRaw === ''
+          ? null
+          : Number(counterpartyRaw);
+      const comment =
+        typeof body.comment === 'string' && body.comment.trim() !== ''
+          ? body.comment.trim()
+          : null;
+      const record: MockReceiptRecord = {
+        id: receiptNextId++,
+        number,
+        date: dateValue,
+        warehouseId,
+        warehouseName: null,
+        counterpartyId,
+        counterpartyName: null,
+        comment,
+        status: 'draft',
+        createdById: ROLE_USER_ID[role],
+        postedById: null,
+        postedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: null,
+        items,
+      };
+      mockReceipts.push(record);
+      return json(route, 201, {
+        status: 'success',
+        data: presentMockReceipt(record),
+      });
+    }
+    const stockReceiptById = pathname.match(/^\/stock\/receipts\/(\d+)$/);
+    if (method === 'GET' && stockReceiptById) {
+      if (options.stockReceiptError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Приёмка временно недоступна',
+        });
+      }
+      const receipt = mockReceipts.find(
+        (candidate) => candidate.id === Number(stockReceiptById[1]),
+      );
+      if (!receipt) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Приёмка не найдена.',
+        });
+      }
+      return ok(route, presentMockReceipt(receipt));
+    }
+    if (method === 'PATCH' && stockReceiptById) {
+      const receipt = mockReceipts.find(
+        (candidate) => candidate.id === Number(stockReceiptById[1]),
+      );
+      if (!receipt) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Приёмка не найдена.',
+        });
+      }
+      if (receipt.status === 'posted') {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: 'Проведённую приёмку нельзя изменить.',
+        });
+      }
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      if (Object.keys(body).length === 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Нет полей для обновления.',
+        });
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'number')) {
+        const number = typeof body.number === 'string' ? body.number.trim() : '';
+        if (number === '') {
+          receipt.number = nextStockReceiptNumber(receipt.date);
+        } else if (
+          mockReceipts.some(
+            (candidate) => candidate.id !== receipt.id && candidate.number === number,
+          )
+        ) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Приёмка с таким номером уже существует.',
+            error_data: { number: ['Номер уже занят.'] },
+          });
+        } else {
+          receipt.number = number;
+        }
+      }
+      if (typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+        receipt.date = body.date;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'warehouseId')) {
+        const warehouseId = Number(body.warehouseId);
+        if (!Number.isInteger(warehouseId) || warehouseId < 1) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { warehouseId: ['Выберите склад.'] },
+          });
+        }
+        receipt.warehouseId = warehouseId;
+        receipt.warehouseName = null;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'counterpartyId')) {
+        const raw = body.counterpartyId;
+        receipt.counterpartyId =
+          raw === null || raw === undefined || raw === '' ? null : Number(raw);
+        receipt.counterpartyName = null;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'comment')) {
+        receipt.comment =
+          typeof body.comment === 'string' && body.comment.trim() !== ''
+            ? body.comment.trim()
+            : null;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, 'items')) {
+        const items = buildReceiptItemsFromPayload(body.items);
+        if (items === null) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { items: ['Проверьте состав позиций приёмки.'] },
+          });
+        }
+        receipt.items = items;
+      }
+      receipt.updatedAt = new Date().toISOString();
+      return ok(route, presentMockReceipt(receipt));
+    }
+    if (method === 'DELETE' && stockReceiptById) {
+      const index = mockReceipts.findIndex(
+        (candidate) => candidate.id === Number(stockReceiptById[1]),
+      );
+      if (index === -1) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Приёмка не найдена.',
+        });
+      }
+      if (mockReceipts[index].status === 'posted') {
+        return json(route, 409, {
+          status: 'failed',
+          error_message: 'Проведённую приёмку нельзя удалить.',
+        });
+      }
+      const removed = mockReceipts[index];
+      mockReceipts.splice(index, 1);
+      for (let i = mockAttachments.length - 1; i >= 0; i -= 1) {
+        if (
+          mockAttachments[i].entityType === 'stock-receipt' &&
+          mockAttachments[i].entityId === String(removed.id)
+        ) {
+          mockAttachments.splice(i, 1);
+        }
+      }
+      return ok(route, { deleted: true });
+    }
+    const stockReceiptPost = pathname.match(/^\/stock\/receipts\/(\d+)\/post$/);
+    if (method === 'POST' && stockReceiptPost) {
+      const receipt = mockReceipts.find(
+        (candidate) => candidate.id === Number(stockReceiptPost[1]),
+      );
+      if (!receipt) {
+        return json(route, 404, {
+          status: 'failed',
+          error_message: 'Приёмка не найдена.',
+        });
+      }
+      if (receipt.status === 'posted') {
+        return ok(route, presentMockReceipt(receipt));
+      }
+      if (receipt.items.length === 0) {
+        return json(route, 422, {
+          status: 'failed',
+          error_message: 'Приёмка должна содержать хотя бы одну позицию.',
+        });
+      }
+      for (const item of receipt.items) {
+        if (
+          item.productId === null ||
+          !mockProducts.some((candidate) => Number(candidate.id) === item.productId)
+        ) {
+          return json(route, 404, {
+            status: 'failed',
+            error_message: 'Товар не найден.',
+          });
+        }
+      }
+      const postedAt = new Date().toISOString();
+      const warehouseName =
+        mockWarehouses.find((warehouse) => warehouse.id === receipt.warehouseId)?.name ??
+        receipt.warehouseName ??
+        `Склад #${receipt.warehouseId}`;
+      for (const item of receipt.items) {
+        if (item.productId === null) continue;
+        const warehouse = mockWarehouses.find(
+          (candidate) => candidate.id === receipt.warehouseId,
+        );
+        mockMovements.push({
+          id: movementNextId++,
+          productId: item.productId,
+          productSku: item.sku,
+          productName: item.name,
+          unit: item.unit,
+          warehouseId: warehouse?.id ?? receipt.warehouseId,
+          warehouseName,
+          type: 'in',
+          quantity: item.quantity,
+          signedQuantity: item.quantity,
+          unitCost: item.unitCost,
+          totalCost: item.quantity * item.unitCost,
+          date: receipt.date,
+          transactionId: null,
+          toWarehouseId: null,
+          documentId: receipt.id,
+          documentNumber: receipt.number,
+          stockReceiptId: receipt.id,
+          comment: `Приёмка №${receipt.number}`,
+          dealId: null,
+          createdAt: postedAt,
+        });
+        uploadReceiptToStock(receipt, item);
+      }
+      receipt.status = 'posted';
+      receipt.postedById = ROLE_USER_ID[role];
+      receipt.postedAt = postedAt;
+      receipt.updatedAt = postedAt;
+      return ok(route, presentMockReceipt(receipt));
+    }
+
     if (method === 'GET' && pathname === '/warehouses') {
       return ok(route, LIST(mockWarehouses));
     }
@@ -3318,10 +4744,16 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       const costPriceSet = hasCost && body.costPrice !== null && body.costPrice !== undefined;
       const costPrice = costPriceSet ? Number(body.costPrice) : 0;
       const quantity = Number(body.quantity ?? 0);
-      const warehouseId = body.warehouseId === null || body.warehouseId === undefined ? null : Number(body.warehouseId);
-      const product = {
+      const warehouseId =
+        body.warehouseId === null || body.warehouseId === undefined
+          ? null
+          : Number(body.warehouseId);
+      const product = normalizeMockProductRecord({
         ...body,
         id: productNextId++,
+        name: body.name ?? '',
+        sku: body.sku ?? '',
+        unit: body.unit || 'шт',
         costPrice,
         costPriceSet,
         quantity: Number.isFinite(quantity) ? quantity : 0,
@@ -3330,7 +4762,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         vatRate: body.vatRate === undefined ? null : body.vatRate,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      } as Record<string, unknown>;
+      });
       mockProducts.push(product);
       if (warehouseId !== null && Number.isFinite(quantity) && quantity > 0) {
         const warehouse = mockWarehouses.find((candidate) => candidate.id === warehouseId);
@@ -3354,6 +4786,12 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         });
       }
       return ok(route, presentMockProduct(product));
+    }
+    if (method === 'GET' && pathname === '/products/filter-options') {
+      return ok(route, productFilterOptions());
+    }
+    if (method === 'GET' && pathname === '/products/next-sku') {
+      return ok(route, { sku: nextProductSku() });
     }
     const productById = pathname.match(/^\/products\/(\d+)$/);
     if (method === 'GET' && productById) {
@@ -3389,7 +4827,13 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       return ok(route, presentMockProduct(product));
     }
     if (method === 'GET' && pathname === '/products') {
-      return ok(route, LIST(mockProducts.map(presentMockProduct)));
+      if (options.productsError) {
+        return json(route, 503, {
+          status: 'failed',
+          error_message: 'Товары временно недоступны',
+        });
+      }
+      return ok(route, filterMockProducts(url));
     }
 
     // Заявки на закупку и партии закупок

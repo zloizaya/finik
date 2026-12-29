@@ -110,3 +110,8 @@
   border-radius: var(--g-border-radius-l);
   background: var(--g-color-base-warning-light);
 }
+
+.disabledWrap {
+  display: inline-flex;
+  max-width: 100%;
+}

@@ -1,0 +1,115 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-4);
+  min-width: 0;
+}
+
+.breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-2);
+  color: var(--g-color-text-secondary);
+  font-size: 13px;
+}
+
+.crumb {
+  color: var(--g-color-text-secondary);
+  text-decoration: none;
+}
+
+.crumb:hover,
+.crumb:focus-visible {
+  color: var(--g-color-text-primary);
+  text-decoration: underline;
+}
+
+.crumbSeparator {
+  color: var(--g-color-text-secondary);
+}
+
+.crumbCurrent {
+  color: var(--g-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.disabledWrap {
+  display: inline-flex;
+  max-width: 100%;
+}
+
+.filtersCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  box-sizing: border-box;
+}
+
+.filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.filterItem {
+  flex: 0 1 220px;
+  min-width: 180px;
+  max-width: 100%;
+}
+
+.filterItem > * {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.filterItemWide {
+  flex: 1 1 280px;
+  min-width: 240px;
+  max-width: 100%;
+}
+
+.tableCard {
+  min-width: 0;
+  padding: var(--g-spacing-4);
+  overflow: hidden;
+}
+
+.link {
+  color: var(--g-color-text-link);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.link:hover,
+.link:focus-visible {
+  color: var(--g-color-text-link-hover);
+  text-decoration: underline;
+}
+
+@media (max-width: 1023px) {
+  .filtersCard,
+  .tableCard {
+    padding: var(--g-spacing-3);
+  }
+}
+
+@media (max-width: 767px) {
+  .filters {
+    align-items: stretch;
+  }
+
+  .filterItem,
+  .filterItemWide {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .filterItemWide > * {
+    width: 100%;
+  }
+}

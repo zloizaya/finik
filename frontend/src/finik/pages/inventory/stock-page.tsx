@@ -309,6 +309,7 @@ export function StockPage() {
     affectedMovements: number;
   } | null>(null);
   const canRecalc = usePermission(PERMISSIONS.inventoryMovementCreate);
+  const canReceive = usePermission(PERMISSIONS.inventoryMovementCreate);
 
   const warehousesQuery = useAllWarehousesQuery(true);
   const warehouseId = filters.warehouse === 'all' ? null : Number(filters.warehouse);
@@ -1065,23 +1066,51 @@ export function StockPage() {
         title="Складские остатки"
         subtitle="Движения, остатки и оценка запасов: учётная себестоимость товара и средневзвешенная по приходам"
         actions={
-          filters.tab === 'movements' ? (
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="movement-create-button">
-              <Button.Icon>
-                <Plus />
-              </Button.Icon>
-              Новое движение
+          <>
+            <Button view="outlined" href="#/stock/receipts" qa="stock-receipts-link">
+              Приёмки
             </Button>
-          ) : (filters.tab === 'balances' || filters.tab === 'valuation') && canRecalc ? (
-            <Button
-              view="outlined"
-              onClick={() => void startRecalc()}
-              loading={recalcMutation.isPending && recalcPlan === null}
-              qa="stock-recalculate-button"
-            >
-              Пересчитать стоимость остатков
-            </Button>
-          ) : undefined
+            {canReceive ? (
+              <Button
+                view="outlined"
+                href="#/stock/receipts/new"
+                qa="stock-receipt-create-button"
+              >
+                <Button.Icon>
+                  <Plus width={16} height={16} aria-hidden />
+                </Button.Icon>
+                Новая приёмка
+              </Button>
+            ) : (
+              <Tooltip content="Нет прав на создание приёмки">
+                <span className={styles.disabledWrap}>
+                  <Button view="outlined" disabled qa="stock-receipt-create-button">
+                    <Button.Icon>
+                      <Plus width={16} height={16} aria-hidden />
+                    </Button.Icon>
+                    Новая приёмка
+                  </Button>
+                </span>
+              </Tooltip>
+            )}
+            {filters.tab === 'movements' ? (
+              <Button view="action" onClick={() => setCreateOpen(true)} qa="movement-create-button">
+                <Button.Icon>
+                  <Plus />
+                </Button.Icon>
+                Новое движение
+              </Button>
+            ) : (filters.tab === 'balances' || filters.tab === 'valuation') && canRecalc ? (
+              <Button
+                view="outlined"
+                onClick={() => void startRecalc()}
+                loading={recalcMutation.isPending && recalcPlan === null}
+                qa="stock-recalculate-button"
+              >
+                Пересчитать стоимость остатков
+              </Button>
+            ) : null}
+          </>
         }
       />
 

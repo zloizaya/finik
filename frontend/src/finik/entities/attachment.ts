@@ -17,7 +17,15 @@
  */
 
 /** Document kinds attachments can be bound to (Attachment::ENTITY_TYPES). */
-export type AttachmentEntityType = 'transaction' | 'invoice' | 'vat-invoice' | 'contract' | 'counterparty' | 'document' | 'employee';
+export type AttachmentEntityType =
+  | 'transaction'
+  | 'invoice'
+  | 'vat-invoice'
+  | 'contract'
+  | 'counterparty'
+  | 'document'
+  | 'employee'
+  | 'stock-receipt';
 
 export const ATTACHMENT_ENTITY_TYPES: readonly AttachmentEntityType[] = [
   'transaction',
@@ -27,6 +35,7 @@ export const ATTACHMENT_ENTITY_TYPES: readonly AttachmentEntityType[] = [
   'counterparty',
   'document',
   'employee',
+  'stock-receipt',
 ];
 
 /** File attachment of a document (GET /attachments). */
@@ -54,6 +63,7 @@ interface AttachmentRaw {
   uploadedBy: string;
   createdAt: string;
   downloadUrl: string;
+  meta?: Record<string, unknown> | null;
 }
 
 /** API returns DATE_ATOM; the UI renders «dd.MM.yyyy HH:mm» from «Y-m-d H:i:s». */
@@ -78,5 +88,6 @@ export function attachmentFromApi(raw: AttachmentRaw): Attachment {
     uploadedBy: raw.uploadedBy,
     createdAt: normalizeCreatedAt(raw.createdAt),
     downloadUrl: raw.downloadUrl,
+    meta: raw.meta ?? null,
   };
 }

@@ -27,6 +27,7 @@ use App\Module\Attachment\Domain\Exception\AttachmentFileTooLargeException;
 use App\Module\Attachment\Domain\Exception\AttachmentNotFoundException;
 use App\Module\Attachment\Domain\Exception\AttachmentUnsupportedTypeException;
 use App\Module\Attachment\Domain\Exception\AttachmentUploadFailedException;
+use App\Module\Attachment\Domain\Exception\AttachmentValidationException;
 use App\Module\Attachment\Domain\Repository\AttachmentRepositoryInterface;
 use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
 use App\Module\Attachment\Domain\Service\AttachmentTargetResolverInterface;
@@ -43,6 +44,9 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 use function bin2hex;
+use function in_array;
+use function is_array;
+use function is_string;
 use function ctype_digit;
 use function mb_substr;
 use function preg_match;
@@ -60,6 +64,15 @@ final readonly class AttachmentService implements AttachmentServiceInterface
     public const MAX_FILE_SIZE = 10_485_760;
 
     private const ENTITY_TYPE = 'attachment';
+
+    /** @var list<string> допустимые MIME вложений приёмки */
+    private const STOCK_RECEIPT_MIME_TYPES = [
+        'application/pdf',
+        'image/jpeg',
+        'image/png',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    ];
 
     /** @var array<string, string> mime → расширение */
     private const MIME_TO_EXTENSION = [
@@ -121,6 +134,13 @@ final readonly class AttachmentService implements AttachmentServiceInterface
             throw AttachmentUnsupportedTypeException::forMimeType($mimeType);
         }
 
+        if ($entityType === Attachment::ENTITY_TYPE_STOCK_RECEIPT
+            && !in_array($mimeType, self::STOCK_RECEIPT_MIME_TYPES, true)
+        ) {
+            throw AttachmentUnsupportedTypeException::forStockReceiptMimeType($mimeType);
+        }
+
+        $this->validateMeta($meta);
         $this->targetResolver->assertExists($entityType, $entityId);
 
         $fileName = $this->sanitizeFileName($file->getClientFilename() ?: 'file');
@@ -180,6 +200,24 @@ final readonly class AttachmentService implements AttachmentServiceInterface
         return $this->storage->read($attachment->getStoragePath());
     }
 
+    public function updateMeta(int $id, ?array $meta, ?int $actorId = null): Attachment
+    {
+        $attachment = $this->get($id);
+        $this->validateMeta($meta);
+        $before = $attachment->getMeta();
+        $attachment->changeMeta($meta);
+        $this->attachments->save($attachment);
+        $this->auditService->log(
+            self::ENTITY_TYPE,
+            (string) $id,
+            AuditAction::Update,
+            $actorId,
+            ['meta' => ['old' => $before, 'new' => $meta]],
+        );
+
+        return $attachment;
+    }
+
     public function delete(int $id): void
     {
         $attachment = $this->get($id);
@@ -227,6 +265,21 @@ final readonly class AttachmentService implements AttachmentServiceInterface
                     ['fileName' => $attachment->getFileName(), 'cascade' => $entityType . ':' . $entityId],
                 );
             }
+        }
+    }
+
+    /**
+     * @param array<string, mixed>|null $meta
+     */
+    private function validateMeta(?array $meta): void
+    {
+        if ($meta === null || !array_key_exists('documentType', $meta) || $meta['documentType'] === null) {
+            return;
+        }
+
+        $documentType = $meta['documentType'];
+        if (!is_string($documentType) || !in_array($documentType, Attachment::DOCUMENT_TYPES, true)) {
+            throw AttachmentValidationException::invalidDocumentType($documentType);
         }
     }
 

@@ -7,19 +7,48 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DropdownMenu, Select, Table, Text, TextInput } from '@gravity-ui/uikit';
+import {
+  Button,
+  Card,
+  DropdownMenu,
+  Icon,
+  Popover,
+  Select,
+  Table,
+  Text,
+  TextInput,
+  Tooltip,
+} from '@gravity-ui/uikit';
 import type { DropdownMenuItem, TableColumnConfig } from '@gravity-ui/uikit';
-import { EllipsisVertical, Pencil, Plus, Power, TrashBin } from '@gravity-ui/icons';
+import { EllipsisVertical, Funnel, Pencil, Plus, Power, TrashBin, Xmark } from '@gravity-ui/icons';
 import type { Product } from '../../entities/inventory';
 import {
   useAllProductsQuery,
   useDeleteProductMutation,
+  useProductFilterOptionsQuery,
   useProductsQuery,
   useUpdateProductMutation,
 } from '../../features/inventory/api/inventory-api';
+import {
+  PRODUCT_DEFAULT_ORDER,
+  PRODUCTS_DEFAULT_FILTERS,
+  buildProductFilterChips,
+  parseProductsFilters,
+  toProductFilters,
+  type ProductFilterChip,
+  type ProductSortField,
+  type ProductsFilterState,
+} from '../../features/inventory/model/product-filters';
+import {
+  matchesSearchTokens,
+  splitBySearchTokens,
+} from '../../features/inventory/model/product-search';
+import { ProductFiltersPanel } from '../../features/inventory/ui/product-filters-panel';
 import { ProductFormModal } from '../../features/inventory/ui/product-form-modal';
 import { formatKopecks } from '../../shared/lib/money';
-import { nextSortOrder, useHashFilters, type SortOrder } from '../../shared/lib/use-hash-filters';
+import { PERMISSIONS, usePermission } from '../../shared/lib/permissions';
+import { MEDIA_MOBILE, useMediaQuery } from '../../shared/lib/use-media-query';
+import { nextSortOrder, useHashFilters } from '../../shared/lib/use-hash-filters';
 import { navigateToProduct } from '../../app/router';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import {
@@ -35,7 +64,6 @@ import {
   DataCardList,
   DataCardRow,
   NumberCell,
-  ResponsiveFilters,
   SortableHeader,
   StatusLabel,
   TableSkeleton,
@@ -44,96 +72,44 @@ import {
 import tableStyles from '../../shared/ui/data-table.module.css';
 import styles from './products-page.module.css';
 
-type ProductStatus = 'all' | 'active' | 'inactive';
-
-interface ProductsFilters {
-  q: string;
-  status: ProductStatus;
-  sort: string;
-  order: SortOrder;
-  page: number;
-  perPage: number;
-}
-
-const DEFAULT_FILTERS: ProductsFilters = {
-  q: '',
-  status: 'all',
-  sort: 'name',
-  order: 'asc',
-  page: 1,
-  perPage: 20,
-};
-
-const SORT_FIELDS = ['name', 'sku', 'costPrice', 'salePrice', 'isActive', 'createdAt'];
-const DEFAULT_ORDER: Record<string, SortOrder> = {
-  name: 'asc',
-  sku: 'asc',
-  costPrice: 'desc',
-  salePrice: 'desc',
-  isActive: 'asc',
-  createdAt: 'desc',
-};
-
-function parseFilters(params: URLSearchParams): ProductsFilters {
-  const status = params.get('status');
-  const sortRaw = params.get('sort') ?? DEFAULT_FILTERS.sort;
-  const pageRaw = Number(params.get('page'));
-  const perPageRaw = Number(params.get('perPage'));
-  return {
-    q: (params.get('q') ?? '').slice(0, 255),
-    status: status === 'active' || status === 'inactive' ? status : 'all',
-    sort: SORT_FIELDS.includes(sortRaw) ? sortRaw : DEFAULT_FILTERS.sort,
-    order: params.get('order') === 'desc' ? 'desc' : 'asc',
-    page: Number.isFinite(pageRaw) && pageRaw > 0 ? Math.floor(pageRaw) : 1,
-    perPage: [20, 50, 100, 200].includes(perPageRaw) ? perPageRaw : DEFAULT_FILTERS.perPage,
-  };
-}
-
-function sortProducts(items: Product[], sort: string, order: SortOrder): Product[] {
-  const factor = order === 'asc' ? 1 : -1;
-  return [...items].sort((a, b) => {
-    let result = 0;
-    switch (sort) {
-      case 'sku':
-        result = a.sku.localeCompare(b.sku, 'ru');
-        break;
-      case 'costPrice':
-        result = a.costPrice - b.costPrice;
-        break;
-      case 'salePrice':
-        result = a.salePrice - b.salePrice;
-        break;
-      case 'isActive':
-        result = Number(a.isActive) - Number(b.isActive);
-        break;
-      case 'createdAt':
-        result = a.createdAt.localeCompare(b.createdAt);
-        break;
-      default:
-        result = a.name.localeCompare(b.name, 'ru');
-    }
-    return result === 0 ? a.id - b.id : result * factor;
-  });
-}
-
 function formatVat(rate: number | null): string {
   return rate === null ? '—' : `${rate}%`;
 }
 
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const parts = splitBySearchTokens(text, query);
+  if (!parts.some((part) => part.match)) return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.match ? (
+          <mark key={`${index}-${part.text}`} className={styles.match}>
+            {part.text}
+          </mark>
+        ) : (
+          <span key={`${index}-${part.text}`}>{part.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 export function ProductsPage() {
-  const [filters, update] = useHashFilters(DEFAULT_FILTERS, parseFilters);
+  const isMobile = useMediaQuery(MEDIA_MOBILE);
+  const [filters, update] = useHashFilters(PRODUCTS_DEFAULT_FILTERS, parseProductsFilters);
   const [searchDraft, setSearchDraft] = useState<string | null>(null);
   const searchInput = searchDraft ?? filters.q;
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
 
-  const productsQuery = useProductsQuery(
-    { search: filters.q || undefined, isActive: filters.status === 'all' ? null : filters.status === 'active' },
-    filters.page,
-    filters.perPage,
-  );
+  const canReceive = usePermission(PERMISSIONS.inventoryMovementCreate);
+  const filterOptionsQuery = useProductFilterOptionsQuery(true);
+  const filterOptions = filterOptionsQuery.data;
+  const queryFilters = useMemo(() => toProductFilters(filters), [filters]);
+  const productsQuery = useProductsQuery(queryFilters, filters.page, filters.perPage);
   const suggestionsQuery = useAllProductsQuery({}, true);
   const deleteMutation = useDeleteProductMutation();
   const updateMutation = useUpdateProductMutation();
@@ -147,30 +123,85 @@ export function ProductsPage() {
   }, [searchInput, filters.q, update]);
 
   const suggestions = useMemo(() => {
-    const query = searchInput.trim().toLocaleLowerCase('ru');
+    const query = searchInput.trim();
     if (query.length < 2) return [];
     return (suggestionsQuery.data ?? [])
-      .filter(
-        (product) =>
-          product.name.toLocaleLowerCase('ru').includes(query) ||
-          product.sku.toLocaleLowerCase('ru').includes(query),
+      .filter((product) =>
+        matchesSearchTokens(
+          [
+            product.name,
+            product.sku,
+            product.article,
+            product.code,
+            ...(product.barcodes ?? []),
+          ],
+          query,
+        ),
       )
       .slice(0, 6);
   }, [searchInput, suggestionsQuery.data]);
 
-  const sortedItems = useMemo(
-    () => sortProducts(productsQuery.data?.items ?? [], filters.sort, filters.order),
-    [productsQuery.data?.items, filters.sort, filters.order],
-  );
+  const chips = useMemo(() => {
+    const filterOptionsData = filterOptions;
+    const warehouseName =
+      filters.warehouseId === null
+        ? null
+        : ((filterOptionsData?.warehouses ?? []).find(
+            (warehouse) => warehouse.id === filters.warehouseId,
+          )?.name ?? null);
+    const folderName =
+      filters.folderId === null
+        ? null
+        : ((filterOptionsData?.folders ?? []).find(
+            (folder) => folder.id === filters.folderId,
+          )?.name ?? null);
+    const trackingTypeName =
+      filters.trackingType === ''
+        ? null
+        : ((filterOptionsData?.trackingTypes ?? []).find(
+            (trackingType) => trackingType.value === filters.trackingType,
+          )?.label ?? null);
+    return buildProductFilterChips(filters, {
+      warehouseName,
+      folderName,
+      trackingTypeName,
+    });
+  }, [filters, filterOptions]);
 
-  const changeSort = (field: string) => {
-    const next = nextSortOrder(filters.sort, filters.order, field, DEFAULT_ORDER[field] ?? 'asc');
-    update({ ...next, page: 1 });
+  const items = productsQuery.data?.items ?? [];
+  const activeFilterCount = chips.length;
+  const advancedFilterCount = chips.filter(
+    (chip) => chip.key !== 'q' && chip.key !== 'status',
+  ).length;
+  const isFiltered = activeFilterCount > 0;
+
+  const resetFilters = () => {
+    setSearchDraft(null);
+    setSuggestionsOpen(false);
+    setAdvancedOpen(false);
+    update(PRODUCTS_DEFAULT_FILTERS);
   };
 
-  const resetFilters = () => update(DEFAULT_FILTERS);
-  const activeFilterCount = (filters.q !== '' ? 1 : 0) + (filters.status !== 'all' ? 1 : 0);
-  const isFiltered = activeFilterCount > 0;
+  const applyAdvancedFilters = (patch: Partial<ProductsFilterState>) => {
+    update({ ...patch, page: 1 });
+  };
+
+  const removeFilterChip = (chip: ProductFilterChip) => {
+    if (chip.key === 'q') setSearchDraft(null);
+    setAdvancedOpen(false);
+    update({ ...chip.patch, page: 1 });
+  };
+
+  const changeSort = (field: string) => {
+    const sortField = field as ProductSortField;
+    const next = nextSortOrder(
+      filters.sort,
+      filters.order,
+      sortField,
+      PRODUCT_DEFAULT_ORDER[sortField] ?? 'asc',
+    );
+    update({ sort: next.sort as ProductSortField, order: next.order, page: 1 });
+  };
 
   const confirmDelete = async () => {
     if (!deleting) return;
@@ -219,38 +250,78 @@ export function ProductsPage() {
     {
       id: 'name',
       name: () => (
-        <SortableHeader label="Наименование / артикул" field="name" sort={filters.sort} order={filters.order} onSort={changeSort} />
+        <SortableHeader
+          label="Наименование"
+          field="name"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
       ),
-      width: '38%',
+      width: '28%',
       template: (product) => (
         <a
           href={`#/products/${product.id}`}
           className={styles.productLink}
           aria-label={`Открыть карточку товара «${product.name}»`}
         >
-          <TwoLineCell primary={product.name} secondary={product.sku} />
+          <TwoLineCell primary={<HighlightedText text={product.name} query={filters.q} />} />
         </a>
+      ),
+    },
+    {
+      id: 'sku',
+      name: () => (
+        <SortableHeader
+          label="Артикул"
+          field="sku"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
+      ),
+      width: '11%',
+      template: (product) => (
+        <span className={styles.skuCell}>
+          <HighlightedText text={product.sku} query={filters.q} />
+        </span>
       ),
     },
     {
       id: 'unit',
       name: 'Ед. изм.',
-      width: '8%',
+      width: '7%',
     },
     {
       id: 'quantity',
-      name: 'Количество',
+      name: () => (
+        <SortableHeader
+          label="Количество"
+          field="quantity"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
+      ),
       align: 'end',
-      width: '11%',
+      width: '10%',
       template: (product) => <NumberCell value={String(product.quantity ?? 0)} />,
     },
     {
       id: 'costPrice',
       name: () => (
-        <SortableHeader label="Себестоимость" field="costPrice" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+        <SortableHeader
+          label="Себестоимость"
+          field="costPrice"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
       ),
       align: 'end',
-      width: '15%',
+      width: '14%',
       template: (product) =>
         product.costPriceSet === false ? (
           <Text color="secondary">Не задана</Text>
@@ -261,17 +332,33 @@ export function ProductsPage() {
     {
       id: 'salePrice',
       name: () => (
-        <SortableHeader label="Цена" field="salePrice" sort={filters.sort} order={filters.order} onSort={changeSort} align="end" />
+        <SortableHeader
+          label="Цена"
+          field="salePrice"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
       ),
       align: 'end',
-      width: '15%',
+      width: '14%',
       template: (product) => <NumberCell value={formatKopecks(product.salePrice)} />,
     },
     {
       id: 'vatRate',
-      name: 'НДС',
+      name: () => (
+        <SortableHeader
+          label="НДС"
+          field="vatRate"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+          align="end"
+        />
+      ),
       align: 'end',
-      width: '8%',
+      width: '6%',
       template: (product) =>
         product.vatRate === null ? (
           <Text color="secondary">—</Text>
@@ -282,7 +369,13 @@ export function ProductsPage() {
     {
       id: 'isActive',
       name: () => (
-        <SortableHeader label="Статус" field="isActive" sort={filters.sort} order={filters.order} onSort={changeSort} />
+        <SortableHeader
+          label="Статус"
+          field="isActive"
+          sort={filters.sort}
+          order={filters.order}
+          onSort={changeSort}
+        />
       ),
       width: '10%',
       template: (product) => (
@@ -315,7 +408,7 @@ export function ProductsPage() {
 
   const content = productsQuery.isLoading ? (
     <ContentCard className={styles.tableCard} ariaLabel="Список товаров">
-      <TableSkeleton rows={8} columns={7} label="Загрузка товаров" />
+      <TableSkeleton rows={8} columns={9} label="Загрузка товаров" />
     </ContentCard>
   ) : productsQuery.isError ? (
     <ContentCard className={styles.tableCard} ariaLabel="Список товаров">
@@ -324,7 +417,7 @@ export function ProductsPage() {
         onRetry={() => void productsQuery.refetch()}
       />
     </ContentCard>
-  ) : sortedItems.length === 0 ? (
+  ) : items.length === 0 ? (
     <ContentCard className={styles.tableCard} ariaLabel="Список товаров">
       <EmptyState
         title={isFiltered ? 'Ничего не найдено' : 'Товаров пока нет'}
@@ -351,7 +444,7 @@ export function ProductsPage() {
       <div className={tableStyles.tableOnly}>
         <Table
           columns={columns}
-          data={sortedItems}
+          data={items}
           getRowId={(product) => String(product.id)}
           width="max"
           qa="products-table"
@@ -359,7 +452,7 @@ export function ProductsPage() {
         />
       </div>
       <DataCardList label="Товары" busy={productsQuery.isFetching}>
-        {sortedItems.map((product) => (
+        {items.map((product) => (
           <DataCard
             key={product.id}
             title={
@@ -368,10 +461,14 @@ export function ProductsPage() {
                 className={styles.productLink}
                 aria-label={`Открыть карточку товара «${product.name}»`}
               >
-                {product.name}
+                <HighlightedText text={product.name} query={filters.q} />
               </a>
             }
-            subtitle={`Артикул: ${product.sku}`}
+            subtitle={
+              <>
+                Артикул: <HighlightedText text={product.sku} query={filters.q} />
+              </>
+            }
             badge={
               <StatusLabel theme={product.isActive ? 'success' : 'unknown'}>
                 {product.isActive ? 'Активен' : 'Неактивен'}
@@ -410,8 +507,57 @@ export function ProductsPage() {
       <DataPagination
         page={productsQuery.data}
         onPageChange={(page, perPage) => update({ page, perPage })}
+        hideControlsOnSinglePage
       />
     </ContentCard>
+  );
+
+  const advancedButton = (onClick?: () => void) => (
+    <Button
+      view={advancedOpen || advancedFilterCount > 0 ? 'action' : 'outlined'}
+      onClick={onClick}
+      aria-expanded={advancedOpen}
+      qa="products-advanced-filters-toggle"
+    >
+      <Button.Icon>
+        <Funnel width={16} height={16} aria-hidden />
+      </Button.Icon>
+      Все фильтры
+      {advancedFilterCount > 0 ? ` · ${advancedFilterCount}` : ''}
+    </Button>
+  );
+
+  const receiveButton = canReceive ? (
+    <Button view="outlined" href="#/stock/receipts/new" qa="product-receive-button">
+      <Button.Icon>
+        <Plus width={16} height={16} aria-hidden />
+      </Button.Icon>
+      Принять товар
+    </Button>
+  ) : (
+    <Tooltip content="Нет прав на приёмку">
+      <span className={styles.disabledWrap}>
+        <Button view="outlined" disabled qa="product-receive-button">
+          <Button.Icon>
+            <Plus width={16} height={16} aria-hidden />
+          </Button.Icon>
+          Принять товар
+        </Button>
+      </span>
+    </Tooltip>
+  );
+
+  const filtersPanel = (
+    <ProductFiltersPanel
+      key={advancedOpen ? 'open' : 'closed'}
+      value={filters}
+      options={filterOptions}
+      optionsLoading={filterOptionsQuery.isLoading}
+      inline={isMobile}
+      onApply={applyAdvancedFilters}
+      onReset={resetFilters}
+      onClose={() => setAdvancedOpen(false)}
+    />
   );
 
   return (
@@ -420,78 +566,172 @@ export function ProductsPage() {
         title="Товары"
         subtitle="Справочник номенклатуры"
         actions={
-          <Button view="action" onClick={() => setCreateOpen(true)} qa="product-create-button">
-            <Button.Icon>
-              <Plus />
-            </Button.Icon>
-            Новый товар
-          </Button>
+          <>
+            {receiveButton}
+            <Button view="action" onClick={() => setCreateOpen(true)} qa="product-create-button">
+              <Button.Icon>
+                <Plus />
+              </Button.Icon>
+              Новый товар
+            </Button>
+          </>
         }
       />
 
-      <ResponsiveFilters activeCount={activeFilterCount} onReset={resetFilters}>
-        <div
-          className={styles.searchWrap}
-          role="combobox"
-          aria-expanded={suggestionsOpen && suggestions.length > 0}
-          aria-haspopup="listbox"
-          aria-controls="product-search-suggestions"
-          aria-owns="product-search-suggestions"
-        >
-          <TextInput
-            label="Поиск"
-            placeholder="Артикул или наименование"
-            value={searchInput}
-            onUpdate={setSearchDraft}
-            onFocus={() => {
-              setSearchDraft(filters.q);
-              setSuggestionsOpen(true);
-            }}
-            onBlur={() =>
-              window.setTimeout(() => {
-                setSuggestionsOpen(false);
-                setSearchDraft(null);
-              }, 120)
-            }
-            hasClear
-            qa="product-search"
-            controlProps={{ 'aria-autocomplete': 'list', 'aria-controls': 'product-search-suggestions' }}
-          />
-          {suggestionsOpen && suggestions.length > 0 ? (
-            <ul id="product-search-suggestions" role="listbox" className={styles.suggestions} aria-label="Подсказки товаров">
-              {suggestions.map((product) => (
-                <li key={product.id} role="option" aria-selected={false}>
-                  <button
-                    type="button"
-                    className={styles.suggestion}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      setSearchDraft(product.sku);
-                      update({ q: product.sku, page: 1 });
-                      setSuggestionsOpen(false);
-                    }}
-                  >
-                    <span className={styles.suggestionName}>{product.name}</span>
-                    <span className={styles.suggestionSku}>{product.sku}</span>
-                  </button>
-                </li>
+      <Card view="raised" className={styles.filtersCard}>
+        <div className={styles.toolbar} role="search" aria-label="Поиск и фильтры товаров">
+          <div
+            className={styles.searchWrap}
+            role="combobox"
+            aria-expanded={suggestionsOpen && suggestions.length > 0}
+            aria-haspopup="listbox"
+            aria-controls="product-search-suggestions"
+            aria-owns="product-search-suggestions"
+          >
+            <TextInput
+              label="Поиск"
+              placeholder="Наименование, SKU, артикул, код, артикул поставщика, штрихкод"
+              value={searchInput}
+              onUpdate={setSearchDraft}
+              onFocus={() => {
+                setSearchDraft(filters.q);
+                setSuggestionsOpen(true);
+              }}
+              onBlur={() =>
+                window.setTimeout(() => {
+                  setSuggestionsOpen(false);
+                  setSearchDraft(null);
+                }, 120)
+              }
+              hasClear
+              qa="product-search"
+              controlProps={{
+                'aria-autocomplete': 'list',
+                'aria-controls': 'product-search-suggestions',
+              }}
+            />
+            {suggestionsOpen && suggestions.length > 0 ? (
+              <ul
+                id="product-search-suggestions"
+                role="listbox"
+                className={styles.suggestions}
+                aria-label="Подсказки товаров"
+              >
+                {suggestions.map((product) => (
+                  <li key={product.id} role="option" aria-selected={false}>
+                    <button
+                      type="button"
+                      className={styles.suggestion}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        setSearchDraft(product.sku);
+                        update({ q: product.sku, page: 1 });
+                        setSuggestionsOpen(false);
+                      }}
+                    >
+                      <span className={styles.suggestionName}>
+                        <HighlightedText text={product.name} query={searchInput} />
+                      </span>
+                      <span className={styles.suggestionSku}>
+                        <HighlightedText text={product.sku} query={searchInput} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+
+          <div className={styles.statusControl}>
+            <Select
+              label="Статус"
+              value={[filters.status]}
+              onUpdate={(value) =>
+                update({
+                  status: (value[0] as ProductsFilterState['status']) ?? 'all',
+                  page: 1,
+                })
+              }
+              width="max"
+              qa="product-status-filter"
+              options={[
+                { value: 'all', content: 'Все товары' },
+                { value: 'active', content: 'Активные' },
+                { value: 'archived', content: 'Архивные' },
+              ]}
+            />
+          </div>
+
+          <div className={styles.toolbarActions}>
+            {isMobile ? (
+              advancedButton(() => setAdvancedOpen((open) => !open))
+            ) : (
+              <Popover
+                open={advancedOpen}
+                onOpenChange={setAdvancedOpen}
+                trigger="click"
+                placement="bottom-start"
+                hasArrow={false}
+                content={filtersPanel}
+              >
+                {advancedButton()}
+              </Popover>
+            )}
+          </div>
+        </div>
+
+        <Text variant="caption-2" color="secondary" className={styles.searchHint}>
+          Поиск по наименованию, SKU, артикулу, коду, артикулу поставщика и штрихкоду. Можно ввести
+          несколько слов — сервер найдёт товары, где встречаются все слова.
+        </Text>
+
+        {isMobile && advancedOpen ? filtersPanel : null}
+
+        <div className={styles.activeFilters} data-qa="products-active-filters">
+          <div className={styles.activeFiltersHeader}>
+            <Text variant="body-2" color="secondary" qa="products-active-count">
+              Активно: {activeFilterCount}
+            </Text>
+            <Tooltip
+              content={
+                activeFilterCount > 0
+                  ? 'Сбросить все фильтры'
+                  : 'Все фильтры уже сброшены'
+              }
+            >
+              <span tabIndex={activeFilterCount === 0 ? 0 : undefined}>
+                <Button
+                  view="flat"
+                  size="s"
+                  onClick={resetFilters}
+                  disabled={activeFilterCount === 0}
+                  qa="products-reset-all"
+                >
+                  Сбросить все
+                </Button>
+              </span>
+            </Tooltip>
+          </div>
+          {chips.length > 0 ? (
+            <div className={styles.chips} aria-label="Активные фильтры">
+              {chips.map((chip) => (
+                <Button
+                  key={chip.key}
+                  view="flat"
+                  size="s"
+                  className={styles.chip}
+                  onClick={() => removeFilterChip(chip)}
+                  aria-label={`Убрать фильтр: ${chip.label}`}
+                  qa={`products-chip-${chip.key}`}
+                >
+                  <span className={styles.chipLabel}>{chip.label}</span>
+                  <Icon data={Xmark} size={12} aria-hidden />
+                </Button>
               ))}
-            </ul>
+            </div>
           ) : null}
         </div>
-        <Select
-          label="Статус"
-          value={[filters.status]}
-          onUpdate={(value) => update({ status: value[0] as ProductStatus, page: 1 })}
-          width={220}
-          qa="product-status-filter"
-          options={[
-            { value: 'all', content: 'Все товары' },
-            { value: 'active', content: 'Активные' },
-            { value: 'inactive', content: 'Неактивные' },
-          ]}
-        />
-      </ResponsiveFilters>
+      </Card>
 
       {content}
 
