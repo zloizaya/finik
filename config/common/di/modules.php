@@ -216,8 +216,11 @@ use App\Module\Notification\Infrastructure\Repository\CycleNotificationRepositor
 use App\Module\Notification\Infrastructure\Repository\CycleNotificationRuleRepository;
 use App\Module\Pdf\Application\Service\MpdfPdfGenerator;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
+use App\Module\Pdf\Application\Service\PartyRequisitesProviderInterface;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
+use App\Module\Pdf\Application\Service\RepositoryPartyRequisitesProvider;
+use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
 use App\Module\DocumentNumbering\Application\Service\DocumentNumberingService;
 use App\Module\DocumentNumbering\Domain\Repository\DocumentNumberingCounterRepositoryInterface;
 use App\Module\DocumentNumbering\Domain\Repository\DocumentNumberingSettingRepositoryInterface;
@@ -236,17 +239,24 @@ use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
 use App\Module\DocumentFlow\Infrastructure\Repository\CycleDocumentRepository;
 use App\Module\DocumentFlow\Infrastructure\Repository\CycleDocumentRequirementRepository;
 use App\Module\Attachment\Application\Service\AttachmentDocumentGuard;
+use App\Module\DocumentTemplate\Application\Service\DefaultDocumentTemplateInstaller;
 use App\Module\DocumentTemplate\Application\Service\DocumentTemplateService;
 use App\Module\DocumentTemplate\Application\Service\DocumentTemplateServiceInterface;
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateInspectorInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
+use App\Module\DocumentTemplate\Infrastructure\Html\HtmlTemplateInspector;
+use App\Module\DocumentTemplate\Infrastructure\Html\HtmlTemplateRenderer;
+use App\Module\DocumentTemplate\Infrastructure\Html\HtmlTemplateSanitizer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateInspector;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeXmlPlaceholderReplacer;
 use App\Module\DocumentTemplate\Infrastructure\Repository\CycleDocumentTemplateRepository;
 use App\Module\DocumentTemplate\Infrastructure\Storage\LocalTemplateStorage;
+use App\Module\DocumentTemplate\Infrastructure\TemplateInspector;
+use App\Module\DocumentTemplate\Infrastructure\TemplateRenderer;
 use App\Module\LegalEntity\Application\Service\LegalEntityService;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityAccessRepositoryInterface;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
@@ -895,7 +905,7 @@ return [
     RecurringRuleRepositoryInterface::class => CycleRecurringRuleRepository::class,
     RecurringServiceInterface::class => RecurringService::class,
     PdfGeneratorInterface::class => static function (ContainerInterface $c): PdfGeneratorInterface {
-        // PDF печатается только из загруженного DOCX/XLSX-шаблона (mPDF).
+        // PDF печатается из активного пользовательского/встроенного шаблона (DOCX/XLSX/HTML) через mPDF.
         return new MpdfPdfGenerator(
             $c->get(DocumentTemplateServiceInterface::class),
             $c->get(TemplateStorageInterface::class),
@@ -905,10 +915,16 @@ return [
     },
     DocumentTemplateRepositoryInterface::class => CycleDocumentTemplateRepository::class,
     DocumentTemplateServiceInterface::class => DocumentTemplateService::class,
+    DefaultDocumentTemplateInstaller::class => DefaultDocumentTemplateInstaller::class,
     PlaceholderCatalogInterface::class => DocumentPlaceholderCatalog::class,
     OfficeXmlPlaceholderReplacer::class => OfficeXmlPlaceholderReplacer::class,
     OfficeTemplateInspector::class => OfficeTemplateInspector::class,
-    TemplateRendererInterface::class => OfficeTemplateRenderer::class,
+    OfficeTemplateRenderer::class => OfficeTemplateRenderer::class,
+    HtmlTemplateSanitizer::class => HtmlTemplateSanitizer::class,
+    HtmlTemplateInspector::class => HtmlTemplateInspector::class,
+    HtmlTemplateRenderer::class => HtmlTemplateRenderer::class,
+    TemplateInspectorInterface::class => TemplateInspector::class,
+    TemplateRendererInterface::class => TemplateRenderer::class,
     TemplateStorageInterface::class => static function (): TemplateStorageInterface {
         $path = getenv('DOCUMENT_TEMPLATE_STORAGE_PATH');
 
@@ -916,7 +932,18 @@ return [
             $path === false || trim($path) === '' ? '/data/document-templates' : $path,
         );
     },
-    PlaceholderValuesBuilder::class => PlaceholderValuesBuilder::class,
+    PartyRequisitesProviderInterface::class => RepositoryPartyRequisitesProvider::class,
+    QrCodeGenerator::class => QrCodeGenerator::class,
+    PlaceholderValuesBuilder::class => static function (ContainerInterface $c): PlaceholderValuesBuilder {
+        return new PlaceholderValuesBuilder(
+            $c->get(ContractRepositoryInterface::class),
+            $c->get(InvoiceRepositoryInterface::class),
+            $c->get(InvoiceItemRepositoryInterface::class),
+            $c->get(PartyRequisitesProviderInterface::class),
+            $c->get(ProductRepositoryInterface::class),
+            $c->get(QrCodeGenerator::class),
+        );
+    },
     NotificationRepositoryInterface::class => CycleNotificationRepository::class,
     NotificationReadRepositoryInterface::class => CycleNotificationReadRepository::class,
     NotificationRuleRepositoryInterface::class => CycleNotificationRuleRepository::class,

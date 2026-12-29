@@ -120,8 +120,9 @@ export function DocumentTemplateFormModal({ template, open, onClose }: DocumentT
   const submit = form.handleSubmit(async (values) => {
     if (isEdit) {
       try {
+        if (!template) return;
         await updateMutation.mutateAsync({
-          id: template?.id as number,
+          id: template.id,
           payload: {
             name: values.name,
             documentType: values.documentType,
@@ -141,7 +142,7 @@ export function DocumentTemplateFormModal({ template, open, onClose }: DocumentT
     }
 
     if (!file) {
-      setFileError('Выберите файл шаблона (DOCX или XLSX)');
+      setFileError('Выберите файл шаблона (DOCX, XLSX или HTML)');
       return;
     }
     const problem = validateTemplateFile(file);
@@ -202,9 +203,9 @@ export function DocumentTemplateFormModal({ template, open, onClose }: DocumentT
                   qa="document-template-file"
                 />
                 <Text color="secondary" className={styles.hint}>
-                  Только DOCX или XLSX, до {formatFileSize(MAX_TEMPLATE_SIZE)}. Плейсхолдеры вписываются
-                  в текст в виде {'{{document.number}}'} — латиница, цифры, точка и подчёркивание (кириллица
-                  не распознаётся); переносы строк сохраняются.
+                  DOCX, XLSX, HTML или HTM, до {formatFileSize(MAX_TEMPLATE_SIZE)}. Плейсхолдеры
+                  вписываются в текст в виде {'{{document.number}}'} — латиница, цифры, точка и
+                  подчёркивание (кириллица не распознаётся); переносы строк сохраняются.
                 </Text>
               </div>
             ) : (

@@ -91,6 +91,12 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
             bankAccount: $this->nullableString($data['bankAccount'] ?? null),
             bankBik: $this->nullableString($data['bankBik'] ?? null),
             bankName: $this->nullableString($data['bankName'] ?? null),
+            bankCorrespondentAccount: $this->nullableString($data['bankCorrespondentAccount'] ?? null),
+            directorName: $this->nullableString($data['directorName'] ?? null),
+            directorStatus: $this->nullableString($data['directorStatus'] ?? null),
+            directorBasis: $this->nullableString($data['directorBasis'] ?? null),
+            logo: $this->nullableString($data['logo'] ?? null),
+            signature: $this->nullableString($data['signature'] ?? null),
         );
 
         $this->legalEntityRepository->save($legalEntity);
@@ -184,6 +190,24 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
         }
         if (array_key_exists('bankName', $changes)) {
             $legalEntity->changeBankName($this->nullableString($changes['bankName']));
+        }
+        if (array_key_exists('bankCorrespondentAccount', $changes)) {
+            $legalEntity->changeBankCorrespondentAccount($this->nullableString($changes['bankCorrespondentAccount']));
+        }
+        if (array_key_exists('directorName', $changes)) {
+            $legalEntity->changeDirectorName($this->nullableString($changes['directorName']));
+        }
+        if (array_key_exists('directorStatus', $changes)) {
+            $legalEntity->changeDirectorStatus($this->nullableString($changes['directorStatus']));
+        }
+        if (array_key_exists('directorBasis', $changes)) {
+            $legalEntity->changeDirectorBasis($this->nullableString($changes['directorBasis']));
+        }
+        if (array_key_exists('logo', $changes)) {
+            $legalEntity->changeLogo($this->nullableString($changes['logo']));
+        }
+        if (array_key_exists('signature', $changes)) {
+            $legalEntity->changeSignature($this->nullableString($changes['signature']));
         }
 
         $this->legalEntityRepository->save($legalEntity);
@@ -353,6 +377,12 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
             'bankAccount' => $legalEntity->getBankAccount(),
             'bankBik' => $legalEntity->getBankBik(),
             'bankName' => $legalEntity->getBankName(),
+            'bankCorrespondentAccount' => $legalEntity->getBankCorrespondentAccount(),
+            'directorName' => $legalEntity->getDirectorName(),
+            'directorStatus' => $legalEntity->getDirectorStatus(),
+            'directorBasis' => $legalEntity->getDirectorBasis(),
+            'logo' => $legalEntity->getLogo(),
+            'signature' => $legalEntity->getSignature(),
         ];
     }
 

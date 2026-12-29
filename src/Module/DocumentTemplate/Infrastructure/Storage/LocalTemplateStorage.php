@@ -32,17 +32,30 @@ use function is_dir;
 use function is_file;
 use function ltrim;
 use function mkdir;
+use function preg_match;
 use function str_contains;
+use function str_starts_with;
+use function strlen;
+use function substr;
 use function unlink;
 
 use const LOCK_EX;
 
 final readonly class LocalTemplateStorage implements TemplateStorageInterface
 {
-    public function __construct(private string $rootPath) {}
+    public const BUILTIN_PREFIX = 'builtin://';
+
+    public function __construct(
+        private string $rootPath,
+        private ?string $builtinRootPath = null,
+    ) {}
 
     public function write(string $relativePath, string $contents): void
     {
+        if (str_starts_with($relativePath, self::BUILTIN_PREFIX)) {
+            throw new RuntimeException('Built-in templates are read-only.');
+        }
+
         $path = $this->absolutePath($relativePath);
         $directory = dirname($path);
 
@@ -74,6 +87,11 @@ final readonly class LocalTemplateStorage implements TemplateStorageInterface
 
     public function delete(string $relativePath): void
     {
+        if (str_starts_with($relativePath, self::BUILTIN_PREFIX)) {
+            // Встроенные ресурсы неизменяемы: удаление записи шаблона не трогает файл.
+            return;
+        }
+
         $path = $this->absolutePath($relativePath);
 
         if (is_file($path)) {
@@ -83,15 +101,40 @@ final readonly class LocalTemplateStorage implements TemplateStorageInterface
 
     public function exists(string $relativePath): bool
     {
+        if (str_starts_with($relativePath, self::BUILTIN_PREFIX)) {
+            try {
+                return is_file($this->builtinPath($relativePath));
+            } catch (RuntimeException) {
+                return false;
+            }
+        }
+
         return is_file($this->absolutePath($relativePath));
     }
 
     private function absolutePath(string $relativePath): string
     {
+        if (str_starts_with($relativePath, self::BUILTIN_PREFIX)) {
+            return $this->builtinPath($relativePath);
+        }
+
         if ($relativePath === '' || str_contains($relativePath, '..')) {
             throw new RuntimeException('Invalid template storage path.');
         }
 
         return $this->rootPath . '/' . ltrim($relativePath, '/');
+    }
+
+    private function builtinPath(string $relativePath): string
+    {
+        $name = substr($relativePath, strlen(self::BUILTIN_PREFIX));
+
+        if ($name === '' || preg_match('/^[A-Za-z0-9._-]+$/', $name) !== 1 || str_contains($name, '..')) {
+            throw new RuntimeException('Invalid built-in template path.');
+        }
+
+        $root = $this->builtinRootPath ?? dirname(__DIR__, 2) . '/Resources/defaults';
+
+        return $root . '/' . $name;
     }
 }

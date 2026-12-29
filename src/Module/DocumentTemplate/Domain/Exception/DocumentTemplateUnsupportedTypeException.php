@@ -26,7 +26,7 @@ use RuntimeException;
 use Yiisoft\ErrorHandler\Exception\UserException;
 
 /**
- * Загружен файл неподдерживаемого типа. Принимаются только DOCX и XLSX
+ * Загружен файл неподдерживаемого типа. Принимаются DOCX, XLSX и HTML
  * (проверка идёт по содержимому, а не по расширению).
  */
 #[UserException]
@@ -34,7 +34,7 @@ final class DocumentTemplateUnsupportedTypeException extends RuntimeException
 {
     public static function forMimeType(string $mimeType): self
     {
-        return new self("Unsupported template file type '{$mimeType}'. Expected DOCX or XLSX.");
+        return new self("Unsupported template file type '{$mimeType}'. Expected DOCX, XLSX or HTML.");
     }
 
     /** @param list<string> $supported */

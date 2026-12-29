@@ -83,6 +83,27 @@ class LegalEntity
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $bankName = null;
 
+    /** Корреспондентский счёт юрлица (для платёжных реквизитов в бланках). */
+    #[Column(type: 'string(34)', nullable: true)]
+    private ?string $bankCorrespondentAccount = null;
+
+    /** Руководитель юрлица: ФИО, должность и основание полномочий. */
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $directorName = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $directorStatus = null;
+
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $directorBasis = null;
+
+    /** Логотип и подпись в виде data:image/...;base64 (для HTML-бланков). */
+    #[Column(type: 'text', nullable: true)]
+    private ?string $logo = null;
+
+    #[Column(type: 'text', nullable: true)]
+    private ?string $signature = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -102,6 +123,12 @@ class LegalEntity
         ?string $bankAccount = null,
         ?string $bankBik = null,
         ?string $bankName = null,
+        ?string $bankCorrespondentAccount = null,
+        ?string $directorName = null,
+        ?string $directorStatus = null,
+        ?string $directorBasis = null,
+        ?string $logo = null,
+        ?string $signature = null,
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Legal entity name must not be empty.');
@@ -122,6 +149,12 @@ class LegalEntity
         $this->bankAccount = self::normalize($bankAccount);
         $this->bankBik = self::normalize($bankBik);
         $this->bankName = self::normalize($bankName);
+        $this->bankCorrespondentAccount = self::normalize($bankCorrespondentAccount);
+        $this->directorName = self::normalize($directorName);
+        $this->directorStatus = self::normalize($directorStatus);
+        $this->directorBasis = self::normalize($directorBasis);
+        $this->logo = self::normalize($logo);
+        $this->signature = self::normalize($signature);
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -265,6 +298,66 @@ class LegalEntity
     public function changeBankName(?string $bankName): void
     {
         $this->bankName = self::normalize($bankName);
+    }
+
+    public function getBankCorrespondentAccount(): ?string
+    {
+        return $this->bankCorrespondentAccount;
+    }
+
+    public function changeBankCorrespondentAccount(?string $bankCorrespondentAccount): void
+    {
+        $this->bankCorrespondentAccount = self::normalize($bankCorrespondentAccount);
+    }
+
+    public function getDirectorName(): ?string
+    {
+        return $this->directorName;
+    }
+
+    public function changeDirectorName(?string $directorName): void
+    {
+        $this->directorName = self::normalize($directorName);
+    }
+
+    public function getDirectorStatus(): ?string
+    {
+        return $this->directorStatus;
+    }
+
+    public function changeDirectorStatus(?string $directorStatus): void
+    {
+        $this->directorStatus = self::normalize($directorStatus);
+    }
+
+    public function getDirectorBasis(): ?string
+    {
+        return $this->directorBasis;
+    }
+
+    public function changeDirectorBasis(?string $directorBasis): void
+    {
+        $this->directorBasis = self::normalize($directorBasis);
+    }
+
+    public function getLogo(): ?string
+    {
+        return $this->logo;
+    }
+
+    public function changeLogo(?string $logo): void
+    {
+        $this->logo = self::normalize($logo);
+    }
+
+    public function getSignature(): ?string
+    {
+        return $this->signature;
+    }
+
+    public function changeSignature(?string $signature): void
+    {
+        $this->signature = self::normalize($signature);
     }
 
     public function getCreatedAt(): ?DateTimeImmutable

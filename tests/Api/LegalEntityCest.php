@@ -103,6 +103,10 @@ final class LegalEntityCest
             'region' => '77',
             'currency' => 'RUB',
             'isActive' => true,
+            'bankCorrespondentAccount' => '30101810400000000225',
+            'directorName' => 'Иванов И.И.',
+            'directorStatus' => 'Генеральный директор',
+            'directorBasis' => 'Устава',
         ]);
         $I->seeResponseCodeIs(HttpCode::CREATED);
         $I->seeResponseContainsJson([
@@ -114,6 +118,10 @@ final class LegalEntityCest
                 'taxRate' => 15,
                 'currency' => 'RUB',
                 'isActive' => true,
+                'bankCorrespondentAccount' => '30101810400000000225',
+                'directorName' => 'Иванов И.И.',
+                'directorStatus' => 'Генеральный директор',
+                'directorBasis' => 'Устава',
             ],
         ]);
         $id = $this->grabId($I);
@@ -123,9 +131,17 @@ final class LegalEntityCest
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeResponseContainsJson(['data' => ['id' => $id, 'name' => 'LE-' . $suffix]]);
 
-        $I->sendPATCH('/legal-entities/' . $id, ['taxRate' => 10, 'taxRegime' => 'osno']);
+        $I->sendPATCH('/legal-entities/' . $id, [
+            'taxRate' => 10,
+            'taxRegime' => 'osno',
+            'directorBasis' => 'Доверенности №1',
+        ]);
         $I->seeResponseCodeIs(HttpCode::OK);
-        $I->seeResponseContainsJson(['data' => ['taxRate' => 10, 'taxRegime' => 'osno']]);
+        $I->seeResponseContainsJson(['data' => [
+            'taxRate' => 10,
+            'taxRegime' => 'osno',
+            'directorBasis' => 'Доверенности №1',
+        ]]);
 
         $I->sendDELETE('/legal-entities/' . $id);
         $I->seeResponseCodeIs(HttpCode::OK);

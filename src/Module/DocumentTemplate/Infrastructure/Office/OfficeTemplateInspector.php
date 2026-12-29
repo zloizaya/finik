@@ -24,6 +24,7 @@ namespace App\Module\DocumentTemplate\Infrastructure\Office;
 
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateInvalidDocumentException;
 use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedTypeException;
+use App\Module\DocumentTemplate\Domain\Service\TemplateInspectorInterface;
 use App\Module\DocumentTemplate\Domain\ValueObject\OfficeTemplateInfo;
 use RuntimeException;
 use ZipArchive;
@@ -45,7 +46,7 @@ use function unlink;
  * по заголовку `Content-Type` из браузера: и то и другое задаёт клиент. Это тот
  * же приём, что в модуле `Attachment`.
  */
-final class OfficeTemplateInspector
+final class OfficeTemplateInspector implements TemplateInspectorInterface
 {
     private const REQUIRED_PARTS = [
         '[Content_Types].xml',
@@ -143,7 +144,14 @@ final class OfficeTemplateInspector
      */
     public function extensionFor(string $mimeType): string
     {
-        return $mimeType === OfficeTemplateRenderer::MIME_DOCX ? 'docx' : 'xlsx';
+        if ($mimeType === OfficeTemplateRenderer::MIME_DOCX) {
+            return 'docx';
+        }
+        if ($mimeType === OfficeTemplateRenderer::MIME_XLSX) {
+            return 'xlsx';
+        }
+
+        throw DocumentTemplateUnsupportedTypeException::forMimeType($mimeType);
     }
 
     /** @throws DocumentTemplateInvalidDocumentException */

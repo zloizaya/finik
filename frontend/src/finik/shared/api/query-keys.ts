@@ -326,7 +326,7 @@ export const qk = {
 
   documentTemplatesAll: ['document-templates'] as const,
   documentTemplates: (params: Record<string, unknown>) => ['document-templates', params] as const,
-  documentTemplate: (id: number) => ['document-template', id] as const,
+  documentTemplate: (id: number | string) => ['document-template', id] as const,
   documentTemplatePlaceholders: (documentType?: string | null) =>
     ['document-templates', 'placeholders', documentType ?? 'all'] as const,
 

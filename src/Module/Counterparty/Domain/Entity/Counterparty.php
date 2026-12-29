@@ -90,6 +90,14 @@ class Counterparty
     #[Column(type: 'string(255)', nullable: true)]
     private ?string $directorName = null;
 
+    /** Должность руководителя контрагента (для бланков документов). */
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $directorStatus = null;
+
+    /** Основание полномочий руководителя (устав, доверенность и т. п.). */
+    #[Column(type: 'string(255)', nullable: true)]
+    private ?string $directorBasis = null;
+
     /** active|liquidating|liquidated|bankrupt — строка + enum. */
     #[Column(type: 'string(16)', defaultValue: 'active')]
     private string $status = 'active';
@@ -187,6 +195,8 @@ class Counterparty
         ?string $legalAddress = null,
         ?string $actualAddress = null,
         ?string $directorName = null,
+        ?string $directorStatus = null,
+        ?string $directorBasis = null,
         string $status = 'active',
         ?DateTimeImmutable $dadataSyncedAt = null,
         ?array $dadataPayload = null,
@@ -218,6 +228,8 @@ class Counterparty
         $this->legalAddress = $legalAddress;
         $this->actualAddress = $actualAddress;
         $this->directorName = $directorName;
+        $this->directorStatus = $directorStatus;
+        $this->directorBasis = $directorBasis;
         $this->status = $status;
         $this->dadataSyncedAt = $dadataSyncedAt;
         $this->dadataPayload = $dadataPayload;
@@ -347,6 +359,26 @@ class Counterparty
     public function changeDirectorName(?string $directorName): void
     {
         $this->directorName = $directorName;
+    }
+
+    public function getDirectorStatus(): ?string
+    {
+        return $this->directorStatus;
+    }
+
+    public function changeDirectorStatus(?string $directorStatus): void
+    {
+        $this->directorStatus = $directorStatus;
+    }
+
+    public function getDirectorBasis(): ?string
+    {
+        return $this->directorBasis;
+    }
+
+    public function changeDirectorBasis(?string $directorBasis): void
+    {
+        $this->directorBasis = $directorBasis;
     }
 
     public function getStatus(): CounterpartyStatus

@@ -31,13 +31,13 @@ use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateUnsupportedType
 use App\Module\DocumentTemplate\Domain\Repository\DocumentTemplateRepositoryInterface;
 use App\Module\DocumentTemplate\Domain\Service\DocumentTemplateResolver;
 use App\Module\DocumentTemplate\Domain\Service\PlaceholderCatalogInterface;
+use App\Module\DocumentTemplate\Domain\Service\TemplateInspectorInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateRendererInterface;
 use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\DocumentTemplate\Domain\ValueObject\OfficeTemplateInfo;
 use App\Module\DocumentTemplate\Domain\ValueObject\RenderedDocument;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUpload;
 use App\Module\DocumentTemplate\Domain\ValueObject\TemplateUploadResult;
-use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateInspector;
 use App\Module\DocumentTemplate\Infrastructure\Office\OfficeTemplateRenderer;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
@@ -59,10 +59,13 @@ use function trim;
 
 final readonly class DocumentTemplateService implements DocumentTemplateServiceInterface
 {
+    /** Режимные флаги HTML-шаблонов, не входящие в точечный каталог. */
+    private const HTML_MODE_KEYS = ['forPDF', 'forPRINT'];
+
     public function __construct(
         private DocumentTemplateRepositoryInterface $repository,
         private TemplateStorageInterface $storage,
-        private OfficeTemplateInspector $inspector,
+        private TemplateInspectorInterface $inspector,
         private PlaceholderCatalogInterface $catalog,
         private TemplateRendererInterface $renderer,
         private DocumentTemplateResolver $resolver,
@@ -334,7 +337,9 @@ final readonly class DocumentTemplateService implements DocumentTemplateServiceI
             return [];
         }
 
-        return array_values(array_diff($keysInFile, $this->catalog->keys($documentType)));
+        $known = [...$this->catalog->keys($documentType), ...self::HTML_MODE_KEYS];
+
+        return array_values(array_diff($keysInFile, $known));
     }
 
     /**

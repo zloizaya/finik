@@ -39,8 +39,6 @@ use function array_merge;
 use function count;
 use function is_array;
 use function is_bool;
-use function is_float;
-use function is_int;
 use function preg_match_all;
 use function array_key_exists;
 use function file_get_contents;
@@ -149,7 +147,7 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
                 throw new RuntimeException('Failed to write template to temporary file.');
             }
 
-            $this->fillPlaceholders($path, $values);
+            $this->fillPlaceholders($path, self::stringifyValues($values));
 
             return $mimeType === self::MIME_DOCX
                 ? $this->docxToHtml($path)
@@ -192,21 +190,7 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
 
             $this->assertDocxPackage($path);
             $rows = self::rowsFromValues($values);
-            $scalarValues = [];
-            foreach ($values as $key => $value) {
-                if (is_array($value)) {
-                    continue;
-                }
-                if ($value === null) {
-                    $scalarValues[$key] = '';
-                } elseif (is_bool($value)) {
-                    $scalarValues[$key] = $value ? '1' : '';
-                } elseif (is_int($value) || is_float($value)) {
-                    $scalarValues[$key] = (string) $value;
-                } else {
-                    $scalarValues[$key] = (string) $value;
-                }
-            }
+            $scalarValues = self::stringifyValues($values);
             $placeholderValues = $scalarValues;
             if ($rows !== null) {
                 foreach (self::rowSentinels() as $key => $sentinel) {
@@ -359,6 +343,32 @@ final readonly class OfficeTemplateRenderer implements TemplateRendererInterface
                 $processor->setValue($variable, $row[$field]);
             }
         }
+    }
+
+    /**
+     * Приводит значения к строкам для OOXML-подстановки. Булевы режимные
+     * флаги становятся '1'/'' — как и раньше для прочих значений.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, string>
+     */
+    private static function stringifyValues(array $values): array
+    {
+        $result = [];
+        foreach ($values as $key => $value) {
+            if ($key === '' || is_array($value) || is_object($value)) {
+                continue;
+            }
+            if ($value === null) {
+                $result[$key] = '';
+            } elseif (is_bool($value)) {
+                $result[$key] = $value ? '1' : '';
+            } else {
+                $result[$key] = (string) $value;
+            }
+        }
+
+        return $result;
     }
 
     /**

@@ -33,7 +33,8 @@ namespace App\Module\DocumentTemplate\Domain\Service;
 interface TemplateRendererInterface
 {
     /**
-     * @param array<string, string> $values карта `ключ плейсхолдера → значение`
+     * @param array<string, mixed> $values карта `ключ плейсхолдера → значение`
+     *        (для HTML дополнительно поддерживается `TrustedHtml` и булевы условия)
      *
      * @throws \App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateRenderFailedException
      */

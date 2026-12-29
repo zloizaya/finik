@@ -77,6 +77,9 @@ final class DocumentTemplateCest
 
     public function _after(ApiTester $I): void
     {
+        $I->amBearerAuthenticated($this->loginAs($I, 'admin@finik.local', 'secret123'));
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
         foreach ($this->createdTemplateIds as $id) {
             $I->deleteHeader('Content-Type');
             $I->sendDELETE('/document-templates/' . $id);
@@ -92,6 +95,20 @@ final class DocumentTemplateCest
         }
 
         $this->tempFiles = [];
+
+        // Восстанавливаем встроенные активные шаблоны счёта/акта, чтобы
+        // следующие тесты в перемешанном сьюте не зависели от порядка.
+        foreach ([['invoice', 'invoice-qr.html'], ['act', 'act.html']] as [$type, $fileName]) {
+            $I->sendGET('/document-templates?documentType=' . $type . '&perPage=200');
+            $items = json_decode((string) $I->grabResponse(), true)['data']['items'] ?? [];
+            foreach ($items as $item) {
+                if (($item['fileName'] ?? '') === $fileName && ($item['mimeType'] ?? '') === 'text/html') {
+                    $I->sendPATCH('/document-templates/' . $item['id'], ['isActive' => true]);
+                    break;
+                }
+            }
+            $I->haveHttpHeader('Content-Type', 'application/json');
+        }
     }
 
     public function createTemplateReturnsKeysAndWarnings(ApiTester $I): void

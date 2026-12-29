@@ -91,6 +91,12 @@ final readonly class LegalEntityController
 
     private const BANK_NAME_MAX = 255;
 
+    private const BANK_CORRESPONDENT_ACCOUNT_MAX = 34;
+
+    private const DIRECTOR_FIELD_MAX = 255;
+
+    private const IMAGE_DATA_URI_MAX = 2_000_000;
+
     public function __construct(
         private LegalEntityServiceInterface $legalEntityService,
         private LegalEntityAccessServiceInterface $accessService,
@@ -602,6 +608,12 @@ final readonly class LegalEntityController
             'bankAccount' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_ACCOUNT_MAX, skipOnEmpty: true)],
             'bankBik' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_BIK_MAX, skipOnEmpty: true)],
             'bankName' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_NAME_MAX, skipOnEmpty: true)],
+            'bankCorrespondentAccount' => [new StringValue(skipOnEmpty: true), new Length(max: self::BANK_CORRESPONDENT_ACCOUNT_MAX, skipOnEmpty: true)],
+            'directorName' => [new StringValue(skipOnEmpty: true), new Length(max: self::DIRECTOR_FIELD_MAX, skipOnEmpty: true)],
+            'directorStatus' => [new StringValue(skipOnEmpty: true), new Length(max: self::DIRECTOR_FIELD_MAX, skipOnEmpty: true)],
+            'directorBasis' => [new StringValue(skipOnEmpty: true), new Length(max: self::DIRECTOR_FIELD_MAX, skipOnEmpty: true)],
+            'logo' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true)],
+            'signature' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true)],
         ];
     }
 

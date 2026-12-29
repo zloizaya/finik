@@ -92,6 +92,8 @@ final readonly class CounterpartyPresenter implements PresenterInterface
             'legalAddress' => $value->getLegalAddress(),
             'actualAddress' => $value->getActualAddress(),
             'directorName' => $value->getDirectorName(),
+            'directorStatus' => $value->getDirectorStatus(),
+            'directorBasis' => $value->getDirectorBasis(),
             'mergedIntoId' => $value->getMergedIntoId(),
             'isCustomer' => $value->isCustomer(),
             'isSupplier' => $value->isSupplier(),
