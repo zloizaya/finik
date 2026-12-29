@@ -131,7 +131,7 @@ describe('ProductFormModal', () => {
     fireEvent.change(field('product-cost-price-input'), { target: { value: '-5' } });
     fireEvent.click(document.querySelector('[data-qa="product-submit"]') as HTMLButtonElement);
 
-    expect(await screen.findByText('Себестоимость не может быть отрицательной')).toBeInTheDocument();
+    expect((await screen.findAllByText('Себестоимость не может быть отрицательной')).length).toBeGreaterThan(0);
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
@@ -199,5 +199,40 @@ describe('ProductFormModal', () => {
       id: 7,
       payload: { costPrice: 15000 },
     });
+  });
+  it('validates sale price and VAT and shows an error summary', async () => {
+    renderWithProviders(<ProductFormModal open onClose={vi.fn()} />);
+
+    fillRequired();
+    fireEvent.change(field('product-sale-price-input'), { target: { value: '-10' } });
+    fireEvent.change(field('product-vat-rate-input'), { target: { value: '101' } });
+    fireEvent.click(document.querySelector('[data-qa="product-submit"]') as HTMLButtonElement);
+
+    expect((await screen.findAllByText('Цена продажи не может быть отрицательной')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Ставка НДС должна быть от 0 до 100')).length).toBeGreaterThan(0);
+    expect(document.querySelector('[data-qa="product-form-error-summary"]')).toBeInTheDocument();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('accepts VAT equal to zero', async () => {
+    renderWithProviders(<ProductFormModal open onClose={vi.fn()} />);
+
+    fillRequired();
+    fireEvent.change(field('product-vat-rate-input'), { target: { value: '0' } });
+    fireEvent.click(document.querySelector('[data-qa="product-submit"]') as HTMLButtonElement);
+
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    expect(mocks.create.mock.calls[0][0]).toMatchObject({ vatRate: 0 });
+  });
+
+  it('asks for confirmation before closing a dirty form', async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<ProductFormModal open onClose={onClose} />);
+
+    fireEvent.change(field('product-name-input'), { target: { value: 'Товар' } });
+    fireEvent.click(document.querySelector('[data-qa="product-cancel"]') as HTMLButtonElement);
+
+    expect(await screen.findByText('Закрыть форму без сохранения?')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

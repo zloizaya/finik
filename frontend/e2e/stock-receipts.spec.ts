@@ -288,6 +288,11 @@ test('create receipt: duplicate merge, inline product with SKU preview, totals, 
   await selectGravityOption(page, 'stock-receipt-counterparty', 'ООО Поставщик');
   await qa(page, 'stock-receipt-comment').locator('textarea').fill('Поставка по договору');
 
+  await expect(qa(page, 'stock-receipt-items-empty')).toBeVisible();
+  await expect(qa(page, 'stock-receipt-post')).toBeDisabled();
+  await qa(page, 'stock-receipt-add-item').click();
+  await expect(qa(page, 'stock-receipt-item-product-0')).toBeVisible();
+
   await selectGravityOption(page, 'stock-receipt-item-product-0', 'Товар А');
   await expect(qa(page, 'stock-receipt-item-sku-0').locator('input')).toHaveValue('SKU-001');
   await expect(qa(page, 'stock-receipt-item-unit-0')).toHaveText('шт');
@@ -513,17 +518,19 @@ test('form validation rejects empty required fields and negative cost', async ({
   await expect(form).toBeVisible();
   const numberInput = qa(page, 'stock-receipt-number').locator('input');
   await expect(numberInput).toHaveValue(/^ПР-/);
+  await expect(qa(page, 'stock-receipt-post')).toBeDisabled();
   await numberInput.fill('');
 
   await qa(page, 'stock-receipt-save').click();
   await expect(page.getByText('Укажите номер приёмки').first()).toBeVisible();
   await expect(page.getByText('Выберите склад').first()).toBeVisible();
-  await expect(page.getByText('Выберите товар').first()).toBeVisible();
-  await expect(page.getByText('Укажите количество больше нуля').first()).toBeVisible();
-  await expect(page.getByText('Укажите цену закупки').first()).toBeVisible();
+  await expect(page.getByText('Добавьте хотя бы одну позицию').first()).toBeVisible();
+  await expect(qa(page, 'stock-receipt-items-empty')).toBeVisible();
   await expect(page).toHaveURL(/#\/stock\/receipts\/new$/);
   await dismissToasts(page);
 
+  await qa(page, 'stock-receipt-add-item').click();
+  await expect(qa(page, 'stock-receipt-item-product-0')).toBeVisible();
   await selectGravityOption(page, 'stock-receipt-warehouse', 'Основной склад');
   await selectGravityOption(page, 'stock-receipt-item-product-0', 'Товар А');
   await qa(page, 'stock-receipt-item-qty-0').locator('input').fill('0');
@@ -537,6 +544,7 @@ test('form validation rejects empty required fields and negative cost', async ({
   await numberInput.fill('ПР-TEST-0001');
   await qa(page, 'stock-receipt-item-qty-0').locator('input').fill('2');
   await qa(page, 'stock-receipt-item-cost-0').locator('input').fill('100');
+  await expect(qa(page, 'stock-receipt-post')).toBeEnabled();
   await qa(page, 'stock-receipt-save').click();
   await expect(page).toHaveURL(/#\/stock\/receipts\/\d+$/);
   await expect(qa(page, 'stock-receipt-status')).toContainText('Черновик');
@@ -714,6 +722,8 @@ test('manager and admin can create receipts', async ({ page }) => {
   await expect(qa(page, 'stock-receipt-form-page')).toBeVisible();
   await expect(qa(page, 'stock-receipt-save')).toBeVisible();
   await expect(qa(page, 'stock-receipt-post')).toBeVisible();
+  await expect(qa(page, 'stock-receipt-add-item')).toBeVisible();
+  await qa(page, 'stock-receipt-add-item').click();
   await expect(qa(page, 'stock-receipt-item-product-0')).toBeVisible();
 });
 
