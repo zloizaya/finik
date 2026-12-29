@@ -5,19 +5,23 @@
  */
 
 import { invoiceTotalAmount, type Invoice } from '../../../entities/invoice';
+import type { Kopecks } from '../../../shared/lib/money';
 import { today } from '../../../shared/lib/date';
 
-export const INVOICE_DETAIL_TABS = [
-  'positions',
-  'payments',
-  'documents',
-  'attachments',
-  'history',
-] as const;
+export const INVOICE_DETAIL_TABS = ['payments', 'documents', 'history'] as const;
 
 export type InvoiceDetailTab = (typeof INVOICE_DETAIL_TABS)[number];
 
-export const DEFAULT_INVOICE_DETAIL_TAB: InvoiceDetailTab = 'positions';
+export const DEFAULT_INVOICE_DETAIL_TAB: InvoiceDetailTab = 'payments';
+
+/** Черновик позиций/скидок для живого предпросмотра сводки счёта. */
+export interface InvoiceDraftPreview {
+  subtotal: Kopecks;
+  lineDiscountAmount: Kopecks;
+  invoiceDiscountAmount: Kopecks;
+  vatAmount: Kopecks;
+  totalAmount: Kopecks;
+}
 
 export interface InvoiceTabFilters {
   tab: InvoiceDetailTab;
@@ -27,14 +31,25 @@ export const INVOICE_TAB_DEFAULTS: InvoiceTabFilters = {
   tab: DEFAULT_INVOICE_DETAIL_TAB,
 };
 
-/** Парсит `?tab=` из hash-адреса; старый `items` маппится на `positions`. */
+/**
+ * Парсит `?tab=` из hash-адреса.
+ * Легаси-вкладки: `positions`/`items` → «Платежи» (вкладка по умолчанию),
+ * `attachments` → «Документы».
+ */
 export function parseInvoiceDetailTab(params: URLSearchParams): InvoiceDetailTab {
   const raw = (params.get('tab') ?? '').trim();
-  if (raw === 'items') return 'positions';
+  if (raw === 'positions' || raw === 'items') return DEFAULT_INVOICE_DETAIL_TAB;
+  if (raw === 'attachments') return 'documents';
   if ((INVOICE_DETAIL_TABS as readonly string[]).includes(raw)) {
     return raw as InvoiceDetailTab;
   }
   return DEFAULT_INVOICE_DETAIL_TAB;
+}
+
+/** Есть ли в hash легаси-параметр вкладки, который нужно нормализовать. */
+export function isLegacyInvoiceTabParam(raw: string | null | undefined): boolean {
+  const normalized = (raw ?? '').trim();
+  return normalized === 'positions' || normalized === 'items' || normalized === 'attachments';
 }
 
 export function parseInvoiceTabFilters(params: URLSearchParams): InvoiceTabFilters {
@@ -50,14 +65,10 @@ export function invoiceDetailHash(invoiceId: number, tab: InvoiceDetailTab = DEF
 
 export function tabTitle(tab: InvoiceDetailTab): string {
   switch (tab) {
-    case 'positions':
-      return 'Позиции';
     case 'payments':
       return 'Платежи';
     case 'documents':
       return 'Документы';
-    case 'attachments':
-      return 'Вложения';
     case 'history':
       return 'История';
   }
@@ -113,12 +124,15 @@ export function canDeleteInvoice(invoice: Invoice): boolean {
 }
 
 /** Процент оплаты 0..100 (с одним знаком) для прогресс-бара. */
-export function invoicePaymentPercent(invoice: Invoice): number {
-  const total = invoiceTotalAmount(invoice);
-  if (total <= 0) return invoice.paidAmount > 0 ? 100 : 0;
-  const percent = (invoice.paidAmount / total) * 100;
+export function invoicePaymentPercentForAmount(total: number, paid: number): number {
+  if (total <= 0) return paid > 0 ? 100 : 0;
+  const percent = (paid / total) * 100;
   if (!Number.isFinite(percent)) return 0;
   return Math.min(100, Math.max(0, Math.round(percent * 10) / 10));
+}
+
+export function invoicePaymentPercent(invoice: Invoice): number {
+  return invoicePaymentPercentForAmount(invoiceTotalAmount(invoice), invoice.paidAmount);
 }
 
 export interface InvoicePermissionSet {

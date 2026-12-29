@@ -17,10 +17,13 @@ import {
   invoiceHeaderActionGate,
   invoiceOverdueDays,
   invoicePaymentPercent,
+  invoicePaymentPercentForAmount,
   invoiceTabsForPermissions,
   isInvoiceOverdue,
+  isLegacyInvoiceTabParam,
   parseInvoiceDetailTab,
   parseInvoiceTabFilters,
+  tabTitle,
   type InvoicePermissionSet,
 } from './invoice-detail-model';
 
@@ -59,18 +62,34 @@ const allPermissions: InvoicePermissionSet = {
 };
 
 describe('invoice-detail-model', () => {
-  it('parses URL tabs and falls back to positions', () => {
-    expect(parseInvoiceDetailTab(new URLSearchParams())).toBe('positions');
+  it('parses URL tabs, maps legacy values and defaults to payments', () => {
+    expect(parseInvoiceDetailTab(new URLSearchParams())).toBe('payments');
     expect(parseInvoiceDetailTab(new URLSearchParams('tab=payments'))).toBe('payments');
     expect(parseInvoiceDetailTab(new URLSearchParams('tab=documents'))).toBe('documents');
-    expect(parseInvoiceDetailTab(new URLSearchParams('tab=items'))).toBe('positions');
-    expect(parseInvoiceDetailTab(new URLSearchParams('tab=unknown'))).toBe('positions');
+    expect(parseInvoiceDetailTab(new URLSearchParams('tab=history'))).toBe('history');
+    expect(parseInvoiceDetailTab(new URLSearchParams('tab=positions'))).toBe('payments');
+    expect(parseInvoiceDetailTab(new URLSearchParams('tab=items'))).toBe('payments');
+    expect(parseInvoiceDetailTab(new URLSearchParams('tab=attachments'))).toBe('documents');
+    expect(parseInvoiceDetailTab(new URLSearchParams('tab=unknown'))).toBe('payments');
     expect(parseInvoiceTabFilters(new URLSearchParams('tab=attachments'))).toEqual({
-      tab: 'attachments',
+      tab: 'documents',
     });
+    expect(parseInvoiceTabFilters(new URLSearchParams('tab=positions'))).toEqual({
+      tab: 'payments',
+    });
+    expect(isLegacyInvoiceTabParam('positions')).toBe(true);
+    expect(isLegacyInvoiceTabParam('items')).toBe(true);
+    expect(isLegacyInvoiceTabParam('attachments')).toBe(true);
+    expect(isLegacyInvoiceTabParam('payments')).toBe(false);
+    expect(isLegacyInvoiceTabParam('documents')).toBe(false);
+    expect(isLegacyInvoiceTabParam(null)).toBe(false);
     expect(invoiceDetailHash(5)).toBe('#/invoices/5');
-    expect(invoiceDetailHash(5, 'positions')).toBe('#/invoices/5');
+    expect(invoiceDetailHash(5, 'payments')).toBe('#/invoices/5');
     expect(invoiceDetailHash(5, 'documents')).toBe('#/invoices/5?tab=documents');
+    expect(invoiceDetailHash(5, 'history')).toBe('#/invoices/5?tab=history');
+    expect(tabTitle('payments')).toBe('Платежи');
+    expect(tabTitle('documents')).toBe('Документы');
+    expect(tabTitle('history')).toBe('История');
   });
 
   it('detects semantic overdue only for open debt', () => {
@@ -162,19 +181,11 @@ describe('invoice-detail-model', () => {
     expect(invoicePaymentPercent(invoice({ paidAmount: asKopecks(5000), outstanding: asKopecks(5000) }))).toBe(50);
     expect(invoicePaymentPercent(invoice({ paidAmount: asKopecks(12000), outstanding: asKopecks(0) }))).toBe(100);
     expect(invoicePaymentPercent(invoice({ amount: asKopecks(0), paidAmount: asKopecks(0) }))).toBe(0);
+    expect(invoicePaymentPercentForAmount(120000, 30000)).toBe(25);
+    expect(invoicePaymentPercentForAmount(108000, 30000)).toBe(27.8);
+    expect(invoicePaymentPercentForAmount(0, 100)).toBe(100);
 
-    expect(invoiceTabsForPermissions(true)).toEqual([
-      'positions',
-      'payments',
-      'documents',
-      'attachments',
-      'history',
-    ]);
-    expect(invoiceTabsForPermissions(false)).toEqual([
-      'positions',
-      'payments',
-      'documents',
-      'attachments',
-    ]);
+    expect(invoiceTabsForPermissions(true)).toEqual(['payments', 'documents', 'history']);
+    expect(invoiceTabsForPermissions(false)).toEqual(['payments', 'documents']);
   });
 });

@@ -5,7 +5,8 @@
  */
 
 import { useMemo, useState, type ComponentProps } from 'react';
-import { Button, Label, Tooltip } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Label, Tooltip } from '@gravity-ui/uikit';
+import type { DropdownMenuItem } from '@gravity-ui/uikit';
 import { FileArrowDown, FileText, Plus } from '@gravity-ui/icons';
 import {
   DOCUMENT_KIND_LABELS,
@@ -26,6 +27,7 @@ import { notifyError, notifySuccessLink } from '../../../shared/lib/toasts';
 import { MAX_PER_PAGE } from '../../../shared/api/pagination';
 import { navigateToContract, navigateToDocument } from '../../../app/router';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { RoleAwareAttachmentsPanel } from '../../attachments/ui/attachments-panel';
 import { useGenerateDocumentMutation, useDocumentsQuery } from '../../documents/api/documents-api';
 import { useDownloadPdfMutation, type PdfDocumentKind } from '../../pdf/api/pdf-api';
 import { useVatInvoicesQuery } from '../api/vat-invoices-api';
@@ -64,6 +66,63 @@ const GENERATE_KINDS: Array<{ kind: DocumentKind; label: string }> = [
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
+}
+
+interface GenerateDocumentMenuProps {
+  disabledReason: string | null;
+  generatingKind: DocumentKind | null;
+  pending: boolean;
+  view: 'action' | 'outlined';
+  size?: 's' | 'm';
+  qa: string;
+  onGenerate: (kind: DocumentKind) => void;
+}
+
+function GenerateDocumentMenu({
+  disabledReason,
+  generatingKind,
+  pending,
+  view,
+  size = 's',
+  qa,
+  onGenerate,
+}: GenerateDocumentMenuProps) {
+  const busy = pending || generatingKind !== null;
+  const disabled = Boolean(disabledReason) || busy;
+  const items: DropdownMenuItem[] = GENERATE_KINDS.map((item) => ({
+    text: `Сформировать ${item.label.toLowerCase()}`,
+    disabled: busy,
+    action: () => onGenerate(item.kind),
+    qa: `invoice-doc-generate-${item.kind}`,
+  }));
+  const menu = (
+    <DropdownMenu
+      items={items}
+      disabled={disabled}
+      switcher={
+        <Button
+          view={view}
+          size={size}
+          loading={generatingKind !== null}
+          disabled={disabled}
+          qa={qa}
+        >
+          <Button.Icon>
+            <Plus width={14} height={14} aria-hidden />
+          </Button.Icon>
+          Сформировать документ
+        </Button>
+      }
+    />
+  );
+  if (!disabledReason) return menu;
+  return (
+    <Tooltip content={disabledReason} disablePortal>
+      <span className={styles.disabledWrap} tabIndex={0}>
+        {menu}
+      </span>
+    </Tooltip>
+  );
 }
 
 export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
@@ -221,6 +280,13 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
     pdfMutation.variables?.kind === kind &&
     pdfMutation.variables?.id === id;
 
+  const documentsEmpty =
+    documentModuleEnabled &&
+    canViewDocuments &&
+    !documentsLoading &&
+    !documentsError &&
+    documents.length === 0;
+
   return (
     <div className={styles.tab} data-qa="invoice-documents-tab">
       {templateRequired ? (
@@ -336,26 +402,26 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
 
       <section className={styles.section} aria-labelledby="invoice-generated-title">
         <div className={styles.sectionHeader}>
-          <h2 id="invoice-generated-title" className={styles.sectionTitle}>
-            Документы по счёту
-          </h2>
-          <div className={styles.generateActions}>
-            {GENERATE_KINDS.map((item) => (
-              <GuardedButton
-                key={item.kind}
-                view="outlined"
-                size="s"
-                loading={generatingKind === item.kind}
-                disabledReason={generateDisabledReason}
-                disabled={generateMutation.isPending}
-                onClick={() => void generateDocument(item.kind)}
-                qa={`invoice-doc-generate-${item.kind}`}
-              >
-                <Plus width={14} height={14} aria-hidden />
-                Сформировать {item.label.toLowerCase()}
-              </GuardedButton>
-            ))}
+          <div className={styles.sectionHeading}>
+            <h2 id="invoice-generated-title" className={styles.sectionTitle}>
+              Сформированные документы
+            </h2>
+            <p className={styles.sectionDescription}>
+              УПД, акты и договоры, сформированные из счёта. Их можно открыть в реестре
+              документов или скачать в PDF.
+            </p>
           </div>
+          {!documentsEmpty ? (
+            <GenerateDocumentMenu
+              view="outlined"
+              size="s"
+              disabledReason={generateDisabledReason}
+              generatingKind={generatingKind}
+              pending={generateMutation.isPending}
+              onGenerate={(kind) => void generateDocument(kind)}
+              qa="invoice-doc-generate-menu"
+            />
+          ) : null}
         </div>
 
         {!documentModuleEnabled ? (
@@ -394,16 +460,15 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
               УПД, акт или договор можно сформировать из счёта — созданный документ появится в
               реестре и будет привязан к счёту.
             </p>
-            <GuardedButton
+            <GenerateDocumentMenu
               view="action"
               size="m"
               disabledReason={generateDisabledReason}
-              loading={generatingKind === 'upd'}
-              onClick={() => void generateDocument('upd')}
+              generatingKind={generatingKind}
+              pending={generateMutation.isPending}
+              onGenerate={(kind) => void generateDocument(kind)}
               qa="invoice-documents-empty-generate"
-            >
-              Сформировать УПД
-            </GuardedButton>
+            />
           </div>
         ) : (
           <div className={styles.tableScroll}>
@@ -568,6 +633,25 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
           )}
         </section>
       ) : null}
+
+      <section
+        className={styles.section}
+        aria-labelledby="invoice-uploads-title"
+        data-qa="invoice-uploads-section"
+      >
+        <div className={styles.sectionHeader}>
+          <div className={styles.sectionHeading}>
+            <h2 id="invoice-uploads-title" className={styles.sectionTitle}>
+              Загруженные файлы
+            </h2>
+            <p className={styles.sectionDescription}>
+              Сканы, договоры, счета-фактуры и другие файлы, загруженные вручную. Перетащите
+              файлы в область загрузки или выберите их на устройстве.
+            </p>
+          </div>
+        </div>
+        <RoleAwareAttachmentsPanel entityType="invoice" entityId={invoice.id} embedded />
+      </section>
 
       <CreateVatInvoiceDialog
         open={vatDialogOpen}

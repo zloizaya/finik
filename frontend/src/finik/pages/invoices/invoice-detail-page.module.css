@@ -108,6 +108,14 @@
   max-width: 100%;
 }
 
+.positionsCard {
+  padding: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
 .tabsColumn {
   display: flex;
   flex-direction: column;

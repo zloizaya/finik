@@ -4,6 +4,10 @@
   box-sizing: border-box;
 }
 
+.panel.panelEmbedded {
+  padding: 0;
+}
+
 .dropzone {
   display: flex;
   align-items: center;
