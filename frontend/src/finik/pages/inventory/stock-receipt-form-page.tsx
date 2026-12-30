@@ -1121,6 +1121,8 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
             </div>
           </Card>
 
+          <div className={styles.workspaceGrid}>
+            <div className={styles.positionsColumn}>
           <Card view="raised" className={styles.card}>
             <div className={styles.itemsWrap} data-qa="stock-receipt-items">
               <div className={styles.sectionHeader}>
@@ -1484,20 +1486,24 @@ function StockReceiptForm({ receipt, canManage }: StockReceiptFormProps) {
               </div>
             </Card>
           </div>
+          </div>
 
-          <Card view="raised" className={styles.card}>
-            <div className={styles.cardBody}>
-              <Text variant="subheader-2" as="h2" className={styles.sectionTitle}>
-                Документы
-              </Text>
-              <StockReceiptFilesPanel
-                ref={filesRef}
-                receiptId={receiptId}
-                canManage={canManage}
-                readOnly={readOnly}
-              />
-            </div>
-          </Card>
+          <div className={styles.documentsColumn}>
+            <Card view="raised" className={styles.card}>
+              <div className={styles.cardBody}>
+                <Text variant="subheader-2" as="h2" className={styles.sectionTitle}>
+                  Документы
+                </Text>
+                <StockReceiptFilesPanel
+                  ref={filesRef}
+                  receiptId={receiptId}
+                  canManage={canManage}
+                  readOnly={readOnly}
+                />
+              </div>
+            </Card>
+          </div>
+          </div>
 
           <div className={styles.stickyActions} data-qa="stock-receipt-actions">
             {!readOnly ? (
