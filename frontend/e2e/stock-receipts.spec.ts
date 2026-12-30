@@ -225,6 +225,11 @@ function closestCard(locator: Locator): Locator {
   );
 }
 
+/** Обёртка поля формы (CSS-модуль поля имеет класс вида <hash>_field). */
+function closestField(locator: Locator): Locator {
+  return locator.locator('xpath=ancestor::div[contains(@class, "_field")][1]');
+}
+
 async function scrollToBottom(page: import('@playwright/test').Page): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect
@@ -808,7 +813,7 @@ test('receipts list and form stay responsive without horizontal overflow', async
   }
 });
 
-test('new receipt workspace uses 70/90 two columns on desktop without overlap', async ({ page }, testInfo) => {
+test('new receipt workspace uses 80/20 two columns on desktop without overlap', async ({ page }, testInfo) => {
   const viewport = { width: 1280, height: 900 };
   await page.setViewportSize(viewport);
   await login(page, 'admin', baseOptions());
@@ -819,6 +824,33 @@ test('new receipt workspace uses 70/90 two columns on desktop without overlap', 
   await expect(qa(page, 'stock-receipt-totals')).toBeVisible();
   await expect(qa(page, 'stock-receipt-files-dropzone')).toBeVisible();
 
+  // Основные данные на десктопе: 4 поля в одну строку, примерно по 25% ширины.
+  const mainFieldNames = [
+    'stock-receipt-number',
+    'stock-receipt-date',
+    'stock-receipt-warehouse',
+    'stock-receipt-counterparty',
+  ] as const;
+  const mainFieldBoxes = await Promise.all(
+    mainFieldNames.map((name) => layoutBox(closestField(qa(page, name)), name)),
+  );
+  const mainRowTop = Math.min(...mainFieldBoxes.map((box) => box.y));
+  const mainRowLeft = Math.min(...mainFieldBoxes.map((box) => box.x));
+  const mainRowRight = Math.max(...mainFieldBoxes.map((box) => box.x + box.width));
+  const mainRowWidth = mainRowRight - mainRowLeft;
+  mainFieldBoxes.forEach((box, index) => {
+    const name = mainFieldNames[index];
+    expect(Math.abs(box.y - mainRowTop), `${name} aligned in one row`).toBeLessThanOrEqual(1);
+    expect(box.width / mainRowWidth, `${name} quarter of main row`).toBeGreaterThan(0.22);
+    expect(box.width / mainRowWidth, `${name} quarter of main row`).toBeLessThan(0.28);
+  });
+  for (let index = 1; index < mainFieldBoxes.length; index += 1) {
+    expect(
+      mainFieldBoxes[index].x,
+      `${mainFieldNames[index]} placed after previous field`,
+    ).toBeGreaterThan(mainFieldBoxes[index - 1].x);
+  }
+
   const leftCardBox = await layoutBox(
     closestCard(qa(page, 'stock-receipt-items')),
     'positions card',
@@ -827,42 +859,40 @@ test('new receipt workspace uses 70/90 two columns on desktop without overlap', 
     closestCard(qa(page, 'stock-receipt-files')),
     'documents card',
   );
-  const itemsBox = await layoutBox(qa(page, 'stock-receipt-items'), 'positions content');
   const documentsBox = await layoutBox(qa(page, 'stock-receipt-files'), 'documents content');
   const totals = qa(page, 'stock-receipt-totals');
-  const totalsBox = await layoutBox(totals, 'totals');
+  const totalsCardBox = await layoutBox(closestCard(totals), 'totals card');
 
-  // Позиции и документы в одной строке: верхние границы совпадают, колонки 70fr/90fr.
+  // Позиции (80%) и итоги (20%) в одной строке, итоги справа от позиций.
   expect(
-    Math.abs(leftCardBox.y - rightCardBox.y),
-    'positions and documents cards are top aligned',
+    Math.abs(leftCardBox.y - totalsCardBox.y),
+    'positions and totals cards are top aligned',
   ).toBeLessThanOrEqual(1);
-  const columnGap = rightCardBox.x - (leftCardBox.x + leftCardBox.width);
-  expect(columnGap, 'gap between workspace columns').toBeGreaterThan(0);
-  expect(leftCardBox.x, 'positions card is left of documents card').toBeLessThan(
-    rightCardBox.x,
-  );
-  const widthRatio = leftCardBox.width / rightCardBox.width;
-  expect(widthRatio, 'workspace column width ratio 70:90').toBeGreaterThan(0.65);
-  expect(widthRatio, 'workspace column width ratio 70:90').toBeLessThan(0.85);
+  const columnGap = totalsCardBox.x - (leftCardBox.x + leftCardBox.width);
+  expect(columnGap, 'gap between positions and totals').toBeGreaterThan(0);
+  expect(leftCardBox.x, 'positions card is left of totals card').toBeLessThan(totalsCardBox.x);
+  const widthRatio = leftCardBox.width / totalsCardBox.width;
+  expect(widthRatio, 'workspace column width ratio 80:20').toBeGreaterThan(3.2);
+  expect(widthRatio, 'workspace column width ratio 80:20').toBeLessThan(4.8);
+  const workspaceRowWidth = leftCardBox.width + columnGap + totalsCardBox.width;
+  expect(leftCardBox.width / workspaceRowWidth, 'positions ~80% of row').toBeGreaterThan(0.75);
+  expect(leftCardBox.width / workspaceRowWidth, 'positions ~80% of row').toBeLessThan(0.85);
+  expect(totalsCardBox.width / workspaceRowWidth, 'totals ~20% of row').toBeGreaterThan(0.15);
+  expect(totalsCardBox.width / workspaceRowWidth, 'totals ~20% of row').toBeLessThan(0.25);
 
-  // Итоги внутри левой колонки, ниже карточки позиций.
-  expect(totalsBox.y, 'totals below positions').toBeGreaterThanOrEqual(
-    leftCardBox.y + leftCardBox.height - 1,
-  );
-  expect(totalsBox.x, 'totals inside left column').toBeGreaterThanOrEqual(leftCardBox.x - 1);
-  expect(totalsBox.x + totalsBox.width, 'totals inside left column').toBeLessThanOrEqual(
-    leftCardBox.x + leftCardBox.width + 1,
-  );
-  expect(Math.abs(totalsBox.x - itemsBox.x), 'totals aligned with positions').toBeLessThanOrEqual(2);
-  expect(
-    Math.abs(totalsBox.width - itemsBox.width),
-    'totals width matches positions',
-  ).toBeLessThanOrEqual(2);
+  // Документы ниже позиций и итогов, на всю ширину рабочей области.
   expect(documentsBox.width, 'documents panel has width').toBeGreaterThan(0);
-  expect(rightCardBox.y, 'documents card is in the same row as positions').toBeLessThan(
-    totalsBox.y,
+  expect(rightCardBox.y, 'documents card is below positions and totals').toBeGreaterThanOrEqual(
+    Math.max(leftCardBox.y + leftCardBox.height, totalsCardBox.y + totalsCardBox.height) - 1,
   );
+  expect(
+    Math.abs(rightCardBox.x - leftCardBox.x),
+    'documents card aligned with positions left edge',
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(rightCardBox.width - workspaceRowWidth),
+    'documents card spans full workspace width',
+  ).toBeLessThanOrEqual(2);
 
   await assertNoHorizontalOverflow(page, WORKSPACE_OVERFLOW_SELECTORS, 'two-columns-1280');
 
