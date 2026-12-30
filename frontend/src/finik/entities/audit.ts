@@ -16,7 +16,9 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-export type AuditAction = 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
+export type AuditAction = 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject' | 'sync';
+
+export type AuditActionTheme = 'normal' | 'info' | 'warning' | 'danger' | 'success' | 'utility';
 
 /** Поле сортировки списка `GET /audit`. */
 export type AuditSort = 'createdAt' | 'user';
@@ -74,16 +76,28 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   restore: 'Восстановление',
   approve: 'Согласование',
   reject: 'Отклонение',
+  sync: 'Синхронизация',
 };
 
-export const AUDIT_ACTION_THEMES: Record<AuditAction, 'normal' | 'info' | 'warning' | 'danger' | 'success' | 'utility'> = {
+export const AUDIT_ACTION_THEMES: Record<AuditAction, AuditActionTheme> = {
   create: 'success',
   update: 'info',
   delete: 'danger',
   restore: 'warning',
   approve: 'success',
   reject: 'danger',
+  sync: 'utility',
 };
+
+/** Подпись действия с безопасным fallback для неизвестных future-actions. */
+export function auditActionLabel(action: string): string {
+  return (AUDIT_ACTION_LABELS as Record<string, string>)[action] ?? action;
+}
+
+/** Тема бейджа действия с безопасным fallback. */
+export function auditActionTheme(action: string): AuditActionTheme {
+  return (AUDIT_ACTION_THEMES as Record<string, AuditActionTheme>)[action] ?? 'normal';
+}
 
 export function auditLogFromApi(raw: {
   id: number;

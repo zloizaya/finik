@@ -90,6 +90,18 @@ describe('audit descriptions', () => {
     ).toBe('Заявка на оплату: согласована');
   });
 
+  it('supports sync action and does not crash on unknown actions', () => {
+    expect(
+      summarizeChanges(log({ entityType: 'production_calendar', action: 'sync' })),
+    ).toBe('Производственный календарь: синхронизирован');
+    expect(
+      summarizeChanges(log({ entityType: 'new_module', action: 'sync' })),
+    ).toBe('New module: синхронизировано');
+    expect(
+      summarizeChanges(log({ action: 'custom_action' as AuditLog['action'] })),
+    ).toBe('Сотрудник: custom_action');
+  });
+
   it('summarizes the role user diff without raw JSON', () => {
     const summary = summarizeChanges(
       log({

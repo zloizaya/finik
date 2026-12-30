@@ -43,3 +43,26 @@ test('Audit Supervisor tab is responsive on mobile and switches back to journal'
   await expect(page).toHaveURL(/tab=journal|#\/audit$/);
   await expect(qa(page, 'audit-page-tabs')).toBeVisible();
 });
+
+
+test('Audit journal shows sync action without crashing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, 'admin', {
+    auditEntries: [
+      {
+        id: 1,
+        entityType: 'production_calendar',
+        entityId: '2027',
+        action: 'sync',
+        changes: { year: 2027 },
+        createdAt: '2026-12-30T10:00:00+00:00',
+      },
+    ],
+  });
+  await page.goto('/#/audit');
+  await expect(qa(page, 'audit-page-tabs')).toBeVisible();
+  await expect(qa(page, 'error-state')).toHaveCount(0);
+  await expect(qa(page, 'audit-table')).toContainText('Синхронизация');
+  await expect(qa(page, 'audit-table')).toContainText('Производственный календарь');
+  await expect(qa(page, 'audit-table')).toContainText('Производственный календарь: синхронизирован');
+});

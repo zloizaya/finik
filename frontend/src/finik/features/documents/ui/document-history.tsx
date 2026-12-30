@@ -9,7 +9,7 @@
 import { useMemo } from 'react';
 import { Icon } from '@gravity-ui/uikit';
 import { ArrowRight, CircleCheck, Pencil, TrashBin } from '@gravity-ui/icons';
-import { AUDIT_ACTION_LABELS, type AuditAction, type AuditLog } from '../../../entities/audit';
+import { auditActionLabel, type AuditAction, type AuditLog } from '../../../entities/audit';
 import type { User } from '../../../entities/user';
 import { useAuditHistoryQuery } from '../../audit/api/audit-api';
 import { summarizeChanges } from '../../audit/ui/audit-changes';
@@ -112,7 +112,7 @@ export function DocumentHistory({ documentId }: { documentId: number }) {
             <div className={styles.entryBody}>
               <div className={styles.entryHeader}>
                 <span className={styles.entryTitle}>
-                  {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                  {auditActionLabel(log.action)}
                 </span>
                 <span className={styles.entryMeta}>
                   <span>{userName}</span>

@@ -172,4 +172,10 @@ describe('audit filters', () => {
     expect(pluralizeRu(3, ['событие', 'события', 'событий'])).toBe('события');
     expect(pluralizeRu(11, ['событие', 'события', 'событий'])).toBe('событий');
   });
+  it('accepts sync action in URL and query', () => {
+    const parsed = parseAuditFilters(new URLSearchParams({ action: 'sync' }));
+    expect(parsed.action).toBe('sync');
+    expect(toAuditFilters({ ...DEFAULT_AUDIT_FILTERS, action: 'sync' }).action).toBe('sync');
+  });
+
 });

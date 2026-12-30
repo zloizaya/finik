@@ -140,4 +140,24 @@ describe('AuditTable', () => {
     expect(screen.getByText('Абрамов Алексей Викторович')).toBeInTheDocument();
     expect(screen.getByText('Сотрудник: создан')).toBeInTheDocument();
   });
+  it('renders sync action for production calendar without crashing', () => {
+    renderTable({
+      logs: [
+        log({
+          id: 3,
+          entityType: 'production_calendar',
+          entityId: '2027',
+          action: 'sync',
+          createdAt: `${localDay(0)} 11:00:00`,
+          changes: { year: 2027 },
+        }),
+      ],
+    });
+    expect(screen.getAllByText('Синхронизация').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Производственный календарь').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Производственный календарь: синхронизирован').length,
+    ).toBeGreaterThan(0);
+  });
+
 });
