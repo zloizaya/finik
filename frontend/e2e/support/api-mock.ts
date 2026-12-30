@@ -843,6 +843,8 @@ export interface ApiMockOptions {
   documents?: MockDocumentSeed[];
   /** Записи аудита (GET /audit/entities/{type}/{id}/history). */
   auditEntries?: MockAuditEntrySeed[];
+  /** Имитировать ошибку загрузки полной записи аудита (GET /audit/{id}). */
+  auditDetailError?: boolean;
   /** Задержка GET /invoices/{id} для проверки скелетона. */
   invoiceDetailDelayMs?: number;
   /** Ошибка загрузки карточки счёта (503). */
@@ -8373,6 +8375,9 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     const auditById = pathname.match(/^\/audit\/(\d+)$/);
     if (method === 'GET' && auditById) {
+      if (options.auditDetailError) {
+        return json(route, 503, { status: 'failed', error_message: 'Полная запись временно недоступна' });
+      }
       const entry = mockAuditEntries.find((item) => item.id === Number(auditById[1]));
       if (!entry) return json(route, 404, { status: 'failed', error_message: 'Audit log not found.' });
       return ok(route, entry);
