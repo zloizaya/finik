@@ -5,11 +5,7 @@
  */
 
 import type { LabelProps } from '@gravity-ui/uikit';
-import {
-  AUDIT_ACTION_LABELS,
-  AUDIT_ACTION_THEMES,
-  type AuditLog,
-} from '../../../entities/audit';
+import { auditActionLabel, auditActionTheme, type AuditLog } from '../../../entities/audit';
 import {
   TASK_PRIORITY_LABELS,
   TASK_STATUS_LABELS,
@@ -95,8 +91,8 @@ export function resolveTaskAction(log: AuditLog): TaskActionDisplay {
   }
 
   return {
-    label: AUDIT_ACTION_LABELS[log.action] ?? log.action,
-    theme: AUDIT_ACTION_THEMES[log.action] ?? 'normal',
+    label: auditActionLabel(log.action),
+    theme: auditActionTheme(log.action),
   };
 }
 

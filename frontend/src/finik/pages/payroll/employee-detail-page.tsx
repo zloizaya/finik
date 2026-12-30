@@ -45,10 +45,7 @@ import { EmployeeHistoryPanel, EmploymentContractsPanel, HrOrdersPanel } from '.
 import { EmployeeProfilePanel } from '../../features/employee/ui/employee-profile-panel';
 import { useEmployeeContractsQuery } from '../../features/employee/api/employee-hr-api';
 import { useStaffUnitsQuery } from '../../features/employee/api/staffing-api';
-import {
-  AUDIT_ACTION_LABELS,
-  AUDIT_ACTION_THEMES,
-} from '../../entities/audit';
+import { auditActionLabel, auditActionTheme } from '../../entities/audit';
 import {
   EMPLOYEE_STATUS_LABEL,
   NDFL_PAYER_LABEL,
@@ -638,8 +635,8 @@ function EmployeeDetailContent({ id }: { id: number }) {
               {auditQuery.data.items.map((log) => (
                 <li key={log.id} className={styles.historyItem}>
                   <div className={styles.historyHead}>
-                    <Label size="xs" theme={AUDIT_ACTION_THEMES[log.action]}>
-                      {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                    <Label size="xs" theme={auditActionTheme(log.action)}>
+                      {auditActionLabel(log.action)}
                     </Label>
                     <time dateTime={log.createdAt.replace(' ', 'T')}>
                       {formatDateTimeRu(log.createdAt)}

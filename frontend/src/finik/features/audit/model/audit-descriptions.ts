@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import type { AuditAction, AuditChange, AuditLog } from '../../../entities/audit';
+import { auditActionLabel, type AuditAction, type AuditChange, type AuditLog } from '../../../entities/audit';
 import { formatDateRu, formatDateTimeRu } from '../../../shared/lib/date';
 
 /**
@@ -85,6 +85,7 @@ export const ENTITY_DESCRIPTORS: Record<string, AuditEntityDescriptor> = {
 
   // Сотрудники и отсутствия
   employee: { label: 'Сотрудник', group: 'staff', gender: 'm' },
+  production_calendar: { label: 'Производственный календарь', group: 'staff', gender: 'm' },
   user: { label: 'Пользователь', group: 'staff', gender: 'm' },
   payroll_payment: { label: 'Выплата зарплаты', group: 'staff', gender: 'f' },
   department: { label: 'Подразделение', group: 'staff', gender: 'n' },
@@ -401,6 +402,7 @@ const ACTION_VERBS: Record<
   restore: { m: 'восстановлен', f: 'восстановлена', n: 'восстановлено' },
   approve: { m: 'согласован', f: 'согласована', n: 'согласовано' },
   reject: { m: 'отклонён', f: 'отклонена', n: 'отклонено' },
+  sync: { m: 'синхронизирован', f: 'синхронизирована', n: 'синхронизировано' },
 };
 
 export interface AuditDiffEntry {
@@ -612,7 +614,10 @@ function summarizeAction(log: AuditLog): string {
     return `${descriptor.label}: изменение`;
   }
 
-  const verb = ACTION_VERBS[action][descriptor.gender];
+  const verbs = (ACTION_VERBS as Partial<Record<string, Record<AuditEntityGender, string>>>)[
+    action
+  ];
+  const verb = verbs?.[descriptor.gender] ?? auditActionLabel(action).toLowerCase();
   let summary = `${descriptor.label}: ${verb}`;
 
   if ((action === 'approve' || action === 'reject') && typeof log.changes.comment === 'string') {
