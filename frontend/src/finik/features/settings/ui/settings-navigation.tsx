@@ -7,7 +7,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { FocusEvent, KeyboardEvent } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Button, Card, Icon, Label, TextInput, Tooltip } from '@gravity-ui/uikit';
 import {
   ChevronDown,
@@ -88,6 +88,17 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   );
 }
 
+function NavItemLabel({ tab, query }: { tab: SettingsTab; query?: string }) {
+  const label = TAB_LABELS[tab];
+  return (
+    <Tooltip content={label} placement="top" openDelay={300}>
+      <span className={styles.navItemLabel} data-settings-nav-label>
+        {query ? <HighlightedText text={label} query={query} /> : label}
+      </span>
+    </Tooltip>
+  );
+}
+
 function SearchResults({
   groups,
   activeTab,
@@ -122,10 +133,12 @@ function SearchResults({
           data-qa={`${qaPrefix}-group-${group.id}`}
         >
           <div className={styles.groupHeader} id={`${idPrefix}-search-${group.id}`}>
-            <span className={styles.groupTitle}>
-              <HighlightedText text={group.label} query={query} />
-            </span>
-            <Label size="xs" theme="clear" qa={`${qaPrefix}-count-${group.id}`}>
+            <Tooltip content={group.label} placement="top" openDelay={300}>
+              <span className={styles.groupTitle} data-settings-group-label>
+                <HighlightedText text={group.label} query={query} />
+              </span>
+            </Tooltip>
+            <Label size="xs" theme="clear" qa={`${qaPrefix}-count-${group.id}`} className={styles.groupCount}>
               {tabs.length}
             </Label>
           </div>
@@ -142,9 +155,7 @@ function SearchResults({
                     data-settings-nav-item
                     data-qa={`settings-search-item-${tab}`}
                   >
-                    <span className={styles.navItemLabel}>
-                      <HighlightedText text={TAB_LABELS[tab]} query={query} />
-                    </span>
+                    <NavItemLabel tab={tab} query={query} />
                   </button>
                 </li>
               );
@@ -253,9 +264,16 @@ export function SettingsNavigation({
     const root = rootRef.current;
     if (!root) return;
     const timer = window.setTimeout(() => {
-      root
-        .querySelector<HTMLElement>(`[data-qa="settings-tab-${activeTab}"]`)
-        ?.scrollIntoView?.({ block: 'nearest' });
+      const item = root.querySelector<HTMLElement>(`[data-qa="settings-tab-${activeTab}"]`);
+      const scroller = root.querySelector<HTMLElement>('[data-qa="settings-nav-scroll"]');
+      if (!item || !scroller) return;
+      const itemRect = item.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
+      if (itemRect.top < scrollerRect.top) {
+        scroller.scrollTop -= scrollerRect.top - itemRect.top + 8;
+      } else if (itemRect.bottom > scrollerRect.bottom) {
+        scroller.scrollTop += itemRect.bottom - scrollerRect.bottom + 8;
+      }
     }, 0);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -272,6 +290,18 @@ export function SettingsNavigation({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen, isMobile, onCloseDrawer]);
+
+  useEffect(() => {
+    if (collapsedOpenGroupId === null) return;
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      const root = rootRef.current;
+      if (root && !root.contains(event.target as Node)) {
+        setCollapsedOpenGroupId(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [collapsedOpenGroupId]);
 
   const visibleGroups = useMemo(() => visibleSettingsGroups(visibleTabs), [visibleTabs]);
   const searchGroups = useMemo(
@@ -366,30 +396,23 @@ export function SettingsNavigation({
 
         {!collapsed ? <div className={styles.searchWrap}>{searchInput}</div> : null}
 
-        <nav
-          className={clsx(styles.nav, collapsed && styles.collapsedNav)}
-          aria-label="Разделы настроек"
-          data-qa="settings-tabs"
-          onKeyDown={handleNavKeyDown}
+        <div
+          className={clsx(styles.navScroll, collapsed && styles.navScrollCollapsed)}
+          data-qa="settings-nav-scroll"
         >
+          <nav
+            className={clsx(styles.nav, collapsed && styles.collapsedNav)}
+            aria-label="Разделы настроек"
+            data-qa="settings-tabs"
+            onKeyDown={handleNavKeyDown}
+          >
           {collapsed ? (
             visibleGroups.map(({ group, tabs }) => {
               const active = group.id === activeGroupId;
               const open = collapsedOpenGroupId === group.id;
               const icon = GROUP_ICONS[group.id];
               return (
-                <div
-                  key={group.id}
-                  className={styles.collapsedGroup}
-                  onMouseEnter={() => setCollapsedOpenGroupId(group.id)}
-                  onMouseLeave={() => setCollapsedOpenGroupId((current) => (current === group.id ? null : current))}
-                  onFocusCapture={() => setCollapsedOpenGroupId(group.id)}
-                  onBlurCapture={(event: FocusEvent<HTMLDivElement>) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                      setCollapsedOpenGroupId((current) => (current === group.id ? null : current));
-                    }
-                  }}
-                >
+                <div key={group.id} className={styles.collapsedGroup}>
                   <Tooltip content={group.label} placement="right">
                     <button
                       type="button"
@@ -399,7 +422,7 @@ export function SettingsNavigation({
                       aria-haspopup="true"
                       aria-current={active ? 'true' : undefined}
                       data-active={active ? 'true' : undefined}
-                      onClick={() => setCollapsedOpenGroupId(group.id)}
+                      onClick={() => setCollapsedOpenGroupId((current) => (current === group.id ? null : group.id))}
                       data-qa={`settings-group-icon-${group.id}`}
                     >
                       <Icon data={icon} size={18} aria-hidden />
@@ -413,9 +436,11 @@ export function SettingsNavigation({
                       data-qa={`settings-collapsed-group-${group.id}`}
                     >
                       <div className={styles.collapsedPopoverHead}>
-                        <span className={styles.groupTitle}>{group.label}</span>
+                        <Tooltip content={group.label} placement="top" openDelay={300}>
+                          <span className={styles.groupTitle} data-settings-group-label>{group.label}</span>
+                        </Tooltip>
                         <Tooltip content="Количество разделов">
-                          <span>
+                          <span className={styles.groupCount}>
                             <Label size="xs" theme="clear">{tabs.length}</Label>
                           </span>
                         </Tooltip>
@@ -433,7 +458,7 @@ export function SettingsNavigation({
                                 data-settings-nav-item
                                 data-qa={`settings-tab-${tab}`}
                               >
-                                <span className={styles.navItemLabel}>{TAB_LABELS[tab]}</span>
+                                <NavItemLabel tab={tab} />
                               </button>
                             </li>
                           );
@@ -474,9 +499,11 @@ export function SettingsNavigation({
                       onClick={() => toggleGroup(group.id)}
                       data-qa={`settings-group-toggle-${group.id}`}
                     >
-                      <span className={styles.groupTitle} id={`${idPrefix}-desktop-group-${group.id}`}>
-                        {group.label}
-                      </span>
+                      <Tooltip content={group.label} placement="top" openDelay={300}>
+                        <span className={styles.groupTitle} id={`${idPrefix}-desktop-group-${group.id}`} data-settings-group-label>
+                          {group.label}
+                        </span>
+                      </Tooltip>
                       <Icon
                         data={ChevronDown}
                         size={14}
@@ -485,7 +512,7 @@ export function SettingsNavigation({
                       />
                     </button>
                     <Tooltip content="Количество разделов">
-                      <span>
+                      <span className={styles.groupCount}>
                         <Label size="xs" theme="clear" qa={`settings-group-count-${group.id}`}>
                           {tabs.length}
                         </Label>
@@ -506,7 +533,7 @@ export function SettingsNavigation({
                               data-settings-nav-item
                               data-qa={`settings-tab-${tab}`}
                             >
-                              <span className={styles.navItemLabel}>{TAB_LABELS[tab]}</span>
+                              <NavItemLabel tab={tab} />
                             </button>
                           </li>
                         );
@@ -517,7 +544,8 @@ export function SettingsNavigation({
               );
             })
           )}
-        </nav>
+          </nav>
+        </div>
       </div>
     </Card>
   );
@@ -562,7 +590,7 @@ export function SettingsNavigation({
                 >
                   <span className={styles.groupChipLabel}>{group.label}</span>
                   <Tooltip content="Количество разделов">
-                    <span>
+                    <span className={styles.groupCount}>
                       <Label size="xs" theme={active ? 'info' : 'clear'}>
                         {tabs.length}
                       </Label>
@@ -631,7 +659,9 @@ export function SettingsNavigation({
             <Icon data={Xmark} size={16} aria-hidden />
           </Button>
         </div>
-        {mobileContent}
+        <div className={styles.drawerBody} data-qa="settings-mobile-body">
+          {mobileContent}
+        </div>
       </aside>
     </div>
   );
