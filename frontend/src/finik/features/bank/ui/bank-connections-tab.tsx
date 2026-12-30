@@ -18,7 +18,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, DropdownMenu, Label, Table, Text } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { CloudArrowUpIn, Pencil, Play, TrashBin, TriangleExclamation, PlugConnection } from '@gravity-ui/icons';
@@ -36,6 +36,7 @@ import {
 } from '../api/bank-api';
 import { BankConnectionFormModal } from './bank-connection-form-modal';
 import { BankSyncModal } from './bank-sync-modal';
+import { IntegrationSettingsHeader, type IntegrationStatus } from '../../settings/ui/integration-settings';
 import styles from './bank-connections-tab.module.css';
 
 /** Вкладка «Банки» на странице настроек: подключения к банкам. */
@@ -51,6 +52,12 @@ export function BankConnectionsTab() {
   const [syncing, setSyncing] = useState<BankConnection | null>(null);
   const [deleting, setDeleting] = useState<BankConnection | null>(null);
   const [syncingCorrespondents, setSyncingCorrespondents] = useState<BankConnection | null>(null);
+
+  const status = useMemo<IntegrationStatus>(() => {
+    if (connectionsQuery.isError) return { label: 'Ошибка', theme: 'danger' };
+    if ((connectionsQuery.data?.length ?? 0) > 0) return { label: 'Настроено', theme: 'success' };
+    return { label: 'Не настроено', theme: 'warning' };
+  }, [connectionsQuery.data, connectionsQuery.isError]);
 
   const handleTest = async (connection: BankConnection) => {
     try {
@@ -196,7 +203,13 @@ export function BankConnectionsTab() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-qa="bank-settings-tab">
+      <IntegrationSettingsHeader
+        title="Банки"
+        subtitle="Подключения к банковским счетам и синхронизация выписок."
+        status={status}
+        statusQa="bank-status-badge"
+      />
       <div className={styles.toolbar}>
         <div className={styles.toolbarHint}>
           <TriangleExclamation width={16} height={16} className={styles.toolbarIcon} />

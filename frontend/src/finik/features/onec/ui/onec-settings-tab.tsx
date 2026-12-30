@@ -18,17 +18,25 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, Divider, Select, Text, TextInput } from '@gravity-ui/uikit';
-import { ContentCard, ErrorState, SectionLoader } from '../../../shared/ui';
+import { ErrorState, SectionLoader } from '../../../shared/ui';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import {
   useSettingQuery,
   useUpdateSettingMutation,
 } from '../../settings/api/settings-api';
+import {
+  IntegrationSettingsHeader,
+  SettingsField,
+  SettingsFieldGrid,
+  SettingsSectionCard,
+  type IntegrationStatus,
+} from '../../settings/ui/integration-settings';
+import styles from './onec-settings-tab.module.css';
+import integrationStyles from '../../settings/ui/integration-settings.module.css';
 import { useOnecExportMutation } from '../api/onec-api';
 import type { OnecExportFormat } from '../api/onec-api';
-import styles from './onec-settings-tab.module.css';
 
 /** Типы данных EnterpriseData: как передаются в query-параметре `types`. */
 const ENTERPRISE_TYPES = [
@@ -62,7 +70,11 @@ function nowLabel(): string {
 }
 
 /** Вкладка «1С»: выгрузка EnterpriseData / Клиент-Банк + URL вебхука обмена. */
-export function OnecSettingsTab() {
+export function OnecSettingsTab({
+  onDirtyChange,
+}: {
+  onDirtyChange?: (dirty: boolean) => void;
+} = {}) {
   const [format, setFormat] = useState<OnecExportFormat[]>(['enterprise-data']);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -70,11 +82,33 @@ export function OnecSettingsTab() {
     ENTERPRISE_TYPES.map((type) => type.id),
   );
   const [history, setHistory] = useState<ExportHistoryEntry[]>([]);
+  const [webhookDirty, setWebhookDirty] = useState(false);
+  const webhookSettingQuery = useSettingQuery('1c.webhook_url');
 
   const exportMutation = useOnecExportMutation();
 
   const activeFormat = format[0] ?? 'enterprise-data';
   const isEnterprise = activeFormat === 'enterprise-data';
+
+  const exportDirty =
+    activeFormat !== 'enterprise-data' ||
+    from.trim() !== '' ||
+    to.trim() !== '' ||
+    [...selectedTypes].sort().join(',') !== ENTERPRISE_TYPES.map((type) => type.id).sort().join(',');
+  const dirty = exportDirty || webhookDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  const status = useMemo<IntegrationStatus>(() => {
+    if (webhookSettingQuery.isError) return { label: 'Ошибка', theme: 'danger' };
+    const webhookUrl = String(webhookSettingQuery.data?.value ?? '').trim();
+    if (webhookUrl !== '') return { label: 'Настроено', theme: 'success' };
+    return { label: 'Не настроено', theme: 'warning' };
+  }, [webhookSettingQuery.data?.value, webhookSettingQuery.isError]);
 
   const toggleType = (typeId: string, checked: boolean) => {
     setSelectedTypes((prev) =>
@@ -121,119 +155,136 @@ export function OnecSettingsTab() {
   };
 
   return (
-    <div className={styles.section}>
-      <ContentCard ariaLabel="Выгрузка в 1С" className={styles.card}>
-        <div className={styles.section}>
-          <div className={styles.fieldsRow}>
-            <div className={styles.field}>
-              <Text variant="subheader-2">Формат</Text>
-              <Select
-                value={format}
-                onUpdate={(values) =>
-                  setFormat([(values[0] ?? 'enterprise-data') as OnecExportFormat])
-                }
-                qa="onec-format-select"
-              >
-                {FORMAT_OPTIONS.map((option) => (
-                  <Select.Option key={option.value} value={option.value}>
-                    {option.title}
-                  </Select.Option>
-                ))}
-              </Select>
-            </div>
+    <div className={integrationStyles.root} data-qa="onec-settings-tab">
+      <IntegrationSettingsHeader
+        title="1С"
+        subtitle="Выгрузка данных в 1С (EnterpriseData / Клиент-Банк) и обмен по вебхуку."
+        status={status}
+        dirty={dirty}
+        statusQa="onec-status-badge"
+        dirtyQa="onec-unsaved-indicator"
+      />
 
-            <div className={styles.field}>
-              <Text variant="subheader-2">Период с</Text>
-              <TextInput
-                value={from}
-                onUpdate={setFrom}
-                placeholder="ГГГГ-ММ-ДД"
-                qa="onec-period-from"
-              />
-            </div>
-            <div className={styles.field}>
-              <Text variant="subheader-2">Период по</Text>
-              <TextInput
-                value={to}
-                onUpdate={setTo}
-                placeholder="ГГГГ-ММ-ДД"
-                qa="onec-period-to"
-              />
-            </div>
-          </div>
-
-          {isEnterprise && (
-            <div className={styles.typesRow}>
-              <Text variant="subheader-2">Типы данных</Text>
-              {ENTERPRISE_TYPES.map((type) => (
-                <Checkbox
-                  key={type.id}
-                  checked={selectedTypes.includes(type.id)}
-                  onUpdate={(checked) => toggleType(type.id, checked)}
-                  qa={`onec-type-${type.id}`}
-                >
-                  {type.label}
-                </Checkbox>
-              ))}
-            </div>
-          )}
-
-          <div>
-            <Button
-              view="action"
-              loading={exportMutation.isPending}
-              onClick={handleExport}
-              qa="onec-export-submit"
+      <SettingsSectionCard
+        qa="onec-card-export"
+        title="Выгрузка в 1С"
+        description="Файл скачается в браузер. Данные выгружаются за указанный период."
+      >
+        <SettingsFieldGrid>
+          <SettingsField label="Формат" htmlFor="onec-format-select">
+            <Select
+              id="onec-format-select"
+              value={format}
+              onUpdate={(values) =>
+                setFormat([(values[0] ?? 'enterprise-data') as OnecExportFormat])
+              }
+              qa="onec-format-select"
             >
-              Выгрузить
-            </Button>
-            <Text variant="body-1" className={styles.hint}>
-              {' '}
-              Файл скачается в браузер. Данные выгружаются за указанный период.
-            </Text>
-          </div>
-
-          <Divider className={styles.divider} />
-
-          <Text variant="subheader-2">Последние выгрузки</Text>
-          {history.length === 0 ? (
-            <Text variant="body-1" className={styles.hint} qa="onec-history-empty">
-              Выгрузок в этой сессии ещё не было
-            </Text>
-          ) : (
-            <ul className={styles.historyList} data-qa="onec-history-list">
-              {history.map((entry) => (
-                <li key={entry.id} className={styles.historyItem}>
-                  <Text variant="body-1">{entry.fileName}</Text>
-                  <Text variant="body-1" className={styles.meta}>
-                    {entry.formatTitle} · {entry.period} · {entry.createdAt}
-                  </Text>
-                </li>
+              {FORMAT_OPTIONS.map((option) => (
+                <Select.Option key={option.value} value={option.value}>
+                  {option.title}
+                </Select.Option>
               ))}
-            </ul>
-          )}
-        </div>
-      </ContentCard>
+            </Select>
+          </SettingsField>
+          <SettingsField label="Период с" htmlFor="onec-period-from" helper="Формат ГГГГ-ММ-ДД">
+            <TextInput
+              id="onec-period-from"
+              value={from}
+              onUpdate={setFrom}
+              placeholder="ГГГГ-ММ-ДД"
+              qa="onec-period-from"
+            />
+          </SettingsField>
+          <SettingsField label="Период по" htmlFor="onec-period-to" helper="Формат ГГГГ-ММ-ДД">
+            <TextInput
+              id="onec-period-to"
+              value={to}
+              onUpdate={setTo}
+              placeholder="ГГГГ-ММ-ДД"
+              qa="onec-period-to"
+            />
+          </SettingsField>
+        </SettingsFieldGrid>
 
-      <WebhookCard />
+        {isEnterprise ? (
+          <div className={styles.typesRow}>
+            <Text variant="subheader-2">Типы данных</Text>
+            {ENTERPRISE_TYPES.map((type) => (
+              <Checkbox
+                key={type.id}
+                checked={selectedTypes.includes(type.id)}
+                onUpdate={(checked) => toggleType(type.id, checked)}
+                qa={`onec-type-${type.id}`}
+              >
+                {type.label}
+              </Checkbox>
+            ))}
+          </div>
+        ) : null}
+
+        <div className={integrationStyles.actions}>
+          <Button
+            view="action"
+            loading={exportMutation.isPending}
+            onClick={handleExport}
+            qa="onec-export-submit"
+          >
+            Выгрузить
+          </Button>
+        </div>
+
+        <Divider className={styles.divider} />
+
+        <Text variant="subheader-2">Последние выгрузки</Text>
+        {history.length === 0 ? (
+          <Text variant="body-1" className={styles.hint} qa="onec-history-empty">
+            Выгрузок в этой сессии ещё не было
+          </Text>
+        ) : (
+          <ul className={styles.historyList} data-qa="onec-history-list">
+            {history.map((entry) => (
+              <li key={entry.id} className={styles.historyItem}>
+                <Text variant="body-1">{entry.fileName}</Text>
+                <Text variant="body-1" className={styles.meta}>
+                  {entry.formatTitle} · {entry.period} · {entry.createdAt}
+                </Text>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsSectionCard>
+
+      <WebhookCard onDirtyChange={setWebhookDirty} />
     </div>
   );
 }
 
-function WebhookCard() {
+function WebhookCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
   const settingQuery = useSettingQuery('1c.webhook_url');
   const updateMutation = useUpdateSettingMutation();
   const [draft, setDraft] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
 
-  const value = draft ?? String(settingQuery.data?.value ?? '');
+  const savedValue = String(settingQuery.data?.value ?? '');
+  const value = draft ?? savedValue;
+  const dirty = draft !== null && draft.trim() !== savedValue.trim();
+
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
   const save = () => {
     const trimmed = value.trim();
     if (trimmed !== '' && !/^https?:\/\//i.test(trimmed)) {
+      setUrlError('URL вебхука должен начинаться с http:// или https://');
       notifyError('Некорректный URL', 'URL вебхука должен начинаться с http:// или https://');
       return;
     }
+    setUrlError(null);
     setSaving(true);
     updateMutation.mutate(
       { key: '1c.webhook_url', value: trimmed },
@@ -263,35 +314,47 @@ function WebhookCard() {
     );
   } else {
     content = (
-      <div className={styles.fieldsRow}>
-        <TextInput
+      <>
+        <SettingsField
           label="URL вебхука 1С"
-          value={value}
-          onUpdate={setDraft}
-          placeholder="https://example.com/1c/service"
-          qa="onec-webhook-url"
-        />
-        <Button
-          view="action"
-          loading={saving}
-          onClick={save}
-          qa="onec-webhook-submit"
+          htmlFor="onec-webhook-url"
+          helper="URL HTTP-сервиса в 1С для команды «Отправить в 1С» (POST /1c/push/{target}). Пока не задан — команда возвращает 422."
+          error={urlError}
         >
-          Сохранить
-        </Button>
-      </div>
+          <TextInput
+            id="onec-webhook-url"
+            value={value}
+            onUpdate={(next) => {
+              setDraft(next);
+              setUrlError(null);
+            }}
+            placeholder="https://example.com/1c/service"
+            validationState={urlError ? 'invalid' : undefined}
+            qa="onec-webhook-url"
+          />
+        </SettingsField>
+        <div className={integrationStyles.actions}>
+          <Button
+            view="action"
+            loading={saving}
+            disabled={!dirty}
+            onClick={save}
+            qa="onec-webhook-submit"
+          >
+            Сохранить
+          </Button>
+        </div>
+      </>
     );
   }
 
   return (
-    <ContentCard ariaLabel="Обмен с 1С по вебхуку" className={styles.card}>
-      <div className={styles.section}>
-        <Text variant="body-1" className={styles.hint}>
-          URL HTTP-сервиса в 1С для команды «Отправить в 1С» (POST /1c/push/&#123;target&#125;).
-          Пока не задан — команда возвращает 422.
-        </Text>
-        {content}
-      </div>
-    </ContentCard>
+    <SettingsSectionCard
+      qa="onec-card-webhook"
+      title="Обмен с 1С по вебхуку"
+      description="Укажите URL HTTP-сервиса в 1С для отправки данных."
+    >
+      {content}
+    </SettingsSectionCard>
   );
 }
