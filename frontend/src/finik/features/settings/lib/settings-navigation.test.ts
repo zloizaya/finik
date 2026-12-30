@@ -19,6 +19,11 @@ import {
   visibleSettingsGroups,
   visibleSettingsTabs,
   writeSettingsTabStorage,
+  readSettingsNavCollapsed,
+  writeSettingsNavCollapsed,
+  readSettingsGroupExpansion,
+  writeSettingsGroupExpansion,
+  splitSettingsSearchHighlight,
   type SettingsTab,
 } from './settings-navigation';
 
@@ -273,5 +278,47 @@ describe('settings tab persistence helpers', () => {
     expect(() => writeSettingsTabStorage(brokenStorage, 'crm')).not.toThrow();
     expect(readSettingsTabStorage(null)).toBeNull();
     expect(() => writeSettingsTabStorage(null, 'crm')).not.toThrow();
+  });
+});
+
+describe('settings navigation collapse, groups and highlight helpers', () => {
+  it('persists collapsed state and group expansion safely', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+    };
+
+    expect(readSettingsNavCollapsed(storage)).toBeNull();
+    writeSettingsNavCollapsed(storage, true);
+    expect(readSettingsNavCollapsed(storage)).toBe(true);
+    writeSettingsNavCollapsed(storage, false);
+    expect(readSettingsNavCollapsed(storage)).toBe(false);
+
+    expect(readSettingsGroupExpansion(storage)).toEqual({});
+    writeSettingsGroupExpansion(storage, { integrations: false, general: true });
+    expect(readSettingsGroupExpansion(storage)).toEqual({ integrations: false, general: true });
+    store.set('finik.settings.nav.groups', '{bad json');
+    expect(readSettingsGroupExpansion(storage)).toEqual({});
+    expect(readSettingsNavCollapsed(null)).toBeNull();
+    expect(readSettingsGroupExpansion(null)).toEqual({});
+  });
+
+  it('splits text into highlighted and plain search segments', () => {
+    expect(splitSettingsSearchHighlight('Wazzup', 'waz')).toEqual([
+      { text: 'Waz', match: true },
+      { text: 'zup', match: false },
+    ]);
+    expect(splitSettingsSearchHighlight('Безопасность', '')).toEqual([
+      { text: 'Безопасность', match: false },
+    ]);
+    expect(splitSettingsSearchHighlight('Счёт', 'счет')).toEqual([
+      { text: 'Счёт', match: true },
+    ]);
+    expect(splitSettingsSearchHighlight('CRM', 'zzz')).toEqual([
+      { text: 'CRM', match: false },
+    ]);
   });
 });

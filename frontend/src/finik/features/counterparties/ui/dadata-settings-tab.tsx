@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, Label, Text, TextInput } from '@gravity-ui/uikit';
 import { CircleInfo, TriangleExclamation } from '@gravity-ui/icons';
-import { ErrorState, SectionLoader } from '../../../shared/ui';
+import { ConfirmDialog, ErrorState, SectionLoader } from '../../../shared/ui';
 import { errorToMessage } from '../../../shared/lib/form';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import {
@@ -35,7 +35,11 @@ function validateUrl(value: string, label: string): string | undefined {
   return undefined;
 }
 
-export function DaDataSettingsTab() {
+export function DaDataSettingsTab({
+  onDirtyChange,
+}: {
+  onDirtyChange?: (dirty: boolean) => void;
+} = {}) {
   const settingsQuery = useDaDataSettingsQuery();
   const updateMutation = useUpdateDaDataSettingsMutation();
   const [apiKey, setApiKey] = useState('');
@@ -47,6 +51,7 @@ export function DaDataSettingsTab() {
   const [cleanerUrl, setCleanerUrl] = useState(DEFAULT_CLEANER_URL);
   const [urlErrors, setUrlErrors] = useState<{ suggestions?: string; cleaner?: string }>({});
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
 
   const settings = settingsQuery.data;
   const settingsEnabled = settings?.enabled ?? false;
@@ -67,6 +72,12 @@ export function DaDataSettingsTab() {
     suggestionsUrl.trim() !== settingsSuggestions.trim() ||
     cleanerUrl.trim() !== settingsCleaner.trim();
   const anyDirty = connectionDirty || urlsDirty;
+
+  useEffect(() => {
+    onDirtyChange?.(anyDirty);
+  }, [anyDirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     if (!anyDirty) return;
@@ -353,12 +364,26 @@ export function DaDataSettingsTab() {
           >
             Сохранить URL-адреса
           </Button>
-          <Button view="outlined" onClick={resetUrls} disabled={!urlsDirty} qa="dadata-reset-urls">
+          <Button view="outlined" onClick={() => setResetOpen(true)} disabled={!urlsDirty} qa="dadata-reset-urls">
             Сбросить по умолчанию
           </Button>
           {urlsDirty ? <Text className={styles.fieldHelper}>Есть несохранённые изменения</Text> : null}
         </div>
       </section>
+
+      <ConfirmDialog
+        open={resetOpen}
+        title="Сбросить URL-адреса DaData?"
+        message="Suggestions URL и Cleaner URL вернутся к значениям по умолчанию. Несохранённые изменения адресов будут потеряны."
+        confirmLabel="Сбросить"
+        danger
+        onConfirm={() => {
+          resetUrls();
+          setResetOpen(false);
+        }}
+        onClose={() => setResetOpen(false)}
+        qa="dadata-reset-confirm"
+      />
     </div>
   );
 }
