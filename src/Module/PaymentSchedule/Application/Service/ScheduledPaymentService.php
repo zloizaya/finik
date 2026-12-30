@@ -23,6 +23,8 @@ declare(strict_types=1);
 namespace App\Module\PaymentSchedule\Application\Service;
 
 use App\Module\Category\Domain\Entity\Category;
+use App\Module\Currency\Domain\Exception\CurrencyRateNotAvailableException;
+use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Category\Domain\Exception\CategoryNotFoundException;
@@ -37,6 +39,7 @@ use App\Module\PaymentSchedule\Domain\Service\ScheduledPaymentServiceInterface;
 use App\Module\PaymentSchedule\Domain\ValueObject\CashFlowForecastDay;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
 use App\Module\Transaction\Domain\Exception\TransactionNotFoundException;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
@@ -65,6 +68,8 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         private readonly EventDispatcherInterface $eventDispatcher,
         private readonly ProjectRepositoryInterface $projectRepository,
         private readonly DatabaseInterface $database,
+        private readonly CurrencyServiceInterface $currencyService,
+        private readonly SettingsServiceInterface $settingsService,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
     ) {
     }
@@ -325,6 +330,40 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
+    ): array {
+        return $this->getPaymentCalendar(
+            $from,
+            $to,
+            $walletId,
+            $projectId,
+            $legalEntityFilter,
+            $baseCurrency,
+        )['rows'];
+    }
+
+    /**
+     * Прогноз платёжного календаря с метаданными остатка и состава кошельков.
+     *
+     * @return array{
+     *     rows: list<CashFlowForecastDay>,
+     *     meta: array{
+     *         openingBalanceDate: string,
+     *         actualBalance: int,
+     *         actualBalanceDate: string,
+     *         baseCurrency: string,
+     *         wallets: list<array{id: int, name: string, currency: string, balance: int, balanceBase: int, isActive: bool}>,
+     *         warnings: list<string>
+     *     }
+     * }
+     */
+    public function getPaymentCalendar(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
     ): array {
         if ($from > $to) {
             throw new InvalidArgumentException('From must be less than or equal to to.');
@@ -333,18 +372,82 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $this->getWallet($walletId);
         }
 
-        $this->overdueDetection(new DateTimeImmutable('today'));
+        $today = new DateTimeImmutable('today');
+        $this->overdueDetection($today);
 
-        $openingBalance = $this->openingBalance($from, $walletId, $projectId, $legalEntityFilter);
+        $base = strtoupper($baseCurrency ?? $this->settingsService->getDefaultCurrency());
+        $warnings = [];
+
+        if ($walletId !== null) {
+            $wallets = [$this->getWallet($walletId)];
+        } else {
+            $wallets = array_values(array_filter(
+                $this->wallets->findActive(),
+                static fn (Wallet $wallet): bool => $wallet->getId() !== null,
+            ));
+        }
+
+        $openingDate = $from <= $today ? $today : $from->modify('-1 day');
+        $walletIds = array_map(static fn (Wallet $wallet): int => (int) $wallet->getId(), $wallets);
+        $openingRaw = $this->transactions->sumSignedByWalletsUpTo(
+            $openingDate,
+            $walletId,
+            $projectId,
+            $legalEntityFilter,
+        );
+        $actualRaw = $this->transactions->sumSignedByWalletsUpTo(
+            $today,
+            $walletId,
+            $projectId,
+            $legalEntityFilter,
+        );
+
+        $openingBalance = 0;
+        $actualBalance = 0;
+        $walletMeta = [];
+        foreach ($wallets as $wallet) {
+            $id = (int) $wallet->getId();
+            $rawOpening = (int) ($openingRaw[$id] ?? 0);
+            $rawActual = (int) ($actualRaw[$id] ?? 0);
+            $currency = strtoupper($wallet->getCurrency());
+            $openingBase = $this->convertBalance($rawOpening, $currency, $base, $openingDate, $warnings);
+            $actualBase = $this->convertBalance($rawActual, $currency, $base, $today, $warnings);
+            $openingBalance += $openingBase;
+            $actualBalance += $actualBase;
+            $walletMeta[] = [
+                'id' => $id,
+                'name' => $wallet->getName(),
+                'currency' => $currency,
+                'balance' => $rawOpening,
+                'balanceBase' => $openingBase,
+                'isActive' => $wallet->isActive(),
+            ];
+        }
+
+        $activeWalletIds = array_fill_keys($walletIds, true);
         $payments = $this->scheduledPayments->findForForecast($from, $to, $walletId, $projectId);
 
-        /** @var array<string, list<ScheduledPayment>> $byDate */
+        /** @var array<string, list<array{amount: int, direction: string}>> $byDate */
         $byDate = [];
         foreach ($payments as $payment) {
             if ($payment->isClosed()) {
                 continue;
             }
-            $byDate[$payment->getDueDate()->format('Y-m-d')][] = $payment;
+            $paymentWalletId = $payment->getWalletId();
+            if ($paymentWalletId !== null && !isset($activeWalletIds[$paymentWalletId])) {
+                continue;
+            }
+            $outstanding = $this->convertBalance(
+                $payment->getOutstanding(),
+                strtoupper($payment->getCurrency()),
+                $base,
+                $payment->getDueDate(),
+                $warnings,
+            );
+            $byDate[$payment->getDueDate()->format('Y-m-d')][] = [
+                'amount' => $outstanding,
+                'direction' => $payment->getDirection(),
+            ];
         }
 
         $rows = [];
@@ -356,11 +459,10 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $inflow = 0;
             $outflow = 0;
             foreach ($byDate[$key] ?? [] as $payment) {
-                $outstanding = $payment->getOutstanding();
-                if ($payment->getDirection() === ScheduledPaymentDirection::IN->value) {
-                    $inflow += $outstanding;
+                if ($payment['direction'] === ScheduledPaymentDirection::IN->value) {
+                    $inflow += $payment['amount'];
                 } else {
-                    $outflow += $outstanding;
+                    $outflow += $payment['amount'];
                 }
             }
 
@@ -369,7 +471,40 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
             $cursor = $cursor->modify('+1 day');
         }
 
-        return $rows;
+        return [
+            'rows' => $rows,
+            'meta' => [
+                'openingBalanceDate' => $openingDate->format('Y-m-d'),
+                'actualBalance' => $actualBalance,
+                'actualBalanceDate' => $today->format('Y-m-d'),
+                'baseCurrency' => $base,
+                'wallets' => $walletMeta,
+                'warnings' => array_values(array_unique($warnings)),
+            ],
+        ];
+    }
+
+    /**
+     * @param list<string> $warnings
+     */
+    private function convertBalance(
+        int $amount,
+        string $fromCurrency,
+        string $toCurrency,
+        DateTimeImmutable $date,
+        array &$warnings,
+    ): int {
+        if (strtoupper($fromCurrency) === strtoupper($toCurrency) || $amount === 0) {
+            return $amount;
+        }
+
+        try {
+            return $this->currencyService->convert($amount, $fromCurrency, $toCurrency, $date);
+        } catch (CurrencyRateNotAvailableException) {
+            $warnings[] = sprintf('currency_rate_unavailable:%s:%s', strtoupper($fromCurrency), strtoupper($toCurrency));
+
+            return 0;
+        }
     }
 
     public function overdueDetection(DateTimeImmutable $asOf): int
@@ -543,24 +678,6 @@ final class ScheduledPaymentService implements ScheduledPaymentServiceInterface
     /**
      * Остаток по кошельку (или по всем кошелькам) на день перед $from.
      */
-    private function openingBalance(
-        DateTimeImmutable $from,
-        ?int $walletId,
-        ?int $projectId = null,
-        ?array $legalEntityFilter = null,
-    ): int
-    {
-        $asOf = $from->modify('-1 day');
-
-        // Остаток — один SQL SUM на кошельки вместо загрузки всех операций.
-        $totals = $this->transactions->sumSignedByWalletsUpTo($asOf, $walletId, $projectId, $legalEntityFilter);
-
-        if ($walletId !== null) {
-            return $totals[$walletId] ?? 0;
-        }
-
-        return array_sum($totals);
-    }
     private function assertDepartment(?int $departmentId): void
     {
         if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {

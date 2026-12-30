@@ -88,6 +88,29 @@ interface ScheduledPaymentServiceInterface
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
+    ): array;
+
+    /**
+     * @return array{
+     *     rows: list<CashFlowForecastDay>,
+     *     meta: array{
+     *         openingBalanceDate: string,
+     *         actualBalance: int,
+     *         actualBalanceDate: string,
+     *         baseCurrency: string,
+     *         wallets: list<array{id: int, name: string, currency: string, balance: int, balanceBase: int, isActive: bool}>,
+     *         warnings: list<string>
+     *     }
+     * }
+     */
+    public function getPaymentCalendar(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
     ): array;
 
     /**

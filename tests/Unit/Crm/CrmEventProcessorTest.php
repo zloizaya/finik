@@ -677,8 +677,30 @@ final class FakeScheduledPaymentService implements \App\Module\PaymentSchedule\D
         ?int $walletId = null,
         ?int $projectId = null,
         ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
     ): array {
         return [];
+    }
+
+    public function getPaymentCalendar(
+        DateTimeImmutable $from,
+        DateTimeImmutable $to,
+        ?int $walletId = null,
+        ?int $projectId = null,
+        ?array $legalEntityFilter = null,
+        ?string $baseCurrency = null,
+    ): array {
+        return [
+            'rows' => [],
+            'meta' => [
+                'openingBalanceDate' => $from->format('Y-m-d'),
+                'actualBalance' => 0,
+                'actualBalanceDate' => $from->format('Y-m-d'),
+                'baseCurrency' => 'RUB',
+                'wallets' => [],
+                'warnings' => [],
+            ],
+        ];
     }
 
     public function overdueDetection(DateTimeImmutable $asOf): int
