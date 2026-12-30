@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { expect, test } from '@playwright/test';
+import type { Locator } from '@playwright/test';
 import type {
   ApiMockOptions,
   MockAttachment,
@@ -203,6 +204,53 @@ async function assertNoHorizontalOverflow(
     expect(node.overflow, `${node.qa} horizontal overflow (${label})`).toBeLessThanOrEqual(1);
   }
 }
+
+interface LayoutBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+async function layoutBox(locator: Locator, label: string): Promise<LayoutBox> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`Не удалось получить bounding box для ${label}`);
+  return box;
+}
+
+/** Ближайшая карточка Gravity UI (корень Card имеет класс g-card). */
+function closestCard(locator: Locator): Locator {
+  return locator.locator(
+    'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " g-card ")][1]',
+  );
+}
+
+async function scrollToBottom(page: import('@playwright/test').Page): Promise<void> {
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2,
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+}
+
+const WORKSPACE_OVERFLOW_SELECTORS = [
+  '[data-qa="stock-receipt-form-page"]',
+  '[data-qa="stock-receipt-items"]',
+  '[data-qa="stock-receipt-totals"]',
+  '[data-qa="stock-receipt-actions"]',
+  '[data-qa="stock-receipt-files"]',
+  '[data-qa="stock-receipt-files-dropzone"]',
+].join(', ');
 
 test('receipts journal lists drafts and posted receipts with filters, URL and CSV export', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -757,6 +805,201 @@ test('receipts list and form stay responsive without horizontal overflow', async
       path: testInfo.outputPath(`stock-receipt-form-${viewport.width}.png`),
       fullPage: false,
     });
+  }
+});
+
+test('new receipt workspace uses 70/90 two columns on desktop without overlap', async ({ page }, testInfo) => {
+  const viewport = { width: 1280, height: 900 };
+  await page.setViewportSize(viewport);
+  await login(page, 'admin', baseOptions());
+  await page.goto('/#/stock/receipts/new');
+
+  await expect(qa(page, 'stock-receipt-form-page')).toBeVisible();
+  await expect(qa(page, 'stock-receipt-items')).toBeVisible();
+  await expect(qa(page, 'stock-receipt-totals')).toBeVisible();
+  await expect(qa(page, 'stock-receipt-files-dropzone')).toBeVisible();
+
+  const leftCardBox = await layoutBox(
+    closestCard(qa(page, 'stock-receipt-items')),
+    'positions card',
+  );
+  const rightCardBox = await layoutBox(
+    closestCard(qa(page, 'stock-receipt-files')),
+    'documents card',
+  );
+  const itemsBox = await layoutBox(qa(page, 'stock-receipt-items'), 'positions content');
+  const documentsBox = await layoutBox(qa(page, 'stock-receipt-files'), 'documents content');
+  const totals = qa(page, 'stock-receipt-totals');
+  const totalsBox = await layoutBox(totals, 'totals');
+
+  // Позиции и документы в одной строке: верхние границы совпадают, колонки 70fr/90fr.
+  expect(
+    Math.abs(leftCardBox.y - rightCardBox.y),
+    'positions and documents cards are top aligned',
+  ).toBeLessThanOrEqual(1);
+  const columnGap = rightCardBox.x - (leftCardBox.x + leftCardBox.width);
+  expect(columnGap, 'gap between workspace columns').toBeGreaterThan(0);
+  expect(leftCardBox.x, 'positions card is left of documents card').toBeLessThan(
+    rightCardBox.x,
+  );
+  const widthRatio = leftCardBox.width / rightCardBox.width;
+  expect(widthRatio, 'workspace column width ratio 70:90').toBeGreaterThan(0.65);
+  expect(widthRatio, 'workspace column width ratio 70:90').toBeLessThan(0.85);
+
+  // Итоги внутри левой колонки, ниже карточки позиций.
+  expect(totalsBox.y, 'totals below positions').toBeGreaterThanOrEqual(
+    leftCardBox.y + leftCardBox.height - 1,
+  );
+  expect(totalsBox.x, 'totals inside left column').toBeGreaterThanOrEqual(leftCardBox.x - 1);
+  expect(totalsBox.x + totalsBox.width, 'totals inside left column').toBeLessThanOrEqual(
+    leftCardBox.x + leftCardBox.width + 1,
+  );
+  expect(Math.abs(totalsBox.x - itemsBox.x), 'totals aligned with positions').toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(totalsBox.width - itemsBox.width),
+    'totals width matches positions',
+  ).toBeLessThanOrEqual(2);
+  expect(documentsBox.width, 'documents panel has width').toBeGreaterThan(0);
+  expect(rightCardBox.y, 'documents card is in the same row as positions').toBeLessThan(
+    totalsBox.y,
+  );
+
+  await assertNoHorizontalOverflow(page, WORKSPACE_OVERFLOW_SELECTORS, 'two-columns-1280');
+
+  // Внизу страницы sticky-действия не перекрывают итоги и остаются в viewport.
+  await scrollToBottom(page);
+  const totalsAtBottom = await layoutBox(totals, 'totals at bottom');
+  const actions = qa(page, 'stock-receipt-actions');
+  await expect(actions).toBeVisible();
+  const actionsBox = await layoutBox(actions, 'actions at bottom');
+  expect(
+    totalsAtBottom.y + totalsAtBottom.height,
+    'totals are not overlapped by sticky actions',
+  ).toBeLessThanOrEqual(actionsBox.y + 1);
+  expect(actionsBox.x, 'actions inside viewport').toBeGreaterThanOrEqual(-1);
+  expect(actionsBox.x + actionsBox.width, 'actions inside viewport').toBeLessThanOrEqual(
+    viewport.width + 1,
+  );
+  expect(actionsBox.y, 'actions inside viewport').toBeGreaterThanOrEqual(-1);
+  expect(actionsBox.y + actionsBox.height, 'actions inside viewport').toBeLessThanOrEqual(
+    viewport.height + 1,
+  );
+  for (const actionName of ['stock-receipt-cancel', 'stock-receipt-save', 'stock-receipt-post']) {
+    const action = qa(page, actionName);
+    await expect(action, `${actionName} visible`).toBeVisible();
+    const box = await layoutBox(action, actionName);
+    expect(box.x, `${actionName} inside actions`).toBeGreaterThanOrEqual(actionsBox.x - 1);
+    expect(box.x + box.width, `${actionName} inside actions`).toBeLessThanOrEqual(
+      actionsBox.x + actionsBox.width + 1,
+    );
+  }
+
+  await page.screenshot({
+    path: testInfo.outputPath('stock-receipt-two-columns-1280.png'),
+    fullPage: true,
+  });
+});
+
+test('new receipt workspace stacks into one column on tablet and mobile', async ({ page }, testInfo) => {
+  await login(page, 'admin', baseOptions());
+  for (const viewport of [
+    { width: 1024, height: 900 },
+    { width: 375, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/#/stock/receipts/new');
+    await expect(qa(page, 'stock-receipt-form-page')).toBeVisible();
+    await expect(qa(page, 'stock-receipt-items')).toBeVisible();
+    await expect(qa(page, 'stock-receipt-totals')).toBeVisible();
+    await expect(qa(page, 'stock-receipt-files-dropzone')).toBeVisible();
+
+    const leftCardBox = await layoutBox(
+      closestCard(qa(page, 'stock-receipt-items')),
+      `positions card ${viewport.width}`,
+    );
+    const documentsCardBox = await layoutBox(
+      closestCard(qa(page, 'stock-receipt-files')),
+      `documents card ${viewport.width}`,
+    );
+    const totals = qa(page, 'stock-receipt-totals');
+    const totalsBox = await layoutBox(totals, `totals ${viewport.width}`);
+
+    expect(leftCardBox.y, `positions above documents (${viewport.width})`).toBeLessThan(
+      documentsCardBox.y,
+    );
+    expect(totalsBox.y, `totals below positions (${viewport.width})`).toBeGreaterThanOrEqual(
+      leftCardBox.y + leftCardBox.height - 1,
+    );
+    expect(
+      totalsBox.y + totalsBox.height,
+      `documents below totals (${viewport.width})`,
+    ).toBeLessThanOrEqual(documentsCardBox.y + 1);
+    expect(
+      Math.abs(leftCardBox.x - documentsCardBox.x),
+      `cards have the same left edge (${viewport.width})`,
+    ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(leftCardBox.width - documentsCardBox.width),
+      `cards have the same width (${viewport.width})`,
+    ).toBeLessThanOrEqual(1);
+
+    await assertNoHorizontalOverflow(page, WORKSPACE_OVERFLOW_SELECTORS, `stacked-${viewport.width}`);
+    const documentOverflow = await page.evaluate(() => {
+      const doc = document.documentElement;
+      return doc.scrollWidth - doc.clientWidth;
+    });
+    expect(documentOverflow, `document horizontal overflow (${viewport.width})`).toBeLessThanOrEqual(
+      1,
+    );
+
+    await scrollToBottom(page);
+    const totalsAtBottom = await layoutBox(totals, `totals at bottom ${viewport.width}`);
+    const actions = qa(page, 'stock-receipt-actions');
+    await expect(actions).toBeVisible();
+    const actionsBox = await layoutBox(actions, `actions at bottom ${viewport.width}`);
+    expect(
+      totalsAtBottom.y + totalsAtBottom.height,
+      `totals are not overlapped by sticky actions (${viewport.width})`,
+    ).toBeLessThanOrEqual(actionsBox.y + 1);
+    expect(actionsBox.x, `actions inside viewport (${viewport.width})`).toBeGreaterThanOrEqual(-1);
+    expect(
+      actionsBox.x + actionsBox.width,
+      `actions inside viewport (${viewport.width})`,
+    ).toBeLessThanOrEqual(viewport.width + 1);
+    expect(actionsBox.y, `actions inside viewport (${viewport.width})`).toBeGreaterThanOrEqual(-1);
+    expect(
+      actionsBox.y + actionsBox.height,
+      `actions inside viewport (${viewport.width})`,
+    ).toBeLessThanOrEqual(viewport.height + 1);
+
+    for (const actionName of ['stock-receipt-cancel', 'stock-receipt-save', 'stock-receipt-post']) {
+      const action = qa(page, actionName);
+      await expect(action, `${actionName} visible at ${viewport.width}`).toBeVisible();
+      const box = await layoutBox(action, `${actionName} ${viewport.width}`);
+      expect(box.width, `${actionName} width (${viewport.width})`).toBeGreaterThan(0);
+      expect(box.height, `${actionName} height (${viewport.width})`).toBeGreaterThan(0);
+      expect(box.x, `${actionName} left inside actions (${viewport.width})`).toBeGreaterThanOrEqual(
+        actionsBox.x - 1,
+      );
+      expect(
+        box.x + box.width,
+        `${actionName} right inside actions (${viewport.width})`,
+      ).toBeLessThanOrEqual(actionsBox.x + actionsBox.width + 1);
+      expect(box.y, `${actionName} top inside actions (${viewport.width})`).toBeGreaterThanOrEqual(
+        actionsBox.y - 1,
+      );
+      expect(
+        box.y + box.height,
+        `${actionName} bottom inside viewport (${viewport.width})`,
+      ).toBeLessThanOrEqual(viewport.height + 1);
+    }
+
+    if (viewport.width === 375) {
+      await page.screenshot({
+        path: testInfo.outputPath('stock-receipt-two-columns-375.png'),
+        fullPage: true,
+      });
+    }
   }
 });
 

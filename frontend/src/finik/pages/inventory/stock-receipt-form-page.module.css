@@ -536,3 +536,82 @@
     animation: none;
   }
 }
+
+/* Двухколоночная рабочая область: позиции слева (70), документы справа (90). */
+.workspaceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 70fr) minmax(0, 90fr);
+  gap: var(--g-spacing-4);
+  align-items: start;
+  min-width: 0;
+  padding-bottom: var(--g-spacing-4);
+}
+
+.positionsColumn,
+.documentsColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-3);
+  min-width: 0;
+}
+
+.workspaceGrid .itemsHeader {
+  display: none;
+}
+
+.workspaceGrid .itemRow {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--g-spacing-3);
+}
+
+.workspaceGrid .cellProduct {
+  grid-column: 1 / -1;
+}
+
+.workspaceGrid .cellLabel {
+  display: block;
+}
+
+.workspaceGrid .cellRemove {
+  align-items: flex-end;
+}
+
+.workspaceGrid .amountValue {
+  justify-content: flex-end;
+}
+
+.workspaceGrid .cellUnit .unitValue {
+  align-self: flex-start;
+}
+
+.workspaceGrid .totalsSection {
+  justify-content: stretch;
+}
+
+.workspaceGrid .totalsCard {
+  width: 100%;
+}
+
+.workspaceGrid .totals {
+  width: 100%;
+}
+
+.bottomSpacer {
+  height: calc(var(--g-spacing-4) * 2);
+}
+
+@media (max-width: 1279px) {
+  .workspaceGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .workspaceGrid .itemRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .workspaceGrid .cellProduct {
+    grid-column: auto;
+  }
+}
