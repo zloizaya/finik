@@ -82,8 +82,8 @@ export const qk = {
   scheduledPayments: (filters: { walletId?: number | null; direction?: string | null; status?: string | null; from?: string | null; to?: string | null }) =>
     ['scheduled-payments', filters] as const,
   scheduledPayment: (id: number) => ['scheduled-payment', id] as const,
-  paymentCalendar: (from: string, to: string, walletId: number | null) =>
-    ['payment-calendar', from, to, walletId ?? 0] as const,
+  paymentCalendar: (from: string, to: string, walletId: number | null, currency: string | null = null) =>
+    ['payment-calendar', from, to, walletId ?? 0, currency ?? ''] as const,
 
   recurringRules: (filters: RecurringRuleFilters) => ['recurring-rules', filters] as const,
   recurringRule: (id: number) => ['recurring-rule', id] as const,

@@ -78,6 +78,7 @@ final readonly class PaymentCalendarController
             'walletId' => [new Integer(min: 1, skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'currency' => [new \Yiisoft\Validator\Rule\Length(exactly: 3, skipOnEmpty: true)],
         ]);
 
         if (!$result->isValid()) {
@@ -85,12 +86,13 @@ final readonly class PaymentCalendarController
         }
 
         try {
-            $rows = $this->scheduledPaymentService->getForecast(
+            $forecast = $this->scheduledPaymentService->getPaymentCalendar(
                 $this->parseDate((string) $data['from']),
                 $this->parseDate((string) $data['to']),
                 isset($data['walletId']) ? (int) $data['walletId'] : null,
                 isset($data['projectId']) ? (int) $data['projectId'] : null,
                 LegalEntityScope::effectiveList($request),
+                isset($data['currency']) ? (string) $data['currency'] : null,
             );
         } catch (WalletNotFoundException) {
             return $this->responseFactory->notFound('Wallet not found.');
@@ -101,15 +103,15 @@ final readonly class PaymentCalendarController
             );
         }
 
-        return $this->responseFactory->success($this->serialize($rows));
+        return $this->responseFactory->success($this->serialize($forecast));
     }
 
     /**
-     * @param list<CashFlowForecastDay> $rows
+     * @param array{rows: list<CashFlowForecastDay>, meta: array<string, mixed>} $forecast
      *
-     * @return array{rows: list<array{date: string, openingBalance: int, inflow: int, outflow: int, closingBalance: int}>, totals: array{openingBalance: int, totalInflow: int, totalOutflow: int, closingBalance: int}}
+     * @return array{rows: list<array{date: string, openingBalance: int, inflow: int, outflow: int, closingBalance: int}>, totals: array{openingBalance: int, totalInflow: int, totalOutflow: int, closingBalance: int}, meta: array<string, mixed>}
      */
-    private function serialize(array $rows): array
+    private function serialize(array $forecast): array
     {
         $openingBalance = 0;
         $totalInflow = 0;
@@ -117,7 +119,7 @@ final readonly class PaymentCalendarController
         $closingBalance = 0;
         $serialized = [];
 
-        foreach ($rows as $row) {
+        foreach ($forecast['rows'] as $row) {
             $openingBalance = $row->openingBalance;
             $totalInflow += $row->inflow;
             $totalOutflow += $row->outflow;
@@ -133,6 +135,7 @@ final readonly class PaymentCalendarController
                 'totalOutflow' => $totalOutflow,
                 'closingBalance' => $closingBalance,
             ],
+            'meta' => $forecast['meta'],
         ];
     }
 

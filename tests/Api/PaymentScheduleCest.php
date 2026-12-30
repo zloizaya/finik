@@ -208,6 +208,80 @@ final readonly class PaymentScheduleCest
         $I->seeResponseContainsJson(['status' => 'failed']);
     }
 
+    public function paymentCalendarOpeningMatchesActualBalanceAndActiveWallets(ApiTester $I): void
+    {
+        $today = date('Y-m-d');
+        $monthStart = date('Y-m-01');
+        $monthEnd = date('Y-m-t');
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/wallets', ['name' => 'Календарь 900', 'currency' => 'RUB']);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $walletId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/wallets', ['name' => 'Архивный кошелёк', 'currency' => 'RUB', 'isActive' => false]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $inactiveWalletId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $walletId,
+            'amount' => 836909,
+            'date' => $monthStart,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $incomeId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/transactions', [
+            'type' => 'expense',
+            'walletId' => $walletId,
+            'amount' => 746909,
+            'date' => $today,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $expenseId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/transactions', [
+            'type' => 'income',
+            'walletId' => $inactiveWalletId,
+            'amount' => 50000,
+            'date' => $monthStart,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $inactiveTxId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET('/reports/payment-calendar', [
+            'from' => $monthStart,
+            'to' => $monthEnd,
+            'walletId' => $walletId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        // Проверяем точные значения остатка и метаданных.
+        $data = $I->grabDataFromResponseByJsonPath('$.data')[0];
+        $I->assertSame(90000, $data['rows'][0]['openingBalance']);
+        $I->assertSame(0, $data['totals']['totalInflow']);
+        $I->assertSame(0, $data['totals']['totalOutflow']);
+        $I->assertSame(90000, $data['totals']['closingBalance']);
+        $I->assertSame(90000, $data['meta']['actualBalance']);
+        $I->assertSame($today, $data['meta']['openingBalanceDate']);
+        $I->assertSame('RUB', $data['meta']['baseCurrency']);
+        $I->assertCount(1, $data['meta']['wallets']);
+        $I->assertSame($walletId, $data['meta']['wallets'][0]['id']);
+        $I->assertSame(90000, $data['meta']['wallets'][0]['balance']);
+
+        $I->sendGET('/reports/payment-calendar', ['from' => $monthStart, 'to' => $monthEnd]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $allData = $I->grabDataFromResponseByJsonPath('$.data')[0];
+        $walletIds = array_column($allData['meta']['wallets'], 'id');
+        $I->assertNotContains($inactiveWalletId, $walletIds);
+
+        $I->sendDELETE("/transactions/{$incomeId}");
+        $I->sendDELETE("/transactions/{$expenseId}");
+        $I->sendDELETE("/transactions/{$inactiveTxId}");
+        $I->sendDELETE("/wallets/{$walletId}");
+        $I->sendDELETE("/wallets/{$inactiveWalletId}");
+    }
+
     public function markPaidWithTransaction(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');
