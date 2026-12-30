@@ -8,8 +8,8 @@ import { useState } from 'react';
 import { Label, Table, Text, Tooltip } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import {
-  AUDIT_ACTION_LABELS,
-  AUDIT_ACTION_THEMES,
+  auditActionLabel,
+  auditActionTheme,
   type AuditLog,
 } from '../../../entities/audit';
 import { formatDateTimeRu } from '../../../shared/lib/date';
@@ -36,8 +36,8 @@ const columns: TableColumnConfig<AuditLog>[] = [
     name: 'Действие',
     width: 140,
     template: (log) => (
-      <Label size="xs" theme={AUDIT_ACTION_THEMES[log.action]}>
-        {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+      <Label size="xs" theme={auditActionTheme(log.action)}>
+        {auditActionLabel(log.action)}
       </Label>
     ),
   },

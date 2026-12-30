@@ -8,8 +8,8 @@ import { Button, Icon, Label, Text } from '@gravity-ui/uikit';
 import { Dialog, AppDrawer as Drawer } from '@/finik/shared/ui/app-dialog';
 import { Xmark } from '@gravity-ui/icons';
 import {
-  AUDIT_ACTION_LABELS,
-  AUDIT_ACTION_THEMES,
+  auditActionLabel,
+  auditActionTheme,
   type AuditLog,
 } from '../../../entities/audit';
 import { useMediaQuery, MEDIA_DESKTOP } from '../../../shared/lib/use-media-query';
@@ -134,8 +134,8 @@ export function AuditRowDetails({
         <MetaItem
           label="Действие"
           value={
-            <Label size="xs" theme={AUDIT_ACTION_THEMES[log.action]}>
-              {AUDIT_ACTION_LABELS[log.action]}
+            <Label size="xs" theme={auditActionTheme(log.action)}>
+              {auditActionLabel(log.action)}
             </Label>
           }
         />

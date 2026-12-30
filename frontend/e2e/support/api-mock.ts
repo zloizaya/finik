@@ -169,7 +169,7 @@ export interface MockAuditEntrySeed {
   id?: number;
   entityType?: string;
   entityId?: string | number;
-  action?: 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
+  action?: 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject' | 'sync';
   userId?: string | number | null;
   userName?: string | null;
   userEmail?: string | null;
@@ -4643,7 +4643,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     id: number;
     entityType: string;
     entityId: string;
-    action: 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject';
+    action: 'create' | 'update' | 'delete' | 'restore' | 'approve' | 'reject' | 'sync';
     userId: string | null;
     userName: string | null;
     userEmail: string | null;
