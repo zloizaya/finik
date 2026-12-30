@@ -19,12 +19,12 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { DropdownMenu, Label, Table } from '@gravity-ui/uikit';
+import { Button, DropdownMenu, Label, Table } from '@gravity-ui/uikit';
 import type { TableColumnConfig } from '@gravity-ui/uikit';
 import { ArrowRotateLeft, Pencil } from '@gravity-ui/icons';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { ConfirmDialog, ContentCard, EmptyState, ErrorState, PageHeader, SectionLoader } from '../../shared/ui';
-import { MEDIA_DESKTOP, useMediaQuery } from '../../shared/lib/use-media-query';
+import { MEDIA_DESKTOP, MEDIA_MOBILE, MEDIA_TABLET, useMediaQuery } from '../../shared/lib/use-media-query';
 import type { CurrencyCode } from '../../entities/currency';
 import type { Setting } from '../../entities/setting';
 import {
@@ -142,10 +142,28 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
           fallback: initialTab,
         }),
   );
-  const [wazzupDirty, setWazzupDirty] = useState(false);
-  const [numberingDirty, setNumberingDirty] = useState(false);
+  const [dirtyTabs, setDirtyTabs] = useState<Partial<Record<SettingsTab, boolean>>>({});
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
   const isDesktop = useMediaQuery(MEDIA_DESKTOP);
+  const isTablet = useMediaQuery(MEDIA_TABLET);
+  const isMobile = useMediaQuery(MEDIA_MOBILE);
+  const dirtyCallbacks = useMemo(() => {
+    const make = (tab: SettingsTab) => (dirty: boolean) => {
+      setDirtyTabs((prev) => (prev[tab] === dirty ? prev : { ...prev, [tab]: dirty }));
+    };
+    return {
+      wazzup: make('wazzup'),
+      numbering: make('numbering'),
+      dadata: make('dadata'),
+      salebot: make('salebot'),
+      bizon365: make('bizon365'),
+      uis: make('uis'),
+      bots: make('bots'),
+      onec: make('onec'),
+    };
+  }, []);
   const modules = useAuthStore((s) => s.modules);
   const roles = useAuthStore((s) => s.roles);
   const permissions = useAuthStore((s) => s.permissions);
@@ -191,8 +209,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
     persistSettingsTab(next);
   };
 
-  const currentTabDirty =
-    (currentTab === 'wazzup' && wazzupDirty) || (currentTab === 'numbering' && numberingDirty);
+  const currentTabDirty = dirtyTabs[currentTab] === true;
 
   const selectTab = (next: SettingsTab) => {
     if (next === currentTab) return;
@@ -206,8 +223,7 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
   const confirmLeaveDirty = () => {
     const next = pendingTab;
     setPendingTab(null);
-    if (currentTab === 'wazzup') setWazzupDirty(false);
-    if (currentTab === 'numbering') setNumberingDirty(false);
+    setDirtyTabs((prev) => ({ ...prev, [currentTab]: false }));
     if (next !== null) applyTab(next);
   };
 
@@ -224,53 +240,102 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
           description="Обратитесь к администратору, чтобы получить доступ к настройкам."
         />
       ) : (
-        <div className={isDesktop ? styles.workspace : styles.compactWorkspace}>
-          <SettingsNavigation
-            isDesktop={isDesktop}
-            visibleTabs={visibleTabs}
-            activeTab={currentTab}
-            onSelectTab={selectTab}
-          />
+        <>
+          {isMobile ? (
+            <div className={styles.mobileToolbar}>
+              <Button
+                view="outlined"
+                onClick={() => setDrawerOpen(true)}
+                qa="settings-mobile-open"
+              >
+                Разделы настроек
+              </Button>
+              <span className={styles.mobileToolbarTitle}>{TAB_LABELS[currentTab]}</span>
+            </div>
+          ) : null}
           <div
-            className={styles.content}
-            data-qa="settings-content"
-            role="region"
-            aria-label={TAB_LABELS[currentTab]}
+            className={
+              isMobile
+                ? styles.compactWorkspace
+                : `${styles.workspace}${navCollapsed ? ` ${styles.workspaceCollapsed}` : ''}`
+            }
           >
+            {!isMobile ? (
+              <SettingsNavigation
+                isDesktop={isDesktop}
+                isTablet={isTablet}
+                visibleTabs={visibleTabs}
+                activeTab={currentTab}
+                onSelectTab={selectTab}
+                onCollapsedChange={setNavCollapsed}
+              />
+            ) : null}
+            {isMobile ? (
+              <SettingsNavigation
+                isDesktop={false}
+                isMobile
+                drawerOpen={drawerOpen}
+                onCloseDrawer={() => setDrawerOpen(false)}
+                visibleTabs={visibleTabs}
+                activeTab={currentTab}
+                onSelectTab={selectTab}
+              />
+            ) : null}
+            <div
+              className={styles.content}
+              data-qa="settings-content"
+              role="region"
+              aria-label={TAB_LABELS[currentTab]}
+            >
             {currentTab === 'payroll' && <PayrollSettingsTab />}
             {currentTab === 'modules' && <ModulesSettingsTab />}
             {currentTab === 'bank' && <BankConnectionsTab />}
-            {currentTab === 'bots' && <BotSettingsTab />}
+            {currentTab === 'bots' && <BotSettingsTab onDirtyChange={dirtyCallbacks.bots} />}
             {currentTab === 'crm' && <ModuleSlot module="crm" exportName="CrmSettingsTab" />}
             {currentTab === 'tasks' && visibleTabs.includes('tasks') && <TaskSettingsTab />}
             {currentTab === 'absences' && visibleTabs.includes('absences') && (
               <AbsenceTypeSettingsTab />
             )}
-            {currentTab === 'onec' && <OnecSettingsTab />}
-            {currentTab === 'dadata' && <DaDataSettingsTab />}
+            {currentTab === 'onec' && <OnecSettingsTab onDirtyChange={dirtyCallbacks.onec} />}
+            {currentTab === 'dadata' && <DaDataSettingsTab onDirtyChange={dirtyCallbacks.dadata} />}
             {currentTab === 'salebot' && (
-              <ModuleSlot module="salebot" exportName="SalebotSettingsTab" />
+              <ModuleSlot
+                module="salebot"
+                exportName="SalebotSettingsTab"
+                props={{ onDirtyChange: dirtyCallbacks.salebot }}
+              />
             )}
             {currentTab === 'bizon365' && (
-              <ModuleSlot module="bizon365" exportName="Bizon365SettingsTab" />
+              <ModuleSlot
+                module="bizon365"
+                exportName="Bizon365SettingsTab"
+                props={{ onDirtyChange: dirtyCallbacks.bizon365 }}
+              />
             )}
-            {currentTab === 'uis' && <ModuleSlot module="uis" exportName="UisSettingsTab" />}
+            {currentTab === 'uis' && (
+              <ModuleSlot
+                module="uis"
+                exportName="UisSettingsTab"
+                props={{ onDirtyChange: dirtyCallbacks.uis }}
+              />
+            )}
             {currentTab === 'wazzup' && (
               <ModuleSlot
                 module="wazzup"
                 exportName="WazzupSettingsTab"
-                props={{ onDirtyChange: setWazzupDirty }}
+                props={{ onDirtyChange: dirtyCallbacks.wazzup }}
               />
             )}
             {currentTab === 'currency' && <CurrencyRatesTab />}
             {currentTab === 'templates' && <DocumentTemplatesTab />}
             {currentTab === 'numbering' && visibleTabs.includes('numbering') && (
-              <DocumentNumberingTab onDirtyChange={setNumberingDirty} />
+              <DocumentNumberingTab onDirtyChange={dirtyCallbacks.numbering} />
             )}
             {currentTab === 'security' && <SecuritySettingsTab />}
             {currentTab === 'system' && <SystemSettingsTab />}
+            </div>
           </div>
-        </div>
+        </>
       )}
       <ConfirmDialog
         open={pendingTab !== null}
@@ -278,14 +343,22 @@ export function SettingsPage({ initialTab = 'system' }: { initialTab?: SettingsT
         message={
           currentTab === 'wazzup'
             ? 'Введённый API-ключ не сохранён. Если выйти сейчас, изменения будут потеряны.'
-            : 'Изменения настроек нумерации не сохранены. Если выйти сейчас, они будут потеряны.'
+            : currentTab === 'numbering'
+              ? 'Изменения настроек нумерации не сохранены. Если выйти сейчас, они будут потеряны.'
+              : 'Изменения в разделе настроек не сохранены. Если выйти сейчас, они будут потеряны.'
         }
         confirmLabel="Выйти без сохранения"
         cancelLabel="Остаться"
         danger
         onConfirm={confirmLeaveDirty}
         onClose={() => setPendingTab(null)}
-        qa={currentTab === 'wazzup' ? 'wazzup-unsaved-confirm' : 'numbering-unsaved-confirm'}
+        qa={
+          currentTab === 'wazzup'
+            ? 'wazzup-unsaved-confirm'
+            : currentTab === 'numbering'
+              ? 'numbering-unsaved-confirm'
+              : 'settings-unsaved-confirm'
+        }
       />
     </div>
   );

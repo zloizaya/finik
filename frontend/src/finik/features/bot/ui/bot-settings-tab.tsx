@@ -63,7 +63,11 @@ function tabStatus(providers: BotProviderSettings[]): { theme: 'success' | 'warn
 }
 
 /** Вкладка «Мессенджеры»: провайдеры, инструкции, общие настройки. */
-export function BotSettingsTab() {
+export function BotSettingsTab({
+  onDirtyChange,
+}: {
+  onDirtyChange?: (dirty: boolean) => void;
+} = {}) {
   const settingsQuery = useBotSettingsQuery();
   const updateMutation = useUpdateBotSettingsMutation();
 
@@ -221,7 +225,7 @@ export function BotSettingsTab() {
             </Text>
           </div>
         </div>
-        <BotDefaultsForm settings={settings} patch={patch} busy={updateMutation.isPending} />
+        <BotDefaultsForm settings={settings} patch={patch} busy={updateMutation.isPending} onDirtyChange={onDirtyChange} />
       </section>
 
       {instructionsFor ? (
@@ -273,10 +277,12 @@ function BotDefaultsForm({
   settings,
   patch,
   busy,
+  onDirtyChange,
 }: {
   settings: { defaultWalletId: number | null; defaultDirection: string; allowedChatIds: string[] };
   patch: PatchFn;
   busy: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const walletsQuery = useWalletsQuery(undefined, { enabled: true });
   const wallets = walletsQuery.data?.items ?? [];
@@ -296,6 +302,12 @@ function BotDefaultsForm({
     walletId !== (settings.defaultWalletId === null ? '' : String(settings.defaultWalletId)) ||
     direction !== settings.defaultDirection ||
     parsedChats.join(',') !== settings.allowedChatIds.join(',');
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   useEffect(() => {
     if (!dirty) return;

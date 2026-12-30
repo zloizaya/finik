@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import { renderWithProviders } from '../../../../test/render';
 import { SettingsNavigation } from './settings-navigation';
@@ -19,6 +19,10 @@ function searchInput(): HTMLInputElement {
 }
 
 describe('SettingsNavigation', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it('renders grouped desktop navigation with counts and only visible groups', () => {
     const onSelectTab = vi.fn();
     renderWithProviders(
@@ -157,4 +161,84 @@ describe('SettingsNavigation', () => {
     fireEvent.click(document.querySelector('[data-qa="settings-search-item-crm"]') as HTMLElement);
     expect(onSelectTab).toHaveBeenCalledWith('crm');
   });
+  it('collapses the desktop menu, persists state and opens group popover', () => {
+    const onCollapsedChange = vi.fn();
+    renderWithProviders(
+      <SettingsNavigation
+        isDesktop
+        visibleTabs={VISIBLE_TABS}
+        activeTab="system"
+        onSelectTab={vi.fn()}
+        onCollapsedChange={onCollapsedChange}
+      />,
+    );
+
+    fireEvent.click(document.querySelector('[data-qa="settings-nav-collapse"]') as HTMLElement);
+    expect(onCollapsedChange).toHaveBeenCalledWith(true);
+    expect(window.localStorage.getItem('finik.settings.nav.collapsed')).toBe('1');
+    expect(document.querySelector('[data-qa="settings-group-general"]')).toBeNull();
+    expect(document.querySelector('[data-qa="settings-group-icon-general"]')).not.toBeNull();
+
+    fireEvent.click(document.querySelector('[data-qa="settings-group-icon-general"]') as HTMLElement);
+    expect(document.querySelector('[data-qa="settings-collapsed-group-general"]')).not.toBeNull();
+    expect(document.querySelector('[data-qa="settings-tab-system"]')).not.toBeNull();
+  });
+
+  it('remembers collapsed groups and highlights search matches', () => {
+    renderWithProviders(
+      <SettingsNavigation
+        isDesktop
+        visibleTabs={VISIBLE_TABS}
+        activeTab="system"
+        onSelectTab={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(document.querySelector('[data-qa="settings-group-toggle-integrations"]') as HTMLElement);
+    expect(document.querySelector('[data-qa="settings-tab-crm"]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem('finik.settings.nav.groups') ?? '{}')).toMatchObject({
+      integrations: false,
+    });
+    fireEvent.click(document.querySelector('[data-qa="settings-group-toggle-integrations"]') as HTMLElement);
+    expect(document.querySelector('[data-qa="settings-tab-crm"]')).not.toBeNull();
+
+    fireEvent.change(searchInput(), { target: { value: 'crm' } });
+    expect(document.querySelector('mark')?.textContent).toBe('CRM');
+  });
+
+  it('defaults to collapsed sidebar on tablet and closes mobile drawer by Escape', () => {
+    const { unmount } = renderWithProviders(
+      <SettingsNavigation
+        isDesktop={false}
+        isTablet
+        visibleTabs={VISIBLE_TABS}
+        activeTab="system"
+        onSelectTab={vi.fn()}
+      />,
+    );
+    expect(document.querySelector('[data-qa="settings-nav-collapse"]')).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(document.querySelector('[data-qa="settings-group-icon-general"]')).not.toBeNull();
+    expect(document.querySelector('[data-qa="settings-tab-system"]')).toBeNull();
+    unmount();
+
+    const onCloseDrawer = vi.fn();
+    renderWithProviders(
+      <SettingsNavigation
+        isDesktop={false}
+        isMobile
+        drawerOpen
+        onCloseDrawer={onCloseDrawer}
+        visibleTabs={VISIBLE_TABS}
+        activeTab="system"
+        onSelectTab={vi.fn()}
+      />,
+    );
+    expect(document.querySelector('[data-qa="settings-mobile-overlay"]')).not.toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCloseDrawer).toHaveBeenCalled();
+  });
+
 });

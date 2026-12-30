@@ -155,6 +155,116 @@ const TAB_SETTING_KEYS: Partial<Record<SettingsTab, readonly string[]>> = {
 };
 
 export const SETTINGS_TAB_STORAGE_KEY = 'finik.settings.tab';
+export const SETTINGS_NAV_COLLAPSED_STORAGE_KEY = 'finik.settings.nav.collapsed';
+export const SETTINGS_NAV_GROUPS_STORAGE_KEY = 'finik.settings.nav.groups';
+
+export type SettingsGroupExpansion = Partial<Record<SettingsGroupId, boolean>>;
+
+export interface SettingsSearchSegment {
+  text: string;
+  match: boolean;
+}
+
+/** Разбивает строку на совпавшие и не совпавшие с поисковым запросом фрагменты. */
+export function splitSettingsSearchHighlight(
+  text: string,
+  query: string,
+): SettingsSearchSegment[] {
+  const tokens = normalizeSearchText(query).split(/\s+/).filter(Boolean);
+  if (tokens.length === 0 || text === '') return [{ text, match: false }];
+
+  const lowerText = text.toLowerCase().replace(/ё/g, 'е');
+  const ranges: Array<[number, number]> = [];
+  for (const token of tokens) {
+    let from = 0;
+    while (from < lowerText.length) {
+      const index = lowerText.indexOf(token, from);
+      if (index === -1) break;
+      ranges.push([index, index + token.length]);
+      from = index + token.length;
+    }
+  }
+  if (ranges.length === 0) return [{ text, match: false }];
+
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const range of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && range[0] <= last[1]) {
+      last[1] = Math.max(last[1], range[1]);
+    } else {
+      merged.push([...range]);
+    }
+  }
+
+  const segments: SettingsSearchSegment[] = [];
+  let cursor = 0;
+  for (const [start, end] of merged) {
+    if (start > cursor) segments.push({ text: text.slice(cursor, start), match: false });
+    segments.push({ text: text.slice(start, end), match: true });
+    cursor = end;
+  }
+  if (cursor < text.length) segments.push({ text: text.slice(cursor), match: false });
+  return segments;
+}
+
+export function readSettingsNavCollapsed(
+  storage: Pick<Storage, 'getItem'> | null | undefined,
+): boolean | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(SETTINGS_NAV_COLLAPSED_STORAGE_KEY);
+    if (raw === '1' || raw === 'true') return true;
+    if (raw === '0' || raw === 'false') return false;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSettingsNavCollapsed(
+  storage: Pick<Storage, 'setItem'> | null | undefined,
+  collapsed: boolean,
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(SETTINGS_NAV_COLLAPSED_STORAGE_KEY, collapsed ? '1' : '0');
+  } catch {
+    // storage unavailable — ignore
+  }
+}
+
+export function readSettingsGroupExpansion(
+  storage: Pick<Storage, 'getItem'> | null | undefined,
+): SettingsGroupExpansion {
+  if (!storage) return {};
+  try {
+    const raw = storage.getItem(SETTINGS_NAV_GROUPS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: SettingsGroupExpansion = {};
+    for (const group of SETTINGS_GROUPS) {
+      const value = (parsed as Record<string, unknown>)[group.id];
+      if (typeof value === 'boolean') result[group.id] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function writeSettingsGroupExpansion(
+  storage: Pick<Storage, 'setItem'> | null | undefined,
+  expansion: SettingsGroupExpansion,
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(SETTINGS_NAV_GROUPS_STORAGE_KEY, JSON.stringify(expansion));
+  } catch {
+    // storage unavailable — ignore
+  }
+}
 
 export function isSettingsTab(value: string | null | undefined): value is SettingsTab {
   return typeof value === 'string' && (SETTINGS_TABS as readonly string[]).includes(value);

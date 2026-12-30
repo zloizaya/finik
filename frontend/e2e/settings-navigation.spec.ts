@@ -151,10 +151,15 @@ test('desktop settings search: tab, group, metadata, keywords; Enter, Escape and
   await expect.poll(() => hashParam(page, 'tab')).toBe('wazzup');
   expect(await storedTab(page)).toBe('wazzup');
 
-  // Пустой результат и кнопка «Очистить поиск».
+  // Подсветка совпадения в результатах поиска.
+  await search.fill('crm');
+  await expect(qa(page, 'settings-search-item-crm').locator('mark')).toHaveText('CRM');
+
+  // Пустой результат и кнопка «Сбросить поиск».
   await search.fill('zzzz-not-found');
   await expect(qa(page, 'settings-search-empty')).toBeVisible();
   await expect(qa(page, 'settings-search-item-system')).toHaveCount(0);
+  await expect(qa(page, 'settings-search-reset')).toHaveText('Сбросить поиск');
   await qa(page, 'settings-search-reset').click();
   await expect(search).toHaveValue('');
   await expect(qa(page, 'settings-group-general')).toBeVisible();
@@ -169,7 +174,7 @@ test('desktop settings search: tab, group, metadata, keywords; Enter, Escape and
 });
 
 for (const width of VIEWPORTS) {
-  test(`settings navigation responsive ${width}px: grouped selector and no horizontal overflow`, async ({
+  test(`settings navigation responsive ${width}px: collapsed sidebar / drawer and no horizontal overflow`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -188,8 +193,41 @@ for (const width of VIEWPORTS) {
       return;
     }
 
+    if (width >= 768) {
+      // Tablet: боковая панель свёрнута по умолчанию, группы открываются popover-ом.
+      await expect(qa(page, 'settings-nav')).toBeVisible();
+      await expect(qa(page, 'settings-mobile-nav')).toHaveCount(0);
+      await expect(qa(page, 'settings-nav-collapse')).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('[data-qa^="settings-group-icon-"]')).toHaveCount(5);
+      await expect(qa(page, 'settings-group-icon-general')).toHaveAttribute('data-active', 'true');
+
+      await qa(page, 'settings-group-icon-integrations').click();
+      await expect(qa(page, 'settings-collapsed-group-integrations')).toBeVisible();
+      await expect(
+        qa(page, 'settings-collapsed-group-integrations').locator('[data-qa^="settings-tab-"]'),
+      ).toHaveCount(9);
+      await qa(page, 'settings-tab-wazzup').click();
+      await expect(qa(page, 'wazzup-settings')).toBeVisible();
+      await expect(qa(page, 'settings-group-icon-integrations')).toHaveAttribute('data-active', 'true');
+      await expect.poll(() => hashParam(page, 'tab')).toBe('wazzup');
+      await assertNoPageOverflow(page);
+
+      // Разворачивание панели и сохранение состояния.
+      await qa(page, 'settings-nav-collapse').click();
+      await expect(qa(page, 'settings-nav-collapse')).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        await page.evaluate(() => window.localStorage.getItem('finik.settings.nav.collapsed')),
+      ).toBe('0');
+      await expect(qa(page, 'settings-tab-wazzup')).toHaveAttribute('aria-current', 'page');
+      return;
+    }
+
+    // Mobile: offcanvas-drawer.
+    await expect(qa(page, 'settings-mobile-open')).toBeVisible();
+    await expect(qa(page, 'settings-mobile-nav')).toHaveCount(0);
+    await qa(page, 'settings-mobile-open').click();
+    await expect(qa(page, 'settings-mobile-overlay')).toBeVisible();
     await expect(qa(page, 'settings-mobile-nav')).toBeVisible();
-    await expect(qa(page, 'settings-nav')).toHaveCount(0);
     await expect(qa(page, 'settings-mobile-groups')).toBeVisible();
     await expect(page.locator('[data-qa^="settings-mobile-group-"]')).toHaveCount(5);
     await expect(qa(page, 'settings-mobile-group-general')).toHaveAttribute('aria-pressed', 'true');
@@ -223,17 +261,11 @@ for (const width of VIEWPORTS) {
       clientWidth: element.clientWidth,
     }));
     expect(groupsMetrics.overflowX).toBe('auto');
-    if (width < 600) {
-      expect(groupsMetrics.scrollWidth).toBeGreaterThan(groupsMetrics.clientWidth);
-    }
+    expect(groupsMetrics.scrollWidth).toBeGreaterThan(groupsMetrics.clientWidth);
 
     await qa(page, 'settings-tab-wazzup').click();
     await expect(qa(page, 'wazzup-settings')).toBeVisible();
-    await expect(qa(page, 'settings-tab-wazzup')).toHaveAttribute('aria-selected', 'true');
-    await expect(qa(page, 'settings-mobile-group-integrations')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(qa(page, 'settings-mobile-overlay')).toHaveCount(0);
     await expect.poll(() => hashParam(page, 'tab')).toBe('wazzup');
     await assertNoPageOverflow(page);
   });
@@ -243,6 +275,7 @@ test('mobile settings search shows grouped results and selects a tab', async ({ 
   await page.setViewportSize({ width: 375, height: 900 });
   await login(page, 'admin');
   await page.goto('/#/settings?tab=system');
+  await qa(page, 'settings-mobile-open').click();
   await expect(qa(page, 'settings-mobile-nav')).toBeVisible();
 
   const search = qa(page, 'settings-search').locator('input');
@@ -254,12 +287,16 @@ test('mobile settings search shows grouped results and selects a tab', async ({ 
   await assertNoPageOverflow(page);
 
   await qa(page, 'settings-search-item-crm').click();
-  await expect(qa(page, 'settings-tab-crm')).toHaveAttribute('aria-selected', 'true');
+  await expect(qa(page, 'settings-mobile-overlay')).toHaveCount(0);
   await expect(qa(page, 'crm-settings-tabs')).toBeVisible();
-  await expect(search).toHaveValue('');
-  await expect(qa(page, 'settings-mobile-search')).toHaveCount(0);
   await expect.poll(() => hashParam(page, 'tab')).toBe('crm');
   await assertNoPageOverflow(page);
+
+  // Повторное открытие drawer: поиск сбросился после выбора раздела.
+  await qa(page, 'settings-mobile-open').click();
+  await expect(qa(page, 'settings-search').locator('input')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(qa(page, 'settings-mobile-overlay')).toHaveCount(0);
 });
 
 for (const role of ['manager', 'accountant'] as const) {
@@ -395,4 +432,40 @@ test('dirty guard confirms leaving document numbering with unsaved draft', async
   await expect(qa(page, 'numbering-drawer')).toHaveCount(0);
   await expect.poll(() => hashParam(page, 'tab')).toBe('system');
   expect(await storedTab(page)).toBe('system');
+});
+
+test('desktop settings navigation persists collapse and group accordions, supports keyboard', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await login(page, 'admin');
+  await page.goto('/#/settings?tab=wazzup');
+
+  // Прямая ссылка раскрывает группу активной вкладки и прокручивает к ней.
+  await expect(qa(page, 'settings-tab-wazzup')).toHaveAttribute('aria-current', 'page');
+  await expect(qa(page, 'settings-group-integrations')).toBeVisible();
+
+  // Аккордеон группы: сворачиваем неактивную группу, проверяем память после reload.
+  await qa(page, 'settings-group-toggle-general').click();
+  await expect(qa(page, 'settings-tab-system')).toHaveCount(0);
+  await page.reload();
+  await expect(qa(page, 'settings-tab-system')).toHaveCount(0);
+  await expect(qa(page, 'settings-tab-wazzup')).toHaveAttribute('aria-current', 'page');
+  await qa(page, 'settings-group-toggle-general').click();
+  await expect(qa(page, 'settings-tab-system')).toBeVisible();
+
+  // Сворачивание меню сохраняется в localStorage.
+  await qa(page, 'settings-nav-collapse').click();
+  await expect(qa(page, 'settings-nav-collapse')).toHaveAttribute('aria-expanded', 'false');
+  await page.reload();
+  await expect(qa(page, 'settings-nav-collapse')).toHaveAttribute('aria-expanded', 'false');
+  await expect(qa(page, 'settings-group-icon-integrations')).toHaveAttribute('data-active', 'true');
+  await qa(page, 'settings-nav-collapse').click();
+
+  // Стрелки перемещают фокус по пунктам меню.
+  await qa(page, 'settings-tab-system').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(qa(page, 'settings-tab-payroll')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(qa(page, 'settings-tab-system')).toBeFocused();
 });

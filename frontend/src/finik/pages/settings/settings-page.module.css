@@ -58,3 +58,24 @@
   white-space: normal;
   color: var(--g-color-text-primary);
 }
+
+.workspaceCollapsed {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+
+.mobileToolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--g-spacing-3);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.mobileToolbarTitle {
+  color: var(--g-color-text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
