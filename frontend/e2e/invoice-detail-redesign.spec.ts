@@ -1209,7 +1209,7 @@ test('history tab: entries table, detail modal, empty state and error retry', as
   await expect(drawer).toBeVisible();
   await expect(drawer).toContainText('Событие аудита');
   await expect(drawer).toContainText('Запись #103');
-  await drawer.getByRole('button', { name: 'Закрыть' }).click();
+  await drawer.getByRole('button', { name: 'Закрыть', exact: true }).click();
   await expect(drawer).toBeHidden();
 
 });
