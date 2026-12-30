@@ -107,6 +107,7 @@ final class CycleScheduledPaymentRepository extends AbstractCycleRepository impl
             ->select()
             ->where('due_date', '>=', $from)
             ->andWhere('due_date', '<=', $to)
+            ->andWhere('status', 'not in', ['paid', 'cancelled'])
             ->orderBy('id', 'ASC');
 
         if ($walletId !== null) {

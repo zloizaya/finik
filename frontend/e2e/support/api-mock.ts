@@ -843,6 +843,40 @@ export interface ApiMockOptions {
   documents?: MockDocumentSeed[];
   /** Записи аудита (GET /audit/entities/{type}/{id}/history). */
   auditEntries?: MockAuditEntrySeed[];
+  /** Ответ GET /reports/payment-calendar (для e2e платёжного календаря). */
+  paymentCalendar?: {
+    rows?: Array<{
+      date: string;
+      openingBalance: number;
+      inflow: number;
+      outflow: number;
+      closingBalance: number;
+    }>;
+    totals?: {
+      openingBalance: number;
+      totalInflow: number;
+      totalOutflow: number;
+      closingBalance: number;
+    };
+    meta?: {
+      openingBalanceDate?: string;
+      actualBalance?: number;
+      actualBalanceDate?: string;
+      baseCurrency?: string;
+      wallets?: Array<{
+        id: number;
+        name: string;
+        currency: string;
+        balance: number;
+        balanceBase: number;
+        isActive: boolean;
+      }>;
+      warnings?: string[];
+    };
+  };
+  paymentCalendarError?: boolean;
+  /** Плановые платежи для GET /scheduled-payments. */
+  scheduledPayments?: Array<Record<string, unknown>>;
   /** Имитировать ошибку загрузки полной записи аудита (GET /audit/{id}). */
   auditDetailError?: boolean;
   /** Задержка GET /invoices/{id} для проверки скелетона. */
@@ -12139,6 +12173,44 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     }
     if (method === 'GET' && pathname === '/salebot/stage-mappings') {
       return ok(route, []);
+    }
+
+    // Платёжный календарь и плановые платежи
+    if (method === 'GET' && pathname === '/reports/payment-calendar') {
+      if (options.paymentCalendarError) {
+        return json(route, 503, { status: 'failed', error_message: 'Календарь временно недоступен' });
+      }
+      const from = url.searchParams.get('from') ?? '';
+      const rows = options.paymentCalendar?.rows ?? [];
+      const totals = options.paymentCalendar?.totals ?? {
+        openingBalance: rows[0]?.openingBalance ?? 0,
+        totalInflow: rows.reduce((sum, row) => sum + row.inflow, 0),
+        totalOutflow: rows.reduce((sum, row) => sum + row.outflow, 0),
+        closingBalance: rows[rows.length - 1]?.closingBalance ?? 0,
+      };
+      const meta = options.paymentCalendar?.meta ?? {
+        openingBalanceDate: from,
+        actualBalance: totals.openingBalance,
+        actualBalanceDate: from,
+        baseCurrency: 'RUB',
+        wallets: [],
+        warnings: [],
+      };
+      return ok(route, { rows, totals, meta });
+    }
+    if (method === 'GET' && pathname === '/scheduled-payments') {
+      const walletId = url.searchParams.get('walletId');
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      const status = url.searchParams.get('status');
+      const direction = url.searchParams.get('direction');
+      let rows = [...(options.scheduledPayments ?? [])];
+      if (walletId) rows = rows.filter((item) => String(item.walletId ?? '') === walletId);
+      if (from) rows = rows.filter((item) => String(item.dueDate ?? '') >= from);
+      if (to) rows = rows.filter((item) => String(item.dueDate ?? '') <= to);
+      if (status) rows = rows.filter((item) => item.status === status);
+      if (direction) rows = rows.filter((item) => item.direction === direction);
+      return ok(route, rows);
     }
 
     // UIS: настройки, внутренний номер, журнал звонков и click-to-call

@@ -56,13 +56,17 @@ export interface MarkPaidPayload {
 }
 
 /** GET /scheduled-payments */
-export function useScheduledPaymentsQuery(filters: ScheduledPaymentFilters = {}) {
+export function useScheduledPaymentsQuery(
+  filters: ScheduledPaymentFilters = {},
+  options: { enabled?: boolean } = {},
+) {
   return useQuery({
     queryKey: qk.scheduledPayments(filters),
     queryFn: async () => {
       const raw = await apiRequest<Parameters<typeof scheduledPaymentFromApi>[0][]>(`/scheduled-payments?${apiFilterParams(filters)}`);
       return raw.map(scheduledPaymentFromApi);
     },
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -76,13 +80,19 @@ function apiFilterParams(filters: ScheduledPaymentFilters): string {
   return params.toString();
 }
 
-/** GET /reports/payment-calendar?from=&to=&walletId= */
-export function usePaymentCalendarQuery(from: string, to: string, walletId: number | null) {
+/** GET /reports/payment-calendar?from=&to=&walletId=&currency= */
+export function usePaymentCalendarQuery(
+  from: string,
+  to: string,
+  walletId: number | null,
+  currency: string | null = null,
+) {
   return useQuery({
-    queryKey: qk.paymentCalendar(from, to, walletId),
+    queryKey: qk.paymentCalendar(from, to, walletId, currency),
     queryFn: async () => {
       const params = new URLSearchParams({ from, to });
       if (walletId) params.set('walletId', String(walletId));
+      if (currency) params.set('currency', currency);
       const raw = await apiRequest<Parameters<typeof paymentCalendarFromApi>[0]>(`/reports/payment-calendar?${params.toString()}`);
       return paymentCalendarFromApi(raw);
     },

@@ -102,9 +102,28 @@ export interface PaymentCalendarTotals {
   closingBalance: Kopecks;
 }
 
+export interface PaymentCalendarWalletMeta {
+  id: number;
+  name: string;
+  currency: string;
+  balance: Kopecks;
+  balanceBase: Kopecks;
+  isActive: boolean;
+}
+
+export interface PaymentCalendarMeta {
+  openingBalanceDate: string;
+  actualBalance: Kopecks;
+  actualBalanceDate: string;
+  baseCurrency: string;
+  wallets: PaymentCalendarWalletMeta[];
+  warnings: string[];
+}
+
 export interface PaymentCalendar {
   rows: ForecastDay[];
   totals: PaymentCalendarTotals;
+  meta: PaymentCalendarMeta;
 }
 
 export function paymentCalendarFromApi(raw: {
@@ -121,6 +140,21 @@ export function paymentCalendarFromApi(raw: {
     totalOutflow: number;
     closingBalance: number;
   };
+  meta?: {
+    openingBalanceDate?: string;
+    actualBalance?: number;
+    actualBalanceDate?: string;
+    baseCurrency?: string;
+    wallets?: Array<{
+      id: number;
+      name: string;
+      currency: string;
+      balance: number;
+      balanceBase: number;
+      isActive: boolean;
+    }>;
+    warnings?: string[];
+  };
 }): PaymentCalendar {
   return {
     rows: raw.rows.map((row) => ({
@@ -135,6 +169,21 @@ export function paymentCalendarFromApi(raw: {
       totalInflow: asKopecks(raw.totals.totalInflow),
       totalOutflow: asKopecks(raw.totals.totalOutflow),
       closingBalance: asKopecks(raw.totals.closingBalance),
+    },
+    meta: {
+      openingBalanceDate: raw.meta?.openingBalanceDate ?? '',
+      actualBalance: asKopecks(raw.meta?.actualBalance ?? raw.totals.openingBalance),
+      actualBalanceDate: raw.meta?.actualBalanceDate ?? '',
+      baseCurrency: (raw.meta?.baseCurrency ?? 'RUB').toUpperCase(),
+      wallets: (raw.meta?.wallets ?? []).map((wallet) => ({
+        id: wallet.id,
+        name: wallet.name,
+        currency: wallet.currency,
+        balance: asKopecks(wallet.balance),
+        balanceBase: asKopecks(wallet.balanceBase),
+        isActive: wallet.isActive,
+      })),
+      warnings: raw.meta?.warnings ?? [],
     },
   };
 }
