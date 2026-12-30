@@ -26,9 +26,10 @@ export function AuditLogModal({ log, onClose }: { log: AuditLog | null; onClose:
       loading={detailQuery.isFetching}
       errorMessage={
         detailQuery.isError
-          ? 'Не удалось загрузить полную запись — показаны данные из журнала.'
+          ? 'Показаны данные из журнала. Попробуйте загрузить полную запись ещё раз.'
           : null
       }
+      onRetry={() => void detailQuery.refetch()}
     />
   );
 }

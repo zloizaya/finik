@@ -94,4 +94,33 @@ describe('AuditChangesDetails', () => {
       'Должность: Менеджер → Директор',
     );
   });
+  it('limits many fields and reveals the rest with Показать все', () => {
+    const changes = Object.fromEntries(
+      Array.from({ length: 10 }, (_, index) => [`field${index}`, { old: `old-${index}`, new: `new-${index}` }]),
+    );
+    const { container } = renderWithProviders(<AuditChangesDetails changes={changes} />);
+
+    expect(container.querySelectorAll('[data-qa^="audit-change-field"]')).toHaveLength(8);
+    const showAll = screen.getByRole('button', { name: /Показать все \(10\)/ });
+    fireEvent.click(showAll);
+    expect(container.querySelectorAll('[data-qa^="audit-change-field"]')).toHaveLength(10);
+    expect(screen.getByRole('button', { name: 'Свернуть' })).toBeInTheDocument();
+  });
+
+  it('expands long field values and renders old/new table cells', () => {
+    const longValue = 'Очень длинное значение поля '.repeat(4);
+    renderWithProviders(
+      <AuditChangesDetails
+        changes={{ description: { old: 'Короткое', new: longValue } }}
+      />,
+    );
+
+    expect(screen.getByRole('table', { name: 'Изменённые поля' })).toBeInTheDocument();
+    expect(screen.getByText('Описание')).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Показать полностью' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Свернуть' })).toBeInTheDocument();
+  });
+
 });
