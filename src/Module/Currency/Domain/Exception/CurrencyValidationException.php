@@ -29,6 +29,11 @@ final class CurrencyValidationException extends \RuntimeException
         return new self('Currency code cannot be changed.');
     }
 
+    public static function baseCurrencyNotAvailable(string $code): self
+    {
+        return new self("Base currency {$code} does not exist or is inactive.");
+    }
+
     /**
      * Конфликт уникальности (409), а не ошибка входных данных (422).
      */

@@ -283,8 +283,8 @@ final readonly class CurrencyCest
             'data' => [
                 'date' => self::RATE_DATE,
                 'baseCurrency' => 'RUB',
-                'imported' => 2,
-                'skipped' => 1,
+                'imported' => 3,
+                'skipped' => 0,
                 'source' => 'cbr',
             ],
         ]);
@@ -302,6 +302,43 @@ final readonly class CurrencyCest
                 ]],
             ],
         ]);
+
+        // JPY котируется за 100 иен: 60 ₽ / 100 → 60 копеек за 1 иену.
+        $I->sendGET('/currency/rates?from=JPY&date=' . self::RATE_DATE);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'items' => [[
+                    'currency' => 'JPY',
+                    'baseCurrency' => 'RUB',
+                    'rate' => 60,
+                    'rateDate' => self::RATE_DATE,
+                    'source' => 'cbr',
+                ]],
+            ],
+        ]);
+    }
+
+    public function importCbrRatesFailsWhenBaseCurrencyIsUnavailable(ApiTester $I): void
+    {
+        (new CbrRatesStub())->configure([
+            ['currency' => 'USD', 'nominal' => 1, 'value' => 90.0],
+        ]);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/settings/currency.default', ['value' => 'XZZ']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        try {
+            $I->sendPOST('/currency/rates/import', ['date' => self::RATE_DATE]);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+            $I->seeResponseContainsJson([
+                'status' => 'failed',
+                'error_message' => 'Base currency XZZ does not exist or is inactive.',
+            ]);
+        } finally {
+            $I->sendPATCH('/settings/currency.default', ['value' => 'RUB']);
+        }
     }
 
     public function importCbrRatesIsIdempotent(ApiTester $I): void

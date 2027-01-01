@@ -20,8 +20,11 @@ use function strtoupper;
  */
 final class StaticCurrencyRateRepository implements CurrencyRateRepositoryInterface
 {
+    /** @var list<CurrencyRate> */
+    public array $saved = [];
+
     /** @param array<string, array<string, int>> $rates */
-    public function __construct(private readonly array $rates = [])
+    public function __construct(private array $rates = [])
     {
     }
 
@@ -74,6 +77,8 @@ final class StaticCurrencyRateRepository implements CurrencyRateRepositoryInterf
 
     public function save(CurrencyRate $rate): void
     {
+        $this->saved[] = $rate;
+        $this->rates[$rate->getCurrency()][$rate->getBaseCurrency()] = $rate->getRate();
     }
 
     public function delete(CurrencyRate $rate): void
