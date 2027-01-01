@@ -7,13 +7,16 @@ namespace App\Module\Pdf\Application\Service;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\LegalEntity\Domain\Entity\LegalEntityRequisite;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRequisiteRepositoryInterface;
 
 final readonly class RepositoryPartyRequisitesProvider implements PartyRequisitesProviderInterface
 {
     public function __construct(
         private LegalEntityRepositoryInterface $legalEntities,
         private CounterpartyRepositoryInterface $counterparties,
+        private LegalEntityRequisiteRepositoryInterface $requisites,
     ) {
     }
 
@@ -39,5 +42,22 @@ final readonly class RepositoryPartyRequisitesProvider implements PartyRequisite
         }
 
         return $this->counterparties->findById($id);
+    }
+
+    public function requisite(?int $legalEntityId, ?int $requisiteId = null): ?LegalEntityRequisite
+    {
+        if ($legalEntityId === null) {
+            return null;
+        }
+
+        if ($requisiteId !== null) {
+            $requisite = $this->requisites->findById($requisiteId);
+
+            return $requisite !== null && $requisite->getLegalEntityId() === $legalEntityId
+                ? $requisite
+                : null;
+        }
+
+        return $this->requisites->findDefaultByLegalEntityId($legalEntityId);
     }
 }

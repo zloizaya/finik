@@ -90,7 +90,7 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 |------|----------|
 | `document.issued_at_label` | «Дата счёта» / «Дата акта» |
 | `legal_entity.name`, `.inn`, `.kpp`, `.ogrn` | реквизиты юрлица документа (при отсутствии `legalEntityId` — первое активное юрлицо) |
-| `legal_entity.bank_name`, `.bank_bik`, `.bank_account`, `.bank_correspondent_account` | банковские реквизиты юрлица |
+| `legal_entity.bank_name`, `.bank_bik`, `.bank_account`, `.bank_correspondent_account` | банковские реквизиты выбранного реквизита юрлица; при отсутствии выбора — реквизит по умолчанию, затем legacy-поля юрлица |
 | `legal_entity.director_name`, `.director_status`, `.director_basis` | руководитель юрлица (ФИО/должность/основание) |
 | `legal_entity.logo`, `.signature` | `data:image/...;base64` (иное значение не подставляется) |
 | `counterparty.inn`, `.kpp` | реквизиты контрагента |

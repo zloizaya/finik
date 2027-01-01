@@ -27,10 +27,14 @@ import {
 import {
   consolidatedReportFromApi,
   legalEntityFromApi as legalEntityFromApiInner,
+  legalEntityRequisiteFromApi,
   type CreateLegalEntityPayload,
+  type CreateLegalEntityRequisitePayload,
   type LegalEntityAccess,
   type LegalEntityListFilters,
+  type LegalEntityRequisite,
   type UpdateLegalEntityPayload,
+  type UpdateLegalEntityRequisitePayload,
 } from '../../../entities/legal-entity';
 
 /** GET /legal-entities?search=&status=&page=&perPage= */
@@ -230,6 +234,88 @@ export function useRevokeLegalEntityAccessMutation() {
       apiRequest<unknown>(`/legal-entities/${legalEntityId}/access/${userId}`, { method: 'DELETE' }),
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: qk.legalEntityAccess(variables.legalEntityId) });
+    },
+  });
+}
+
+/** GET /legal-entities/requisites?legalEntityId= */
+export function useLegalEntityRequisitesQuery(
+  legalEntityId: number | null = null,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: qk.legalEntityRequisites(legalEntityId),
+    enabled: options?.enabled ?? true,
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof legalEntityRequisiteFromApi>[0][]>(
+        '/legal-entities/requisites',
+        { params: legalEntityId !== null ? { legalEntityId } : {} },
+      );
+      const items = Array.isArray(raw) ? raw : [];
+      return items.map(legalEntityRequisiteFromApi);
+    },
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** POST /legal-entities/{id}/requisites */
+export function useCreateLegalEntityRequisiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      legalEntityId,
+      payload,
+    }: {
+      legalEntityId: number;
+      payload: CreateLegalEntityRequisitePayload;
+    }) =>
+      apiRequest<Parameters<typeof legalEntityRequisiteFromApi>[0]>(
+        `/legal-entities/${legalEntityId}/requisites`,
+        { method: 'POST', body: payload },
+      ),
+    onSuccess: (requisite) => {
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisitesRoot });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisites(requisite.legalEntityId) });
+    },
+  });
+}
+
+/** PATCH /legal-entities/{id}/requisites/{requisiteId} */
+export function useUpdateLegalEntityRequisiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      legalEntityId,
+      requisiteId,
+      payload,
+    }: {
+      legalEntityId: number;
+      requisiteId: number;
+      payload: UpdateLegalEntityRequisitePayload;
+    }) =>
+      apiRequest<Parameters<typeof legalEntityRequisiteFromApi>[0]>(
+        `/legal-entities/${legalEntityId}/requisites/${requisiteId}`,
+        { method: 'PATCH', body: payload },
+      ),
+    onSuccess: (requisite) => {
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisitesRoot });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisites(requisite.legalEntityId) });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisite(requisite.id) });
+    },
+  });
+}
+
+/** DELETE /legal-entities/{id}/requisites/{requisiteId} */
+export function useDeleteLegalEntityRequisiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ legalEntityId, requisiteId }: { legalEntityId: number; requisiteId: number }) =>
+      apiRequest<unknown>(`/legal-entities/${legalEntityId}/requisites/${requisiteId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisitesRoot });
+      void queryClient.invalidateQueries({ queryKey: qk.legalEntityRequisites(variables.legalEntityId) });
     },
   });
 }

@@ -133,6 +133,7 @@ use App\Module\Invoice\Api\Controller\InvoiceFromDealController;
 use App\Module\Invoice\Api\Controller\InvoiceItemController;
 use App\Module\Job\Api\Controller\JobController;
 use App\Module\LegalEntity\Api\Controller\LegalEntityController;
+use App\Module\LegalEntity\Api\Controller\LegalEntityRequisiteController;
 use App\Module\Contact\Api\Controller\ContactCommentController;
 use App\Module\Contact\Api\Controller\ContactCustomFieldController;
 use App\Module\Contact\Api\Controller\ContactController;
@@ -2314,9 +2315,25 @@ return [
     Route::get('/legal-entities/consolidated-report')
         ->action([LegalEntityController::class, 'consolidated'])
         ->name('legal-entity/consolidated'),
+    Route::get('/legal-entities/requisites')
+        ->action([LegalEntityRequisiteController::class, 'index'])
+        ->name('legal-entity/requisite-index'),
     Route::get('/legal-entities/{id}')
         ->action([LegalEntityController::class, 'view'])
         ->name('legal-entity/view'),
+    Route::get('/legal-entities/{id}/requisites')
+        ->action([LegalEntityRequisiteController::class, 'list'])
+        ->name('legal-entity/requisite-list'),
+    Route::post('/legal-entities/{id}/requisites')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([LegalEntityRequisiteController::class, 'create'])
+        ->name('legal-entity/requisite-create'),
+    Route::patch('/legal-entities/{id}/requisites/{requisiteId}')
+        ->action([LegalEntityRequisiteController::class, 'update'])
+        ->name('legal-entity/requisite-update'),
+    Route::delete('/legal-entities/{id}/requisites/{requisiteId}')
+        ->action([LegalEntityRequisiteController::class, 'delete'])
+        ->name('legal-entity/requisite-delete'),
     Route::patch('/legal-entities/{id}')
         ->action([LegalEntityController::class, 'update'])
         ->name('legal-entity/update'),

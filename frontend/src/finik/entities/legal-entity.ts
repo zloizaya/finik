@@ -69,6 +69,61 @@ export interface CreateLegalEntityPayload {
 
 export type UpdateLegalEntityPayload = Partial<CreateLegalEntityPayload>;
 
+/** Банковские реквизиты юрлица (GET/POST /legal-entities/{id}/requisites). */
+export interface LegalEntityRequisite {
+  id: number;
+  legalEntityId: number;
+  name: string;
+  bankName: string | null;
+  bankBik: string | null;
+  bankAccount: string | null;
+  bankCorrespondentAccount: string | null;
+  isDefault: boolean;
+  sortOrder: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface CreateLegalEntityRequisitePayload {
+  name?: string;
+  bankName?: string | null;
+  bankBik?: string | null;
+  bankAccount?: string | null;
+  bankCorrespondentAccount?: string | null;
+  isDefault?: boolean;
+  sortOrder?: number;
+}
+
+export type UpdateLegalEntityRequisitePayload = Partial<CreateLegalEntityRequisitePayload>;
+
+export function legalEntityRequisiteFromApi(raw: {
+  id: number;
+  legalEntityId: number;
+  name: string;
+  bankName: string | null;
+  bankBik: string | null;
+  bankAccount: string | null;
+  bankCorrespondentAccount: string | null;
+  isDefault: boolean;
+  sortOrder: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}): LegalEntityRequisite {
+  return {
+    id: raw.id,
+    legalEntityId: raw.legalEntityId,
+    name: raw.name,
+    bankName: raw.bankName,
+    bankBik: raw.bankBik,
+    bankAccount: raw.bankAccount,
+    bankCorrespondentAccount: raw.bankCorrespondentAccount,
+    isDefault: raw.isDefault,
+    sortOrder: raw.sortOrder,
+    createdAt: raw.createdAt ?? null,
+    updatedAt: raw.updatedAt ?? null,
+  };
+}
+
 export function legalEntityFromApi(raw: {
   id: number;
   name: string;

@@ -34,6 +34,8 @@ import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
 import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
+import { LegalEntityRequisiteSelect } from '../../legal-entity/ui/legal-entity-requisite-select';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
@@ -53,6 +55,8 @@ const schema = z
     counterpartyId: z.string(),
     contactId: z.string().optional(),
     projectId: z.string(),
+    legalEntityId: z.string().optional(),
+    legalEntityRequisiteId: z.string().optional(),
     departmentId: z.string(),
     signedAt: z.string().min(1, 'Укажите дату подписания'),
     validFrom: z.string().min(1, 'Укажите дату начала'),
@@ -86,6 +90,8 @@ type ContractFieldKey =
   | 'counterpartyId'
   | 'contactId'
   | 'projectId'
+  | 'legalEntityId'
+  | 'legalEntityRequisiteId'
   | 'signedAt'
   | 'validFrom'
   | 'validTo'
@@ -109,6 +115,8 @@ function fromContract(contract: Contract): ContractFormValues {
     counterpartyId: contract.counterpartyId === null ? '' : String(contract.counterpartyId),
     contactId: contract.contactId === null ? '' : String(contract.contactId),
     projectId: contract.projectId === null ? '' : String(contract.projectId),
+    legalEntityId: contract.legalEntityId === null ? '' : String(contract.legalEntityId),
+    legalEntityRequisiteId: contract.legalEntityRequisiteId === null ? '' : String(contract.legalEntityRequisiteId),
     departmentId: contract.departmentId ? String(contract.departmentId) : '',
     signedAt: contract.signedAt,
     validFrom: contract.validFrom,
@@ -125,6 +133,8 @@ const EMPTY_VALUES: ContractFormValues = {
   counterpartyId: '',
   contactId: '',
   projectId: '',
+  legalEntityId: '',
+  legalEntityRequisiteId: '',
   departmentId: '',
   signedAt: '',
   validFrom: '',
@@ -194,6 +204,9 @@ export function ContractFormModal({
       subject: values.subject,
       description: values.description === '' ? null : values.description,
       projectId: values.projectId === '' ? null : Number(values.projectId),
+      legalEntityId: (values.legalEntityId ?? '') === '' ? null : Number(values.legalEntityId),
+      legalEntityRequisiteId:
+        (values.legalEntityRequisiteId ?? '') === '' ? null : Number(values.legalEntityRequisiteId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
     };
     try {
@@ -297,6 +310,28 @@ export function ContractFormModal({
                 value={form.watch('departmentId')}
                 onUpdate={(value) => form.setValue('departmentId', value, { shouldValidate: true })}
                 qa="contract-department-select"
+              />
+            </div>
+            <div className={styles.selectWrap}>
+              <LegalEntityField
+                value={form.watch('legalEntityId') ? Number(form.watch('legalEntityId')) : null}
+                onChange={(value) => {
+                  form.setValue('legalEntityId', value === null ? '' : String(value), { shouldValidate: true });
+                  form.setValue('legalEntityRequisiteId', '', { shouldValidate: true });
+                }}
+              />
+            </div>
+            <div className={styles.selectWrap}>
+              <LegalEntityRequisiteSelect
+                legalEntityId={form.watch('legalEntityId') ? Number(form.watch('legalEntityId')) : null}
+                value={form.watch('legalEntityRequisiteId') ? Number(form.watch('legalEntityRequisiteId')) : null}
+                onChange={(value) =>
+                  form.setValue('legalEntityRequisiteId', value === null ? '' : String(value), {
+                    shouldValidate: true,
+                  })
+                }
+                enabled={open}
+                qa="contract-requisite-select"
               />
             </div>
           </div>

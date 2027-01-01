@@ -16,6 +16,7 @@ use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\Invoice\Domain\ValueObject\InvoiceTotals;
 use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\LegalEntity\Domain\Entity\LegalEntityRequisite;
 use App\Module\Pdf\Application\Service\PartyRequisitesProviderInterface;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
@@ -189,6 +190,48 @@ final class PlaceholderValuesBuilderTest extends Unit
         $this->assertSame(7, substr_count($table, '<th '));
         $this->assertSame(2, substr_count($table, '<tr class="small">'));
     }
+
+    public function testSelectedRequisiteOverridesBankFieldsAndQr(): void
+    {
+        $requisite = new LegalEntityRequisite(
+            7,
+            'Дополнительные реквизиты',
+            'Банк Доп',
+            '044525226',
+            '40702810900000000002',
+            '30101810400000000226',
+            true,
+        );
+        (new ReflectionProperty(LegalEntityRequisite::class, 'id'))->setValue($requisite, 123);
+        $this->invoice->changeLegalEntityRequisiteId(123);
+
+        $builder = new PlaceholderValuesBuilder(
+            $this->createMock(ContractRepositoryInterface::class),
+            $this->createMock(InvoiceRepositoryInterface::class),
+            $this->createMock(InvoiceItemRepositoryInterface::class),
+            new TestPartyRequisitesProvider($this->legalEntity, $this->counterparty, $requisite),
+            null,
+            new QrCodeGenerator(),
+        );
+
+        $values = $builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+
+        $this->assertSame('Банк Доп', $values['legal_entity.bank_name']);
+        $this->assertSame('044525226', $values['legal_entity.bank_bik']);
+        $this->assertSame('40702810900000000002', $values['legal_entity.bank_account']);
+        $this->assertSame('30101810400000000226', $values['legal_entity.bank_correspondent_account']);
+
+        $expectedPayload = "Счёт № СЧ-2026-0142 от 01.10.2026\n"
+            . "Поставщик: ООО «Финик», ИНН 7701234567, КПП 770101001\n"
+            . "Покупатель: ООО «Ромашка», ИНН 7709876543, КПП 770901001\n"
+            . 'Итого: ' . MoneyFormatter::format(122000_00, 'RUB', false) . " RUB\n"
+            . "Банк: Банк Доп\n"
+            . 'БИК 044525226, Р/с 40702810900000000002, К/с 30101810400000000226';
+        $this->assertSame(
+            (new QrCodeGenerator())->pngDataUri($expectedPayload, 3, 4),
+            $values['invoice.qr_code'],
+        );
+    }
 }
 
 final readonly class TestPartyRequisitesProvider implements PartyRequisitesProviderInterface
@@ -196,6 +239,7 @@ final readonly class TestPartyRequisitesProvider implements PartyRequisitesProvi
     public function __construct(
         private ?LegalEntity $legalEntity,
         private ?Counterparty $counterparty,
+        private ?LegalEntityRequisite $requisite = null,
     ) {
     }
 
@@ -207,5 +251,10 @@ final readonly class TestPartyRequisitesProvider implements PartyRequisitesProvi
     public function counterparty(?int $id): ?Counterparty
     {
         return $this->counterparty;
+    }
+
+    public function requisite(?int $legalEntityId, ?int $requisiteId = null): ?LegalEntityRequisite
+    {
+        return $requisiteId !== null ? $this->requisite : null;
     }
 }
