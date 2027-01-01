@@ -1848,13 +1848,15 @@ admin. Секреты никогда не возвращаются: только
 ### GET `/settings/dadata` — настройки DaData
 
 Доступ: admin. **Ответ `200`:** `{ configured, enabled, apiKeyConfigured,
-secretConfigured, suggestionsUrl, cleanerUrl }`.
+secretConfigured, suggestionsUrl, cleanerUrl }`. `configured` равен
+`apiKeyConfigured`: для подсказок и обогащения контрагентов нужен только
+API-ключ; `secretConfigured` отражает наличие Secret для cleaner.
 
 ### PATCH `/settings/dadata` — изменить настройки DaData
 
 Тело (все поля опциональны): `{ enabled, api_key, secret, suggestions_url,
-cleaner_url }`. Пустая строка очищает секрет/URL. **Ответ `200`** — как у GET.
-**Ошибки:** `422` (невалидный URL / тело).
+cleaner_url }`. Опущенные поля не меняются; `null` или пустая строка очищают
+секрет/URL. **Ответ `200`** — как у GET. **Ошибки:** `422` (невалидный URL / тело).
 
 ### GET/PATCH `/settings/dadata.api_key` — только признак наличия ключа
 

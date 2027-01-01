@@ -58,9 +58,10 @@ use const JSON_UNESCAPED_UNICODE;
 /**
  * Клиент DaData (suggestions + cleaner) поверх PSR-18.
  *
- * Секреты не логируются; в запрос уходят только заголовки Authorization/X-Secret.
- * Один ретрай на 429/5xx/transport с короткой паузой, затем — типизированное
- * исключение с HTTP-статусом для маппинга в контроллере.
+ * Секреты не логируются. Подсказки и обогащение используют только
+ * Authorization (API-ключ); cleaner дополнительно требует X-Secret. Один ретрай
+ * на 429/5xx/transport с короткой паузой, затем — типизированное исключение
+ * с HTTP-статусом для маппинга в контроллере.
  */
 final readonly class DaDataClient implements DaDataClientInterface
 {
@@ -76,6 +77,7 @@ final readonly class DaDataClient implements DaDataClientInterface
         $decoded = $this->request(
             $this->settings->getSuggestionsUrl() . '/suggest/party',
             ['query' => $query, 'count' => $count],
+            requiresSecret: false,
         );
 
         return $this->mapSuggestions($decoded);
@@ -99,6 +101,7 @@ final readonly class DaDataClient implements DaDataClientInterface
         $decoded = $this->request(
             $this->settings->getSuggestionsUrl() . '/findById/party',
             ['query' => $id, 'count' => 1],
+            requiresSecret: false,
         );
 
         return $this->mapSuggestions($decoded)[0] ?? null;
@@ -137,14 +140,18 @@ final readonly class DaDataClient implements DaDataClientInterface
      *
      * @return array<array-key, mixed>
      */
-    private function request(string $url, array $payload): array
+    private function request(string $url, array $payload, bool $requiresSecret): array
     {
         if (!$this->settings->isEnabled()) {
             throw DaDataDisabledException::create();
         }
 
-        if (!$this->settings->isConfigured()) {
+        if (!$this->settings->hasApiKey()) {
             throw DaDataNotConfiguredException::forApiKey();
+        }
+
+        if ($requiresSecret && !$this->settings->hasSecret()) {
+            throw DaDataNotConfiguredException::forSecret();
         }
 
         try {
@@ -159,15 +166,17 @@ final readonly class DaDataClient implements DaDataClientInterface
         }
 
         $apiKey = $this->settings->getApiKey();
-        $secret = $this->settings->getSecret();
+        $secret = $this->settings->hasSecret() ? $this->settings->getSecret() : null;
 
         for ($attempt = 0; $attempt <= 1; $attempt++) {
             $request = $this->requestFactory
                 ->createRequest('POST', $url)
                 ->withHeader('Authorization', 'Token ' . $apiKey)
-                ->withHeader('X-Secret', $secret)
                 ->withHeader('Content-Type', 'application/json')
                 ->withHeader('Accept', 'application/json');
+            if ($secret !== null) {
+                $request = $request->withHeader('X-Secret', $secret);
+            }
             $request->getBody()->write($encoded);
 
             try {
@@ -286,7 +295,11 @@ final readonly class DaDataClient implements DaDataClientInterface
      */
     private function clean(string $endpoint, string $value): array
     {
-        $decoded = $this->request($this->settings->getCleanerUrl() . '/' . $endpoint, [$value]);
+        $decoded = $this->request(
+            $this->settings->getCleanerUrl() . '/' . $endpoint,
+            [$value],
+            requiresSecret: true,
+        );
         $item = $decoded[0] ?? $decoded;
         if (!is_array($item)) {
             return [];

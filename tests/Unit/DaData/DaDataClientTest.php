@@ -14,6 +14,7 @@ use App\Module\DaData\Domain\Enum\PartyStatus;
 use App\Module\DaData\Domain\Exception\DaDataApiException;
 use App\Module\DaData\Domain\Exception\DaDataAuthenticationException;
 use App\Module\DaData\Domain\Exception\DaDataQuotaException;
+use App\Module\DaData\Domain\Exception\DaDataNotConfiguredException;
 use App\Module\DaData\Domain\Exception\DaDataRateLimitException;
 use App\Module\DaData\Domain\Service\DaDataSettingsServiceInterface;
 use App\Module\DaData\Infrastructure\Client\DaDataClient;
@@ -59,6 +60,37 @@ final class DaDataClientTest extends Unit
         $this->assertSame('Token test-api-key', $request->getHeaderLine('Authorization'));
         $this->assertSame('test-secret', $request->getHeaderLine('X-Secret'));
         $this->assertSame(['query' => '7701234567', 'count' => 1], json_decode((string) $request->getBody(), true));
+    }
+
+    public function testSuggestPartyWorksWithApiKeyOnlyAndOmitsSecretHeader(): void
+    {
+        $client = $this->client([[200, '{"suggestions":[]}']], secret: null);
+
+        $this->assertSame([], $client->suggestParty('7701234567', 1));
+        $request = $this->requests[0];
+        $this->assertSame('Token test-api-key', $request->getHeaderLine('Authorization'));
+        $this->assertFalse($request->hasHeader('X-Secret'));
+    }
+
+    public function testSuggestPartyRequiresApiKey(): void
+    {
+        $client = $this->client([[200, '{"suggestions":[]}']], apiKey: null);
+
+        $this->expectException(DaDataNotConfiguredException::class);
+        $this->expectExceptionMessage('DaData API key is not configured.');
+        $client->suggestParty('7701234567');
+    }
+
+    public function testCleanerRequiresSecret(): void
+    {
+        $client = $this->client(
+            [[200, '[{"source":"Москва","result":"г. Москва"}]']],
+            secret: null,
+        );
+
+        $this->expectException(DaDataNotConfiguredException::class);
+        $this->expectExceptionMessage('DaData secret is not configured.');
+        $client->cleanAddress('Москва');
     }
 
     public function testFindPartyByInnReturnsNullForEmptyMatch(): void
@@ -117,7 +149,7 @@ final class DaDataClientTest extends Unit
     }
 
     /** @param list<array{0:int,1:string}|ClientExceptionInterface> $responses */
-    private function client(array $responses): DaDataClient
+    private function client(array $responses, ?string $apiKey = 'test-api-key', ?string $secret = 'test-secret'): DaDataClient
     {
         $this->requests = [];
         $queue = $responses;
@@ -145,9 +177,11 @@ final class DaDataClientTest extends Unit
 
         $settings = $this->createMock(DaDataSettingsServiceInterface::class);
         $settings->method('isEnabled')->willReturn(true);
-        $settings->method('isConfigured')->willReturn(true);
-        $settings->method('getApiKey')->willReturn('test-api-key');
-        $settings->method('getSecret')->willReturn('test-secret');
+        $settings->method('hasApiKey')->willReturn($apiKey !== null);
+        $settings->method('isConfigured')->willReturn($apiKey !== null);
+        $settings->method('hasSecret')->willReturn($secret !== null);
+        $settings->method('getApiKey')->willReturn($apiKey ?? '');
+        $settings->method('getSecret')->willReturn($secret ?? '');
         $settings->method('getSuggestionsUrl')->willReturn('https://suggestions.dadata.ru/suggestions/api/4_1/rs');
         $settings->method('getCleanerUrl')->willReturn('https://cleaner.dadata.ru/api/v1/clean');
 
