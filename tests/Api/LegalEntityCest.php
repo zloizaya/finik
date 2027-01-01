@@ -479,6 +479,47 @@ final class LegalEntityCest
         $this->loginAdmin($I);
     }
 
+    public function imagesAreStoredValidatedAndCleared(ApiTester $I): void
+    {
+        $signature = 'data:image/png;base64,iVBORw0KGgo=';
+        $stamp = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+        $id = $this->createEntity($I, [
+            'signature' => $signature,
+            'stamp' => $stamp,
+        ]);
+
+        $I->sendGET('/legal-entities/' . $id);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'signature' => $signature,
+            'stamp' => $stamp,
+        ]]);
+
+        $updatedSignature = 'data:image/png;base64,AAAA';
+        $updatedStamp = 'data:image/png;base64,BBBB';
+        $I->sendPATCH('/legal-entities/' . $id, [
+            'signature' => $updatedSignature,
+            'stamp' => $updatedStamp,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'signature' => $updatedSignature,
+            'stamp' => $updatedStamp,
+        ]]);
+
+        $I->sendPATCH('/legal-entities/' . $id, ['signature' => 'https://evil.test/signature.png']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        $I->sendPATCH('/legal-entities/' . $id, ['stamp' => 'data:image/svg+xml;base64,PHN2Zz4=']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendPATCH('/legal-entities/' . $id, ['signature' => null, 'stamp' => null]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'signature' => null,
+            'stamp' => null,
+        ]]);
+    }
+
     private function suffix(): string
     {
         return bin2hex(random_bytes(4));

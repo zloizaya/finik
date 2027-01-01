@@ -1801,7 +1801,7 @@ admin. Секреты никогда не возвращаются: только
 
 **Ответ `200`:** обновлённая настройка.
 
-**Ошибки:** `404` — неизвестный ключ; `422` — не передан `value`, неверный тип, невалидное значение (например, ставка ≤ 0, формат не `csv`/`json`, валюта не из 3 букв A–Z, `crm.managers_see_only_own_deals` не `0`/`1`).
+**Ошибки:** `404` — неизвестный ключ; `422` — не передан `value`, неверный тип, невалидное значение (например, ставка ≤ 0, формат не `csv`/`json`, валюта не из 3 букв A–Z, `crm.managers_see_only_own_deals` и `documents.stamp_signature` не `0`/`1`).
 
 ### DELETE `/settings/{key}` — сбросить настройку к дефолту
 
@@ -6091,7 +6091,12 @@ attachment` с именем `enterprise-data_<from>_<to>.xml`.
 >   таблица позиций (`invoice.items_table_extended`: №/Артикул/Наименование/
 >   Количество/Ед./Цена/НДС/Сумма). Новые nullable-поля юрлица и контрагента
 >   (`bankCorrespondentAccount`, `directorName/Status/Basis`, `logo`,
->   `signature`) доступны в соответствующих CRUD API.
+>   `signature`, `stamp`) доступны в соответствующих CRUD API. Поля
+>   `logo`/`signature`/`stamp` принимают data URI изображения
+>   (PNG/JPEG/GIF/WebP/BMP) до 2 МБ, иначе возвращается `422`; подпись и печать
+>   загружаются в юрлице, а настройка `documents.stamp_signature` управляет
+>   выводом плейсхолдеров `legal_entity.signature`/`legal_entity.stamp` и
+>   `document.signature`/`document.stamp`.
 
 
 ## 31. Project — проекты

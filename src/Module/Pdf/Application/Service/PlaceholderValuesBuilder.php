@@ -33,12 +33,15 @@ use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\LegalEntity\Domain\Entity\LegalEntity;
 use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
+use App\Module\Settings\Domain\Enum\SettingKey;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
 use App\Shared\Domain\Money\MoneyFormatter;
 use App\Shared\Domain\Money\MoneyInWords;
 use DateTimeImmutable;
 
 use function array_filter;
+use function base64_encode;
 use function array_values;
 use function date;
 use function htmlspecialchars;
@@ -92,6 +95,7 @@ final readonly class PlaceholderValuesBuilder
         private ?PartyRequisitesProviderInterface $parties = null,
         private ?ProductRepositoryInterface $products = null,
         private ?QrCodeGenerator $qrCode = null,
+        private ?SettingsServiceInterface $settings = null,
     ) {
     }
 
@@ -115,6 +119,7 @@ final readonly class PlaceholderValuesBuilder
         $bankCorrespondentAccount = $requisite?->getBankCorrespondentAccount() ?? $legalEntity?->getBankCorrespondentAccount() ?? '';
         $counterparty = $this->parties?->counterparty($invoice->getCounterpartyId());
         $isAct = $documentType === DocumentType::ACT;
+        $stampSignatureEnabled = $this->stampSignatureEnabled();
 
         $values = [
             'generated_at' => $this->generatedAt(),
@@ -136,7 +141,10 @@ final readonly class PlaceholderValuesBuilder
             'legal_entity.director_status' => $legalEntity?->getDirectorStatus() ?? '',
             'legal_entity.director_basis' => $legalEntity?->getDirectorBasis() ?? '',
             'legal_entity.logo' => $this->safeImageDataUri($legalEntity?->getLogo()),
-            'legal_entity.signature' => $this->safeImageDataUri($legalEntity?->getSignature()),
+            'legal_entity.signature' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getSignature()) : '',
+            'legal_entity.stamp' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getStamp()) : '',
+            'document.signature' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getSignature()) : '',
+            'document.stamp' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getStamp()) : '',
             'document.number' => $invoice->getNumber(),
             'document.issued_at' => $this->formatDate($invoice->getIssuedAt()),
             'document.issued_at_label' => $isAct ? 'Дата акта' : 'Дата счёта',
@@ -523,6 +531,13 @@ final readonly class PlaceholderValuesBuilder
         }
 
         return $parts === [] ? '' : ', ' . implode(', ', $parts);
+    }
+
+    private function stampSignatureEnabled(): bool
+    {
+        $value = $this->settings?->get(SettingKey::DocumentStampSignature->value);
+
+        return $value === null || (string) $value !== '0';
     }
 
     private function safeImageDataUri(?string $value): string

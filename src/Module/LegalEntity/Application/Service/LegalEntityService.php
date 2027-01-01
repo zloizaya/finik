@@ -97,6 +97,7 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
             directorBasis: $this->nullableString($data['directorBasis'] ?? null),
             logo: $this->nullableString($data['logo'] ?? null),
             signature: $this->nullableString($data['signature'] ?? null),
+            stamp: $this->nullableString($data['stamp'] ?? null),
         );
 
         $this->legalEntityRepository->save($legalEntity);
@@ -208,6 +209,9 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
         }
         if (array_key_exists('signature', $changes)) {
             $legalEntity->changeSignature($this->nullableString($changes['signature']));
+        }
+        if (array_key_exists('stamp', $changes)) {
+            $legalEntity->changeStamp($this->nullableString($changes['stamp']));
         }
 
         $this->legalEntityRepository->save($legalEntity);
@@ -383,6 +387,7 @@ final class LegalEntityService implements LegalEntityServiceInterface, LegalEnti
             'directorBasis' => $legalEntity->getDirectorBasis(),
             'logo' => $legalEntity->getLogo(),
             'signature' => $legalEntity->getSignature(),
+            'stamp' => $legalEntity->getStamp(),
         ];
     }
 

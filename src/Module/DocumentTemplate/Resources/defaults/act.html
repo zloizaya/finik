@@ -261,7 +261,7 @@
 
 	<h2><strong>АКТ приема-передачи услуг № {{document.number}} от {{document.issued_at}} г. </strong></h2>
 
-	<hr size="2" width="100%" noshade style="color:black;margin:0;border-bottom:2px solid #000" align="center" class="bb2">
+	<hr size="2" width="100%" noshade style="color:black;margin:0;border-bottom:5px solid #000" align="center" class="bb2">
 
 	<br>
 
@@ -312,13 +312,18 @@
 				<td align="center" class="bb">{{legal_entity.director_status}}</td>
 				<td width="19"></td>
 				<td width="161" valign="top" class="bb">
-					{{#legal_entity.signature}}
-						<div style="position:relative">
-							<div style="position: absolute; z-index: 10; margin-top: 2px; width: 167px; height: 165px; top: -100px; left: 9px;">
-								<img src="{{legal_entity.signature}}" width="180">
-							</div>
-						</div>
-					{{/legal_entity.signature}}
+					{{#document.signature}}
+		<div style="position:relative; min-height:55px;">
+		  <div style="position: absolute; z-index: 10; top: -55px; left: 9px; width: 120px;">
+			<img src="{{document.signature}}" style="width:120px; max-height:90px;">
+		  </div>
+		  {{#document.stamp}}
+		  <div style="position: absolute; z-index: 11; top: -45px; left: 100px; width: 80px; height: 80px;">
+			<img src="{{document.stamp}}" style="width:80px; height:80px;">
+		  </div>
+		  {{/document.stamp}}
+		</div>
+		{{/document.signature}}
 				</td>
 				<td width="19"></td>
 				<td width="120" align="center" class="bb">
