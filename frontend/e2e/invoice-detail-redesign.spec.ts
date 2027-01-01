@@ -904,90 +904,115 @@ test('documents tab: linked documents, PDF, generation, VAT invoice dialog and n
   await expect(qa(page, 'invoice-tab-documents')).toHaveAttribute('aria-selected', 'true');
   await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
 
-  // Print forms.
-  await expect(qa(page, 'invoice-doc-invoice-pdf')).toBeVisible();
-  await expect(qa(page, 'invoice-doc-act-pdf')).toBeVisible();
-  await expect(qa(page, 'invoice-doc-contract-row')).toContainText('Договор № 2');
-  await expect(qa(page, 'invoice-doc-contract-open')).toBeVisible();
-  await expect(qa(page, 'invoice-doc-contract-pdf')).toBeVisible();
+  // Унифицированный блок сформированных документов.
+  await expect(page.getByRole('heading', { name: 'Печатные формы' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Счета-фактуры' })).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-invoice-pdf')).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-act-pdf')).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-contract-row')).toHaveCount(0);
+  await expect(qa(page, 'invoice-vat-table')).toHaveCount(0);
+  await expect(qa(page, 'invoice-vat-create-button')).toHaveCount(0);
+  const templatesLink = qa(page, 'invoice-documents-templates-link');
+  await expect(templatesLink).toBeVisible();
+  await expect(templatesLink).toHaveAttribute('href', '#/settings?tab=templates');
 
-  const downloadPromise = page.waitForEvent('download');
-  await qa(page, 'invoice-doc-invoice-pdf').click();
-  const download = await downloadPromise;
-  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
-  await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
-
-  // Linked documents list.
-  await expect(qa(page, 'invoice-documents-table')).toBeVisible();
+  const docsTable = qa(page, 'invoice-documents-table');
+  await expect(docsTable).toBeVisible();
   await expect(qa(page, 'invoice-document-row-10')).toContainText('UPD-СЧ-2026-0001');
+  await expect(qa(page, 'invoice-document-row-10')).toContainText('Подписан');
   await expect(qa(page, 'invoice-document-row-11')).toContainText('Акт по счёту');
   await expect(qa(page, 'invoice-document-row-12')).toContainText('CONTRACT-2');
-  await expect(qa(page, 'invoice-document-row-10')).toContainText('Подписан');
-  await expect(qa(page, 'invoice-doc-open-10')).toBeVisible();
-  await expect(qa(page, 'invoice-doc-pdf-10')).toBeVisible();
-
-  // Generate UPD, act and contract via dropdown menu (items render only when open).
-  await closeToasts(page);
-  const generateMenu = qa(page, 'invoice-doc-generate-menu');
-  await expect(generateMenu).toBeVisible();
-  await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
-  await scrollToCenter(generateMenu);
-  await generateMenu.click();
-  await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
-  await qa(page, 'invoice-doc-generate-upd').click();
-  await expect(page.getByText('УПД сформирован').first()).toBeVisible();
-  await expect(qa(page, 'invoice-documents-table')).toContainText('Документ по счёту СЧ-2026-0001');
-  await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(4);
-  await expect(qa(page, 'invoice-doc-generate-act')).toHaveCount(0);
-  await closeToasts(page);
-
-  await scrollToCenter(generateMenu);
-  await generateMenu.click();
-  await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
-  await qa(page, 'invoice-doc-generate-act').click();
-  await expect(page.getByText('Акт сформирован').first()).toBeVisible();
-  await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(5);
-  await closeToasts(page);
-
-  await scrollToCenter(generateMenu);
-  await generateMenu.click();
-  await expect(qa(page, 'invoice-doc-generate-contract')).toBeVisible();
-  await qa(page, 'invoice-doc-generate-contract').click();
-  await expect(page.getByText('Договор сформирован').first()).toBeVisible();
-  await expect(qa(page, 'invoice-documents-table').locator('tbody tr')).toHaveCount(6);
-  await closeToasts(page);
-
-  // VAT invoices list and create dialog.
-  await expect(qa(page, 'invoice-vat-table')).toBeVisible();
   await expect(qa(page, 'invoice-vat-row-5')).toContainText('СФ-2026-0005');
+  await expect(qa(page, 'invoice-vat-row-5')).toContainText('Счёт-фактура');
   await expect(qa(page, 'invoice-vat-row-5')).toContainText('Выставлен');
   await expectText(qa(page, 'invoice-vat-row-5'), '1 080,00');
+  await expect(qa(page, 'invoice-doc-open-10')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-pdf-10')).toBeVisible();
+  await expect(qa(page, 'invoice-vat-open-5')).toBeVisible();
   await expect(qa(page, 'invoice-vat-pdf-5')).toBeVisible();
 
-  await qa(page, 'invoice-vat-create-button').click();
+  const actDownloadPromise = page.waitForEvent('download');
+  await qa(page, 'invoice-doc-pdf-11').click();
+  const actDownload = await actDownloadPromise;
+  expect(actDownload.suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(page.getByText('Акт: PDF скачан').first()).toBeVisible();
+  await closeToasts(page);
+
+  const generateMenu = qa(page, 'invoice-doc-generate-menu');
+  await expect(qa(page, 'invoice-doc-generate-invoice')).toHaveCount(0);
+  await scrollToCenter(generateMenu);
+  await generateMenu.click();
+  await expect(qa(page, 'invoice-doc-generate-invoice')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toContainText('Сформировать заново');
+  await expect(qa(page, 'invoice-doc-generate-contract')).toContainText('Сформировать заново');
+  await expect(qa(page, 'invoice-doc-generate-vat-invoice')).toContainText('Создать счёт-фактуру');
+
+  const rowsBefore = await docsTable.locator('tbody tr').count();
+  await qa(page, 'invoice-doc-generate-invoice').click();
+  await expect(page.getByText('Счёт сформирован').first()).toBeVisible();
+  await expect(docsTable.locator('tbody tr')).toHaveCount(rowsBefore + 1);
+  const invoiceDocRow = docsTable
+    .locator('[data-qa^="invoice-document-row-"]')
+    .filter({ hasText: 'Документ по счёту СЧ-2026-0001' });
+  await expect(invoiceDocRow).toContainText('Счёт');
+  await expect(invoiceDocRow.locator('[data-qa^="invoice-doc-open-"]')).toBeVisible();
+  await expect(invoiceDocRow.locator('[data-qa^="invoice-doc-pdf-"]')).toBeVisible();
+  await closeToasts(page);
+
+  const invoiceDownloadPromise = page.waitForEvent('download');
+  await invoiceDocRow.locator('[data-qa^="invoice-doc-pdf-"]').click();
+  const invoiceDownload = await invoiceDownloadPromise;
+  expect(invoiceDownload.suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
+  await closeToasts(page);
+
+  await scrollToCenter(generateMenu);
+  await generateMenu.click();
+  await qa(page, 'invoice-doc-generate-upd').click();
+  const regenerateDialog = qa(page, 'invoice-document-regenerate-dialog');
+  await expect(regenerateDialog).toBeVisible();
+  await regenerateDialog.getByRole('button', { name: 'Сформировать заново' }).click();
+  await expect(page.getByText('УПД сформирован').first()).toBeVisible();
+  await expect(docsTable.locator('tbody tr')).toHaveCount(rowsBefore + 2);
+  await closeToasts(page);
+
+  await scrollToCenter(generateMenu);
+  await generateMenu.click();
+  await qa(page, 'invoice-doc-generate-vat-invoice').click();
   const vatDialog = qa(page, 'invoice-vat-create-dialog');
   await expect(vatDialog).toBeVisible();
-  await expect(vatDialog.locator('[data-qa="invoice-vat-number-input"] input')).toHaveValue(
-    'СФ-СЧ-2026-0001',
-  );
   await fillInput(vatDialog, 'invoice-vat-net-input', '1000');
   await expect(vatDialog).toContainText('НДС: 200,00');
   await expect(vatDialog).toContainText('Итого с НДС: 1 200,00');
   await vatDialog.getByRole('button', { name: 'Создать' }).click();
   await expect(vatDialog).toBeHidden();
   await expect(page.getByText('Счёт-фактура создан').first()).toBeVisible();
-  await expect(qa(page, 'invoice-vat-table')).toContainText('СФ-СЧ-2026-0001');
+  await closeToasts(page);
+  await expect(docsTable).toContainText('СФ-СЧ-2026-0001');
+  await expect(qa(page, 'invoice-vat-row-6')).toContainText('Счёт-фактура');
   await expect(qa(page, 'invoice-vat-row-6')).toContainText('Черновик');
   await expectText(qa(page, 'invoice-vat-row-6'), '1 200,00');
 
-  // Contract open navigates by hash.
-  await qa(page, 'invoice-doc-contract-open').click();
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/contracts/2');
+  await qa(page, 'invoice-vat-open-5').click();
+  const vatDetails = qa(page, 'invoice-vat-details-dialog');
+  await expect(vatDetails).toBeVisible();
+  await expect(vatDetails).toContainText('СФ-2026-0005');
+  await page.keyboard.press('Escape');
+  await expect(vatDetails).toBeHidden();
+
+  const vatDownloadPromise = page.waitForEvent('download');
+  await qa(page, 'invoice-vat-pdf-5').click();
+  const vatDownload = await vatDownloadPromise;
+  expect(vatDownload.suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(page.getByText('Счёт-фактура: PDF скачан').first()).toBeVisible();
+  await closeToasts(page);
+
+  await qa(page, 'invoice-doc-open-12').click();
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/documents/12');
 });
 
-test('documents tab empty state offers generate CTA and shows header menu after first document', async ({
-  page,
-}) => {
+test('documents tab empty state offers generate CTA and shows header menu after first document', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page, 'admin', baseOptions());
   await page.goto('/#/invoices/1?tab=documents');
@@ -996,22 +1021,25 @@ test('documents tab empty state offers generate CTA and shows header menu after 
   const emptyPanel = qa(page, 'invoice-documents-empty');
   await expect(emptyPanel).toBeVisible();
   await expect(emptyPanel).toContainText('Документы ещё не сформированы');
+  await expect(qa(page, 'invoice-documents-templates-link')).toBeVisible();
   await expect(qa(page, 'invoice-doc-generate-menu')).toHaveCount(0);
   await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
 
-  const cta = qa(page, 'invoice-documents-empty-generate');
-  await expect(cta).toBeVisible();
-  await scrollToCenter(cta);
-  await cta.click();
+  const emptyGenerate = qa(page, 'invoice-documents-empty-generate');
+  await expect(emptyGenerate).toBeVisible();
+  await scrollToCenter(emptyGenerate);
+  await emptyGenerate.click();
+  await expect(qa(page, 'invoice-doc-generate-invoice')).toBeVisible();
   await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-contract')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-vat-invoice')).toBeVisible();
+
   await qa(page, 'invoice-doc-generate-upd').click();
   await expect(page.getByText('УПД сформирован').first()).toBeVisible();
-
   await expect(qa(page, 'invoice-documents-empty')).toHaveCount(0);
   await expect(qa(page, 'invoice-documents-table')).toBeVisible();
-  await expect(qa(page, 'invoice-documents-table')).toContainText(
-    'Документ по счёту СЧ-2026-0001',
-  );
+  await expect(qa(page, 'invoice-documents-table')).toContainText('Документ по счёту СЧ-2026-0001');
   await expect(qa(page, 'invoice-doc-generate-menu')).toBeVisible();
 });
 
@@ -1021,26 +1049,51 @@ test('documents missing template response shows warning banner and settings link
   await page.goto('/#/invoices/1?tab=documents');
   await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
 
-  await qa(page, 'invoice-doc-invoice-pdf').click();
+  const emptyGenerate = qa(page, 'invoice-documents-empty-generate');
+  await expect(emptyGenerate).toBeVisible();
+  await scrollToCenter(emptyGenerate);
+  await emptyGenerate.click();
+  await qa(page, 'invoice-doc-generate-invoice').click();
+  await expect(page.getByText('Счёт сформирован').first()).toBeVisible();
+
+  const docRow = qa(page, 'invoice-documents-table')
+    .locator('[data-qa^="invoice-document-row-"]')
+    .filter({ hasText: 'Документ по счёту СЧ-2026-0001' });
+  await docRow.locator('[data-qa^="invoice-doc-pdf-"]').click();
+
   const banner = qa(page, 'invoice-template-required');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('Для печати не выбран шаблон документа.');
   const templatesLink = banner.getByRole('link', { name: 'Открыть шаблоны документов' });
+  await expect(templatesLink).toBeVisible();
   await expect(templatesLink).toHaveAttribute('href', '#/settings?tab=templates');
   await expect(page.getByText('Шаблон документа не выбран').first()).toBeVisible();
+
   const toastAction = page.getByRole('button', { name: 'Открыть шаблоны' });
   await expect(toastAction).toBeVisible();
   await toastAction.click();
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain(
-    '/settings?tab=templates',
-  );
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toContain('/settings?tab=templates');
 });
 
 test('documents PDF error shows error toast without download', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await login(page, 'admin', baseOptions({ invoicePdfError: true }));
   await page.goto('/#/invoices/1?tab=documents');
-  await qa(page, 'invoice-doc-act-pdf').click();
+  await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
+
+  const emptyGenerate = qa(page, 'invoice-documents-empty-generate');
+  await expect(emptyGenerate).toBeVisible();
+  await scrollToCenter(emptyGenerate);
+  await emptyGenerate.click();
+  const actItem = qa(page, 'invoice-doc-generate-act');
+  await expect(actItem).toBeVisible();
+  await actItem.click();
+  await expect(page.getByText('Акт сформирован').first()).toBeVisible();
+
+  const pdfButton = qa(page, 'invoice-documents-table')
+    .locator('[data-qa^="invoice-doc-pdf-"]')
+    .first();
+  await pdfButton.click();
   await expect(page.getByText('Не удалось сформировать PDF.').first()).toBeVisible();
   await expect(qa(page, 'invoice-template-required')).toHaveCount(0);
 });
@@ -1239,7 +1292,7 @@ test('RBAC: accountant is read-only across invoice tabs but can view documents, 
     {
       id: 10,
       number: 'UPD-СЧ-2026-0002',
-      kind: 'upd',
+      kind: 'invoice',
       status: 'signed',
       issuedAt: '2026-03-05',
       invoiceId: 2,
@@ -1318,16 +1371,17 @@ test('RBAC: accountant is read-only across invoice tabs but can view documents, 
 
   // Documents and PDF remain available; generation is disabled.
   await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-documents-templates-link')).toBeVisible();
   await expect(qa(page, 'invoice-documents-table')).toBeVisible();
-  await expect(qa(page, 'invoice-doc-invoice-pdf')).toBeEnabled();
-  await expect(qa(page, 'invoice-doc-act-pdf')).toBeEnabled();
+  await expect(qa(page, 'invoice-doc-pdf-10')).toBeEnabled();
   await expect(qa(page, 'invoice-doc-generate-menu')).toBeDisabled();
   await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
-  await expect(qa(page, 'invoice-vat-create-button')).toBeDisabled();
-  await expect(qa(page, 'invoice-vat-table')).toContainText('СФ-2026-0005');
+  await expect(qa(page, 'invoice-vat-create-button')).toHaveCount(0);
+  await expect(qa(page, 'invoice-vat-table')).toHaveCount(0);
+  await expect(qa(page, 'invoice-vat-row-5')).toContainText('СФ-2026-0005');
 
   const pdfDownload = page.waitForEvent('download');
-  await qa(page, 'invoice-doc-invoice-pdf').click();
+  await qa(page, 'invoice-doc-pdf-10').click();
   await pdfDownload;
 
   // Attachments live inside Documents: view/download, no upload or delete.
@@ -1386,10 +1440,15 @@ test('RBAC: admin has all invoice actions enabled', async ({ page }) => {
   await expect(qa(page, 'invoice-edit-button')).toBeEnabled();
   await expect(qa(page, 'invoice-documents-button')).toHaveCount(0);
   await qa(page, 'invoice-tab-documents').click();
+  await expect(qa(page, 'invoice-documents-templates-link')).toBeVisible();
   await expect(qa(page, 'invoice-documents-table')).toBeVisible();
   await expect(qa(page, 'invoice-doc-generate-menu')).toBeEnabled();
-  await expect(qa(page, 'invoice-vat-create-button')).toBeEnabled();
+  await expect(qa(page, 'invoice-vat-create-button')).toHaveCount(0);
   await expect(qa(page, 'attachments-dropzone')).toBeVisible();
+  await scrollToCenter(qa(page, 'invoice-doc-generate-menu'));
+  await qa(page, 'invoice-doc-generate-menu').click();
+  await expect(qa(page, 'invoice-doc-generate-vat-invoice')).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('actions: header send, documents tab download, edit modal, cancel/delete confirmations and tooltips', async ({
@@ -1461,26 +1520,25 @@ test('actions: header send, documents tab download, edit modal, cancel/delete co
   await expect(qa(page, 'invoice-documents-button')).toHaveCount(0);
   await expect(page.locator('[data-qa^="invoice-menu-"]')).toHaveCount(0);
 
-  // Documents tab: empty-state generate dropdown (items only in DOM when open), PDF, no contract row.
+  // Documents tab: empty-state generate dropdown (items only in DOM when open), no print forms.
   await qa(page, 'invoice-tab-documents').click();
   await expect(qa(page, 'invoice-documents-tab')).toBeVisible();
   await expect(qa(page, 'invoice-documents-empty')).toBeVisible();
   await expect(qa(page, 'invoice-doc-contract-row')).toHaveCount(0);
+  await expect(qa(page, 'invoice-doc-invoice-pdf')).toHaveCount(0);
   await expect(qa(page, 'invoice-doc-generate-menu')).toHaveCount(0);
   await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
   const emptyGenerate = qa(page, 'invoice-documents-empty-generate');
   await expect(emptyGenerate).toBeVisible();
   await scrollToCenter(emptyGenerate);
   await emptyGenerate.click();
+  await expect(qa(page, 'invoice-doc-generate-invoice')).toBeVisible();
   await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
   await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
   await expect(qa(page, 'invoice-doc-generate-contract')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-vat-invoice')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(qa(page, 'invoice-doc-generate-upd')).toHaveCount(0);
-  const downloadPromise = page.waitForEvent('download');
-  await qa(page, 'invoice-doc-invoice-pdf').click();
-  await downloadPromise;
-  await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
 
   // Edit modal updates description.
   await qa(page, 'invoice-edit-button').click();
