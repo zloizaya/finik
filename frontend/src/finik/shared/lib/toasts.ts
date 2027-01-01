@@ -78,6 +78,17 @@ export function notifyError(title: string, content?: string): void {
   });
 }
 
+export function notifyWarning(title: string, content?: string): void {
+  toaster.add({
+    name: `warning-${Date.now()}-${Math.random()}`,
+    title,
+    content,
+    theme: 'warning',
+    autoHiding: AUTO_HIDING_MS + 2000,
+    isClosable: true,
+  });
+}
+
 /** Error with a link-action to the existing document templates settings tab. */
 export function notifyTemplateRequired(title: string, content: string, onOpen: () => void): void {
   toaster.add({

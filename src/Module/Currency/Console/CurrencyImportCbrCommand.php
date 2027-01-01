@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Currency\Console;
 
 use App\Module\Currency\Domain\Exception\CurrencyImportFailedException;
+use App\Module\Currency\Domain\Exception\CurrencyValidationException;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -77,7 +78,7 @@ final class CurrencyImportCbrCommand extends Command
 
         try {
             $result = $this->currencyService->importCbrRates($date);
-        } catch (CurrencyImportFailedException $exception) {
+        } catch (CurrencyImportFailedException|CurrencyValidationException $exception) {
             $output->writeln('<error>' . $exception->getMessage() . '</error>');
             return Command::FAILURE;
         }

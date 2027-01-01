@@ -27,6 +27,7 @@ use App\Api\Shared\ResponseFactory;
 use App\Module\Currency\Api\Presenter\CurrencyRatePresenter;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Exception\CurrencyImportFailedException;
+use App\Module\Currency\Domain\Exception\CurrencyValidationException;
 use App\Module\Currency\Domain\Exception\CurrencyRateNotAvailableException;
 use App\Module\Currency\Domain\Exception\CurrencyRateNotFoundException;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
@@ -360,6 +361,11 @@ final readonly class CurrencyController
             return $this->responseFactory->fail(
                 $exception->getMessage(),
                 httpCode: Status::BAD_GATEWAY,
+            );
+        } catch (CurrencyValidationException $exception) {
+            return $this->responseFactory->fail(
+                $exception->getMessage(),
+                httpCode: Status::UNPROCESSABLE_ENTITY,
             );
         }
 

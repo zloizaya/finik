@@ -44,6 +44,7 @@ use App\Module\Currency\Domain\Entity\Currency;
 use App\Module\Currency\Domain\Entity\CurrencyRate;
 use App\Module\Currency\Domain\Repository\CurrencyRateRepositoryInterface;
 use App\Module\Currency\Domain\Repository\CurrencyRepositoryInterface;
+use App\Module\Currency\Domain\ValueObject\CurrencyDefaults;
 use App\Module\Deal\Domain\Entity\Deal;
 use App\Module\Deal\Domain\Entity\DealComment;
 use App\Module\Deal\Domain\Entity\DealPipeline;
@@ -242,29 +243,21 @@ final class SeedCommand extends Command
      */
     private function seedCurrencies(): int
     {
-        $currencies = [
-            ['RUB', 'Российский рубль', '₽', 2, 10],
-            ['USD', 'Доллар США', '$', 2, 20],
-            ['EUR', 'Евро', '€', 2, 30],
-            ['CNY', 'Китайский юань', '¥', 2, 40],
-            ['KZT', 'Казахстанский тенге', '₸', 2, 50],
-            ['BYN', 'Белорусский рубль', 'Br', 2, 60],
-            ['UAH', 'Украинская гривна', '₴', 2, 70],
-            ['TRY', 'Турецкая лира', '₺', 2, 80],
-            ['AED', 'Дирхам ОАЭ', 'د.إ', 2, 90],
-            ['GBP', 'Фунт стерлингов', '£', 2, 100],
-            ['CHF', 'Швейцарский франк', '₣', 2, 110],
-            ['JPY', 'Японская иена', '¥', 0, 120],
-            ['KWD', 'Кувейтский динар', 'د.ك', 3, 130],
-        ];
-
         $created = 0;
-        foreach ($currencies as [$code, $name, $symbol, $minorUnits, $sortOrder]) {
+        foreach (CurrencyDefaults::definitions() as $definition) {
+            $code = $definition['code'];
             if ($this->currencyRepository->existsByCode($code)) {
                 continue;
             }
 
-            $this->currencyRepository->save(new Currency($code, $name, $symbol, $minorUnits, true, $sortOrder));
+            $this->currencyRepository->save(new Currency(
+                $code,
+                $definition['name'],
+                $definition['symbol'],
+                $definition['minorUnits'],
+                true,
+                $definition['sortOrder'],
+            ));
             $created++;
         }
 
