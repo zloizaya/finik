@@ -194,9 +194,18 @@ export function DocumentNumberingTab({ onDirtyChange }: { onDirtyChange?: (dirty
       id: 'status',
       name: 'Статус',
       template: (item) => (
-        <Label theme={item.customized ? 'info' : 'normal'} size="s" qa={`numbering-status-${item.documentType}`}>
-          {item.customized ? 'Кастомная' : 'По умолчанию'}
-        </Label>
+        <div className={styles.statusBadges}>
+          <Label theme={item.customized ? 'info' : 'normal'} size="s" qa={`numbering-status-${item.documentType}`}>
+            {item.customized ? 'Кастомная' : 'По умолчанию'}
+          </Label>
+          <Label
+            theme={item.enabled ? 'success' : 'warning'}
+            size="s"
+            qa={`numbering-enabled-status-${item.documentType}`}
+          >
+            {item.enabled ? 'Автонумерация включена' : 'Автонумерация выключена'}
+          </Label>
+        </div>
       ),
     },
     {
@@ -253,9 +262,18 @@ export function DocumentNumberingTab({ onDirtyChange }: { onDirtyChange?: (dirty
                 <span className={styles.docName}>{item.label}</span>
                 <span className={styles.docMeta}>{item.documentType}</span>
               </div>
-              <Label theme={item.customized ? 'info' : 'normal'} size="s">
-                {item.customized ? 'Кастомная' : 'По умолчанию'}
-              </Label>
+              <div className={styles.statusBadges}>
+                <Label theme={item.customized ? 'info' : 'normal'} size="s">
+                  {item.customized ? 'Кастомная' : 'По умолчанию'}
+                </Label>
+                <Label
+                  theme={item.enabled ? 'success' : 'warning'}
+                  size="s"
+                  qa={`numbering-enabled-status-mobile-${item.documentType}`}
+                >
+                  {item.enabled ? 'Автонумерация включена' : 'Автонумерация выключена'}
+                </Label>
+              </div>
             </div>
             <div className={styles.mobileRow}><span>Шаблон</span><code className={styles.code}>{item.template}</code></div>
             <div className={styles.mobileRow}><span>Пример</span><span className={styles.example}>{item.example}</span></div>
@@ -434,6 +452,11 @@ export function DocumentNumberingTab({ onDirtyChange }: { onDirtyChange?: (dirty
                 <Text variant="body-2">
                   Изменение шаблона не перенумеровывает существующие документы. Изменение периода сброса или начального номера влияет только на новые документы и новые периоды.
                 </Text>
+                {!draft.enabled ? (
+                  <Text variant="body-2" color="warning" qa="numbering-disabled-warning">
+                    Автонумерация выключена: новые документы этого типа нумеруются вручную, даже если шаблон сохранён. Включите переключатель, чтобы номер из настроек подставлялся автоматически.
+                  </Text>
+                ) : null}
                 {periodWarning ? (
                   <Text variant="body-2" color="warning">
                     Период сброса или начальный номер изменены — проверьте пример и подтвердите сохранение.
