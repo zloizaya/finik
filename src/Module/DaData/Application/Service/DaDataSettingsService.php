@@ -124,7 +124,9 @@ final readonly class DaDataSettingsService implements DaDataSettingsServiceInter
 
     public function isConfigured(): bool
     {
-        return $this->hasApiKey() && $this->hasSecret();
+        // Для подсказок и обогащения контрагентов нужен только API-ключ;
+        // Secret требуется отдельно только методам cleaner.
+        return $this->hasApiKey();
     }
 
     private function hasSecretValue(string $key): bool

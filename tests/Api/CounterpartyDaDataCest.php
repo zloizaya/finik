@@ -82,6 +82,40 @@ final readonly class CounterpartyDaDataCest
         exec('php ' . dirname(__DIR__, 2) . '/yii counterparty:clear 2>&1');
     }
 
+    public function settingsApiKeyAloneIsConfiguredAndPartialPatchPreservesSecret(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/settings/dadata', ['api_key' => 'new-api-key']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'configured' => true,
+                'apiKeyConfigured' => true,
+                'secretConfigured' => true,
+            ],
+        ]);
+
+        $I->sendPATCH('/settings/dadata', ['secret' => '']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'configured' => true,
+                'apiKeyConfigured' => true,
+                'secretConfigured' => false,
+            ],
+        ]);
+
+        $I->sendPATCH('/settings/dadata', ['secret' => 'test-secret']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'configured' => true,
+                'apiKeyConfigured' => true,
+                'secretConfigured' => true,
+            ],
+        ]);
+    }
+
     public function enrichFillsEmptyRequisites(ApiTester $I): void
     {
         $id = $this->createCounterparty($I, ['inn' => self::INN]);
