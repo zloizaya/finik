@@ -589,6 +589,33 @@ test('deal invoices: create via form and pay existing invoice', async ({ page })
   await expect(qa(page, 'deal-invoice-row-1')).toContainText('Частично оплачен');
 });
 
+test('deal invoices: auto-number from settings is prefilled in create dialog', async ({ page }) => {
+  await login(page, 'manager', {
+    wallets: WALLETS,
+    counterparties: COUNTERPARTIES,
+    documentNumbering: [
+      {
+        documentType: 'invoice',
+        enabled: true,
+        template: '{prefix}{separator}{yy}{month}{separator}{number}',
+        prefix: 'СЧ',
+        padding: 4,
+        startNumber: 1,
+        resetPeriod: 'monthly',
+        separator: '-',
+        example: 'СЧ-2612-0001',
+      },
+    ],
+  });
+  await openDeal(page, '#/deals/1?tab=invoices');
+
+  await qa(page, 'deal-invoice-create').click();
+  await expect(qa(page, 'invoice-form-dialog')).toBeVisible();
+  await expect(qa(page, 'invoice-auto-number')).toBeVisible();
+  await expect(qa(page, 'invoice-auto-number').locator('input')).toHaveValue('СЧ-2612-0001');
+  await expect(qa(page, 'invoice-number-input')).toHaveCount(0);
+});
+
 test('deal documents: generate 422 banner, success, download and upload', async ({ page }) => {
   const requestLog: string[] = [];
   const options: ApiMockOptions = {

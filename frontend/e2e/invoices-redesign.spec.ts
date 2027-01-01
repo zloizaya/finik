@@ -91,6 +91,7 @@ test('Invoices filters, chips, URL sync, pagination and auto-numbering form', as
   await qa(page, 'invoices-filter-toggle').count();
   await qa(page, 'invoice-create-button').click();
   await expect(qa(page, 'invoice-auto-number')).toBeVisible();
+  await expect(qa(page, 'invoice-auto-number').locator('input')).toHaveValue('СЧ-2612-0001');
   await expect(qa(page, 'invoice-number-input')).toHaveCount(0);
 });
 
