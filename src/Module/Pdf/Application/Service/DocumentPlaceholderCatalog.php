@@ -221,19 +221,25 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             new PlaceholderDefinition(
                 'legal_entity.signature',
                 'Подпись юрлица',
-                'Подпись руководителя/компании в виде data:image/...;base64 (или пусто).',
+                'Загруженная подпись юрлица в виде data:image/...;base64 (или пусто).',
+                'data:image/png;base64,iVBORw0KGgo=',
+            ),
+            new PlaceholderDefinition(
+                'legal_entity.stamp',
+                'Печать юрлица',
+                'Загруженная печать юрлица в виде data:image/...;base64 (или пусто).',
                 'data:image/png;base64,iVBORw0KGgo=',
             ),
             new PlaceholderDefinition(
                 'document.signature',
                 'Подпись в документе',
-                'Подпись компании (podpis.png) в виде data:image/png;base64 (или пусто).',
+                'Загруженная подпись выбранного юрлица в виде data:image/...;base64 (или пусто).',
                 'data:image/png;base64,iVBORw0KGgo=',
             ),
             new PlaceholderDefinition(
                 'document.stamp',
                 'Печать в документе',
-                'Печать компании (pechat.png) в виде data:image/png;base64 (или пусто).',
+                'Загруженная печать выбранного юрлица в виде data:image/...;base64 (или пусто).',
                 'data:image/png;base64,iVBORw0KGgo=',
             ),
             new PlaceholderDefinition(

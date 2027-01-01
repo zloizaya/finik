@@ -104,6 +104,9 @@ class LegalEntity
     #[Column(type: 'text', nullable: true)]
     private ?string $signature = null;
 
+    #[Column(type: 'text', nullable: true)]
+    private ?string $stamp = null;
+
     #[Column(type: 'datetime')]
     private DateTimeImmutable $createdAt;
 
@@ -129,6 +132,7 @@ class LegalEntity
         ?string $directorBasis = null,
         ?string $logo = null,
         ?string $signature = null,
+        ?string $stamp = null,
     ) {
         if (trim($name) === '') {
             throw new InvalidArgumentException('Legal entity name must not be empty.');
@@ -155,6 +159,7 @@ class LegalEntity
         $this->directorBasis = self::normalize($directorBasis);
         $this->logo = self::normalize($logo);
         $this->signature = self::normalize($signature);
+        $this->stamp = self::normalize($stamp);
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -358,6 +363,16 @@ class LegalEntity
     public function changeSignature(?string $signature): void
     {
         $this->signature = self::normalize($signature);
+    }
+
+    public function getStamp(): ?string
+    {
+        return $this->stamp;
+    }
+
+    public function changeStamp(?string $stamp): void
+    {
+        $this->stamp = self::normalize($stamp);
     }
 
     public function getCreatedAt(): ?DateTimeImmutable

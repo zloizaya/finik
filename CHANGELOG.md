@@ -6,7 +6,7 @@
 ## [Unreleased]
 
 ### Added
-- **Печать и подпись в документах.** В `Resources/defaults/` добавлены `pechat.png` и `podpis.png`; настройка `documents.stamp_signature` (чекбокс в «Настройки → Системные», по умолчанию включена) подставляет изображения через плейсхолдеры `document.signature`/`document.stamp` в встроенные счёт и акт; при выключении плейсхолдеры пустые, и печать/подпись в PDF не выводятся. Обновлены каталог плейсхолдеров, шаблоны, тесты и документация.
+- **Печать и подпись в документах.** В форме юрлица на `/legal-entities` добавлена загрузка подписи и печати (PNG/JPEG до 2 МБ; хранятся в `legal_entities.signature`/`stamp`, миграция `20270128.120000_0_default_add_legal_entity_stamp`), встроенные `pechat.png`/`podpis.png` удалены из `Resources/defaults/`. Настройка `documents.stamp_signature` (чекбокс в «Настройки → Системные», по умолчанию включена) подставляет изображения выбранного юрлица через плейсхолдеры `legal_entity.signature`/`legal_entity.stamp` и `document.signature`/`document.stamp` во встроенные счёт и акт; при выключении или отсутствии загрузки плейсхолдеры пустые, и печать/подпись в PDF не выводятся. Обновлены API, каталог плейсхолдеров, тесты и документация.
 
 ### Fixed
 - **PDF-бланки счёта и акта: подключён шрифт PT Sans.** `MpdfPdfGenerator` регистрирует семейство `ptsans` из TTF-файлов `PTS55F_W.ttf`/`PTS75F_W.ttf`/`PTS56F_W.ttf` в `Resources/defaults/fonts/ptsansweb`; CSS-`@import` убран из встроенных шаблонов, чтобы они проходили `HtmlTemplateSanitizer`. Лишние форматы шрифта (eot/svg/woff, css-заглушки) удалены, сохранены TTF и лицензии PT Free Font.
