@@ -50,7 +50,6 @@ import {
 } from '../../features/deals/lib/deal-tabs';
 import { dealMinorUnits } from '../../features/deals/ui/deal-money';
 import { DealProgressSteps } from '../../features/deals/ui/deal-progress-steps';
-import { DealDocumentModal } from '../../features/deals/ui/deal-document-modal';
 import { DealFormModal } from '../../features/deals/ui/deal-form-modal';
 import { DealHistoryTab } from '../../features/deals/ui/deal-history-tab';
 import { DealItemsTab } from '../../features/deals/ui/deal-items-tab';
@@ -162,7 +161,6 @@ export function DealDetailPage() {
   const deleteMutation = useDeleteDealMutation();
 
   const [formOpen, setFormOpen] = useState(false);
-  const [documentOpen, setDocumentOpen] = useState(false);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [dealPaymentOpen, setDealPaymentOpen] = useState(false);
   const [dealPaymentInvoice, setDealPaymentInvoice] = useState<Invoice | null>(null);
@@ -639,6 +637,7 @@ export function DealDetailPage() {
     tabContent = (
       <DealDocumentsTab
         dealId={deal.id}
+        invoices={invoices}
         documents={documents}
         feedLoading={feedQuery.isLoading}
         feedError={feedQuery.error}
@@ -646,7 +645,6 @@ export function DealDetailPage() {
         canManage={canManage}
         uploading={uploading}
         uploadError={uploadError}
-        onGenerate={() => setDocumentOpen(true)}
         onUploadClick={() => uploadInputRef.current?.click()}
       />
     );
@@ -724,7 +722,7 @@ export function DealDetailPage() {
         onSaveTitle={saveTitle}
         onTitleDirtyChange={handleTitleDirtyChange}
         onOpenForm={() => setFormOpen(true)}
-        onOpenDocumentModal={() => setDocumentOpen(true)}
+        onOpenDocumentModal={() => changeTab('documents')}
         onUploadDocument={() => uploadInputRef.current?.click()}
         onOpenInvoiceForm={() => setInvoiceOpen(true)}
         onRequestDelete={() => setDeleting(true)}
@@ -825,12 +823,6 @@ export function DealDetailPage() {
         onCreated={invalidateDealData}
       />
 
-      <DealDocumentModal
-        open={documentOpen}
-        dealId={deal.id}
-        onClose={() => setDocumentOpen(false)}
-        onCreated={invalidateDealData}
-      />
 
       <InvoiceFormModal
         open={invoiceOpen}

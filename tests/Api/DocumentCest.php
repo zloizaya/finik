@@ -91,6 +91,71 @@ final readonly class DocumentCest
         $I->sendDELETE('/counterparties/' . $counterpartyId);
     }
 
+    public function generatedInvoiceDocumentDoesNotConsumeInvoiceNumbering(ApiTester $I): void
+    {
+        $suffix = $this->suffix();
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendDELETE('/document-numbering/invoice');
+        $I->sendPUT('/document-numbering/invoice', [
+            'enabled' => true,
+            'template' => 'N' . $suffix . '-{yy}{month}-{number}',
+            'padding' => 4,
+            'startNumber' => 1,
+            'resetPeriod' => 'monthly',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendPOST('/counterparties', ['name' => 'Нумерация счёта-' . $suffix]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $counterpartyId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/invoices', [
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-12-15',
+            'amount' => 1000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $invoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $firstNumber = 'N' . $suffix . '-2612-0001';
+        $I->seeResponseContainsJson(['data' => ['number' => $firstNumber]]);
+
+        $I->sendPOST('/documents/generate', [
+            'kind' => 'invoice',
+            'source_entity_type' => 'invoice',
+            'source_entity_id' => $invoiceId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'kind' => 'invoice',
+                'invoiceId' => $invoiceId,
+                'title' => 'Документ по счёту ' . $firstNumber,
+            ],
+        ]);
+        $documentNumber = (string) $I->grabDataFromResponseByJsonPath('$.data.number')[0];
+        $I->assertTrue(preg_match('/^INV-2026-\d{4}$/', $documentNumber) === 1);
+        $I->assertNotSame($firstNumber, $documentNumber);
+        $documentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/invoices', [
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-12-16',
+            'amount' => 1000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $secondInvoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+        $I->seeResponseContainsJson(['data' => ['number' => 'N' . $suffix . '-2612-0002']]);
+
+        $I->sendDELETE('/documents/' . $documentId);
+        $I->sendDELETE('/invoices/' . $secondInvoiceId);
+        $I->sendDELETE('/invoices/' . $invoiceId);
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
+        $I->sendDELETE('/document-numbering/invoice');
+    }
+
     public function exportUsesSharedFormatter(ApiTester $I): void
     {
         $this->create($I, ['kind' => 'act', 'number' => 'DOC-EXP-' . $this->suffix()]);

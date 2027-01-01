@@ -274,7 +274,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         if ($sourceEntityType === 'invoice') {
             $invoice = $this->invoices->findById($sourceEntityId) ?? throw DocumentNotFoundException::forId($sourceEntityId);
             $data += [
-                ...($customNumbering ? [] : ['number' => 'DOC-' . $invoice->getNumber()]),
+                ...($customNumbering || $documentKind === DocumentKind::Invoice ? [] : ['number' => 'DOC-' . $invoice->getNumber()]),
                 'issued_at' => $invoice->getIssuedAt()->format('Y-m-d'),
                 'counterparty_id' => $invoice->getCounterpartyId(),
                 'legal_entity_id' => $invoice->getLegalEntityId(),

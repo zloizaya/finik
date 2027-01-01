@@ -20,9 +20,11 @@ final readonly class DocumentNumberGenerator
 
     public function generate(DocumentKind $kind, DateTimeImmutable $issuedAt): string
     {
-        $type = $this->documentType($kind);
-        if ($this->numbering->isEnabled($type->value)) {
-            return $this->numbering->generate($type->value, $issuedAt);
+        if ($kind !== DocumentKind::Invoice) {
+            $type = $this->documentType($kind);
+            if ($this->numbering->isEnabled($type->value)) {
+                return $this->numbering->generate($type->value, $issuedAt);
+            }
         }
 
         $prefix = $kind->prefix();
@@ -34,9 +36,11 @@ final readonly class DocumentNumberGenerator
 
     public function isCustomEnabled(DocumentKind $kind): bool
     {
-        $type = $this->documentType($kind);
+        if ($kind === DocumentKind::Invoice) {
+            return false;
+        }
 
-        return $this->numbering->isEnabled($type->value);
+        return $this->numbering->isEnabled($this->documentType($kind)->value);
     }
 
     private function documentType(DocumentKind $kind): DocumentType
