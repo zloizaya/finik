@@ -33,6 +33,8 @@ use App\Module\DocumentTemplate\Domain\Service\TemplateStorageInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Vat\Domain\Entity\VatInvoice;
+use Mpdf\Config\ConfigVariables;
+use Mpdf\Config\FontVariables;
 use Mpdf\Mpdf;
 use Throwable;
 
@@ -205,11 +207,24 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
 
     private function htmlToPdf(string $html): string
     {
+        $fontDirs = (new ConfigVariables())->getDefaults()['fontDir'];
+        $fontData = (new FontVariables())->getDefaults()['fontdata'];
+        $ptSansDir = dirname(__DIR__, 3) . '/DocumentTemplate/Resources/defaults/fonts/ptsansweb';
+
         $mpdf = new Mpdf([
             'mode' => 'utf-8',
             'format' => 'A4',
             'orientation' => 'P',
             'tempDir' => sys_get_temp_dir(),
+            'fontDir' => [...$fontDirs, $ptSansDir],
+            'fontdata' => $fontData + [
+                'ptsans' => [
+                    'R' => 'PTS55F_W.ttf',
+                    'B' => 'PTS75F_W.ttf',
+                    'I' => 'PTS56F_W.ttf',
+                    'BI' => 'PTS75F_W.ttf',
+                ],
+            ],
             'default_font' => 'dejavusans',
             'default_font_size' => 10,
             'margin_left' => 10,
