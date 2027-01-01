@@ -98,6 +98,10 @@ class Transaction
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $counterpartyId = null;
 
+    /** Справочный id контакта для операций с физическими лицами. */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $contactId = null;
+
     /** Справочный id проекта (сквозной reference, без Cycle-relation). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $projectId = null;
@@ -159,6 +163,7 @@ class Transaction
         ?string $sourceType = null,
         ?int $createdByUserId = null,
         ?int $bankConnectionId = null,
+        ?int $contactId = null,
     ) {
         $this->type = $type;
         $this->amount = $amount;
@@ -176,6 +181,7 @@ class Transaction
         $this->sourceType = $sourceType;
         $this->createdByUserId = $createdByUserId;
         $this->bankConnectionId = $bankConnectionId;
+        $this->contactId = $contactId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -289,6 +295,16 @@ class Transaction
     public function changeCounterparty(?int $counterpartyId): void
     {
         $this->counterpartyId = $counterpartyId;
+    }
+
+    public function getContactId(): ?int
+    {
+        return $this->contactId;
+    }
+
+    public function changeContact(?int $contactId): void
+    {
+        $this->contactId = $contactId;
     }
 
     public function getProjectId(): ?int

@@ -167,6 +167,7 @@ final class TransactionService implements TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_INCOME,
@@ -182,6 +183,7 @@ final class TransactionService implements TransactionServiceInterface
             $analytics,
             $departmentId,
             $origin,
+            $contactId,
         );
     }
 
@@ -198,6 +200,7 @@ final class TransactionService implements TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction {
         return $this->create(
             Transaction::TYPE_EXPENSE,
@@ -213,6 +216,7 @@ final class TransactionService implements TransactionServiceInterface
             $analytics,
             $departmentId,
             $origin,
+            $contactId,
         );
     }
 
@@ -496,6 +500,7 @@ final class TransactionService implements TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction {
         $wallet = $this->getWallet($walletId);
         $this->assertDepartment($departmentId);
@@ -526,6 +531,7 @@ final class TransactionService implements TransactionServiceInterface
             $origin->sourceType,
             $origin->createdByUserId,
             $origin->bankConnectionId,
+            $contactId,
         );
         $transaction->changeDepartment($departmentId);
         if ($analytics !== null) {

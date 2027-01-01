@@ -30,6 +30,7 @@ final readonly class BankMappedOperation
     public function __construct(
         private string $transactionType,
         private ?int $counterpartyId = null,
+        private ?int $contactId = null,
     ) {
     }
 
@@ -41,5 +42,10 @@ final readonly class BankMappedOperation
     public function getCounterpartyId(): ?int
     {
         return $this->counterpartyId;
+    }
+
+    public function getContactId(): ?int
+    {
+        return $this->contactId;
     }
 }

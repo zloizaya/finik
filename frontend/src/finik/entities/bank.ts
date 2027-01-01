@@ -92,4 +92,6 @@ export interface BankCorrespondentsSyncResult {
   updated: number;
   failed: number;
   errors: string[];
+  contactsCreated?: number;
+  contactsUpdated?: number;
 }

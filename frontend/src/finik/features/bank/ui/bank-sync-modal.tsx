@@ -81,7 +81,8 @@ export function BankSyncModal({ open, onClose, connection }: BankSyncModalProps)
         <div className={styles.stack}>
           <Text variant="body-1" color="secondary">
             Банковские операции за выбранный период будут созданы как расходы/доходы в
-            привязанном кошельке. Контрагенты пополнят справочник автоматически.
+            привязанном кошельке. Юридические лица и ИП пополнят справочник контрагентов,
+            физические лица — справочник контактов.
           </Text>
           <div className={styles.grid}>
             <div>

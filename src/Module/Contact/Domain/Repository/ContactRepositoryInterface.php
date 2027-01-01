@@ -24,6 +24,8 @@ interface ContactRepositoryInterface
 
     public function findByPhone(string $phone): ?Contact;
 
+    public function findByFullName(string $fullName): ?Contact;
+
     /**
      * @param PaginationParams $params
      * @param string $query поиск по ФИО, телефону, email, должности

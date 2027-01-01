@@ -33,6 +33,9 @@ use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankCorrespondentDto;
 use App\Module\Bank\Domain\Service\BankCorrespondentSyncResult;
 use App\Module\Bank\Domain\Service\BankCorrespondentSyncServiceInterface;
+use App\Module\Bank\Domain\Service\BankPartyClassifier;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
+use App\Module\Contact\Domain\Service\ContactServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use DateTimeImmutable;
@@ -43,6 +46,9 @@ use function array_values;
 use function implode;
 use function is_array;
 use function iterator_to_array;
+use function mb_strlen;
+use function mb_substr;
+use function preg_replace;
 use function trim;
 
 /**
@@ -58,6 +64,9 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
         private readonly BankProviderRegistry $providerRegistry,
         private readonly BankConnectionServiceInterface $connectionService,
         private readonly CounterpartyRepositoryInterface $counterpartyRepository,
+        private readonly BankPartyClassifier $partyClassifier,
+        private readonly ContactRepositoryInterface $contactRepository,
+        private readonly ContactServiceInterface $contactService,
         private readonly LoggerInterface $logger,
     ) {
     }
@@ -93,6 +102,8 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
 
         $created = 0;
         $updated = 0;
+        $contactsCreated = 0;
+        $contactsUpdated = 0;
         $failed = 0;
         $errors = [];
         $syncedAt = new DateTimeImmutable();
@@ -107,6 +118,25 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
                         'Bank counterparty without identity skipped.',
                         ['name' => $dto->getName(), 'inn' => $dto->getInn()],
                     );
+                    continue;
+                }
+
+                if (!$this->partyClassifier->isLegalEntity(
+                    $dto->getName(),
+                    $dto->getInn(),
+                    $dto->getKpp(),
+                    $dto->getOgrn(),
+                )) {
+                    $fullName = $this->normalizeContactName($dto->getName());
+                    $existingContact = $this->contactRepository->findByFullName($fullName);
+                    if ($existingContact !== null) {
+                        ++$contactsUpdated;
+                    } else {
+                        if (!$dryRun) {
+                            $this->contactService->create($fullName);
+                        }
+                        ++$contactsCreated;
+                    }
                     continue;
                 }
 
@@ -148,7 +178,26 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
             $errors === [] ? null : implode("\n", $errors),
         );
 
-        return new BankCorrespondentSyncResult($status, $created, $updated, $failed, $errors);
+        return new BankCorrespondentSyncResult(
+            $status,
+            $created,
+            $updated,
+            $failed,
+            $errors,
+            $contactsCreated,
+            $contactsUpdated,
+        );
+    }
+
+    private function normalizeContactName(?string $name): string
+    {
+        $fullName = trim(preg_replace('/\s+/u', ' ', $name ?? '') ?? '');
+        $fullName = mb_substr($fullName, 0, 255);
+        if (mb_strlen($fullName) < 2) {
+            throw new \InvalidArgumentException('Bank correspondent individual has no full name.');
+        }
+
+        return $fullName;
     }
 
     /**

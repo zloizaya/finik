@@ -505,7 +505,7 @@ export function TransactionsPage() {
       ? all.filter(
           (transaction) =>
             (transaction.description ?? '').toLowerCase().includes(query) ||
-            (counterpartyEnabled && (transaction.counterpartyName ?? '').toLowerCase().includes(query)),
+            (counterpartyEnabled && (transaction.counterpartyName ?? transaction.contactName ?? '').toLowerCase().includes(query)),
         )
       : all;
     return [...filtered].sort((a, b) => {
@@ -584,7 +584,7 @@ export function TransactionsPage() {
             id: 'counterparty',
             name: 'Контрагент',
             template: (transaction: Transaction) =>
-              <EllipsisCell text={transaction.counterpartyName} />,
+              <EllipsisCell text={transaction.counterpartyName ?? transaction.contactName} />,
           },
         ]
       : []),
@@ -703,7 +703,7 @@ export function TransactionsPage() {
         return (
           <div className={styles.operationCell}>
             {counterpartyEnabled ? (
-              <EllipsisCell text={transaction.counterpartyName} />
+              <EllipsisCell text={transaction.counterpartyName ?? transaction.contactName} />
             ) : (
               <EllipsisCell text={transaction.description} />
             )}
@@ -851,8 +851,8 @@ export function TransactionsPage() {
                       <div className={styles.cardMetaRow}>
                         <dt>Контрагент</dt>
                         <dd>
-                          {transaction.counterpartyName ? (
-                            <ExpandableText text={transaction.counterpartyName} />
+                          {transaction.counterpartyName ?? transaction.contactName ? (
+                            <ExpandableText text={(transaction.counterpartyName ?? transaction.contactName) ?? ''} />
                           ) : (
                             <span className={styles.muted}>—</span>
                           )}
