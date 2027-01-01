@@ -65,6 +65,9 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 - `act.html` — акт приёма-передачи услуг в эталонной форме: шапка, стороны
   договора, пункты 1–4, таблица услуг, итоги/НДС и блоки подписей
   Исполнителя/Заказчика (без QR).
+- `pechat.png` и `podpis.png` — печать и подпись компании, подставляются в
+  счёт/акт при включённой настройке `documents.stamp_signature` (при выключении
+  изображения в PDF не выводятся).
 
 Записи шаблонов ссылаются на `builtin://invoice-qr.html` и
 `builtin://act.html`; `LocalTemplateStorage` резолвит схему `builtin://` в
@@ -99,6 +102,8 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 | `tax.vat_title`, `tax.vat_label` | «НДС», «В том числе НДС» |
 | `invoice.items_table_extended` | HTML-таблица в стиле эталона: № / Товары (работы, услуги) / Кол. / Ед. / Цена / НДС / Сумма; артикул выводится рядом с наименованием (без Comments/Доп) |
 | `invoice.qr_code` | `data:image/png;base64,...` QR с реквизитами счёта (только для `invoice`) |
+| `document.signature` | `data:image/png;base64,...` подпись из `podpis.png` (пусто при выключенной `documents.stamp_signature`) |
+| `document.stamp` | `data:image/png;base64,...` печать из `pechat.png` (пусто при выключенной `documents.stamp_signature`) |
 
 Новые nullable-поля БД (аддитивные миграции):
 - `legal_entities`: `bank_correspondent_account`, `director_name`,

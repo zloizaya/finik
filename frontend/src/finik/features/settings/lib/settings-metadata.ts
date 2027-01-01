@@ -111,6 +111,14 @@ const SETTINGS_METADATA: Record<string, SettingMetadata> = {
     control: 'boolean',
     booleanLabel: 'Менеджеры видят только свои сделки',
   },
+  'documents.stamp_signature': {
+    key: 'documents.stamp_signature',
+    label: 'Печать и подпись в документах',
+    description:
+      'Если включено, в счета, акты и другие документы добавляются печать и подпись. Если выключено — документы формируются без печати и подписи.',
+    control: 'boolean',
+    booleanLabel: 'Добавлять печать и подпись в документы',
+  },
   'export.format': {
     key: 'export.format',
     label: 'Формат файла экспорта',

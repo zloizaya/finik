@@ -36,6 +36,7 @@ enum SettingKey: string
     case CrmDefaultCurrency = 'crm.default_currency';
     case CrmAutoLoseOverdueDays = 'crm.auto_lose_overdue_days';
     case CrmManagersSeeOnlyOwnDeals = 'crm.managers_see_only_own_deals';
+    case DocumentStampSignature = 'documents.stamp_signature';
     case ExportFormat = 'export.format';
     case BudgetWarningThreshold = 'budget.warning_threshold';
     case PurchaseApprovalThreshold = 'purchase.approval_threshold';
@@ -51,6 +52,7 @@ enum SettingKey: string
 
     public const DEFAULT_VAT_RATE = 22;
     public const DEFAULT_CURRENCY = 'RUB';
+    public const DEFAULT_DOCUMENT_STAMP_SIGNATURE = '1';
     public const DEFAULT_EXPORT_FORMAT = 'csv';
     public const DEFAULT_BUDGET_WARNING_THRESHOLD = 30;
 
@@ -125,6 +127,7 @@ enum SettingKey: string
             self::CrmDefaultCurrency => 'Валюта CRM по умолчанию',
             self::CrmAutoLoseOverdueDays => 'Дней просрочки для авто-провала сделки',
             self::CrmManagersSeeOnlyOwnDeals => 'Менеджеры видят только свои сделки',
+            self::DocumentStampSignature => 'Печать и подпись в документах',
             self::ExportFormat => 'Формат экспорта',
             self::BudgetWarningThreshold => 'Порог предупреждения бюджета',
             self::PurchaseApprovalThreshold => 'Порог двухшагового согласования закупки',
@@ -146,7 +149,7 @@ enum SettingKey: string
             self::VatRate, self::BudgetWarningThreshold, self::CrmAutoLoseOverdueDays => self::TYPE_INT,
             self::PurchaseApprovalThreshold, self::PayrollDefaultPaymentDay, self::PayrollDefaultPaymentDay2, self::PayrollDefaultPaymentWeekday => self::TYPE_INT,
             self::VatRetroRules => self::TYPE_JSON,
-            self::DefaultCurrency, self::CrmDefaultCurrency, self::CrmManagersSeeOnlyOwnDeals, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl, self::PayrollAmountDisplay, self::PayrollDefaultNdflPayer, self::PayrollDefaultPayoutFrequency => self::TYPE_STRING,
+            self::DefaultCurrency, self::CrmDefaultCurrency, self::CrmManagersSeeOnlyOwnDeals, self::DocumentStampSignature, self::ExportFormat, self::DividendSafeRatio, self::PaymentExecutionDefaultChannel, self::OneCWebhookUrl, self::PayrollAmountDisplay, self::PayrollDefaultNdflPayer, self::PayrollDefaultPayoutFrequency => self::TYPE_STRING,
         };
     }
 
@@ -167,6 +170,7 @@ enum SettingKey: string
             self::CrmDefaultCurrency => '',
             self::CrmAutoLoseOverdueDays => self::DEFAULT_CRM_AUTO_LOSE_OVERDUE_DAYS,
             self::CrmManagersSeeOnlyOwnDeals => self::DEFAULT_CRM_MANAGERS_SEE_ONLY_OWN_DEALS,
+            self::DocumentStampSignature => self::DEFAULT_DOCUMENT_STAMP_SIGNATURE,
             self::ExportFormat => self::DEFAULT_EXPORT_FORMAT,
             self::BudgetWarningThreshold => self::DEFAULT_BUDGET_WARNING_THRESHOLD,
             self::PurchaseApprovalThreshold => self::DEFAULT_PURCHASE_APPROVAL_THRESHOLD,
