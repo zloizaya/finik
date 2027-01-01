@@ -161,9 +161,14 @@ export function InvoiceFormModal({
   onClose: () => void;
 }) {
   const isEdit = invoice !== null;
-  const numberingQuery = useDocumentNumberingQuery(true);
+  const numberingQuery = useDocumentNumberingQuery(open && !isEdit);
   const invoiceNumbering = numberingQuery.data?.find((item) => item.documentType === 'invoice');
+  const numberingLoading = open && !isEdit && numberingQuery.isPending;
+  const numberingFetching = open && !isEdit && numberingQuery.isFetching;
+  const numberingError = open && !isEdit && numberingQuery.isError && !invoiceNumbering;
   const autoNumbering = !isEdit && invoiceNumbering?.enabled === true;
+  const manualCustomizedNumbering =
+    !isEdit && !numberingLoading && !numberingError && invoiceNumbering?.customized === true && !autoNumbering;
   const createMutation = useCreateInvoiceMutation();
   const updateMutation = useUpdateInvoiceMutation();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -172,6 +177,7 @@ export function InvoiceFormModal({
   const attemptedPrefillFields = useRef<Set<PrefillField>>(new Set());
   const autoPrefilledFields = useRef<Set<PrefillField>>(new Set());
   const prefillCancelled = useRef(false);
+  const numberPrefillApplied = useRef(false);
 
   const form = useForm<InvoiceFormValues>({
     resolver: standardSchemaResolver(schema),
@@ -187,8 +193,21 @@ export function InvoiceFormModal({
       attemptedPrefillFields.current = new Set();
       autoPrefilledFields.current = new Set();
       prefillCancelled.current = false;
+      numberPrefillApplied.current = false;
     }
   }, [open, invoice, form]);
+
+  // Если в «Нумерации документов» сохранён кастомный шаблон, но автонумерация
+  // выключена, показываем его пример в ручном поле как подсказку.
+  useEffect(() => {
+    if (!open || isEdit || numberingLoading || numberingError) return;
+    if (!manualCustomizedNumbering || !invoiceNumbering) return;
+    if (numberPrefillApplied.current) return;
+    numberPrefillApplied.current = true;
+    if (form.getValues('number').trim() === '') {
+      form.setValue('number', invoiceNumbering.example, { shouldValidate: true });
+    }
+  }, [open, isEdit, numberingLoading, numberingError, manualCustomizedNumbering, invoiceNumbering, form]);
 
   const counterpartyEnabled = useModuleEnabled('counterparty');
   const contactEnabled = useModuleEnabled('contact');
@@ -445,8 +464,9 @@ export function InvoiceFormModal({
   ]);
 
   const submit = form.handleSubmit(async (values) => {
-    // Пока данные сделки догружаются, не отправляем форму с пустыми полями.
-    if (prefillBusy) return;
+    // Пока данные сделки или настройки нумерации догружаются, не отправляем
+    // форму: иначе можно зафиксировать ручной номер вместо автонумерации.
+    if (prefillBusy || numberingLoading || numberingFetching) return;
     if (!autoNumbering && !isEdit && values.number.trim() === '') {
       form.setError('number', { type: 'manual', message: 'Введите номер счёта' });
       return;
@@ -533,7 +553,20 @@ export function InvoiceFormModal({
               </div>
             ) : null}
             <div className={styles.grid}>
-              {autoNumbering ? (
+              {numberingLoading ? (
+                <div className={styles.field}>
+                  <TextInput
+                    label="Номер счёта"
+                    value=""
+                    placeholder="Загружаем настройки нумерации…"
+                    disabled
+                    qa="invoice-number-loading"
+                  />
+                  <Text variant="caption-2" color="secondary">
+                    Загружаем настройки нумерации из раздела «Нумерация документов»…
+                  </Text>
+                </div>
+              ) : autoNumbering ? (
                 <div className={styles.field}>
                   <TextInput
                     label="Номер счёта"
@@ -546,7 +579,23 @@ export function InvoiceFormModal({
                   </Text>
                 </div>
               ) : (
-                <TextInput label="Номер счёта" placeholder="С-2026-001" {...fieldProps(form, 'number')} qa="invoice-number-input" />
+                <div className={styles.field}>
+                  <TextInput
+                    label="Номер счёта"
+                    placeholder="С-2026-001"
+                    {...fieldProps(form, 'number')}
+                    qa="invoice-number-input"
+                  />
+                  {numberingError ? (
+                    <Text variant="caption-2" color="warning">
+                      Не удалось загрузить настройки нумерации — укажите номер вручную.
+                    </Text>
+                  ) : manualCustomizedNumbering ? (
+                    <Text variant="caption-2" color="secondary">
+                      Автонумерация выключена — можно изменить номер из настроек вручную.
+                    </Text>
+                  ) : null}
+                </div>
               )}
               <div className={styles.selectWrap}>
                 <Select
@@ -831,7 +880,12 @@ export function InvoiceFormModal({
           propsButtonCancel={{ disabled: form.formState.isSubmitting }}
           propsButtonApply={{
             view: 'action',
-            disabled: form.formState.isSubmitting || prefillBusy || !form.formState.isValid,
+            disabled:
+              form.formState.isSubmitting ||
+              prefillBusy ||
+              numberingLoading ||
+              numberingFetching ||
+              !form.formState.isValid,
           }}
         />
       </Dialog>
