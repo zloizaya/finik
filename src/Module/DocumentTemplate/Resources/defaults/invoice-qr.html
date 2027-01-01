@@ -1,127 +1,393 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<title>Счёт на оплату № {{document.number}}</title>
-<style>
-    body { font-family: dejavusans, sans-serif; font-size: 10pt; color: #1a1a1a; margin: 0; }
-    .header { width: 100%; border-collapse: collapse; margin-bottom: 6mm; }
-    .header td { vertical-align: top; }
-    .logo { max-width: 42mm; max-height: 20mm; margin-bottom: 2mm; }
-    .company-name { font-size: 12pt; font-weight: bold; }
-    .muted { color: #555; font-size: 9pt; }
-    .requisites { margin-top: 1mm; line-height: 1.45; }
-    .title { font-size: 15pt; font-weight: bold; margin: 3mm 0 1mm; }
-    .subtitle { color: #555; margin-bottom: 4mm; }
-    .party { width: 100%; border-collapse: collapse; margin-bottom: 4mm; }
-    .party td { vertical-align: top; padding: 2mm 0; }
-    .party .label { width: 34mm; color: #555; }
-    .qr { width: 32mm; text-align: right; }
-    .qr img { width: 28mm; height: 28mm; }
-    table.items { width: 100%; border-collapse: collapse; margin: 3mm 0; }
-    table.items th, table.items td { border: 0.25mm solid #b5b5b5; padding: 1.4mm; vertical-align: top; }
-    table.items th { background: #f0f0f0; font-weight: bold; text-align: center; }
-    table.items td.num { text-align: right; white-space: nowrap; }
-    table.items td.center { text-align: center; }
-    table.totals { width: 100%; border-collapse: collapse; margin-top: 3mm; }
-    table.totals td { padding: 1.2mm 0; }
-    table.totals .label { text-align: right; color: #333; padding-right: 4mm; }
-    table.totals .value { width: 42mm; text-align: right; font-weight: bold; white-space: nowrap; }
-    .in-words { margin-top: 2mm; font-size: 9.5pt; }
-    .bank { margin-top: 4mm; padding: 2.5mm; border: 0.25mm solid #d0d0d0; background: #fafafa; font-size: 9pt; }
-    .bank .title-row { font-weight: bold; margin-bottom: 1mm; }
-    .signatures { width: 100%; border-collapse: collapse; margin-top: 8mm; }
-    .signatures td { width: 50%; vertical-align: bottom; padding-right: 6mm; }
-    .sig-line { border-top: 0.25mm solid #333; margin-top: 9mm; padding-top: 1mm; font-size: 9pt; }
-    .signature-image { max-height: 14mm; max-width: 48mm; margin-bottom: 1mm; }
-    .print-note { margin-top: 5mm; color: #777; font-size: 8pt; text-align: center; }
-    .comment { margin-top: 2mm; }
-</style>
+  <meta charset="utf-8">
+  <title>Счет</title>
+    {{#forPDF}}
+  <STYLE type="text/css">
+	  body {
+		  font-size        : 12px;
+		  font-family      : 'PT Sans', arial, tahoma, sans-serif;
+		  line-height      : 90%;
+		  background-color : #FFFFFF;
+		  color            : #000000;
+		  width            : 18cm;
+		  height           : 28.7cm;
+		  margin           : 10mm 10mm 10mm 10mm;
+	  }
+	  table, td {
+		  border-collapse : collapse;
+		  font-size       : 12px;
+		  line-height     : 90%;
+	  }
+	  .small td, .small tr {
+		  font-size     : 12px;
+		  padding-left  : 5px;
+		  padding-right : 5px;
+	  }
+	  .bt {
+		  border-top : 1px solid #333;
+	  }
+	  .bb {
+		  border-bottom : 1px solid #333;
+	  }
+	  .bbn {
+		  border-bottom : 0;
+	  }
+	  .br {
+		  border-right : 1px solid #333;
+	  }
+	  .bl {
+		  border-left : 1px solid #333;
+	  }
+	  h1 {
+		  font-size : 22px;
+	  }
+	  p {
+		  padding : 0;
+		  margin  : 0;
+	  }
+	  .print {
+		  display : none;
+	  }
+
+	  .w60 {
+		  width : 60px;
+	  }
+	  .pull {
+		  text-align      : left;
+		  overflow-wrap   : break-word; /* не поддерживает IE, Firefox; является копией word-wrap */
+		  word-wrap       : break-word;
+		  word-break      : normal; /* не поддерживает Opera12.14, значение keep-all не поддерживается IE, Chrome */
+		  line-break      : auto; /* нет поддержки для русского языка */
+		  -webkit-hyphens : auto;
+		  -ms-hyphens     : auto;
+		  hyphens         : auto;
+		  white-space     : normal;
+		  width           : 99%;
+	  }
+
+	  @media print {
+		  body {
+			  font-size          : 12px;
+			  background         : #FFFFFF;
+			  margin             : 0;
+			  padding            : 10px 0 0 0;
+			  width              : auto;
+			  height             : auto;
+			  box-shadow         : 0 0 0 #FFFFFF;
+			  -moz-box-shadow    : 0 0 0 #FFFFFF;
+			  -webkit-box-shadow : 0 0 0 #FFFFFF;
+		  }
+
+		  html {
+			  background : #FFFFFF;
+			  padding    : 0;
+		  }
+
+		  .w193 {
+			  width : 100%;
+		  }
+
+		  .w176 {
+			  width : 100%;
+		  }
+
+		  .pad1 {
+			  padding : 0;
+		  }
+
+		  .print {
+			  display    : block;
+			  margin-top : 10px;
+		  }
+
+		  .w60 {
+			  width : 90px;
+		  }
+	  }
+  </STYLE>
+  {{/forPDF}}
+    {{#forPRINT}}
+  <style type="text/css">
+
+	  body {
+		  font-size          : 14px;
+		  font-family        : 'PT Sans', arial, tahoma, sans-serif;
+		  background-color   : #FFF;
+		  color              : #000000;
+		  box-shadow         : 0 1px 1px #999;
+		  -webkit-box-shadow : 0 1px 1px #999;
+		  -moz-box-shadow    : 0 1px 1px #999;
+		  width              : 21cm;
+		  height             : 29.7cm;
+		  margin             : 0 auto;
+		  padding            : 20px 40px 20px 60px;
+	  }
+	  html {
+		  background : #CCCCCC;
+		  padding    : 10px;
+	  }
+	  table, td {
+		  border-collapse : collapse;
+		  padding         : 2px;
+		  font-size       : 12px;
+	  }
+	  .small td, .small tr {
+		  font-size : 12px;
+	  }
+	  .bt {
+		  border-top : 1px solid #333;
+	  }
+	  .bb {
+		  border-bottom : 1px solid #333;
+	  }
+	  .br {
+		  border-right : 1px solid #333;
+	  }
+	  .bl {
+		  border-left : 1px solid #333;
+	  }
+	  h1 {
+		  font-size   : 22px;
+		  line-height : 135%;
+	  }
+	  h2 {
+		  font-size   : 16px;
+		  line-height : 115%;
+	  }
+	  .pad1 {
+		  margin : 40px 20px 20px 40px;
+	  }
+	  .pull {
+		  text-align : justify;
+	  }
+	  .w193 {
+		  width : 100%;
+	  }
+	  .w176 {
+		  width : 95%;
+	  }
+
+	  .w60 {
+		  width : 90px;
+	  }
+	  @media print {
+		  body {
+			  font-size          : 14px;
+			  background         : #FFFFFF;
+			  padding            : 0;
+			  margin             : 0 20px 20px 20px;
+			  width              : auto;
+			  height             : auto;
+			  box-shadow         : 0 0 0 #FFFFFF;
+			  -moz-box-shadow    : 0 0 0 #FFFFFF;
+			  -webkit-box-shadow : 0 0 0 #FFFFFF;
+		  }
+
+		  html {
+			  background : #FFFFFF;
+			  padding    : 0;
+		  }
+
+		  .w193 {
+			  width : 100%;
+		  }
+
+		  .w176 {
+			  width : 100%;
+		  }
+
+		  .pad1 {
+			  padding : 0;
+		  }
+	  }
+  </style>
+  {{/forPRINT}}
 </head>
 <body>
-<table class="header">
-    <tr>
-        <td>
-            {{#legal_entity.logo}}<img class="logo" src="{{legal_entity.logo}}" alt="Логотип">{{/legal_entity.logo}}
-            <div class="company-name">{{legal_entity.name}}</div>
-            <div class="requisites">
-                {{#legal_entity.inn}}<span>ИНН {{legal_entity.inn}}</span>{{/legal_entity.inn}}
-                {{#legal_entity.kpp}}<span> КПП {{legal_entity.kpp}}</span>{{/legal_entity.kpp}}
-                {{#legal_entity.ogrn}}<span> ОГРН {{legal_entity.ogrn}}</span>{{/legal_entity.ogrn}}
-            </div>
-        </td>
-        {{#forPDF}}
-        <td class="qr">
-            <img src="{{invoice.qr_code}}" alt="QR-код для оплаты">
-            <div class="muted">QR для оплаты</div>
-        </td>
-        {{/forPDF}}
-    </tr>
-</table>
 
-<div class="title">Счёт на оплату № {{document.number}}</div>
-<div class="subtitle">{{document.issued_at_label}}: {{document.issued_at}}</div>
+<div style="margin:0 auto;" class="w176">
 
-<table class="party">
-    <tr>
-        <td class="label">Покупатель:</td>
-        <td>
-            <div><strong>{{counterparty.name}}</strong></div>
-            <div class="muted">
-                {{#counterparty.inn}}ИНН {{counterparty.inn}}{{/counterparty.inn}}
-                {{#counterparty.kpp}} КПП {{counterparty.kpp}}{{/counterparty.kpp}}
-            </div>
-            {{#counterparty.director_name}}
-            <div class="muted">{{counterparty.director_status}} {{counterparty.director_name}}{{#counterparty.director_basis}} — {{counterparty.director_basis}}{{/counterparty.director_basis}}</div>
-            {{/counterparty.director_name}}
-        </td>
-    </tr>
-</table>
+  <div class="print"></div>
 
-{{#document.description}}<div class="comment muted">Комментарий: {{document.description}}</div>{{/document.description}}
+  <table width="100%" border="0" cellpadding="0" cellspacing="0">
+	<tr>
+	  <td><strong>{{legal_entity.name}}</strong></td>
+	  <td width="190" align="right">
+          {{#legal_entity.logo}}
+		<div style="position:relative">
+		  <div style="position: absolute; z-index: 10; width: 167px; height: 31px; {{#forPRINT}}top:0;{{/forPRINT}}{{#forPDF}}top:-30px;{{/forPDF}} right:0">
+			<img src="{{legal_entity.logo}}" style="max-width:180px; max-height:30px; float:right; height:30px">
+		  </div>
+		</div>
+		{{/legal_entity.logo}}
+	  </td>
+	</tr>
+  </table>
 
-{{invoice.items_table_extended}}
+  <br>
 
-<table class="totals">
-    <tr>
-        <td class="label">Итого:</td>
-        <td class="value">{{amount.total}}</td>
-    </tr>
-    <tr>
-        <td class="label">{{tax.vat_label}} ({{tax.vat_title}}):</td>
-        <td class="value">{{amount.vat}}</td>
-    </tr>
-</table>
-<div class="in-words">Сумма прописью: {{amount.total_in_words}}</div>
+  <p style="font-size:8pt;color:black; margin-bottom:0;">Образец заполнения платежного поручения</p>
 
-{{#legal_entity.bank_name}}
-<div class="bank">
-    <div class="title-row">Банковские реквизиты поставщика</div>
-    <div>Банк: {{legal_entity.bank_name}}</div>
-    <div>
-        {{#legal_entity.bank_bik}}БИК: {{legal_entity.bank_bik}}{{/legal_entity.bank_bik}}
-        {{#legal_entity.bank_account}} · Р/с: {{legal_entity.bank_account}}{{/legal_entity.bank_account}}
-        {{#legal_entity.bank_correspondent_account}} · К/с: {{legal_entity.bank_correspondent_account}}{{/legal_entity.bank_correspondent_account}}
-    </div>
-    <div class="muted">Валюта: {{document.currency}}</div>
+    {{#forPDF}}
+  <table border="0" cellspacing="0" cellpadding="3" width="100%">
+	<tr>
+	  <td rowspan="6" valign="top" width="100" class="bt br bl bb">
+		<img src="{{invoice.qr_code}}" width="150">
+	  </td>
+	  <td colspan="4" rowspan="2" valign="top" class="bt br bl bbn"><b>{{legal_entity.bank_name}}</b></td>
+	  <td width="60" class="bt br bb">БИК</td>
+	  <td width="100" class="bt br bl">{{legal_entity.bank_bik}}</td>
+	</tr>
+	<tr>
+	  <td class="br">Сч. №</td>
+	  <td class="br">{{legal_entity.bank_correspondent_account}}</td>
+	</tr>
+	<tr>
+	  <td colspan="4" class="bb br bl">Банк получателя</td>
+	  <td class="bb br"></td>
+	  <td class="bb br"></td>
+	</tr>
+	<tr>
+	  <td width="20" class="bb br bl">ИНН</td>
+	  <td width="100" class="bb br">{{legal_entity.inn}}</td>
+	  <td width="20" class="bb br">КПП</td>
+	  <td class="bb br">{{legal_entity.kpp}}</td>
+	  <td width="60" class="br">Сч. №</td>
+	  <td class="br">{{legal_entity.bank_account}}</td>
+	</tr>
+	<tr>
+	  <td colspan="4" class="br bl"><b>{{legal_entity.name}}</b></td>
+	  <td class="br"></td>
+	  <td class="br"></td>
+	</tr>
+	<tr>
+	  <td colspan="4" class="bb br bl"><span style="font-size:8pt">Получатель</span></td>
+	  <td class="bb br"></td>
+	  <td class="bb br"></td>
+	</tr>
+  </table>
+    {{/forPDF}}
+    {{#forPRINT}}
+  <table border="0" cellspacing="0" cellpadding="3" width="100%">
+	<tr>
+	  <td rowspan="6" valign="top" width="150" class="bt br bl bb">
+		<img src="{{invoice.qr_code}}" width="150">
+	  </td>
+	  <td colspan="4" rowspan="2" valign="top" class="bt br bl bbn"><b>{{legal_entity.bank_name}}</b></td>
+	  <td width="60" class="bt br bb">БИК</td>
+	  <td width="130" class="bt br bl">{{legal_entity.bank_bik}}</td>
+	</tr>
+	<tr>
+	  <td class="br">Сч. №</td>
+	  <td class="br">{{legal_entity.bank_correspondent_account}}</td>
+	</tr>
+	<tr>
+	  <td colspan="4" class="bb br bl">Банк получателя</td>
+	  <td class="bb br"></td>
+	  <td class="bb br"></td>
+	</tr>
+	<tr>
+	  <td width="30" class="bb br bl">ИНН</td>
+	  <td width="120" class="bb br">{{legal_entity.inn}}</td>
+	  <td width="30" class="bb br">КПП</td>
+	  <td class="bb br">{{legal_entity.kpp}}</td>
+	  <td width="60" class="br">Сч. №</td>
+	  <td class="br">{{legal_entity.bank_account}}</td>
+	</tr>
+	<tr>
+	  <td colspan="4" class="br bl"><b>{{legal_entity.name}}</b></td>
+	  <td class="br"></td>
+	  <td class="br"></td>
+	</tr>
+	<tr>
+	  <td colspan="4" class="bb br bl"><span style="font-size:8pt">Получатель</span></td>
+	  <td class="bb br"></td>
+	  <td class="bb br"></td>
+	</tr>
+  </table>
+  {{/forPRINT}}
+
+  <br><br>
+  <div align="center" style="text-align:center"><h1>Счет № {{document.number}} от {{document.issued_at}} г.</h1></div>
+
+  <table width="100%" border="0" cellpadding="0" cellspacing="0">
+	<tr>
+	  <td width="60" class="pad1">Поставщик:</td>
+	  <td class="pad1">{{legal_entity.name}}</td>
+	</tr>
+	<tr>
+	  <td class="pad1">Покупатель:</td>
+	  <td class="pad1">
+		<b>{{counterparty.name}}</b>; <b>ИНН: {{counterparty.inn}}</b>; <b>КПП: {{counterparty.kpp}}</b>
+	  </td>
+	</tr>
+  </table>
+
+  <br>
+
+  <div style="margin-top:1.0pt; margin-bottom:15.0pt;">
+	{{invoice.items_table_extended}}
+
+	<table width="100%" border="0" cellpadding="4" cellspacing="0">
+	  <tr class="small">
+		<td colspan="6" align="right" class="br" style="height:14px">Итого:  </td>
+		<td width="70" align="right" class="bb br" style="height:14px">{{amount.total}}</td>
+	  </tr>
+	  <tr class="small">
+		<td colspan="6" align="right" class="br" style="height:14px">{{tax.vat_label}}:  </td>
+		<td width="70" align="right" class="bb br" style="height:14px">{{amount.vat}}</td>
+	  </tr>
+	  <tr class="small">
+		<td colspan="6" align="right" class="br" style="height:14px">Всего к оплате:  </td>
+		<td width="70" align="right" class="bb br" style="height:14px"><b>{{amount.total}}</b></td>
+	  </tr>
+	</table>
+  </div>
+
+  <br>
+  <br>
+
+  <p style="margin-top:5px;">
+	Всего к оплате:    <b>{{amount.total_in_words}}</b>
+  </p>
+
+  <hr size="2" width="100%" noshade style="color:black;margin:0" align="center">
+
+  <br>
+  <br>
+  <br>
+
+  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+	<tr>
+	  <td width="80" valign="top">Поставщик</td>
+	  <td align="center" class="bb">{{legal_entity.director_status}}</td>
+	  <td width="161" valign="top" class="bb">
+          {{#legal_entity.signature}}
+		<div style="position:relative">
+		  <div style="position: absolute; z-index: 10; margin-top: 2px; width: 167px; height: 165px; top: -100px; left: 9px;">
+			<img src="{{legal_entity.signature}}" width="180">
+		  </div>
+		</div>
+		{{/legal_entity.signature}}
+	  </td>
+	  <td width="19" valign="top"></td>
+	  <td width="120" align="center" class="bb">
+          {{legal_entity.director_name}}
+	  </td>
+	</tr>
+	<tr>
+	  <td valign="top"></td>
+	  <td align="center" valign="top"><span style="font-size:10px">должность</span></td>
+	  <td align="center" valign="top"><span style="font-size:10px">подпись</span></td>
+	  <td width="19" valign="top"></td>
+	  <td align="center" valign="top"><span style="font-size:10px">расшифровка подписи</span></td>
+	</tr>
+  </table>
+
+
 </div>
-{{/legal_entity.bank_name}}
 
-<table class="signatures">
-    <tr>
-        <td>
-            {{#legal_entity.signature}}<img class="signature-image" src="{{legal_entity.signature}}" alt="Подпись">{{/legal_entity.signature}}
-            {{#legal_entity.director_name}}
-            <div>{{legal_entity.director_status}} {{legal_entity.director_name}}{{#legal_entity.director_basis}} — {{legal_entity.director_basis}}{{/legal_entity.director_basis}}</div>
-            {{/legal_entity.director_name}}
-            <div class="sig-line">М.П.</div>
-        </td>
-        <td>
-            <div class="sig-line">Подпись покупателя</div>
-        </td>
-    </tr>
-</table>
-
-{{#forPRINT}}<div class="print-note">Печатная форма сформирована {{generated_at}}</div>{{/forPRINT}}
 </body>
 </html>

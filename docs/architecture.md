@@ -382,7 +382,11 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
   `DefaultDocumentTemplateInstaller` (команда `document-template:install-defaults`,
   `db:seed`); прежние активные пользовательские шаблоны деактивируются, но не
   удаляются. Записи ссылаются на `builtin://…`, которые резолвит
-  `LocalTemplateStorage` (ресурсы read-only). Подробности и таблица старых тегов —
+  `LocalTemplateStorage` (ресурсы read-only). Бланки повторяют структуру
+  эталонных форм (`invoice.html`/`act.html`): платёжное поручение с QR,
+  реквизиты сторон, таблица «Товары (работы, услуги)», итоги/НДС, подписи;
+  миграция `20270126.120000_0_default_refresh_html_document_template_sizes`
+  обновляет метаданные размера. Подробности и таблица старых тегов —
   `docs/document-templates-html.md`.
 - PDF-реквизиты сторон: `LegalEntity` (`bank_correspondent_account`,
   `director_name/status/basis`, `logo`, `signature`) и `Counterparty`
@@ -414,8 +418,9 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
   заменяются на raw HTML после рендера.
 - `PlaceholderValuesBuilder` собирает реквизиты юрлица/контрагента
   (`PartyRequisitesProviderInterface`), НДС, QR-код счёта (`QrCodeGenerator`,
-  PNG data URI), расширенную таблицу позиций (№/Артикул/Наименование/Количество/
-  Ед./Цена/НДС/Сумма). Значения `invoice.items_table` /
+  PNG data URI), расширенную таблицу позиций в стиле эталона
+  (№/Товары (работы, услуги)/Кол./Ед./Цена/НДС/Сумма, артикул рядом с
+  наименованием). Значения `invoice.items_table` /
   `invoice.items_table_extended` — сентинелы, заменяемые на raw HTML после
   рендера; `invoice.qr_code` — data URI PNG.
 - PDF-эндпоинты документов принимают необязательный `?templateId=`; ошибки
