@@ -15,15 +15,20 @@ import {
   ASYNC_SELECT_PAGE_SIZE,
 } from '../../../shared/ui/async-entity-select';
 import { useCounterpartiesQuery, useCounterpartyQuery } from '../api/counterparties-api';
+import type { CounterpartyListFilters } from '../../../entities/counterparty';
 
 export interface CounterpartySelectProps {
   value: number | null;
   onChange: (value: number | null, name: string | null) => void;
   /** '' = «Без поставщика», null — пустая опция не нужна. */
   emptyLabel?: string | null;
+  /** Роль контрагента; null — без фильтра по роли. По умолчанию — поставщик. */
+  role?: CounterpartyListFilters['role'];
   label?: string;
   placeholder?: ReactNode;
   filterPlaceholder?: string;
+  emptyText?: string;
+  errorPrefix?: string;
   width?: 'auto' | 'max' | number;
   size?: SelectSize;
   qa?: string;
@@ -44,9 +49,12 @@ export function CounterpartySelect({
   value,
   onChange,
   emptyLabel = null,
+  role = 'supplier',
   label,
   placeholder = 'Выберите поставщика',
   filterPlaceholder = 'Поиск по названию или ИНН',
+  emptyText = 'Поставщики не найдены',
+  errorPrefix = 'Не удалось загрузить поставщиков',
   width = 'max',
   size,
   qa,
@@ -62,7 +70,7 @@ export function CounterpartySelect({
   const effectiveSearch = term.length >= ASYNC_SELECT_MIN_SEARCH ? term : undefined;
 
   const counterpartiesQuery = useCounterpartiesQuery(
-    { role: 'supplier', search: effectiveSearch, page: 1, perPage: ASYNC_SELECT_PAGE_SIZE },
+    { role: role ?? undefined, search: effectiveSearch, page: 1, perPage: ASYNC_SELECT_PAGE_SIZE },
     enabled,
   );
   const selectedQuery = useCounterpartyQuery(value, {
@@ -92,10 +100,10 @@ export function CounterpartySelect({
       loading={counterpartiesQuery.isLoading}
       error={
         counterpartiesQuery.isError
-          ? `Не удалось загрузить поставщиков: ${counterpartiesQuery.error.message}`
+          ? `${errorPrefix}: ${counterpartiesQuery.error.message}`
           : null
       }
-      emptyText="Поставщики не найдены"
+      emptyText={emptyText}
       width={width}
       size={size}
       qa={qa}
