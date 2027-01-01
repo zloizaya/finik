@@ -1,13 +1,10 @@
-/*
- * Finik — система управленческого финансового учёта
- * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- * SPDX-License-Identifier: AGPL-3.0-or-later
- */
+'use client';
 
-import { useMemo, useState, type ComponentProps } from 'react';
+import { useMemo, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { Button, DropdownMenu, Label, Tooltip } from '@gravity-ui/uikit';
 import type { DropdownMenuItem } from '@gravity-ui/uikit';
-import { FileArrowDown, FileText, Plus } from '@gravity-ui/icons';
+import { FileText, Plus } from '@gravity-ui/icons';
 import {
   DOCUMENT_KIND_LABELS,
   DOCUMENT_STATUS_LABELS,
@@ -17,119 +14,135 @@ import {
 } from '../../../entities/document';
 import type { Invoice } from '../../../entities/invoice';
 import {
+  VAT_INVOICE_KIND_LABELS,
   VAT_INVOICE_STATUS_LABELS,
   VAT_INVOICE_STATUS_THEMES,
+  type VatInvoice,
 } from '../../../entities/vat-invoice';
 import { formatDateRu } from '../../../shared/lib/date';
 import { formatKopecks } from '../../../shared/lib/money';
 import { PERMISSIONS, usePermission } from '../../../shared/lib/permissions';
 import { notifyError, notifySuccessLink } from '../../../shared/lib/toasts';
 import { MAX_PER_PAGE } from '../../../shared/api/pagination';
-import { navigateToContract, navigateToDocument } from '../../../app/router';
+import { navigateToDocument } from '../../../app/router';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { RoleAwareAttachmentsPanel } from '../../attachments/ui/attachments-panel';
 import { useGenerateDocumentMutation, useDocumentsQuery } from '../../documents/api/documents-api';
 import { useDownloadPdfMutation, type PdfDocumentKind } from '../../pdf/api/pdf-api';
 import { useVatInvoicesQuery } from '../api/vat-invoices-api';
+import { AppDialog, ConfirmDialog } from '../../../shared/ui/app-dialog';
 import { CreateVatInvoiceDialog } from './create-vat-invoice-dialog';
 import styles from './invoice-documents-tab.module.css';
 
-type GuardedButtonProps = ComponentProps<typeof Button> & { disabledReason?: string | null };
+type GuardedButtonProps = ComponentProps<typeof Button> & {
+  disabledReason?: string;
+};
 
-function GuardedButton({ disabledReason, disabled, ...rest }: GuardedButtonProps) {
-  const button = <Button {...rest} disabled={disabled || Boolean(disabledReason)} />;
-  if (!disabledReason) return button;
+function GuardedButton({ disabledReason, disabled, ...props }: GuardedButtonProps) {
+  const button = (
+    <Button {...props} disabled={disabled || Boolean(disabledReason)} />
+  );
+
+  if (!disabledReason) {
+    return button;
+  }
+
   return (
-    <Tooltip content={disabledReason} disablePortal>
-      <span className={styles.disabledWrap} tabIndex={0}>
-        {button}
-      </span>
+    <Tooltip content={disabledReason}>
+      <span className={styles.disabledWrap}>{button}</span>
     </Tooltip>
   );
 }
 
-const DOCUMENT_STATUS_THEMES: Record<
-  DocumentStatus,
-  'normal' | 'info' | 'success' | 'utility'
-> = {
+const DOCUMENT_STATUS_THEMES: Record<DocumentStatus, 'normal' | 'info' | 'success' | 'utility'> = {
   draft: 'normal',
   ready: 'info',
   signed: 'success',
   archived: 'utility',
 };
 
-const GENERATE_KINDS: Array<{ kind: DocumentKind; label: string }> = [
-  { kind: 'upd', label: 'УПД' },
-  { kind: 'act', label: 'Акт' },
-  { kind: 'contract', label: 'Договор' },
+const DOCUMENT_GENERATE_KINDS: Array<{ kind: DocumentKind; label: string; lowerLabel: string }> = [
+  { kind: 'invoice', label: 'Счёт', lowerLabel: 'счёт' },
+  { kind: 'act', label: 'Акт', lowerLabel: 'акт' },
+  { kind: 'upd', label: 'УПД', lowerLabel: 'УПД' },
+  { kind: 'contract', label: 'Договор', lowerLabel: 'договор' },
 ];
 
+const VAT_MENU_LABEL = 'Счёт-фактура';
+
 function errorText(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message.trim() !== '') {
+      return message;
+    }
+  }
+
+  return fallback;
 }
 
 interface GenerateDocumentMenuProps {
-  disabledReason: string | null;
-  generatingKind: DocumentKind | null;
+  items: DropdownMenuItem[];
+  disabledReason?: string;
   pending: boolean;
-  view: 'action' | 'outlined';
-  size?: 's' | 'm';
+  view?: ComponentProps<typeof Button>['view'];
+  size?: ComponentProps<typeof Button>['size'];
   qa: string;
-  onGenerate: (kind: DocumentKind) => void;
 }
 
 function GenerateDocumentMenu({
+  items,
   disabledReason,
-  generatingKind,
   pending,
-  view,
-  size = 's',
+  view = 'action',
+  size = 'm',
   qa,
-  onGenerate,
 }: GenerateDocumentMenuProps) {
-  const busy = pending || generatingKind !== null;
-  const disabled = Boolean(disabledReason) || busy;
-  const items: DropdownMenuItem[] = GENERATE_KINDS.map((item) => ({
-    text: `Сформировать ${item.label.toLowerCase()}`,
-    disabled: busy,
-    action: () => onGenerate(item.kind),
-    qa: `invoice-doc-generate-${item.kind}`,
-  }));
-  const menu = (
+  const switcher = (
+    <Button
+      view={view}
+      size={size}
+      loading={pending}
+      disabled={Boolean(disabledReason) || pending || items.length === 0}
+      qa={qa}
+    >
+      <Button.Icon>
+        <Plus width={16} height={16} aria-hidden />
+      </Button.Icon>
+      Сформировать документ
+    </Button>
+  );
+
+  return (
     <DropdownMenu
       items={items}
-      disabled={disabled}
       switcher={
-        <Button
-          view={view}
-          size={size}
-          loading={generatingKind !== null}
-          disabled={disabled}
-          qa={qa}
-        >
-          <Button.Icon>
-            <Plus width={14} height={14} aria-hidden />
-          </Button.Icon>
-          Сформировать документ
-        </Button>
+        disabledReason ? (
+          <Tooltip content={disabledReason}>
+            <span className={styles.disabledWrap}>{switcher}</span>
+          </Tooltip>
+        ) : (
+          switcher
+        )
       }
     />
   );
-  if (!disabledReason) return menu;
-  return (
-    <Tooltip content={disabledReason} disablePortal>
-      <span className={styles.disabledWrap} tabIndex={0}>
-        {menu}
-      </span>
-    </Tooltip>
-  );
+}
+
+function documentPdfKind(document: Document): PdfDocumentKind {
+  if (document.kind === 'invoice') {
+    return 'invoice';
+  }
+  if (document.kind === 'act') {
+    return 'act';
+  }
+
+  return 'document';
 }
 
 export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
   const canInvoicePdf = usePermission(PERMISSIONS.invoicePdf);
   const canActPdf = usePermission(PERMISSIONS.invoiceActPdf);
-  const canViewContract = usePermission(PERMISSIONS.contractView);
-  const canContractPdf = usePermission(PERMISSIONS.contractPdf);
   const canViewDocuments = usePermission(PERMISSIONS.documentIndex);
   const canViewDocument = usePermission(PERMISSIONS.documentView);
   const canDocumentPdf = usePermission(PERMISSIONS.documentPdf);
@@ -137,20 +150,21 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
   const canViewVat = usePermission(PERMISSIONS.vatInvoiceIndex);
   const canCreateVat = usePermission(PERMISSIONS.vatInvoiceCreate);
   const canVatPdf = usePermission(PERMISSIONS.vatInvoicePdf);
+
   const documentModuleEnabled = useModuleEnabled('document');
-  const contractModuleEnabled = useModuleEnabled('contract');
   const vatModuleEnabled = useModuleEnabled('vat');
 
-  const docsEnabled = canViewDocuments && documentModuleEnabled;
+  const documentsEnabled = documentModuleEnabled && canViewDocuments;
+  const vatEnabled = vatModuleEnabled && canViewVat;
+
   const docsByQuery = useDocumentsQuery(
     { q: invoice.number, perPage: MAX_PER_PAGE },
-    { enabled: docsEnabled, silentForbidden: true },
+    { enabled: documentsEnabled, silentForbidden: true },
   );
   const docsByContract = useDocumentsQuery(
     { contractId: invoice.contractId, q: '', perPage: MAX_PER_PAGE },
-    { enabled: docsEnabled && invoice.contractId !== null, silentForbidden: true },
+    { enabled: documentsEnabled && invoice.contractId !== null, silentForbidden: true },
   );
-  const vatEnabled = canViewVat && vatModuleEnabled;
   const vatQuery = useVatInvoicesQuery(
     { counterpartyId: invoice.counterpartyId, perPage: MAX_PER_PAGE },
     { enabled: vatEnabled, silentForbidden: true },
@@ -158,45 +172,94 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
 
   const pdfMutation = useDownloadPdfMutation();
   const generateMutation = useGenerateDocumentMutation();
+
   const [generatingKind, setGeneratingKind] = useState<DocumentKind | null>(null);
   const [vatDialogOpen, setVatDialogOpen] = useState(false);
+  const [vatDetails, setVatDetails] = useState<VatInvoice | null>(null);
+  const [regenerateTarget, setRegenerateTarget] = useState<{
+    kind: DocumentKind;
+    label: string;
+  } | null>(null);
 
   const documents = useMemo(() => {
-    const map = new Map<number, Document>();
-    for (const list of [docsByQuery.data?.items ?? [], docsByContract.data?.items ?? []]) {
-      for (const document of list) {
-        const linked =
-          document.invoiceId === invoice.id ||
-          (document.sourceEntityType === 'invoice' && document.sourceEntityId === invoice.id);
-        if (linked) map.set(document.id, document);
+    const merged = new Map<number, Document>();
+
+    for (const document of [
+      ...(docsByQuery.data?.items ?? []),
+      ...(docsByContract.data?.items ?? []),
+    ]) {
+      if (
+        document.invoiceId === invoice.id ||
+        (document.sourceEntityType === 'invoice' && document.sourceEntityId === invoice.id)
+      ) {
+        merged.set(document.id, document);
       }
     }
-    return [...map.values()].sort((left, right) => left.id - right.id);
+
+    return Array.from(merged.values()).sort((left, right) => left.id - right.id);
   }, [docsByQuery.data, docsByContract.data, invoice.id]);
 
   const linkedVatInvoices = useMemo(
     () =>
-      [...(vatQuery.data?.items ?? [])]
+      (vatQuery.data?.items ?? [])
         .filter((item) => item.invoiceId === invoice.id)
         .sort((left, right) => left.id - right.id),
     [vatQuery.data, invoice.id],
   );
 
+  const rows = useMemo(
+    () => [
+      ...documents.map((document) => ({ type: 'document' as const, document })),
+      ...linkedVatInvoices.map((vatInvoice) => ({ type: 'vat' as const, vatInvoice })),
+    ],
+    [documents, linkedVatInvoices],
+  );
+
   const documentsLoading =
-    docsEnabled &&
-    ((docsByQuery.isLoading) ||
-      (invoice.contractId !== null && docsByContract.isLoading));
-  const documentsError =
-    docsEnabled && docsByQuery.isError
-      ? docsByQuery.error
-      : docsEnabled && invoice.contractId !== null && docsByContract.isError
-        ? docsByContract.error
-        : null;
+    documentsEnabled &&
+    (docsByQuery.isLoading || (invoice.contractId !== null && docsByContract.isLoading));
+  const vatLoading = vatEnabled && vatQuery.isLoading;
+  const rowsLoading = documentsLoading || vatLoading;
+
+  const documentsError = documentsEnabled
+    ? docsByQuery.error ?? (invoice.contractId !== null ? docsByContract.error : null)
+    : null;
+  const vatError = vatEnabled ? vatQuery.error : null;
+
+  const documentsGenerateDisabledReason = !documentModuleEnabled
+    ? 'Модуль документов отключён'
+    : !canGenerateDocument
+      ? 'Недостаточно прав для формирования документов'
+      : undefined;
+
+  const vatRecipientMissing = invoice.counterpartyId === null && invoice.contactId === null;
+  const vatCreateDisabledReason = !canCreateVat
+    ? 'Недостаточно прав для создания счёта-фактуры'
+    : undefined;
+  const vatItemDisabled = Boolean(vatCreateDisabledReason) || vatRecipientMissing;
+
+  const existingDocumentKinds = useMemo(
+    () => new Set(documents.map((document) => document.kind)),
+    [documents],
+  );
+
+  const hasVisibleSources = documentsEnabled || vatEnabled;
+  const combinedEmpty =
+    hasVisibleSources &&
+    !rowsLoading &&
+    !documentsError &&
+    !vatError &&
+    rows.length === 0;
 
   const successLink = {
     label: 'Документы счёта',
     href: `#/invoices/${invoice.id}?tab=documents`,
   };
+
+  const templateRequired = pdfMutation.data?.result === 'template-required';
+
+  const pdfLoading = (kind: PdfDocumentKind, id: number | undefined) =>
+    pdfMutation.isPending && pdfMutation.variables?.kind === kind && pdfMutation.variables?.id === id;
 
   const downloadInvoicePdf = () => {
     pdfMutation.mutate({
@@ -217,6 +280,16 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
   };
 
   const downloadDocumentPdf = (document: Document) => {
+    const kind = documentPdfKind(document);
+    if (kind === 'invoice') {
+      downloadInvoicePdf();
+      return;
+    }
+    if (kind === 'act') {
+      downloadActPdf();
+      return;
+    }
+
     pdfMutation.mutate({
       kind: 'document',
       id: document.id,
@@ -225,21 +298,11 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
     });
   };
 
-  const downloadVatPdf = (vatId: number, number: string) => {
+  const downloadVatPdf = (vatInvoice: VatInvoice) => {
     pdfMutation.mutate({
       kind: 'vat-invoice',
-      id: vatId,
-      number,
-      successLink,
-    });
-  };
-
-  const downloadContractPdf = () => {
-    if (invoice.contractId === null) return;
-    pdfMutation.mutate({
-      kind: 'contract',
-      id: invoice.contractId,
-      number: `contract-${invoice.contractId}`,
+      id: vatInvoice.id,
+      number: vatInvoice.number,
       successLink,
     });
   };
@@ -255,150 +318,102 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
       notifySuccessLink(
         `${DOCUMENT_KIND_LABELS[kind]} сформирован`,
         `Документ ${document.number}`,
-        { label: 'Открыть документ', href: `#/documents/${document.id}` },
+        {
+          label: 'Открыть документ',
+          href: `#/documents/${document.id}`,
+        },
       );
     } catch (error) {
-      notifyError(
-        'Не удалось сформировать документ',
-        errorText(error, 'Повторите попытку позже.'),
-      );
+      notifyError('Не удалось сформировать документ', errorText(error, 'Попробуйте ещё раз'));
     } finally {
       setGeneratingKind(null);
     }
   };
 
-  const templateRequired = pdfMutation.data?.result === 'template-required';
+  const handleGenerateClick = (kind: DocumentKind, label: string) => {
+    if (generatingKind !== null) {
+      return;
+    }
+    if (existingDocumentKinds.has(kind)) {
+      setRegenerateTarget({ kind, label });
+      return;
+    }
 
-  const generateDisabledReason = !documentModuleEnabled
-    ? 'Модуль документов отключён'
-    : !canGenerateDocument
-      ? 'Недостаточно прав для формирования документов'
-      : null;
+    void generateDocument(kind);
+  };
 
-  const documentLoading = (kind: PdfDocumentKind, id?: number) =>
-    pdfMutation.isPending &&
-    pdfMutation.variables?.kind === kind &&
-    pdfMutation.variables?.id === id;
+  const menuItems: DropdownMenuItem[] = DOCUMENT_GENERATE_KINDS.map((item) => {
+    const exists = existingDocumentKinds.has(item.kind);
+    const text = `${exists ? 'Сформировать заново' : 'Сформировать'} ${item.lowerLabel}`;
 
-  const documentsEmpty =
-    documentModuleEnabled &&
-    canViewDocuments &&
-    !documentsLoading &&
-    !documentsError &&
-    documents.length === 0;
+    return {
+      text,
+      qa: `invoice-doc-generate-${item.kind}`,
+      disabled: Boolean(documentsGenerateDisabledReason),
+      action: () => {
+        if (documentsGenerateDisabledReason) {
+          return;
+        }
+        handleGenerateClick(item.kind, item.label);
+      },
+    };
+  });
+
+  if (vatModuleEnabled) {
+    menuItems.push({
+      text: 'Создать счёт-фактуру',
+      qa: 'invoice-doc-generate-vat-invoice',
+      disabled: vatItemDisabled,
+      action: () => {
+        if (vatItemDisabled) {
+          return;
+        }
+        setVatDialogOpen(true);
+      },
+    });
+  }
+
+  const allMenuItemsDisabled =
+    menuItems.length === 0 || menuItems.every((item) => item.disabled === true);
+  const menuDisabledReason = allMenuItemsDisabled
+    ? documentsGenerateDisabledReason ?? vatCreateDisabledReason
+    : undefined;
+
+  const pending = generateMutation.isPending || generatingKind !== null;
+
+  const retryDocuments = () => {
+    void docsByQuery.refetch();
+    if (invoice.contractId !== null) {
+      void docsByContract.refetch();
+    }
+  };
+
+  const retryVat = () => {
+    void vatQuery.refetch();
+  };
+
+  const documentPdfDisabledReason = (document: Document): string | undefined => {
+    const kind = documentPdfKind(document);
+    if (kind === 'invoice') {
+      return canInvoicePdf ? undefined : 'Недостаточно прав для скачивания PDF';
+    }
+    if (kind === 'act') {
+      return canActPdf ? undefined : 'Недостаточно прав для скачивания PDF';
+    }
+
+    return canDocumentPdf ? undefined : 'Недостаточно прав для скачивания PDF';
+  };
 
   return (
     <div className={styles.tab} data-qa="invoice-documents-tab">
       {templateRequired ? (
-        <div className={styles.warningBanner} role="alert" data-qa="invoice-template-required">
+        <div className={styles.warningBanner} role="status" data-qa="invoice-template-required">
           <span>Для печати не выбран шаблон документа.</span>
           <a className={styles.link} href="#/settings?tab=templates">
             Открыть шаблоны документов
           </a>
         </div>
       ) : null}
-
-      <section className={styles.section} aria-labelledby="invoice-print-title">
-        <div className={styles.sectionHeader}>
-          <h2 id="invoice-print-title" className={styles.sectionTitle}>
-            Печатные формы
-          </h2>
-          <a className={styles.link} href="#/settings?tab=templates">
-            Шаблоны документов
-          </a>
-        </div>
-        <div className={styles.printList}>
-          <div className={styles.printRow}>
-            <span className={styles.fileIcon} aria-hidden>
-              <FileText width={20} height={20} />
-            </span>
-            <div className={styles.printInfo}>
-              <span className={styles.rowTitle}>Счёт {invoice.number} (PDF)</span>
-              <span className={styles.rowMeta}>Печатная форма счёта на оплату</span>
-            </div>
-            <GuardedButton
-              view="outlined"
-              size="m"
-              loading={documentLoading('invoice', invoice.id)}
-              disabledReason={
-                canInvoicePdf ? null : 'Недостаточно прав для скачивания PDF счёта'
-              }
-              onClick={downloadInvoicePdf}
-              qa="invoice-doc-invoice-pdf"
-            >
-              <FileArrowDown width={16} height={16} aria-hidden />
-              Скачать PDF
-            </GuardedButton>
-          </div>
-          <div className={styles.printRow}>
-            <span className={styles.fileIcon} aria-hidden>
-              <FileText width={20} height={20} />
-            </span>
-            <div className={styles.printInfo}>
-              <span className={styles.rowTitle}>Акт выполненных работ (PDF)</span>
-              <span className={styles.rowMeta}>Печатная форма акта по счёту</span>
-            </div>
-            <GuardedButton
-              view="outlined"
-              size="m"
-              loading={documentLoading('act', invoice.id)}
-              disabledReason={
-                canActPdf ? null : 'Недостаточно прав для скачивания PDF акта'
-              }
-              onClick={downloadActPdf}
-              qa="invoice-doc-act-pdf"
-            >
-              <FileArrowDown width={16} height={16} aria-hidden />
-              Скачать PDF
-            </GuardedButton>
-          </div>
-          {invoice.contractId !== null ? (
-            <div className={styles.printRow} data-qa="invoice-doc-contract-row">
-              <span className={styles.fileIcon} aria-hidden>
-                <FileText width={20} height={20} />
-              </span>
-              <div className={styles.printInfo}>
-                <span className={styles.rowTitle}>Договор № {invoice.contractId}</span>
-                <span className={styles.rowMeta}>Связанный договор по счёту</span>
-              </div>
-              <div className={styles.rowActions}>
-                <GuardedButton
-                  view="flat"
-                  size="m"
-                  disabledReason={
-                    !contractModuleEnabled
-                      ? 'Модуль договоров отключён'
-                      : canViewContract
-                        ? null
-                        : 'Недостаточно прав для просмотра договора'
-                  }
-                  onClick={() => navigateToContract(invoice.contractId as number)}
-                  qa="invoice-doc-contract-open"
-                >
-                  Открыть
-                </GuardedButton>
-                <GuardedButton
-                  view="outlined"
-                  size="m"
-                  loading={documentLoading('contract', invoice.contractId)}
-                  disabledReason={
-                    !contractModuleEnabled
-                      ? 'Модуль договоров отключён'
-                      : canContractPdf
-                        ? null
-                        : 'Недостаточно прав для скачивания PDF договора'
-                  }
-                  onClick={downloadContractPdf}
-                  qa="invoice-doc-contract-pdf"
-                >
-                  <FileArrowDown width={16} height={16} aria-hidden />
-                  Скачать PDF
-                </GuardedButton>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </section>
 
       <section className={styles.section} aria-labelledby="invoice-generated-title">
         <div className={styles.sectionHeader}>
@@ -407,248 +422,225 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
               Сформированные документы
             </h2>
             <p className={styles.sectionDescription}>
-              УПД, акты и договоры, сформированные из счёта. Их можно открыть в реестре
-              документов или скачать в PDF.
+              Счёт, акты, УПД, договоры и счета-фактуры, сформированные из счёта. Их можно
+              открыть или скачать в PDF.
             </p>
           </div>
-          {!documentsEmpty ? (
-            <GenerateDocumentMenu
-              view="outlined"
-              size="s"
-              disabledReason={generateDisabledReason}
-              generatingKind={generatingKind}
-              pending={generateMutation.isPending}
-              onGenerate={(kind) => void generateDocument(kind)}
-              qa="invoice-doc-generate-menu"
-            />
-          ) : null}
+          <div className={styles.sectionHeaderActions}>
+            <a
+              className={styles.link}
+              href="#/settings?tab=templates"
+              data-qa="invoice-documents-templates-link"
+            >
+              Шаблоны документов
+            </a>
+            {!combinedEmpty ? (
+              <GenerateDocumentMenu
+                items={menuItems}
+                disabledReason={menuDisabledReason}
+                pending={pending}
+                qa="invoice-doc-generate-menu"
+              />
+            ) : null}
+          </div>
         </div>
 
         {!documentModuleEnabled ? (
-          <div className={styles.note}>Модуль документов отключён.</div>
+          <p className={styles.note}>Модуль документов отключён.</p>
         ) : !canViewDocuments ? (
-          <div className={styles.note}>Нет доступа к реестру документов.</div>
-        ) : documentsLoading ? (
-          <div className={styles.skeletonWrap}>
-            <div className={styles.skeletonRow} aria-hidden />
-            <div className={styles.skeletonRow} aria-hidden />
-            <span className={styles.srOnly} role="status">
-              Загрузка документов
+          <p className={styles.note}>Нет доступа к реестру документов.</p>
+        ) : null}
+
+        {vatModuleEnabled && !canViewVat ? (
+          <p className={styles.note}>Нет доступа к счетам-фактурам.</p>
+        ) : null}
+
+        {documentsError ? (
+          <div className={styles.alert} role="alert" data-qa="invoice-documents-error">
+            <span>
+              Не удалось загрузить документы:{' '}
+              {errorText(documentsError, 'Не удалось загрузить документы')}
             </span>
-          </div>
-        ) : documentsError ? (
-          <div className={styles.inlineError} role="alert">
-            <span>Не удалось загрузить документы: {documentsError.message}</span>
-            <Button
-              view="outlined"
-              size="s"
-              onClick={() => {
-                void docsByQuery.refetch();
-                if (invoice.contractId !== null) void docsByContract.refetch();
-              }}
-            >
+            <Button view="flat" size="s" onClick={retryDocuments}>
               Повторить
             </Button>
           </div>
-        ) : documents.length === 0 ? (
-          <div className={styles.emptyPanel} role="status" data-qa="invoice-documents-empty">
-            <span className={styles.emptyIcon} aria-hidden>
-              <FileText width={28} height={28} />
+        ) : null}
+
+        {vatError ? (
+          <div className={styles.alert} role="alert" data-qa="invoice-vat-error">
+            <span>
+              Не удалось загрузить счета-фактуры:{' '}
+              {errorText(vatError, 'Не удалось загрузить счета-фактуры')}
             </span>
-            <h3 className={styles.emptyTitle}>Документы ещё не сформированы</h3>
+            <Button view="flat" size="s" onClick={retryVat}>
+              Повторить
+            </Button>
+          </div>
+        ) : null}
+
+        {rowsLoading ? (
+          <div className={styles.skeletonWrap}>
+            <span className={styles.srOnly}>Загрузка документов</span>
+            <div className={styles.skeletonRow} aria-hidden />
+            <div className={styles.skeletonRow} aria-hidden />
+            <div className={styles.skeletonRow} aria-hidden />
+          </div>
+        ) : combinedEmpty ? (
+          <div className={styles.emptyPanel} data-qa="invoice-documents-empty">
+            <FileText width={32} height={32} className={styles.emptyIcon} aria-hidden />
+            <div className={styles.emptyTitle}>Документы ещё не сформированы</div>
             <p className={styles.emptyDescription}>
-              УПД, акт или договор можно сформировать из счёта — созданный документ появится в
-              реестре и будет привязан к счёту.
+              Счёт, акт, УПД, договор или счёт-фактуру можно сформировать из счёта — созданный
+              документ появится в таблице и будет привязан к счёту.
             </p>
             <GenerateDocumentMenu
-              view="action"
-              size="m"
-              disabledReason={generateDisabledReason}
-              generatingKind={generatingKind}
-              pending={generateMutation.isPending}
-              onGenerate={(kind) => void generateDocument(kind)}
+              items={menuItems}
+              disabledReason={menuDisabledReason}
+              pending={pending}
               qa="invoice-documents-empty-generate"
             />
           </div>
-        ) : (
+        ) : rows.length > 0 ? (
           <div className={styles.tableScroll}>
             <table className={styles.table} data-qa="invoice-documents-table">
-              <caption className={styles.srOnly}>Документы по счёту</caption>
               <thead>
                 <tr>
-                  <th scope="col">Документ</th>
-                  <th scope="col">Вид</th>
-                  <th scope="col">Дата</th>
-                  <th scope="col">Статус</th>
-                  <th scope="col" className={styles.colActions}>
-                    Действия
-                  </th>
+                  <th>Документ</th>
+                  <th>Вид</th>
+                  <th>Дата</th>
+                  <th>Статус</th>
+                  <th className={styles.colActions}>Действия</th>
                 </tr>
               </thead>
               <tbody>
-                {documents.map((document) => (
-                  <tr key={document.id} data-qa={`invoice-document-row-${document.id}`}>
-                    <td>
-                      <div className={styles.docCell}>
-                        <span className={styles.rowTitle}>{document.number}</span>
-                        {document.title ? (
-                          <span className={styles.rowMeta}>{document.title}</span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td>{document.kindLabel || DOCUMENT_KIND_LABELS[document.kind]}</td>
-                    <td className={styles.date}>{formatDateRu(document.issuedAt)}</td>
-                    <td>
-                      <Label size="xs" theme={DOCUMENT_STATUS_THEMES[document.status] ?? 'normal'}>
-                        {document.statusLabel || DOCUMENT_STATUS_LABELS[document.status]}
-                      </Label>
-                    </td>
-                    <td className={styles.colActions}>
-                      <div className={styles.rowActions}>
-                        <GuardedButton
-                          view="flat"
-                          size="s"
-                          disabledReason={
-                            canViewDocument ? null : 'Недостаточно прав для просмотра документа'
-                          }
-                          onClick={() => navigateToDocument(document.id)}
-                          qa={`invoice-doc-open-${document.id}`}
-                        >
-                          Открыть
-                        </GuardedButton>
-                        <GuardedButton
-                          view="flat"
-                          size="s"
-                          loading={documentLoading('document', document.id)}
-                          disabledReason={
-                            canDocumentPdf ? null : 'Недостаточно прав для скачивания PDF документа'
-                          }
-                          onClick={() => downloadDocumentPdf(document)}
-                          qa={`invoice-doc-pdf-${document.id}`}
-                        >
-                          Скачать PDF
-                        </GuardedButton>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  if (row.type === 'document') {
+                    const document = row.document;
+                    const pdfKind = documentPdfKind(document);
+                    const pdfId = pdfKind === 'document' ? document.id : invoice.id;
+                    const pdfBusy = pdfLoading(pdfKind, pdfId);
+                    const openDisabledReason = canViewDocument
+                      ? undefined
+                      : 'Недостаточно прав для просмотра документа';
+
+                    return (
+                      <tr
+                        key={`document-${document.id}`}
+                        data-qa={`invoice-document-row-${document.id}`}
+                      >
+                        <td data-label="Документ">
+                          <div className={styles.docCell}>
+                            <span className={styles.rowTitle}>{document.number}</span>
+                            {document.title ? (
+                              <span className={styles.rowMeta}>{document.title}</span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td data-label="Вид">
+                          {document.kindLabel || DOCUMENT_KIND_LABELS[document.kind]}
+                        </td>
+                        <td data-label="Дата" className={styles.date}>
+                          {formatDateRu(document.issuedAt)}
+                        </td>
+                        <td data-label="Статус">
+                          <Label theme={DOCUMENT_STATUS_THEMES[document.status]} size="s">
+                            {document.statusLabel || DOCUMENT_STATUS_LABELS[document.status]}
+                          </Label>
+                        </td>
+                        <td data-label="Действия" className={styles.colActions}>
+                          <div className={styles.rowActions}>
+                            <GuardedButton
+                              view="flat"
+                              size="s"
+                              disabledReason={openDisabledReason}
+                              onClick={() => navigateToDocument(document.id)}
+                              qa={`invoice-doc-open-${document.id}`}
+                            >
+                              Открыть
+                            </GuardedButton>
+                            <GuardedButton
+                              view="flat"
+                              size="s"
+                              disabledReason={documentPdfDisabledReason(document)}
+                              loading={pdfBusy}
+                              onClick={() => downloadDocumentPdf(document)}
+                              qa={`invoice-doc-pdf-${document.id}`}
+                            >
+                              Скачать PDF
+                            </GuardedButton>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }
+
+                  const vatInvoice = row.vatInvoice;
+                  return (
+                    <tr key={`vat-${vatInvoice.id}`} data-qa={`invoice-vat-row-${vatInvoice.id}`}>
+                      <td data-label="Документ">
+                        <div className={styles.docCell}>
+                          <span className={styles.rowTitle}>{vatInvoice.number}</span>
+                          <span className={styles.rowMeta}>
+                            {VAT_INVOICE_KIND_LABELS[vatInvoice.kind]} ·{' '}
+                            {formatKopecks(vatInvoice.grossAmount)}
+                          </span>
+                        </div>
+                      </td>
+                      <td data-label="Вид">{VAT_MENU_LABEL}</td>
+                      <td data-label="Дата" className={styles.date}>
+                        {formatDateRu(vatInvoice.issuedAt)}
+                      </td>
+                      <td data-label="Статус">
+                        <Label theme={VAT_INVOICE_STATUS_THEMES[vatInvoice.status]} size="s">
+                          {VAT_INVOICE_STATUS_LABELS[vatInvoice.status]}
+                        </Label>
+                      </td>
+                      <td data-label="Действия" className={styles.colActions}>
+                        <div className={styles.rowActions}>
+                          <Button
+                            view="flat"
+                            size="s"
+                            onClick={() => setVatDetails(vatInvoice)}
+                            qa={`invoice-vat-open-${vatInvoice.id}`}
+                          >
+                            Открыть
+                          </Button>
+                          <GuardedButton
+                            view="flat"
+                            size="s"
+                            disabledReason={
+                              canVatPdf ? undefined : 'Недостаточно прав для скачивания PDF'
+                            }
+                            loading={pdfLoading('vat-invoice', vatInvoice.id)}
+                            onClick={() => downloadVatPdf(vatInvoice)}
+                            qa={`invoice-vat-pdf-${vatInvoice.id}`}
+                          >
+                            Скачать PDF
+                          </GuardedButton>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        )}
+        ) : null}
       </section>
-
-      {vatModuleEnabled ? (
-        <section className={styles.section} aria-labelledby="invoice-vat-title">
-          <div className={styles.sectionHeader}>
-            <h2 id="invoice-vat-title" className={styles.sectionTitle}>
-              Счета-фактуры
-            </h2>
-            <GuardedButton
-              view="outlined"
-              size="s"
-              disabledReason={
-                !canCreateVat ? 'Недостаточно прав для создания счёта-фактуры' : null
-              }
-              disabled={invoice.counterpartyId === null && invoice.contactId === null}
-              onClick={() => setVatDialogOpen(true)}
-              qa="invoice-vat-create-button"
-            >
-              <Plus width={14} height={14} aria-hidden />
-              Создать счёт-фактуру
-            </GuardedButton>
-          </div>
-
-          {!canViewVat ? (
-            <div className={styles.note}>Нет доступа к счетам-фактурам.</div>
-          ) : vatQuery.isLoading ? (
-            <div className={styles.skeletonWrap}>
-              <div className={styles.skeletonRow} aria-hidden />
-              <div className={styles.skeletonRow} aria-hidden />
-              <span className={styles.srOnly} role="status">
-                Загрузка счетов-фактур
-              </span>
-            </div>
-          ) : vatQuery.isError ? (
-            <div className={styles.inlineError} role="alert">
-              <span>Не удалось загрузить счета-фактуры: {vatQuery.error.message}</span>
-              <Button view="outlined" size="s" onClick={() => void vatQuery.refetch()}>
-                Повторить
-              </Button>
-            </div>
-          ) : linkedVatInvoices.length === 0 ? (
-            <div className={styles.emptyInline} data-qa="invoice-vat-empty">
-              Связанных счетов-фактур пока нет.
-              {canCreateVat ? ' Создайте счёт-фактуру по этому счёту.' : null}
-            </div>
-          ) : (
-            <div className={styles.tableScroll}>
-              <table className={styles.table} data-qa="invoice-vat-table">
-                <caption className={styles.srOnly}>Счета-фактуры по счёту</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Номер</th>
-                    <th scope="col">Дата</th>
-                    <th scope="col">Статус</th>
-                    <th scope="col" className={styles.numeric}>
-                      Сумма с НДС
-                    </th>
-                    <th scope="col" className={styles.colActions}>
-                      Действия
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {linkedVatInvoices.map((vat) => (
-                    <tr key={vat.id} data-qa={`invoice-vat-row-${vat.id}`}>
-                      <td className={styles.rowTitle}>{vat.number}</td>
-                      <td className={styles.date}>{formatDateRu(vat.issuedAt)}</td>
-                      <td>
-                        <Label size="xs" theme={VAT_INVOICE_STATUS_THEMES[vat.status]}>
-                          {VAT_INVOICE_STATUS_LABELS[vat.status]}
-                        </Label>
-                      </td>
-                      <td className={`${styles.numeric} ${styles.amount}`}>
-                        {formatKopecks(vat.grossAmount)}
-                      </td>
-                      <td className={styles.colActions}>
-                        <GuardedButton
-                          view="flat"
-                          size="s"
-                          loading={documentLoading('vat-invoice', vat.id)}
-                          disabledReason={
-                            canVatPdf ? null : 'Недостаточно прав для скачивания PDF счёта-фактуры'
-                          }
-                          onClick={() => downloadVatPdf(vat.id, vat.number)}
-                          qa={`invoice-vat-pdf-${vat.id}`}
-                        >
-                          Скачать PDF
-                        </GuardedButton>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      ) : null}
 
       <section
         className={styles.section}
         aria-labelledby="invoice-uploads-title"
         data-qa="invoice-uploads-section"
       >
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionHeading}>
-            <h2 id="invoice-uploads-title" className={styles.sectionTitle}>
-              Загруженные файлы
-            </h2>
-            <p className={styles.sectionDescription}>
-              Сканы, договоры, счета-фактуры и другие файлы, загруженные вручную. Перетащите
-              файлы в область загрузки или выберите их на устройстве.
-            </p>
-          </div>
+        <div className={styles.sectionHeading}>
+          <h2 id="invoice-uploads-title" className={styles.sectionTitle}>
+            Загруженные файлы
+          </h2>
+          <p className={styles.sectionDescription}>
+            Первичные документы, письма и другие файлы, прикреплённые к счёту.
+          </p>
         </div>
         <RoleAwareAttachmentsPanel entityType="invoice" entityId={invoice.id} embedded />
       </section>
@@ -657,6 +649,86 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
         open={vatDialogOpen}
         invoice={invoice}
         onClose={() => setVatDialogOpen(false)}
+      />
+
+      <AppDialog
+        open={vatDetails !== null}
+        onClose={() => setVatDetails(null)}
+        title={vatDetails ? `Счёт-фактура ${vatDetails.number}` : 'Счёт-фактура'}
+        size="m"
+        qa="invoice-vat-details-dialog"
+        footer={
+          <Button view="action" size="l" width="max" onClick={() => setVatDetails(null)}>
+            Закрыть
+          </Button>
+        }
+      >
+        {vatDetails ? (
+          <dl className={styles.vatDetails}>
+            <div className={styles.vatDetailsRow}>
+              <dt>Вид</dt>
+              <dd>{VAT_INVOICE_KIND_LABELS[vatDetails.kind]}</dd>
+            </div>
+            <div className={styles.vatDetailsRow}>
+              <dt>Дата выставления</dt>
+              <dd>{formatDateRu(vatDetails.issuedAt)}</dd>
+            </div>
+            <div className={styles.vatDetailsRow}>
+              <dt>Статус</dt>
+              <dd>
+                <Label theme={VAT_INVOICE_STATUS_THEMES[vatDetails.status]} size="s">
+                  {VAT_INVOICE_STATUS_LABELS[vatDetails.status]}
+                </Label>
+              </dd>
+            </div>
+            {vatDetails.counterpartyName || vatDetails.contactName ? (
+              <div className={styles.vatDetailsRow}>
+                <dt>Контрагент</dt>
+                <dd>{vatDetails.counterpartyName ?? vatDetails.contactName}</dd>
+              </div>
+            ) : null}
+            <div className={styles.vatDetailsRow}>
+              <dt>Сумма без НДС</dt>
+              <dd className={styles.numeric}>{formatKopecks(vatDetails.netAmount)}</dd>
+            </div>
+            <div className={styles.vatDetailsRow}>
+              <dt>НДС</dt>
+              <dd className={styles.numeric}>
+                {vatDetails.vatRate}% · {formatKopecks(vatDetails.vatAmount)}
+              </dd>
+            </div>
+            <div className={styles.vatDetailsRow}>
+              <dt>Сумма с НДС</dt>
+              <dd className={styles.numeric}>{formatKopecks(vatDetails.grossAmount)}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </AppDialog>
+
+      <ConfirmDialog
+        open={regenerateTarget !== null}
+        title="Сформировать документ заново?"
+        message={
+          regenerateTarget
+            ? `Документ «${regenerateTarget.label}» уже сформирован. Создать новый документ?`
+            : ''
+        }
+        confirmLabel="Сформировать заново"
+        cancelLabel="Отмена"
+        loading={pending}
+        onConfirm={() => {
+          const target = regenerateTarget;
+          setRegenerateTarget(null);
+          if (target) {
+            void generateDocument(target.kind);
+          }
+        }}
+        onClose={() => {
+          if (!pending) {
+            setRegenerateTarget(null);
+          }
+        }}
+        qa="invoice-document-regenerate-dialog"
       />
     </div>
   );
