@@ -174,19 +174,20 @@ final class PlaceholderValuesBuilderTest extends Unit
     {
         $table = $this->builder->invoiceItemsTableExtended($this->invoice);
 
-        foreach (['№', 'Артикул', 'Наименование', 'Количество', 'Ед.', 'Цена', 'НДС', 'Сумма'] as $header) {
+        foreach (['№', 'Товары (работы, услуги)', 'Кол.', 'Ед.', 'Цена', 'НДС', 'Сумма'] as $header) {
             $this->assertStringContainsString('>' . $header . '</th>', $table);
         }
 
         $this->assertStringNotContainsString('Комментарий', $table);
-        $this->assertStringNotContainsString('Доп', $table);
-        $this->assertStringContainsString('SKU-001', $table);
+        $this->assertStringNotContainsString('Артикул', $table);
+        $this->assertStringNotContainsString('Количество', $table);
+        $this->assertStringContainsString('[SKU-001]', $table);
         $this->assertStringContainsString('Товар A', $table);
         $this->assertStringContainsString('&lt;B&gt;Услуга&lt;/B&gt;', $table);
         $this->assertStringContainsString('20%', $table);
         $this->assertStringContainsString('>—</td>', $table);
-        $this->assertSame(8, substr_count($table, '<th '));
-        $this->assertSame(2, substr_count($table, '<tr>') - 1);
+        $this->assertSame(7, substr_count($table, '<th '));
+        $this->assertSame(2, substr_count($table, '<tr class="small">'));
     }
 }
 

@@ -223,8 +223,10 @@ final readonly class PlaceholderValuesBuilder
     }
 
     /**
-     * Расширенная HTML-таблица позиций: № / Артикул / Наименование /
-     * Количество / Ед. / Цена / НДС / Сумма (без колонок «Комментарий»/«Доп.»).
+     * Расширенная HTML-таблица позиций в стиле эталонного бланка:
+     * № / Товары (работы, услуги) / Кол. / Ед. / Цена / НДС / Сумма.
+     * Артикул выводится рядом с наименованием; колонок «Комментарий»/«Доп.»
+     * в модели счёта нет.
      */
     public function invoiceItemsTableExtended(Invoice $invoice): string
     {
@@ -235,7 +237,7 @@ final readonly class PlaceholderValuesBuilder
 
         $items = $this->invoiceItems->findByInvoice($invoiceId);
         if ($items === []) {
-            return '<p style="color:#666">Позиции не указаны.</p>';
+            return '<p style="margin:0;padding:4px;color:#666">Позиции не указаны.</p>';
         }
 
         $currency = $invoice->getCurrency();
@@ -243,6 +245,8 @@ final readonly class PlaceholderValuesBuilder
         $index = 1;
         /** @var array<int, string> $skuCache */
         $skuCache = [];
+        $cellBorder = 'border:1px solid #333;padding:4px;';
+        $headerStyle = $cellBorder . 'background-color:#E9E9E9;font-weight:bold;text-align:center;vertical-align:middle;';
 
         foreach ($items as $item) {
             $sku = '';
@@ -258,33 +262,32 @@ final readonly class PlaceholderValuesBuilder
             $unit = self::escape($item->getUnit());
             $quantity = self::escape($item->getQuantity());
             $vatRate = $item->getVatRate();
-            $skuCell = $sku === '' ? '—' : self::escape($sku);
+            $namePrefix = $sku === '' ? '' : '[' . self::escape($sku) . '] ';
 
-            $rows .= '<tr>'
-                . '<td style="border:1px solid #999;padding:4px;text-align:center">' . $index++ . '</td>'
-                . '<td style="border:1px solid #999;padding:4px">' . $skuCell . '</td>'
-                . '<td style="border:1px solid #999;padding:4px">' . $name . '</td>'
-                . '<td style="border:1px solid #999;padding:4px;text-align:right">' . $quantity . '</td>'
-                . '<td style="border:1px solid #999;padding:4px;text-align:center">' . $unit . '</td>'
-                . '<td style="border:1px solid #999;padding:4px;text-align:right">'
+            $rows .= '<tr class="small">'
+                . '<td width="20" align="center" valign="middle" class="bt br bb bl" style="' . $cellBorder . 'text-align:center;vertical-align:middle">' . $index++ . '</td>'
+                . '<td align="left" valign="middle" class="bb br" style="' . $cellBorder . 'text-align:left;vertical-align:middle">'
+                . '<div style="display:block;width:96%;">' . $namePrefix . '<b>' . $name . '</b></div></td>'
+                . '<td width="50" align="right" valign="middle" class="bb br" style="' . $cellBorder . 'text-align:right;vertical-align:middle">' . $quantity . '</td>'
+                . '<td width="30" align="center" valign="middle" class="bb br" style="' . $cellBorder . 'text-align:center;vertical-align:middle">' . $unit . '</td>'
+                . '<td width="70" align="right" valign="middle" class="bb br" style="' . $cellBorder . 'text-align:right;vertical-align:middle">'
                 . MoneyFormatter::format($item->getPrice(), $currency) . '</td>'
-                . '<td style="border:1px solid #999;padding:4px;text-align:center">'
+                . '<td width="70" align="right" valign="middle" class="bb br" style="' . $cellBorder . 'text-align:right;vertical-align:middle">'
                 . ($vatRate === null ? '—' : $vatRate . '%') . '</td>'
-                . '<td style="border:1px solid #999;padding:4px;text-align:right">'
+                . '<td width="80" align="right" valign="middle" class="bb br" style="' . $cellBorder . 'text-align:right;vertical-align:middle">'
                 . MoneyFormatter::format($item->getAmount(), $currency) . '</td>'
                 . '</tr>';
         }
 
-        return '<table style="width:100%;border-collapse:collapse;font-size:10px">'
+        return '<table width="100%" border="0" cellpadding="4" cellspacing="0" style="width:100%;border-collapse:collapse">'
             . '<thead><tr>'
-            . '<th style="border:1px solid #999;padding:4px">№</th>'
-            . '<th style="border:1px solid #999;padding:4px">Артикул</th>'
-            . '<th style="border:1px solid #999;padding:4px">Наименование</th>'
-            . '<th style="border:1px solid #999;padding:4px">Количество</th>'
-            . '<th style="border:1px solid #999;padding:4px">Ед.</th>'
-            . '<th style="border:1px solid #999;padding:4px">Цена</th>'
-            . '<th style="border:1px solid #999;padding:4px">НДС</th>'
-            . '<th style="border:1px solid #999;padding:4px">Сумма</th>'
+            . '<th width="20" align="center" valign="middle" class="bt br bb bl" style="' . $headerStyle . 'height:18pt">№</th>'
+            . '<th align="center" valign="middle" class="bt bb br" style="' . $headerStyle . '">Товары (работы, услуги)</th>'
+            . '<th width="50" align="center" valign="middle" class="bt bb br" style="' . $headerStyle . '">Кол.</th>'
+            . '<th width="30" align="center" valign="middle" class="bt bb br" style="' . $headerStyle . '">Ед.</th>'
+            . '<th width="70" align="center" valign="middle" class="bt bb br" style="' . $headerStyle . '">Цена</th>'
+            . '<th width="70" align="center" valign="middle" class="bt bb br" style="' . $headerStyle . '">НДС</th>'
+            . '<th width="80" align="center" valign="middle" class="bt bb br" style="' . $headerStyle . '">Сумма</th>'
             . '</tr></thead><tbody>' . $rows . '</tbody></table>';
     }
 

@@ -58,10 +58,13 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 
 Ресурсы лежат в `src/Module/DocumentTemplate/Resources/defaults/`:
 
-- `invoice-qr.html` — счёт на оплату (A4, реквизиты юрлица и контрагента,
-  банковские реквизиты, расширенная таблица позиций, итоги/НДС, подписи/логотип,
-  QR-код);
-- `act.html` — акт выполненных работ (те же реквизиты/таблица/итоги, без QR).
+- `invoice-qr.html` — счёт на оплату в эталонной форме: шапка с логотипом,
+  образец платёжного поручения с QR-кодом и банковскими реквизитами, блок
+  «Поставщик/Покупатель», таблица «Товары (работы, услуги)», итоги/НДС, сумма
+  прописью и подписи с расшифровкой;
+- `act.html` — акт приёма-передачи услуг в эталонной форме: шапка, стороны
+  договора, пункты 1–4, таблица услуг, итоги/НДС и блоки подписей
+  Исполнителя/Заказчика (без QR).
 
 Записи шаблонов ссылаются на `builtin://invoice-qr.html` и
 `builtin://act.html`; `LocalTemplateStorage` резолвит схему `builtin://` в
@@ -94,7 +97,7 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 | `counterparty.director_name`, `.director_status`, `.director_basis` | руководитель контрагента |
 | `amount.vat`, `amount.vat_raw` | сумма НДС счёта/акта |
 | `tax.vat_title`, `tax.vat_label` | «НДС», «В том числе НДС» |
-| `invoice.items_table_extended` | HTML-таблица: № / Артикул / Наименование / Количество / Ед. / Цена / НДС / Сумма (без Comments/Доп) |
+| `invoice.items_table_extended` | HTML-таблица в стиле эталона: № / Товары (работы, услуги) / Кол. / Ед. / Цена / НДС / Сумма; артикул выводится рядом с наименованием (без Comments/Доп) |
 | `invoice.qr_code` | `data:image/png;base64,...` QR с реквизитами счёта (только для `invoice`) |
 
 Новые nullable-поля БД (аддитивные миграции):
@@ -119,7 +122,8 @@ QR-код генерируется на сервере (`QrCodeGenerator`, PNG d
 |------------|--------------|
 | `compUrName`, `compUrInn`, `compUrKpp` | `legal_entity.name`, `legal_entity.inn`, `legal_entity.kpp` |
 | `compBankName`, `compBankBik`, `compBankKs`, `compBankRs` | `legal_entity.bank_name`, `legal_entity.bank_bik`, `legal_entity.bank_correspondent_account`, `legal_entity.bank_account` |
-| `compDirName`, `compDirStatus`, `compDirOsnovanie`, `compDirSignature` | `legal_entity.director_name`, `legal_entity.director_status`, `legal_entity.director_basis`, `legal_entity.signature` |
+| `compDirName`, `compDirStatus`, `compDirOsnovanie` | `legal_entity.director_name`, `legal_entity.director_status`, `legal_entity.director_basis` |
+| `compDirSignature` (текст расшифровки), `signature` (изображение) | `legal_entity.director_name`, `legal_entity.signature` |
 | `castUrName`, `castUrInn`, `castUrKpp` | `counterparty.name`, `counterparty.inn`, `counterparty.kpp` |
 | `castDirName`, `castDirStatus`, `castDirOsnovanie` | `counterparty.director_name`, `counterparty.director_status`, `counterparty.director_basis` |
 | `InvoiceNumber`, `AktNumber` | `document.number` |
@@ -128,5 +132,6 @@ QR-код генерируется на сервере (`QrCodeGenerator`, PNG d
 | `InvoiceSummaPropis` | `amount.total_in_words` |
 | `AktComment` | `document.description` |
 | `nalogTitle`, `nalogName`, `nalogSumma` | `tax.vat_title`, `tax.vat_label`, `amount.vat` |
-| `speka` | `invoice.items_table_extended` |
-| `qrcode`, `logo`, `signature` | `invoice.qr_code`, `legal_entity.logo`, `legal_entity.signature` |
+| `speka`, `Number`, `Title`, `Kol`, `Edizm`, `Price`, `Nalog`, `Summa`, `Artikul` | `invoice.items_table_extended` (строки генерируются сервером из позиций счёта) |
+| `qrcode`, `logo` | `invoice.qr_code`, `legal_entity.logo` |
+| `offer`, `suffix`, `dopName`, `Dop`, `Comments`, `noSignature`, `material` | аналогов в проекте нет: в эталонных бланках удалены/заменены доступными полями |
