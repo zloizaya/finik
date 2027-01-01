@@ -150,6 +150,7 @@ export interface MockDocumentSeed {
   invoiceId?: number | null;
   projectId?: number | null;
   legalEntityId?: number | null;
+  legalEntityRequisiteId?: number | null;
   amount?: number | null;
   currency?: string;
   title?: string | null;
@@ -2012,6 +2013,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     };
   });
   let nextInvoiceId = Math.max(0, ...mockInvoices.map((item) => Number(item.id))) + 1;
+  let nextLegalEntityRequisiteId = 1;
+  const mockLegalEntityRequisites: Array<Record<string, unknown>> = [];
   const mockTaxProfiles: Array<Record<string, unknown>> = (options.taxProfiles ?? []).map((profile) => ({
     id: Number(profile.id ?? 0),
     name: null,
@@ -4874,6 +4877,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       invoiceId: seed.invoiceId ?? null,
       projectId: seed.projectId ?? null,
       legalEntityId: seed.legalEntityId ?? null,
+      legalEntityRequisiteId: seed.legalEntityRequisiteId ?? null,
       amount: seed.amount ?? null,
       currency: seed.currency ?? 'RUB',
       title: seed.title ?? null,
@@ -7062,26 +7066,103 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean).map(Number);
       return ok(route, projects.filter((project) => ids.includes(project.id)));
     }
+    const mockLegalEntity = {
+      id: 1,
+      name: 'ООО Ромашка',
+      inn: '7701234567',
+      kpp: '770101001',
+      ogrn: '1027700132195',
+      taxRegime: 'usn_income',
+      taxRegimeLabel: 'УСН «Доходы»',
+      taxRate: 6,
+      region: 'Москва',
+      currency: 'RUB',
+      isActive: true,
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: '2026-01-01T00:00:00+00:00',
+    };
+    if (method === 'GET' && pathname === '/legal-entities') {
+      return ok(route, { items: [mockLegalEntity], total: 1, page: 1, perPage: 20, pages: 1 });
+    }
     if (method === 'GET' && pathname === '/legal-entities/names') {
-      return ok(route, []);
+      const ids = (url.searchParams.get('ids') ?? '').split(',').filter(Boolean).map(Number);
+      return ok(route, ids.includes(1) ? [{ id: 1, name: mockLegalEntity.name }] : []);
+    }
+    if (method === 'GET' && pathname === '/legal-entities/requisites') {
+      const entityId = url.searchParams.get('legalEntityId');
+      const rows = entityId
+        ? mockLegalEntityRequisites.filter((item) => String(item.legalEntityId) === entityId)
+        : mockLegalEntityRequisites;
+      return ok(route, rows);
+    }
+    const legalEntityRequisites = pathname.match(/^\/legal-entities\/(\d+)\/requisites$/);
+    if (legalEntityRequisites && method === 'GET') {
+      const entityId = Number(legalEntityRequisites[1]);
+      return ok(route, mockLegalEntityRequisites.filter((item) => Number(item.legalEntityId) === entityId));
+    }
+    if (legalEntityRequisites && method === 'POST') {
+      const entityId = Number(legalEntityRequisites[1]);
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      const isDefault = body.isDefault === true;
+      if (isDefault) {
+        for (const item of mockLegalEntityRequisites) {
+          if (Number(item.legalEntityId) === entityId) item.isDefault = false;
+        }
+      }
+      const now = new Date().toISOString();
+      const created = {
+        id: nextLegalEntityRequisiteId++,
+        legalEntityId: entityId,
+        name: typeof body.name === 'string' && body.name.trim() !== '' ? body.name.trim() : 'Реквизиты',
+        bankName: body.bankName ?? null,
+        bankBik: body.bankBik ?? null,
+        bankAccount: body.bankAccount ?? null,
+        bankCorrespondentAccount: body.bankCorrespondentAccount ?? null,
+        isDefault: isDefault || mockLegalEntityRequisites.every((item) => Number(item.legalEntityId) !== entityId),
+        sortOrder: Number(body.sortOrder ?? 0),
+        createdAt: now,
+        updatedAt: null,
+      };
+      mockLegalEntityRequisites.push(created);
+      return json(route, 201, { status: 'success', data: created });
+    }
+    const legalEntityRequisiteById = pathname.match(/^\/legal-entities\/(\d+)\/requisites\/(\d+)$/);
+    if (legalEntityRequisiteById) {
+      const entityId = Number(legalEntityRequisiteById[1]);
+      const requisiteId = Number(legalEntityRequisiteById[2]);
+      const index = mockLegalEntityRequisites.findIndex(
+        (item) => Number(item.id) === requisiteId && Number(item.legalEntityId) === entityId,
+      );
+      if (index === -1) return json(route, 404, { status: 'failed', error_message: 'Legal entity requisite not found.' });
+      if (method === 'DELETE') {
+        const [removed] = mockLegalEntityRequisites.splice(index, 1);
+        if (removed?.isDefault) {
+          const next = mockLegalEntityRequisites.find((item) => Number(item.legalEntityId) === entityId);
+          if (next) next.isDefault = true;
+        }
+        return ok(route, { deleted: true });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (body.isDefault === true) {
+          for (const item of mockLegalEntityRequisites) {
+            if (Number(item.legalEntityId) === entityId) item.isDefault = false;
+          }
+        }
+        const updated = {
+          ...mockLegalEntityRequisites[index],
+          ...body,
+          id: requisiteId,
+          legalEntityId: entityId,
+          updatedAt: new Date().toISOString(),
+        };
+        mockLegalEntityRequisites[index] = updated;
+        return ok(route, updated);
+      }
     }
     const legalEntityById = pathname.match(/^\/legal-entities\/(\d+)$/);
     if (method === 'GET' && legalEntityById) {
-      return ok(route, {
-        id: Number(legalEntityById[1]),
-        name: 'ООО Ромашка',
-        inn: '7701234567',
-        kpp: '770101001',
-        ogrn: '1027700132195',
-        taxRegime: 'usn_income',
-        taxRegimeLabel: 'УСН «Доходы»',
-        taxRate: 6,
-        region: 'Москва',
-        currency: 'RUB',
-        isActive: true,
-        createdAt: '2026-01-01T00:00:00+00:00',
-        updatedAt: '2026-01-01T00:00:00+00:00',
-      });
+      return ok(route, mockLegalEntity);
     }
 
     if (method === 'GET' && pathname === '/document-numbering') {
@@ -7204,7 +7285,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         contractId: body.contractId ?? null,
         dealId: body.dealId ?? null,
         projectId: body.projectId ?? null,
-        legalEntityId: null,
+        legalEntityId: body.legalEntityId ?? null,
+        legalEntityRequisiteId: body.legalEntityRequisiteId ?? null,
         departmentId: body.departmentId ?? null,
         description: body.description ?? null,
         createdAt: now,
@@ -7270,6 +7352,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         dealId,
         projectId: deal.projectId ?? null,
         legalEntityId: deal.legalEntityId ?? null,
+        legalEntityRequisiteId: body.legalEntityRequisiteId ?? null,
         departmentId: null,
         description:
           body.description ??
@@ -8209,6 +8292,8 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
           status: 'draft',
           issuedAt,
           counterpartyId: (body.counterparty_id ?? body.counterpartyId ?? null) as number | null,
+          legalEntityId: (body.legal_entity_id ?? body.legalEntityId ?? null) as number | null,
+          legalEntityRequisiteId: (body.legal_entity_requisite_id ?? body.legalEntityRequisiteId ?? null) as number | null,
           amount: (body.amount ?? null) as number | null,
           currency: typeof body.currency === 'string' ? body.currency : 'RUB',
           title: (body.title ?? null) as string | null,

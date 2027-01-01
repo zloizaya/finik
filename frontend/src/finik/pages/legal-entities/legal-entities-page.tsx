@@ -25,6 +25,7 @@ import { Key, Pencil, Plus, TrashBin } from '@gravity-ui/icons';
 import {
   TAX_REGIME_LABELS,
   type LegalEntity,
+  type LegalEntityRequisite,
   type TaxRegime,
 } from '../../entities/legal-entity';
 import { formatDateRu } from '../../shared/lib/date';
@@ -39,33 +40,67 @@ import {
   PageHeader,
   SectionLoader,
 } from '../../shared/ui';
+import { AppTabs } from '../../shared/ui/app-tabs';
 import { usePageState } from '../../shared/lib/use-pagination';
 import { useDebouncedValue } from '../../shared/lib/use-debounced-value';
 import { useMeQuery } from '../../features/auth/api/auth-api';
 import {
   useDeleteLegalEntityMutation,
+  useDeleteLegalEntityRequisiteMutation,
   useLegalEntitiesQuery,
+  useLegalEntityNameMap,
+  useLegalEntityRequisitesQuery,
 } from '../../features/legal-entity/api/legal-entity-api';
 import { LegalEntityFormModal } from '../../features/legal-entity/ui/legal-entity-form-modal';
 import { LegalEntityAccessModal } from '../../features/legal-entity/ui/legal-entity-access-modal';
+import { LegalEntityRequisiteFormModal } from '../../features/legal-entity/ui/legal-entity-requisite-form-modal';
 import styles from './legal-entities-page.module.css';
+
+type LegalEntitiesTab = 'entities' | 'requisites';
+
+function initialTab(): LegalEntitiesTab {
+  if (typeof window === 'undefined') return 'entities';
+  const queryIndex = window.location.hash.indexOf('?');
+  if (queryIndex === -1) return 'entities';
+  const tab = new URLSearchParams(window.location.hash.slice(queryIndex + 1)).get('tab');
+  return tab === 'requisites' ? 'requisites' : 'entities';
+}
+
+function replaceTabInUrl(tab: LegalEntitiesTab): void {
+  if (typeof window === 'undefined') return;
+  const hash = window.location.hash || '#/legal-entities';
+  const queryIndex = hash.indexOf('?');
+  const base = queryIndex === -1 ? hash : hash.slice(0, queryIndex);
+  const params = new URLSearchParams(queryIndex === -1 ? '' : hash.slice(queryIndex + 1));
+  if (tab === 'entities') params.delete('tab');
+  else params.set('tab', tab);
+  const query = params.toString();
+  window.history.replaceState(null, '', `${base}${query ? `?${query}` : ''}`);
+}
 
 function RowActions({
   entity,
   canManage,
   onEdit,
   onAccess,
+  onRequisites,
   onDelete,
 }: {
   entity: LegalEntity;
   canManage: boolean;
   onEdit: (entity: LegalEntity) => void;
   onAccess: (entity: LegalEntity) => void;
+  onRequisites: (entity: LegalEntity) => void;
   onDelete: (entity: LegalEntity) => void;
 }) {
   if (!canManage) return null;
   const items: DropdownMenuItem[] = [
     { action: () => onEdit(entity), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
+    {
+      action: () => onRequisites(entity),
+      text: 'Реквизиты',
+      iconStart: <Key width={16} height={16} />,
+    },
     {
       action: () => onAccess(entity),
       text: 'Доступ пользователей',
@@ -86,13 +121,43 @@ function RowActions({
   );
 }
 
+function RequisiteRowActions({
+  requisite,
+  canManage,
+  onEdit,
+  onDelete,
+}: {
+  requisite: LegalEntityRequisite;
+  canManage: boolean;
+  onEdit: (requisite: LegalEntityRequisite) => void;
+  onDelete: (requisite: LegalEntityRequisite) => void;
+}) {
+  if (!canManage) return null;
+  const items: DropdownMenuItem[] = [
+    { action: () => onEdit(requisite), text: 'Изменить', iconStart: <Pencil width={16} height={16} /> },
+    {
+      action: () => onDelete(requisite),
+      text: 'Удалить',
+      theme: 'danger',
+      iconStart: <TrashBin width={16} height={16} />,
+    },
+  ];
+  return (
+    <DropdownMenu
+      defaultSwitcherProps={{ 'aria-label': `Действия с реквизитами ${requisite.name}` }}
+      items={items}
+    />
+  );
+}
+
 interface RowType {
   entity: LegalEntity;
   canManage: boolean;
 }
 
-/** Справочник юридических лиц (GET /legal-entities). */
+/** Справочник юридических лиц и их банковских реквизитов. */
 export function LegalEntitiesPage() {
+  const [activeTab, setActiveTab] = useState<LegalEntitiesTab>(() => initialTab());
   const [status, setStatus] = useState<'active' | 'inactive' | null>(null);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search);
@@ -100,6 +165,14 @@ export function LegalEntitiesPage() {
   const [editing, setEditing] = useState<LegalEntity | null>(null);
   const [accessing, setAccessing] = useState<LegalEntity | null>(null);
   const [deleting, setDeleting] = useState<LegalEntity | null>(null);
+
+  const [requisiteEntityId, setRequisiteEntityId] = useState<number | null>(null);
+  const [requisiteSearch, setRequisiteSearch] = useState('');
+  const debouncedRequisiteSearch = useDebouncedValue(requisiteSearch);
+  const [requisiteCreateOpen, setRequisiteCreateOpen] = useState(false);
+  const [requisiteEditing, setRequisiteEditing] = useState<LegalEntityRequisite | null>(null);
+  const [requisiteDeleting, setRequisiteDeleting] = useState<LegalEntityRequisite | null>(null);
+
   const paging = usePageState();
   const resetPaging = paging.reset;
   const meQuery = useMeQuery(true);
@@ -116,10 +189,42 @@ export function LegalEntitiesPage() {
   });
   const deleteMutation = useDeleteLegalEntityMutation();
 
+  const requisitesQuery = useLegalEntityRequisitesQuery(requisiteEntityId);
+  const deleteRequisiteMutation = useDeleteLegalEntityRequisiteMutation();
+
   const rows = useMemo<RowType[]>(() => {
     const all = entitiesQuery.data?.items ?? [];
     return all.map((entity) => ({ entity, canManage }));
   }, [entitiesQuery.data, canManage]);
+
+  const allRequisites = useMemo(() => requisitesQuery.data ?? [], [requisitesQuery.data]);
+  const entityIds = useMemo(
+    () => [...new Set(allRequisites.map((item) => item.legalEntityId))],
+    [allRequisites],
+  );
+  const entityNameMap = useLegalEntityNameMap(entityIds);
+  const filteredRequisites = useMemo(() => {
+    const term = debouncedRequisiteSearch.trim().toLowerCase();
+    if (!term) return allRequisites;
+    return allRequisites.filter((item) => {
+      const entityName = entityNameMap.get(item.legalEntityId) ?? '';
+      return [entityName, item.name, item.bankName, item.bankBik, item.bankAccount, item.bankCorrespondentAccount]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term));
+    });
+  }, [allRequisites, debouncedRequisiteSearch, entityNameMap]);
+
+  const selectTab = (tab: string) => {
+    const next: LegalEntitiesTab = tab === 'requisites' ? 'requisites' : 'entities';
+    setActiveTab(next);
+    replaceTabInUrl(next);
+  };
+
+  const openRequisites = (entity: LegalEntity) => {
+    setRequisiteEntityId(entity.id);
+    setRequisiteSearch('');
+    selectTab('requisites');
+  };
 
   const columns: TableColumnConfig<RowType>[] = [
     {
@@ -200,7 +305,83 @@ export function LegalEntitiesPage() {
           canManage={manage}
           onEdit={setEditing}
           onAccess={setAccessing}
+          onRequisites={openRequisites}
           onDelete={setDeleting}
+        />
+      ),
+    },
+  ];
+
+  const requisiteColumns: TableColumnConfig<LegalEntityRequisite>[] = [
+    {
+      id: 'legalEntity',
+      name: 'Юрлицо',
+      template: (requisite) => (
+        <span className={styles.name}>
+          {entityNameMap.get(requisite.legalEntityId) ?? `Юрлицо #${requisite.legalEntityId}`}
+        </span>
+      ),
+    },
+    {
+      id: 'name',
+      name: 'Название',
+      template: (requisite) => requisite.name,
+    },
+    {
+      id: 'bankName',
+      name: 'Банк',
+      template: (requisite) => requisite.bankName || <Text color="secondary">—</Text>,
+    },
+    {
+      id: 'bankBik',
+      name: 'БИК',
+      template: (requisite) =>
+        requisite.bankBik ? <span className={styles.numeric}>{requisite.bankBik}</span> : <Text color="secondary">—</Text>,
+    },
+    {
+      id: 'bankAccount',
+      name: 'Расчётный счёт',
+      template: (requisite) =>
+        requisite.bankAccount ? (
+          <span className={styles.numeric}>{requisite.bankAccount}</span>
+        ) : (
+          <Text color="secondary">—</Text>
+        ),
+    },
+    {
+      id: 'bankCorrespondentAccount',
+      name: 'Корр. счёт',
+      template: (requisite) =>
+        requisite.bankCorrespondentAccount ? (
+          <span className={styles.numeric}>{requisite.bankCorrespondentAccount}</span>
+        ) : (
+          <Text color="secondary">—</Text>
+        ),
+    },
+    {
+      id: 'isDefault',
+      name: 'По умолчанию',
+      template: (requisite) =>
+        requisite.isDefault ? (
+          <Label size="xs" theme="success" qa={`legal-entity-requisite-default-${requisite.id}`}>
+            По умолчанию
+          </Label>
+        ) : (
+          <Text color="secondary">—</Text>
+        ),
+    },
+    {
+      id: 'actions',
+      name: '',
+      align: 'end',
+      sticky: 'end',
+      width: 60,
+      template: (requisite) => (
+        <RequisiteRowActions
+          requisite={requisite}
+          canManage={canManage}
+          onEdit={setRequisiteEditing}
+          onDelete={setRequisiteDeleting}
         />
       ),
     },
@@ -221,15 +402,33 @@ export function LegalEntitiesPage() {
     });
   };
 
+  const handleDeleteRequisite = () => {
+    if (!requisiteDeleting) return;
+    const target = requisiteDeleting;
+    deleteRequisiteMutation.mutate(
+      { legalEntityId: target.legalEntityId, requisiteId: target.id },
+      {
+        onSuccess: () => {
+          notifySuccess('Реквизиты удалены', target.name);
+          setRequisiteDeleting(null);
+        },
+        onError: (error) => {
+          notifyError('Не удалось удалить реквизиты', error.message);
+          setRequisiteDeleting(null);
+        },
+      },
+    );
+  };
+
   const hasActiveFilters = status !== null || debouncedSearch.trim() !== '';
 
-  let content: React.ReactNode;
+  let entitiesContent: React.ReactNode;
   if (entitiesQuery.isLoading) {
-    content = <SectionLoader />;
+    entitiesContent = <SectionLoader />;
   } else if (entitiesQuery.isError) {
-    content = <ErrorState message={entitiesQuery.error.message} onRetry={() => void entitiesQuery.refetch()} />;
+    entitiesContent = <ErrorState message={entitiesQuery.error.message} onRetry={() => void entitiesQuery.refetch()} />;
   } else if (rows.length === 0) {
-    content = hasActiveFilters ? (
+    entitiesContent = hasActiveFilters ? (
       <EmptyState title="Ничего не найдено" description="Попробуйте изменить фильтры" />
     ) : (
       <EmptyState
@@ -246,7 +445,7 @@ export function LegalEntitiesPage() {
       />
     );
   } else {
-    content = (
+    entitiesContent = (
       <>
         <div className={styles.tableWrap}>
           <Table
@@ -263,54 +462,158 @@ export function LegalEntitiesPage() {
     );
   }
 
-  return (
-    <div className={styles.page}>
-      <PageHeader
-        title="Юридические лица"
-        subtitle="Справочник компаний группы для консолидированного учёта"
-        actions={
+  let requisitesContent: React.ReactNode;
+  if (requisitesQuery.isLoading) {
+    requisitesContent = <SectionLoader />;
+  } else if (requisitesQuery.isError) {
+    requisitesContent = (
+      <ErrorState
+        message={requisitesQuery.error.message}
+        onRetry={() => void requisitesQuery.refetch()}
+      />
+    );
+  } else if (filteredRequisites.length === 0) {
+    requisitesContent = (
+      <EmptyState
+        title="Реквизитов пока нет"
+        description="Добавьте банковские реквизиты юрлица — реквизиты по умолчанию будут подставляться в документы"
+        action={
           canManage ? (
-            <Button view="action" onClick={() => setCreateOpen(true)} qa="legal-entity-create-button">
+            <Button view="action" onClick={() => setRequisiteCreateOpen(true)}>
               <Plus width={16} height={16} aria-hidden />
-              Новое юрлицо
+              Добавить реквизиты
             </Button>
           ) : undefined
         }
       />
+    );
+  } else {
+    requisitesContent = (
+      <div className={styles.tableWrap}>
+        <Table
+          columns={requisiteColumns}
+          data={filteredRequisites}
+          getRowId={(requisite) => String(requisite.id)}
+          width="max"
+          qa="legal-entity-requisites-table"
+          aria-label="Банковские реквизиты юридических лиц"
+        />
+      </div>
+    );
+  }
 
-      <FilterBar>
-        <div className={styles.searchField}>
-          <TextInput
-            label="Поиск"
-            placeholder="Название или ИНН"
-            value={search}
-            onUpdate={setSearch}
-            hasClear
-            qa="legal-entity-search"
-          />
-        </div>
-        <div className={styles.statusField}>
-          <Select
-            label="Статус"
-            width="max"
-            value={[status ?? 'all']}
-            options={[
-              { value: 'all', content: 'Все статусы' },
-              { value: 'active', content: 'Активные' },
-              { value: 'inactive', content: 'Неактивные' },
-            ]}
-            onUpdate={(value) => {
-              const next = value[0] ?? 'all';
-              setStatus(next === 'all' ? null : (next as 'active' | 'inactive'));
-            }}
-            qa="legal-entity-status-filter"
-          />
-        </div>
-      </FilterBar>
+  const requisitesFilterEntityName =
+    requisiteEntityId !== null
+      ? entityNameMap.get(requisiteEntityId) ?? `Юрлицо #${requisiteEntityId}`
+      : null;
 
-      <ContentCard className={styles.tableCard} ariaLabel="Список юридических лиц">
-        {content}
-      </ContentCard>
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        title="Юридические лица"
+        subtitle="Справочник компаний группы, банковские реквизиты и консолидированный учёт"
+        actions={
+          canManage ? (
+            activeTab === 'entities' ? (
+              <Button view="action" onClick={() => setCreateOpen(true)} qa="legal-entity-create-button">
+                <Plus width={16} height={16} aria-hidden />
+                Новое юрлицо
+              </Button>
+            ) : (
+              <Button
+                view="action"
+                onClick={() => setRequisiteCreateOpen(true)}
+                qa="legal-entity-requisite-create-button"
+              >
+                <Plus width={16} height={16} aria-hidden />
+                Добавить реквизиты
+              </Button>
+            )
+          ) : undefined
+        }
+      />
+
+      <AppTabs
+        activeTab={activeTab}
+        items={[
+          { id: 'entities', title: 'Юридические лица' },
+          { id: 'requisites', title: 'Реквизиты' },
+        ]}
+        onSelectTab={selectTab}
+        qa="legal-entities-tabs"
+        aria-label="Разделы юридических лиц"
+      />
+
+      {activeTab === 'entities' ? (
+        <>
+          <FilterBar>
+            <div className={styles.searchField}>
+              <TextInput
+                label="Поиск"
+                placeholder="Название или ИНН"
+                value={search}
+                onUpdate={setSearch}
+                hasClear
+                qa="legal-entity-search"
+              />
+            </div>
+            <div className={styles.statusField}>
+              <Select
+                label="Статус"
+                width="max"
+                value={[status ?? 'all']}
+                options={[
+                  { value: 'all', content: 'Все статусы' },
+                  { value: 'active', content: 'Активные' },
+                  { value: 'inactive', content: 'Неактивные' },
+                ]}
+                onUpdate={(value) => {
+                  const next = value[0] ?? 'all';
+                  setStatus(next === 'all' ? null : (next as 'active' | 'inactive'));
+                }}
+                qa="legal-entity-status-filter"
+              />
+            </div>
+          </FilterBar>
+
+          <ContentCard className={styles.tableCard} ariaLabel="Список юридических лиц">
+            {entitiesContent}
+          </ContentCard>
+        </>
+      ) : (
+        <>
+          {requisitesFilterEntityName ? (
+            <div className={styles.requisitesFilterNote}>
+              <Text variant="body-2">
+                Реквизиты юрлица: <strong>{requisitesFilterEntityName}</strong>
+              </Text>
+              <Button
+                view="flat"
+                size="s"
+                onClick={() => setRequisiteEntityId(null)}
+                qa="legal-entity-requisites-filter-reset"
+              >
+                Показать все юрлица
+              </Button>
+            </div>
+          ) : null}
+          <FilterBar>
+            <div className={styles.searchField}>
+              <TextInput
+                label="Поиск"
+                placeholder="Юрлицо, название, банк, БИК или счёт"
+                value={requisiteSearch}
+                onUpdate={setRequisiteSearch}
+                hasClear
+                qa="legal-entity-requisite-search"
+              />
+            </div>
+          </FilterBar>
+          <ContentCard className={styles.tableCard} ariaLabel="Список банковских реквизитов">
+            {requisitesContent}
+          </ContentCard>
+        </>
+      )}
 
       <LegalEntityFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
       <LegalEntityFormModal open={editing !== null} entity={editing} onClose={() => setEditing(null)} />
@@ -319,6 +622,16 @@ export function LegalEntitiesPage() {
         entity={accessing}
         canManage={canManage}
         onClose={() => setAccessing(null)}
+      />
+      <LegalEntityRequisiteFormModal
+        open={requisiteCreateOpen}
+        defaultLegalEntityId={requisiteEntityId}
+        onClose={() => setRequisiteCreateOpen(false)}
+      />
+      <LegalEntityRequisiteFormModal
+        open={requisiteEditing !== null}
+        requisite={requisiteEditing}
+        onClose={() => setRequisiteEditing(null)}
       />
 
       <ConfirmDialog
@@ -334,6 +647,23 @@ export function LegalEntitiesPage() {
           <>
             Удалить юрлицо «{deleting?.name}»? Записи кошельков, контрагентов, договоров и счетов
             сохранятся, но привязка к юрлицу будет потеряна.
+          </>
+        }
+      />
+
+      <ConfirmDialog
+        title="Удалить реквизиты?"
+        open={requisiteDeleting !== null}
+        onClose={() => setRequisiteDeleting(null)}
+        onConfirm={handleDeleteRequisite}
+        cancelLabel="Отмена"
+        confirmLabel="Удалить"
+        danger
+        loading={deleteRequisiteMutation.isPending}
+        message={
+          <>
+            Удалить реквизиты «{requisiteDeleting?.name}»? Документы, где они выбраны, будут
+            использовать реквизиты по умолчанию.
           </>
         }
       />

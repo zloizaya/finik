@@ -121,6 +121,9 @@ final readonly class InvoiceFromDealController
                 discountPercent: isset($data['discountPercent']) && $data['discountPercent'] !== ''
                     ? (int) $data['discountPercent']
                     : 0,
+                legalEntityRequisiteId: isset($data['legalEntityRequisiteId']) && $data['legalEntityRequisiteId'] !== ''
+                    ? (int) $data['legalEntityRequisiteId']
+                    : null,
             );
 
             if ($items !== []) {

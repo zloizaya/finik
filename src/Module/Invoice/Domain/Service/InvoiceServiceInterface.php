@@ -100,6 +100,7 @@ interface InvoiceServiceInterface
         ?int $dealId = null,
         ?int $contactId = null,
         int $discountPercent = 0,
+        ?int $legalEntityRequisiteId = null,
     ): Invoice;
 
     /**

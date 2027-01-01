@@ -16,6 +16,7 @@ use App\Module\DocumentFlow\Domain\Repository\DocumentRepositoryInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentAttachmentGuardInterface;
 use App\Module\DocumentFlow\Domain\Service\DocumentServiceInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityRequisiteServiceInterface;
 use App\Module\Transaction\Domain\Repository\TransactionRepositoryInterface;
 use App\Module\Wallet\Domain\Repository\WalletRepositoryInterface;
 use App\Shared\Event\BusinessEvent;
@@ -55,6 +56,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         private InvoiceRepositoryInterface $invoices,
         private TransactionRepositoryInterface $transactions,
         private WalletRepositoryInterface $walletRepository,
+        private readonly ?LegalEntityRequisiteServiceInterface $requisites = null,
     ) {
     }
 
@@ -74,6 +76,9 @@ final readonly class DocumentService implements DocumentServiceInterface
 
         $extra = $this->extra($data['extra'] ?? null, $kind);
         $signatures = $this->signatures($data['signatures'] ?? null);
+        $legalEntityId = $this->nullableInt($data['legal_entity_id'] ?? $data['legalEntityId'] ?? null);
+        $legalEntityRequisiteId = $this->nullableInt($data['legal_entity_requisite_id'] ?? $data['legalEntityRequisiteId'] ?? null);
+        $this->assertRequisite($legalEntityId, $legalEntityRequisiteId);
 
         $document = new Document(
             $number,
@@ -83,7 +88,7 @@ final readonly class DocumentService implements DocumentServiceInterface
             $this->nullableInt($data['contract_id'] ?? null),
             $this->nullableInt($data['invoice_id'] ?? null),
             $this->nullableInt($data['project_id'] ?? null),
-            $this->nullableInt($data['legal_entity_id'] ?? null),
+            $legalEntityId,
             $this->nullableInt($data['amount'] ?? null),
             strtoupper((string) ($data['currency'] ?? 'RUB')),
             $this->nullableString($data['title'] ?? null),
@@ -94,6 +99,7 @@ final readonly class DocumentService implements DocumentServiceInterface
             $this->nullableInt($data['source_entity_id'] ?? null),
             $actorId,
             $this->status($data['status'] ?? DocumentStatus::Draft->value),
+            $legalEntityRequisiteId,
         );
         $this->documents->save($document);
         $this->audit(AuditAction::Create, $document, $actorId);
@@ -137,8 +143,16 @@ final readonly class DocumentService implements DocumentServiceInterface
         if (array_key_exists('project_id', $data)) {
             $document->changeProjectId($this->nullableInt($data['project_id']));
         }
-        if (array_key_exists('legal_entity_id', $data)) {
-            $document->changeLegalEntityId($this->nullableInt($data['legal_entity_id']));
+        if (array_key_exists('legal_entity_id', $data) || array_key_exists('legalEntityId', $data)) {
+            $document->changeLegalEntityId($this->nullableInt($data['legal_entity_id'] ?? $data['legalEntityId'] ?? null));
+            if (!array_key_exists('legal_entity_requisite_id', $data) && !array_key_exists('legalEntityRequisiteId', $data)) {
+                $document->changeLegalEntityRequisiteId(null);
+            }
+        }
+        if (array_key_exists('legal_entity_requisite_id', $data) || array_key_exists('legalEntityRequisiteId', $data)) {
+            $requisiteId = $this->nullableInt($data['legal_entity_requisite_id'] ?? $data['legalEntityRequisiteId'] ?? null);
+            $this->assertRequisite($document->getLegalEntityId(), $requisiteId);
+            $document->changeLegalEntityRequisiteId($requisiteId);
         }
         if (array_key_exists('amount', $data)) {
             $document->changeAmount($this->nullableInt($data['amount']));
@@ -263,6 +277,8 @@ final readonly class DocumentService implements DocumentServiceInterface
                 ...($customNumbering ? [] : ['number' => 'DOC-' . $invoice->getNumber()]),
                 'issued_at' => $invoice->getIssuedAt()->format('Y-m-d'),
                 'counterparty_id' => $invoice->getCounterpartyId(),
+                'legal_entity_id' => $invoice->getLegalEntityId(),
+                'legal_entity_requisite_id' => $invoice->getLegalEntityRequisiteId(),
                 'amount' => $invoice->getAmount(),
                 'currency' => $invoice->getCurrency(),
                 'title' => 'Документ по счёту ' . $invoice->getNumber(),
@@ -431,5 +447,15 @@ final readonly class DocumentService implements DocumentServiceInterface
                 'documentSource' => isset($extra['template_id']) ? 'generate' : 'upload',
             ],
         );
+    }
+
+    private function assertRequisite(?int $legalEntityId, ?int $requisiteId): void
+    {
+        if ($requisiteId === null) {
+            return;
+        }
+        if ($legalEntityId === null || $this->requisites?->resolve($legalEntityId, $requisiteId) === null) {
+            throw DocumentValidationException::invalidField('legal_entity_requisite_id');
+        }
     }
 }

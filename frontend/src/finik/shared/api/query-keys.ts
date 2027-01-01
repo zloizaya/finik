@@ -182,6 +182,10 @@ export const qk = {
   legalEntityAccess: (id: number) => ['legal-entity', id, 'access'] as const,
   legalEntityConsolidated: (from: string, to: string, legalEntityId: number | null) =>
     ['legal-entity', 'consolidated', from, to, legalEntityId ?? 0] as const,
+  legalEntityRequisitesRoot: ['legal-entity-requisites'] as const,
+  legalEntityRequisites: (legalEntityId: number | null) =>
+    ['legal-entity-requisites', 'list', legalEntityId ?? 0] as const,
+  legalEntityRequisite: (id: number) => ['legal-entity-requisite', id] as const,
   approvalRoute: (id: number) => ['approval-route', id] as const,
 
   fixedAssets: ['fixed-assets'] as const,

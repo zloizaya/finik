@@ -6568,6 +6568,32 @@ TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-
 }
 ```
 
+### Банковские реквизиты юрлица
+
+У одного юрлица может быть несколько банковских реквизитов. Поля реквизитов:
+`name` (метка, по умолчанию «Реквизиты»), `bankName` (до 255), `bankBik` (до 9),
+`bankAccount` (до 34), `bankCorrespondentAccount` (до 34), `isDefault`
+(чекбокс реквизитов по умолчанию), `sortOrder`. У юрлица может быть только
+один реквизит по умолчанию: установка `isDefault: true` снимает флаг с
+остальных; при удалении реквизита по умолчанию следующий по порядку
+становится реквизитом по умолчанию.
+
+| Метод | Путь | Описание |
+|-------|------|----------|
+| GET | `/legal-entities/requisites?legalEntityId=` | Все реквизиты (можно фильтровать по юрлицу) |
+| GET | `/legal-entities/{id}/requisites` | Реквизиты юрлица (`404`, если юрлица нет) |
+| POST | `/legal-entities/{id}/requisites` | Создать реквизиты (`201`, 404/422) |
+| PATCH | `/legal-entities/{id}/requisites/{requisiteId}` | Изменить переданные поля (`404` для чужого/отсутствующего реквизита, `422`) |
+| DELETE | `/legal-entities/{id}/requisites/{requisiteId}` | Удалить реквизиты (`200`) |
+
+В счетах (`POST/PATCH /invoices`), договорах (`POST/PATCH /contracts`) и
+документах (`POST/PATCH /documents`, snake_case `legal_entity_requisite_id`)
+добавлено аддитивное поле `legalEntityRequisiteId` — явный выбор реквизитов.
+При отсутствии явного выбора банковские поля `legal_entity.bank_*` в счетах,
+актах и QR-коде берутся из реквизитов по умолчанию, а при их отсутствии — из
+legacy-полей `legal_entities.bank_*`. Реквизит обязан принадлежать выбранному
+юрлицу, иначе возвращается `422`.
+
 ### Консолидированный отчёт
 
 `GET /legal-entities/consolidated-report?from=&to=&legalEntityId=&baseCurrency=` —

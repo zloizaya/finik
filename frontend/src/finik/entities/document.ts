@@ -21,6 +21,7 @@ export interface Document {
   invoiceId: number | null;
   projectId: number | null;
   legalEntityId: number | null;
+  legalEntityRequisiteId: number | null;
   amount: number | null;
   currency: string;
   title: string | null;
@@ -41,6 +42,8 @@ export interface CreateDocumentPayload {
   number?: string;
   issued_at?: string;
   counterparty_id?: number | null;
+  legal_entity_id?: number | null;
+  legal_entity_requisite_id?: number | null;
   amount?: number | null;
   currency?: string;
   title?: string | null;

@@ -69,6 +69,7 @@ final readonly class ContractPresenter implements PresenterInterface
             'departmentId' => $value->getDepartmentId(),
             'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'legalEntityId' => $value->getLegalEntityId(),
+            'legalEntityRequisiteId' => $value->getLegalEntityRequisiteId(),
             'description' => $value->getDescription(),
             'createdAt' => $value->getCreatedAt()->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),

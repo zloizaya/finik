@@ -56,6 +56,8 @@ export interface Contract {
   projectId: number | null;
   /** Юрлицо группы компаний (N4). */
   legalEntityId: number | null;
+  /** Выбранные банковские реквизиты юрлица; null — по умолчанию. */
+  legalEntityRequisiteId: number | null;
   createdAt: string;
   updatedAt: string | null;
   departmentId?: number | null;
@@ -81,6 +83,8 @@ export interface CreateContractPayload {
   subject: string;
   description?: string | null;
   projectId?: number | null;
+  legalEntityId?: number | null;
+  legalEntityRequisiteId?: number | null;
   departmentId?: number | null;
 }
 
@@ -103,6 +107,7 @@ export function contractFromApi(raw: {
   description: string | null;
   projectId: number | null;
   legalEntityId: number | null;
+  legalEntityRequisiteId?: number | null;
   createdAt: string;
   updatedAt: string | null;
 }): Contract {
@@ -123,6 +128,7 @@ export function contractFromApi(raw: {
     description: raw.description,
     projectId: raw.projectId,
     legalEntityId: raw.legalEntityId,
+    legalEntityRequisiteId: raw.legalEntityRequisiteId ?? null,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };

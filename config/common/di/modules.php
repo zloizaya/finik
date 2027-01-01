@@ -257,12 +257,16 @@ use App\Module\DocumentTemplate\Infrastructure\Repository\CycleDocumentTemplateR
 use App\Module\DocumentTemplate\Infrastructure\Storage\LocalTemplateStorage;
 use App\Module\DocumentTemplate\Infrastructure\TemplateInspector;
 use App\Module\DocumentTemplate\Infrastructure\TemplateRenderer;
+use App\Module\LegalEntity\Application\Service\LegalEntityRequisiteService;
 use App\Module\LegalEntity\Application\Service\LegalEntityService;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityAccessRepositoryInterface;
+use App\Module\LegalEntity\Domain\Repository\LegalEntityRequisiteRepositoryInterface;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\LegalEntity\Domain\Service\LegalEntityAccessServiceInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityRequisiteServiceInterface;
 use App\Module\LegalEntity\Domain\Service\LegalEntityServiceInterface;
 use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityAccessRepository;
+use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityRequisiteRepository;
 use App\Module\LegalEntity\Infrastructure\Repository\CycleLegalEntityRepository;
 use App\Module\PaymentSchedule\Application\Service\ScheduledPaymentService;
 use App\Module\PaymentSchedule\Domain\Repository\ScheduledPaymentRepositoryInterface;
@@ -1374,6 +1378,8 @@ return [
     // LegalEntity (группа компаний)
     LegalEntityRepositoryInterface::class => CycleLegalEntityRepository::class,
     LegalEntityAccessRepositoryInterface::class => CycleLegalEntityAccessRepository::class,
+    LegalEntityRequisiteRepositoryInterface::class => CycleLegalEntityRequisiteRepository::class,
+    LegalEntityRequisiteServiceInterface::class => LegalEntityRequisiteService::class,
     LegalEntityServiceInterface::class => LegalEntityService::class,
     LegalEntityAccessServiceInterface::class => LegalEntityService::class,
 

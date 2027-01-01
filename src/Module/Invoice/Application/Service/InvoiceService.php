@@ -45,6 +45,7 @@ use App\Module\Invoice\Domain\Service\InvoiceServiceInterface;
 use App\Module\Invoice\Domain\Service\InvoiceTotalsCalculator;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityRequisiteServiceInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Module\Transaction\Domain\Service\TransactionServiceInterface;
@@ -81,6 +82,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private InvoiceItemRepositoryInterface $items,
         private InvoiceTotalsCalculator $calculator,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
+        private readonly ?LegalEntityRequisiteServiceInterface $requisites = null,
     ) {
     }
 
@@ -180,6 +182,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $dealId = null,
         ?int $contactId = null,
         int $discountPercent = 0,
+        ?int $legalEntityRequisiteId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
@@ -222,6 +225,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $legalEntityId ??= $this->counterparties->findById($counterpartyId)?->getLegalEntityId();
         }
 
+        $this->assertRequisite($legalEntityId, $legalEntityRequisiteId);
         $this->assertDepartment($departmentId);
 
         $invoice = new Invoice(
@@ -239,6 +243,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $dealId,
             $contactId,
             $discountPercent,
+            $legalEntityRequisiteId,
         );
         $invoice->changeDepartment($departmentId);
 
@@ -429,6 +434,17 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             }
 
             $invoice->changeLegalEntity($legalEntityId);
+            if (!array_key_exists('legalEntityRequisiteId', $fields)) {
+                $invoice->changeLegalEntityRequisiteId(null);
+            }
+        }
+
+        if (array_key_exists('legalEntityRequisiteId', $fields)) {
+            $legalEntityRequisiteId = $fields['legalEntityRequisiteId'] === null || $fields['legalEntityRequisiteId'] === ''
+                ? null
+                : (int) $fields['legalEntityRequisiteId'];
+            $this->assertRequisite($invoice->getLegalEntityId(), $legalEntityRequisiteId);
+            $invoice->changeLegalEntityRequisiteId($legalEntityRequisiteId);
         }
 
         if (array_key_exists('dealId', $fields) || array_key_exists('deal_id', $fields)) {
@@ -883,6 +899,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             'contractId' => $invoice->getContractId(),
             'projectId' => $invoice->getProjectId(),
             'legalEntityId' => $invoice->getLegalEntityId(),
+            'legalEntityRequisiteId' => $invoice->getLegalEntityRequisiteId(),
             'dealId' => $invoice->getDealId(),
             'departmentId' => $invoice->getDepartmentId(),
             'description' => $invoice->getDescription(),
@@ -979,6 +996,16 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             ] + $extra,
         );
     }
+    private function assertRequisite(?int $legalEntityId, ?int $requisiteId): void
+    {
+        if ($requisiteId === null) {
+            return;
+        }
+        if ($legalEntityId === null || $this->requisites?->resolve($legalEntityId, $requisiteId) === null) {
+            throw new \InvalidArgumentException('Legal entity requisite does not belong to legal entity.');
+        }
+    }
+
     private function assertDepartment(?int $departmentId): void
     {
         if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {
