@@ -42,8 +42,6 @@ use DateTimeImmutable;
 
 use function array_filter;
 use function base64_encode;
-use function file_get_contents;
-use function is_file;
 use function array_values;
 use function date;
 use function htmlspecialchars;
@@ -143,9 +141,10 @@ final readonly class PlaceholderValuesBuilder
             'legal_entity.director_status' => $legalEntity?->getDirectorStatus() ?? '',
             'legal_entity.director_basis' => $legalEntity?->getDirectorBasis() ?? '',
             'legal_entity.logo' => $this->safeImageDataUri($legalEntity?->getLogo()),
-            'legal_entity.signature' => $this->safeImageDataUri($legalEntity?->getSignature()),
-            'document.signature' => $stampSignatureEnabled ? $this->bundledDefaultImageDataUri('podpis.png') : '',
-            'document.stamp' => $stampSignatureEnabled ? $this->bundledDefaultImageDataUri('pechat.png') : '',
+            'legal_entity.signature' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getSignature()) : '',
+            'legal_entity.stamp' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getStamp()) : '',
+            'document.signature' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getSignature()) : '',
+            'document.stamp' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getStamp()) : '',
             'document.number' => $invoice->getNumber(),
             'document.issued_at' => $this->formatDate($invoice->getIssuedAt()),
             'document.issued_at_label' => $isAct ? 'Дата акта' : 'Дата счёта',
@@ -539,20 +538,6 @@ final readonly class PlaceholderValuesBuilder
         $value = $this->settings?->get(SettingKey::DocumentStampSignature->value);
 
         return $value === null || (string) $value !== '0';
-    }
-
-    private function bundledDefaultImageDataUri(string $fileName): string
-    {
-        $path = dirname(__DIR__, 3) . '/DocumentTemplate/Resources/defaults/' . $fileName;
-        if (!is_file($path)) {
-            return '';
-        }
-        $contents = file_get_contents($path);
-        if ($contents === false) {
-            return '';
-        }
-
-        return 'data:image/png;base64,' . base64_encode($contents);
     }
 
     private function safeImageDataUri(?string $value): string

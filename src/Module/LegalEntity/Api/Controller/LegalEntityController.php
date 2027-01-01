@@ -222,6 +222,9 @@ final readonly class LegalEntityController
                     new OA\Property(property: 'region', type: 'string', nullable: true, maxLength: 20),
                     new OA\Property(property: 'currency', type: 'string', default: 'RUB', example: 'RUB'),
                     new OA\Property(property: 'isActive', type: 'boolean', default: true),
+                    new OA\Property(property: 'logo', type: 'string', nullable: true, maxLength: self::IMAGE_DATA_URI_MAX, description: 'Логотип в виде data:image/...;base64'),
+                    new OA\Property(property: 'signature', type: 'string', nullable: true, maxLength: self::IMAGE_DATA_URI_MAX, description: 'Подпись в виде data:image/...;base64'),
+                    new OA\Property(property: 'stamp', type: 'string', nullable: true, maxLength: self::IMAGE_DATA_URI_MAX, description: 'Печать в виде data:image/...;base64'),
                 ],
                 type: 'object',
             ),
@@ -358,6 +361,9 @@ final readonly class LegalEntityController
                     new OA\Property(property: 'region', type: 'string', nullable: true, maxLength: 20),
                     new OA\Property(property: 'currency', type: 'string'),
                     new OA\Property(property: 'isActive', type: 'boolean'),
+                    new OA\Property(property: 'logo', type: 'string', nullable: true, maxLength: self::IMAGE_DATA_URI_MAX),
+                    new OA\Property(property: 'signature', type: 'string', nullable: true, maxLength: self::IMAGE_DATA_URI_MAX),
+                    new OA\Property(property: 'stamp', type: 'string', nullable: true, maxLength: self::IMAGE_DATA_URI_MAX),
                 ],
                 type: 'object',
             ),
@@ -612,8 +618,9 @@ final readonly class LegalEntityController
             'directorName' => [new StringValue(skipOnEmpty: true), new Length(max: self::DIRECTOR_FIELD_MAX, skipOnEmpty: true)],
             'directorStatus' => [new StringValue(skipOnEmpty: true), new Length(max: self::DIRECTOR_FIELD_MAX, skipOnEmpty: true)],
             'directorBasis' => [new StringValue(skipOnEmpty: true), new Length(max: self::DIRECTOR_FIELD_MAX, skipOnEmpty: true)],
-            'logo' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true)],
-            'signature' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true)],
+            'logo' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true), new Regex('/^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+\/=\s]+$/i', skipOnEmpty: true)],
+            'signature' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true), new Regex('/^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+\/=\s]+$/i', skipOnEmpty: true)],
+            'stamp' => [new StringValue(skipOnEmpty: true), new Length(max: self::IMAGE_DATA_URI_MAX, skipOnEmpty: true), new Regex('/^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,[A-Za-z0-9+\/=\s]+$/i', skipOnEmpty: true)],
         ];
     }
 

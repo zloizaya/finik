@@ -38,6 +38,7 @@ import {
   useCreateLegalEntityMutation,
   useUpdateLegalEntityMutation,
 } from '../api/legal-entity-api';
+import { LegalEntityImageField } from './legal-entity-image-field';
 import styles from './legal-entity-form-modal.module.css';
 
 const schema = z.object({
@@ -55,6 +56,8 @@ const schema = z.object({
     }),
   region: z.string().trim().max(20, 'Не больше 20 символов').optional(),
   currency: z.string().min(1, 'Выберите валюту'),
+  signature: z.string().optional(),
+  stamp: z.string().optional(),
   isActive: z.boolean(),
 });
 
@@ -83,6 +86,8 @@ const EMPTY_VALUES: LegalEntityFormValues = {
   taxRate: '',
   region: '',
   currency: 'RUB',
+  signature: '',
+  stamp: '',
   isActive: true,
 };
 
@@ -96,6 +101,8 @@ function fromEntity(entity: LegalEntity): LegalEntityFormValues {
     taxRate: entity.taxRate === null ? '' : String(entity.taxRate),
     region: entity.region ?? '',
     currency: entity.currency,
+    signature: entity.signature ?? '',
+    stamp: entity.stamp ?? '',
     isActive: entity.isActive,
   };
 }
@@ -135,6 +142,8 @@ export function LegalEntityFormModal({
       taxRate: values.taxRate === '' ? null : Number(values.taxRate),
       region: values.region === '' ? null : values.region,
       currency: values.currency,
+      signature: values.signature ? values.signature : null,
+      stamp: values.stamp ? values.stamp : null,
       isActive: values.isActive,
     };
     try {
@@ -213,6 +222,28 @@ export function LegalEntityFormModal({
             </div>
           </div>
           <TextInput label="Регион" placeholder="Москва" {...fieldProps(form, 'region')} qa="legal-entity-region-input" />
+          <div className={styles.row}>
+            <div className={styles.field}>
+              <LegalEntityImageField
+                label="Подпись"
+                description="PNG или JPEG до 2 МБ. Выводится в счетах и актах."
+                value={form.watch('signature') || null}
+                error={form.formState.errors.signature?.message ?? null}
+                onChange={(value) => form.setValue('signature', value ?? '', { shouldValidate: true })}
+                qa="legal-entity-signature"
+              />
+            </div>
+            <div className={styles.field}>
+              <LegalEntityImageField
+                label="Печать"
+                description="PNG или JPEG до 2 МБ. Выводится в счетах и актах."
+                value={form.watch('stamp') || null}
+                error={form.formState.errors.stamp?.message ?? null}
+                onChange={(value) => form.setValue('stamp', value ?? '', { shouldValidate: true })}
+                qa="legal-entity-stamp"
+              />
+            </div>
+          </div>
           <div className={styles.spacing}>
             <Checkbox
               checked={form.watch('isActive')}

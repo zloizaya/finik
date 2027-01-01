@@ -44,6 +44,8 @@ export interface LegalEntity {
   region: string | null;
   currency: string;
   isActive: boolean;
+  signature: string | null;
+  stamp: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -65,6 +67,8 @@ export interface CreateLegalEntityPayload {
   region?: string | null;
   currency?: string;
   isActive?: boolean;
+  signature?: string | null;
+  stamp?: string | null;
 }
 
 export type UpdateLegalEntityPayload = Partial<CreateLegalEntityPayload>;
@@ -136,6 +140,8 @@ export function legalEntityFromApi(raw: {
   region: string | null;
   currency: string;
   isActive: boolean;
+  signature: string | null;
+  stamp: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 }): LegalEntity {
@@ -151,6 +157,8 @@ export function legalEntityFromApi(raw: {
     region: raw.region,
     currency: raw.currency,
     isActive: raw.isActive,
+    signature: raw.signature,
+    stamp: raw.stamp,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
   };

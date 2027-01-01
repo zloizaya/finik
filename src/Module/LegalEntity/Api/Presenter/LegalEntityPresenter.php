@@ -59,6 +59,7 @@ final readonly class LegalEntityPresenter implements PresenterInterface
             'directorBasis' => $value->getDirectorBasis(),
             'logo' => $value->getLogo(),
             'signature' => $value->getSignature(),
+            'stamp' => $value->getStamp(),
             'createdAt' => $value->getCreatedAt()?->format(DATE_ATOM),
             'updatedAt' => $value->getUpdatedAt()?->format(DATE_ATOM),
         ];

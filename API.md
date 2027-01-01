@@ -6091,7 +6091,12 @@ attachment` с именем `enterprise-data_<from>_<to>.xml`.
 >   таблица позиций (`invoice.items_table_extended`: №/Артикул/Наименование/
 >   Количество/Ед./Цена/НДС/Сумма). Новые nullable-поля юрлица и контрагента
 >   (`bankCorrespondentAccount`, `directorName/Status/Basis`, `logo`,
->   `signature`) доступны в соответствующих CRUD API.
+>   `signature`, `stamp`) доступны в соответствующих CRUD API. Поля
+>   `logo`/`signature`/`stamp` принимают data URI изображения
+>   (PNG/JPEG/GIF/WebP/BMP) до 2 МБ, иначе возвращается `422`; подпись и печать
+>   загружаются в юрлице, а настройка `documents.stamp_signature` управляет
+>   выводом плейсхолдеров `legal_entity.signature`/`legal_entity.stamp` и
+>   `document.signature`/`document.stamp`.
 
 
 ## 31. Project — проекты

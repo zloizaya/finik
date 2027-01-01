@@ -65,9 +65,9 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 - `act.html` — акт приёма-передачи услуг в эталонной форме: шапка, стороны
   договора, пункты 1–4, таблица услуг, итоги/НДС и блоки подписей
   Исполнителя/Заказчика (без QR).
-- `pechat.png` и `podpis.png` — печать и подпись компании, подставляются в
-  счёт/акт при включённой настройке `documents.stamp_signature` (при выключении
-  изображения в PDF не выводятся).
+Подпись и печать не входят в состав ресурсов: их загружают в карточке юрлица
+(`/legal-entities`), они хранятся в `legal_entities.signature` и `stamp` и
+подставляются в счёт/акт при включённой настройке `documents.stamp_signature`.
 
 Записи шаблонов ссылаются на `builtin://invoice-qr.html` и
 `builtin://act.html`; `LocalTemplateStorage` резолвит схему `builtin://` в
@@ -95,24 +95,25 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 | `legal_entity.name`, `.inn`, `.kpp`, `.ogrn` | реквизиты юрлица документа (при отсутствии `legalEntityId` — первое активное юрлицо) |
 | `legal_entity.bank_name`, `.bank_bik`, `.bank_account`, `.bank_correspondent_account` | банковские реквизиты выбранного реквизита юрлица; при отсутствии выбора — реквизит по умолчанию, затем legacy-поля юрлица |
 | `legal_entity.director_name`, `.director_status`, `.director_basis` | руководитель юрлица (ФИО/должность/основание) |
-| `legal_entity.logo`, `.signature` | `data:image/...;base64` (иное значение не подставляется) |
+| `legal_entity.logo` | `data:image/...;base64` (иное значение не подставляется) |
+| `legal_entity.signature`, `.stamp` | загруженные подпись/печать юрлица в `data:image/...;base64` (пусто при выключенной `documents.stamp_signature` или отсутствии загрузки) |
 | `counterparty.inn`, `.kpp` | реквизиты контрагента |
 | `counterparty.director_name`, `.director_status`, `.director_basis` | руководитель контрагента |
 | `amount.vat`, `amount.vat_raw` | сумма НДС счёта/акта |
 | `tax.vat_title`, `tax.vat_label` | «НДС», «В том числе НДС» |
 | `invoice.items_table_extended` | HTML-таблица в стиле эталона: № / Товары (работы, услуги) / Кол. / Ед. / Цена / НДС / Сумма; артикул выводится рядом с наименованием (без Comments/Доп) |
 | `invoice.qr_code` | `data:image/png;base64,...` QR с реквизитами счёта (только для `invoice`) |
-| `document.signature` | `data:image/png;base64,...` подпись из `podpis.png` (пусто при выключенной `documents.stamp_signature`) |
-| `document.stamp` | `data:image/png;base64,...` печать из `pechat.png` (пусто при выключенной `documents.stamp_signature`) |
+| `document.signature` | `data:image/png;base64,...` подпись выбранного юрлица из `signature` (пусто при отсутствии загрузки или выключенной `documents.stamp_signature`) |
+| `document.stamp` | `data:image/png;base64,...` печать выбранного юрлица из `stamp` (пусто при отсутствии загрузки или выключенной `documents.stamp_signature`) |
 
 Новые nullable-поля БД (аддитивные миграции):
 - `legal_entities`: `bank_correspondent_account`, `director_name`,
-  `director_status`, `director_basis`, `logo`, `signature`;
+  `director_status`, `director_basis`, `logo`, `signature`, `stamp`;
 - `counterparties`: `director_status`, `director_basis`.
 
 Они доступны в API (`/legal-entities`, `/counterparties`) под camelCase
 именами (`bankCorrespondentAccount`, `directorName`, `directorStatus`,
-`directorBasis`, `logo`, `signature`).
+`directorBasis`, `logo`, `signature`, `stamp`).
 
 QR-код генерируется на сервере (`QrCodeGenerator`, PNG data URI, ECC M) в
 `PlaceholderValuesBuilder` и содержит: номер и дату счёта, наименование/ИНН/КПП

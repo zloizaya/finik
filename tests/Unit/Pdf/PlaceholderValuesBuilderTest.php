@@ -57,7 +57,8 @@ final class PlaceholderValuesBuilderTest extends Unit
             directorStatus: 'Генеральный директор',
             directorBasis: 'Устава',
             logo: 'data:image/png;base64,iVBORw0KGgo=',
-            signature: 'https://evil.test/signature.png',
+            signature: 'data:image/png;base64,iVBORw0KGgo=',
+            stamp: 'data:image/png;base64,iVBORw0KGgo=',
         );
         $this->counterparty = new Counterparty(
             null,
@@ -144,7 +145,10 @@ final class PlaceholderValuesBuilderTest extends Unit
         $this->assertSame('Генеральный директор', $values['legal_entity.director_status']);
         $this->assertSame('Устава', $values['legal_entity.director_basis']);
         $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $values['legal_entity.logo']);
-        $this->assertSame('', $values['legal_entity.signature'], 'Не-data-URI подпись не попадает в бланк.');
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $values['legal_entity.signature']);
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $values['legal_entity.stamp']);
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $values['document.signature']);
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $values['document.stamp']);
 
         $this->assertSame('Дата счёта', $values['document.issued_at_label']);
         $this->assertSame(MoneyFormatter::format(22000_00, 'RUB'), $values['amount.vat']);
@@ -242,17 +246,46 @@ final class PlaceholderValuesBuilderTest extends Unit
         );
     }
 
+    public function testNonDataUriDocumentImagesAreNotSubstituted(): void
+    {
+        $this->legalEntity->changeSignature('https://evil.test/signature.png');
+        $this->legalEntity->changeStamp('javascript:alert(1)');
+
+        $values = $this->builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+
+        $this->assertSame('', $values['legal_entity.signature']);
+        $this->assertSame('', $values['legal_entity.stamp']);
+        $this->assertSame('', $values['document.signature']);
+        $this->assertSame('', $values['document.stamp']);
+    }
+
     public function testDocumentStampAndSignatureFollowSetting(): void
     {
         $this->stampSetting = '0';
         $disabled = $this->builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+        $this->assertSame('', $disabled['legal_entity.signature']);
+        $this->assertSame('', $disabled['legal_entity.stamp']);
         $this->assertSame('', $disabled['document.signature']);
         $this->assertSame('', $disabled['document.stamp']);
 
         $this->stampSetting = '1';
         $enabled = $this->builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
-        $this->assertStringStartsWith('data:image/png;base64,', $enabled['document.signature']);
-        $this->assertStringStartsWith('data:image/png;base64,', $enabled['document.stamp']);
+        foreach (['legal_entity.signature', 'legal_entity.stamp', 'document.signature', 'document.stamp'] as $key) {
+            $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $enabled[$key]);
+        }
+    }
+
+    public function testMissingUploadedDocumentImagesProduceEmptyPlaceholders(): void
+    {
+        $this->legalEntity->changeSignature(null);
+        $this->legalEntity->changeStamp(null);
+
+        $values = $this->builder->forInvoice(DocumentType::ACT, $this->invoice, 'ООО «Ромашка»');
+
+        $this->assertSame('', $values['legal_entity.signature']);
+        $this->assertSame('', $values['legal_entity.stamp']);
+        $this->assertSame('', $values['document.signature']);
+        $this->assertSame('', $values['document.stamp']);
     }
 }
 
