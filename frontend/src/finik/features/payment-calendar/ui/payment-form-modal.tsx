@@ -40,6 +40,8 @@ import {
 import { useWalletsQuery } from '../../wallets/api/wallet-api';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
+import { CounterpartySelect } from '../../counterparties/ui/counterparty-select';
+import { useModuleEnabled } from '../../modules/ui/module-gate';
 import styles from './payment-form-modal.module.css';
 
 const schema = z
@@ -48,6 +50,7 @@ const schema = z
     amount: z.string().min(1, 'Укажите сумму'),
     direction: z.enum(['in', 'out']),
     walletId: z.string(),
+    counterpartyId: z.string(),
     projectId: z.string(),
     departmentId: z.string(),
     description: z.string().max(1000, 'Не больше 1000 символов'),
@@ -60,6 +63,7 @@ const EMPTY_VALUES: PaymentFormValues = {
   amount: '',
   direction: 'out',
   walletId: '',
+  counterpartyId: '',
   projectId: '',
   departmentId: '',
   description: '',
@@ -71,6 +75,7 @@ function fromPayment(payment: ScheduledPayment): PaymentFormValues {
     amount: String(payment.amount / 100).replace('.', ','),
     direction: payment.direction,
     walletId: payment.walletId === null ? '' : String(payment.walletId),
+    counterpartyId: payment.counterpartyId === null ? '' : String(payment.counterpartyId),
     projectId: payment.projectId === null ? '' : String(payment.projectId),
     departmentId: payment.departmentId ? String(payment.departmentId) : '',
     description: payment.description ?? '',
@@ -89,6 +94,7 @@ export function PaymentFormModal({
   onClose: () => void;
 }) {
   const isEdit = mode === 'edit';
+  const counterpartyEnabled = useModuleEnabled('counterparty');
   const createMutation = useCreateScheduledPaymentMutation();
   const updateMutation = useUpdateScheduledPaymentMutation();
   const walletsQuery = useWalletsQuery(undefined, { enabled: open });
@@ -120,6 +126,9 @@ export function PaymentFormModal({
       amount,
       direction: values.direction as ScheduledPaymentDirection,
       walletId: values.walletId === '' ? null : Number(values.walletId),
+      ...(counterpartyEnabled
+        ? { counterpartyId: values.counterpartyId === '' ? null : Number(values.counterpartyId) }
+        : {}),
       projectId: values.projectId === '' ? null : Number(values.projectId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       description: values.description.trim() === '' ? null : values.description.trim(),
@@ -215,6 +224,24 @@ export function PaymentFormModal({
                 />
               </div>
             </div>
+            {counterpartyEnabled && (
+              <CounterpartySelect
+                label="Контрагент"
+                placeholder="Выберите контрагента"
+                emptyLabel="Без контрагента"
+                emptyText="Контрагенты не найдены"
+                errorPrefix="Не удалось загрузить контрагентов"
+                role={null}
+                value={form.watch('counterpartyId') === '' ? null : Number(form.watch('counterpartyId'))}
+                onChange={(value) =>
+                  form.setValue('counterpartyId', value === null ? '' : String(value), {
+                    shouldValidate: true,
+                  })
+                }
+                enabled={open && counterpartyEnabled}
+                qa="scheduled-payment-counterparty-select"
+              />
+            )}
             <ProjectSelect
               label="Проект"
               placeholder="Без проекта"
