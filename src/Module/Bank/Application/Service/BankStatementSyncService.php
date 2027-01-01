@@ -219,6 +219,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                         null,
                         $mapped->getCounterpartyId(),
                         origin: TransactionOrigin::bank((int) $connection->getId()),
+                        contactId: $mapped->getContactId(),
                     )
                     : $this->transactionService->createExpense(
                         $walletId,
@@ -229,6 +230,7 @@ final class BankStatementSyncService implements BankStatementSyncServiceInterfac
                         null,
                         $mapped->getCounterpartyId(),
                         origin: TransactionOrigin::bank((int) $connection->getId()),
+                        contactId: $mapped->getContactId(),
                     );
 
                 // Категория проставляется автоматически по правилам категоризации

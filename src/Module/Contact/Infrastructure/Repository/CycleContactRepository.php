@@ -17,6 +17,9 @@ use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Infrastructure\Repository\AbstractCycleRepository;
 use Cycle\ORM\Select\QueryBuilder;
 
+use function mb_strtolower;
+use function preg_replace;
+use function str_replace;
 use function trim;
 
 final class CycleContactRepository extends AbstractCycleRepository implements ContactRepositoryInterface
@@ -61,6 +64,26 @@ final class CycleContactRepository extends AbstractCycleRepository implements Co
         $contact = $this->repository()
             ->select()
             ->where('phone', $phone)
+            ->andWhere('deleted_at', null)
+            ->orderBy('id', 'ASC')
+            ->fetchOne();
+
+        return $contact instanceof Contact ? $contact : null;
+    }
+
+    public function findByFullName(string $fullName): ?Contact
+    {
+        $name = trim(preg_replace('/\s+/u', ' ', $fullName) ?? '');
+        if ($name === '') {
+            return null;
+        }
+
+        // Экранируем спецсимволы LIKE: в ФИО могут встречаться дефисы и точки,
+        // но пользовательский ввод не должен работать как шаблон поиска.
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $name);
+        $contact = $this->repository()
+            ->select()
+            ->where('full_name', 'ILIKE', $escaped)
             ->andWhere('deleted_at', null)
             ->orderBy('id', 'ASC')
             ->fetchOne();

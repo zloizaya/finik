@@ -215,10 +215,10 @@ export function TransactionDetailPage() {
                 />
                 <Text
                   variant="body-2"
-                  color={transaction.counterpartyName !== null ? undefined : 'secondary'}
-                  className={transaction.counterpartyName !== null ? styles.partyName : styles.partyMuted}
+                  color={transaction.counterpartyName !== null || transaction.contactName ? undefined : 'secondary'}
+                  className={transaction.counterpartyName !== null || transaction.contactName ? styles.partyName : styles.partyMuted}
                 >
-                  {transaction.counterpartyName ?? 'Наличный расчёт'}
+                  {transaction.counterpartyName ?? transaction.contactName ?? 'Наличный расчёт'}
                 </Text>
               </Flex>
             ) : null}

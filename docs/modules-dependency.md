@@ -24,7 +24,7 @@
 | payment-schedule | PaymentSchedule | scheduled-payment, payment-calendar | wallet | — |
 | payment-execution | PaymentExecution | payment-submission, payment-export | wallet, bank | payment-request |
 | approval | Approval | approval, approval-route, external-approval | — | — |
-| bank | Bank | bank | wallet, counterparty | — |
+| bank | Bank | bank | wallet, counterparty, contact | — |
 | recurring | Recurring | recurring-rule | transaction | — |
 | accounting | Accounting | accounting-*, deal-accounting | — | — |
 | tax | Tax | tax, calendar-rule | — | — |

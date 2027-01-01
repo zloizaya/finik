@@ -224,6 +224,13 @@ DI-тег `crm-automation-metrics`, а `CrmAutomationEntityGateway` получа
   `InvoicePayment` по `transaction_id` и unique constraint); ошибки матчинга
   логируются, но не откатывают импорт. `BankStatementSyncResult` дополнен
   `matchedInvoices`, аудит — `invoice.bank_payment_matched`.
+- `BankPartyClassifier` относит сторону операции к юрлицам/ИП (по ОПФ в
+  названии или реквизитам: 10-значный ИНН, КПП, ОГРН) и ведёт их в
+  `Counterparty`; физлица создаются/ищутся в `Contact` по ФИО. И синхро-
+  низация выписки, и `BankCorrespondentSyncService` используют этот
+  классификатор; импортированная операция с физлицом получает `contact_id`
+  (аддитивная миграция), а `BankCorrespondentSyncResult` — счётчики
+  `contactsCreated`/`contactsUpdated`.
 - Скидки счетов считаются единым доменным `InvoiceTotalsCalculator` (см.
   `docs/conventions.md`); результат сохраняется в позициях (`amount`,
   `vatAmount`) и счёте (`amount`, `subtotal`, `discount*`, `vatAmount`), поэтому

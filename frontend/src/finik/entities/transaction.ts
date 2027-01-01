@@ -35,6 +35,8 @@ export interface Transaction {
   description: string | null;
   counterpartyId: number | null;
   counterpartyName: string | null;
+  contactId?: number | null;
+  contactName?: string | null;
   vatRate: number | null;
   transferGroupId: number | null;
   projectId: number | null;
@@ -64,6 +66,8 @@ export function transactionFromApi(raw: {
   description: string | null;
   counterpartyId: number | null;
   counterpartyName: string | null;
+  contactId?: number | null;
+  contactName?: string | null;
   vatRate: number | null;
   transferGroupId: number | null;
   projectId: number | null;
@@ -91,6 +95,8 @@ export function transactionFromApi(raw: {
     description: raw.description,
     counterpartyId: raw.counterpartyId,
     counterpartyName: raw.counterpartyName,
+    contactId: raw.contactId ?? null,
+    contactName: raw.contactName ?? null,
     vatRate: raw.vatRate,
     transferGroupId: raw.transferGroupId,
     projectId: raw.projectId,

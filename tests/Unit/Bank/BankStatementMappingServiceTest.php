@@ -25,6 +25,10 @@ namespace App\Tests\Unit\Bank;
 use App\Module\Bank\Application\Service\BankStatementMappingService;
 use App\Module\Bank\Domain\Exception\BankInvalidOperationException;
 use App\Module\Bank\Domain\Service\BankOperationDto;
+use App\Module\Bank\Domain\Service\BankPartyClassifier;
+use App\Module\Contact\Domain\Entity\Contact;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
+use App\Module\Contact\Domain\Service\ContactServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Transaction\Domain\Entity\Transaction;
@@ -43,10 +47,21 @@ final class BankStatementMappingServiceTest extends Unit
 
     private FakeCounterpartyRepository $repository;
 
+    private ContactRepositoryInterface $contactRepository;
+
+    private ContactServiceInterface $contactService;
+
     protected function _before(): void
     {
         $this->repository = new FakeCounterpartyRepository();
-        $this->service = new BankStatementMappingService($this->repository);
+        $this->contactRepository = $this->createMock(ContactRepositoryInterface::class);
+        $this->contactService = $this->createMock(ContactServiceInterface::class);
+        $this->service = new BankStatementMappingService(
+            $this->repository,
+            new BankPartyClassifier(),
+            $this->contactRepository,
+            $this->contactService,
+        );
     }
 
     public function testPositiveAmountMapsToIncomeWithPayer(): void
@@ -102,6 +117,57 @@ final class BankStatementMappingServiceTest extends Unit
 
         $this->assertSame(Transaction::TYPE_EXPENSE, $mapped->getTransactionType());
         $this->assertNull($mapped->getCounterpartyId());
+        $this->assertNull($mapped->getContactId());
+    }
+
+    public function testIndividualMapsToContactInsteadOfCounterparty(): void
+    {
+        $contact = new Contact('Иванов Иван');
+        $this->setContactId($contact, 7);
+
+        $this->contactRepository->method('findByFullName')
+            ->with('Иванов Иван')
+            ->willReturn(null);
+        $this->contactService->expects($this->once())
+            ->method('create')
+            ->with('Иванов Иван')
+            ->willReturn($contact);
+
+        $operation = new BankOperationDto(
+            'op-6',
+            new DateTimeImmutable('2026-09-01'),
+            -300,
+            recipientName: 'Иванов Иван',
+            recipientInn: '770700000012',
+        );
+
+        $mapped = $this->service->mapOperation($operation);
+
+        $this->assertNull($mapped->getCounterpartyId());
+        $this->assertSame(7, $mapped->getContactId());
+        $this->assertFalse($this->repository->savedNew);
+    }
+
+    public function testExistingContactIsReusedByFullName(): void
+    {
+        $contact = new Contact('Петров Пётр');
+        $this->setContactId($contact, 8);
+        $this->contactRepository->method('findByFullName')
+            ->with('Петров Пётр')
+            ->willReturn($contact);
+        $this->contactService->expects($this->never())->method('create');
+
+        $operation = new BankOperationDto(
+            'op-7',
+            new DateTimeImmutable('2026-09-01'),
+            1000,
+            payerName: 'Петров Пётр',
+        );
+
+        $mapped = $this->service->mapOperation($operation);
+
+        $this->assertSame(8, $mapped->getContactId());
+        $this->assertNull($mapped->getCounterpartyId());
     }
 
     public function testExistingCounterpartyIsReused(): void
@@ -137,6 +203,12 @@ final class BankStatementMappingServiceTest extends Unit
     {
         $property = new ReflectionProperty(Counterparty::class, 'id');
         $property->setValue($counterparty, $id);
+    }
+
+    private function setContactId(Contact $contact, int $id): void
+    {
+        $property = new ReflectionProperty(Contact::class, 'id');
+        $property->setValue($contact, $id);
     }
 }
 
