@@ -46,11 +46,13 @@ vi.mock('../../../shared/lib/download', () => ({
   triggerBlobDownload: vi.fn(),
 }));
 
+const CURRENT_YEAR = new Date().getFullYear();
+
 const REPORT6: Ndfl6Report = {
-  year: 2026,
+  year: CURRENT_YEAR,
   quarter: 4,
-  periodStart: '2026-10-01',
-  periodEnd: '2026-12-31',
+  periodStart: `${CURRENT_YEAR}-10-01`,
+  periodEnd: `${CURRENT_YEAR}-12-31`,
   generatedAt: '2026-12-20T00:00:00+00:00',
   section1: [
     {
@@ -77,7 +79,7 @@ const REPORT6: Ndfl6Report = {
 };
 
 const REPORT2: Ndfl2Report = {
-  year: 2026,
+  year: CURRENT_YEAR,
   employeeId: null,
   generatedAt: '2026-12-20T00:00:00+00:00',
   warnings: [],
@@ -124,11 +126,11 @@ const REPORT2: Ndfl2Report = {
 const EXPORT_ITEM: PayrollReportExport = {
   id: 1,
   reportType: '6-ndfl',
-  year: 2026,
+  year: CURRENT_YEAR,
   quarter: 4,
   employeeId: null,
   warnings: [],
-  fileName: '6-ndfl_2026_Q4.xml',
+  fileName: `6-ndfl_${CURRENT_YEAR}_Q4.xml`,
   mimeType: 'application/xml',
   size: 2048,
   downloadUrl: '/payroll/tax-reports/exports/1/download',
@@ -199,9 +201,9 @@ describe('NdflReportsPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Сформировать XML' }));
     await waitFor(() => {
-      expect(mocks.export6Mutate).toHaveBeenCalledWith({ year: 2026, quarter: 4 });
+      expect(mocks.export6Mutate).toHaveBeenCalledWith({ year: CURRENT_YEAR, quarter: 4 });
     });
-    expect(await screen.findByText(/Файл сформирован: 6-ndfl_2026_Q4\.xml/)).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`Файл сформирован: 6-ndfl_${CURRENT_YEAR}_Q4\\.xml`))).toBeInTheDocument();
     expect(screen.getByText(/Размер: 2,0 КБ/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Скачать/ })).toBeInTheDocument();
   });
@@ -225,7 +227,7 @@ describe('NdflReportsPanel', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Выгрузки' }));
 
     expect(screen.getAllByText('6-НДФЛ').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('6-ndfl_2026_Q4.xml').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`6-ndfl_${CURRENT_YEAR}_Q4.xml`).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: /Скачать XML/ }).length).toBeGreaterThan(0);
   });
 });

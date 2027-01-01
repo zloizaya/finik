@@ -264,8 +264,13 @@ describe('SickLeaveFormPage create', () => {
     expect(certInput.value).toBe('ЭЛН-000123');
     await openManualSection();
 
-    fireEvent.change(screen.getByLabelText('Доход за 2024 год'), { target: { value: 'abc' } });
-    fireEvent.change(screen.getByLabelText('Доход за 2025 год'), { target: { value: '-5' } });
+    const currentYear = new Date().getFullYear();
+    fireEvent.change(screen.getByLabelText(`Доход за ${currentYear - 2} год`), {
+      target: { value: 'abc' },
+    });
+    fireEvent.change(screen.getByLabelText(`Доход за ${currentYear - 1} год`), {
+      target: { value: '-5' },
+    });
     fireEvent.change(screen.getByLabelText('Страховой стаж, месяцев (ручной)'), {
       target: { value: '12.5' },
     });
@@ -284,7 +289,10 @@ describe('SickLeaveFormPage create', () => {
       'Стаж в месяцах должен быть целым неотрицательным числом',
     );
     expect(mocks.createMutate).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Доход за 2024 год')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(`Доход за ${currentYear - 2} год`)).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
     expect(screen.getByLabelText('Страховой стаж, месяцев (ручной)')).toHaveAttribute(
       'aria-invalid',
       'true',
