@@ -20,6 +20,7 @@ use App\Module\LegalEntity\Domain\Entity\LegalEntityRequisite;
 use App\Module\Pdf\Application\Service\PartyRequisitesProviderInterface;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
 use App\Module\Pdf\Infrastructure\Qr\QrCodeGenerator;
+use App\Module\Settings\Domain\Service\SettingsServiceInterface;
 use App\Shared\Domain\Money\MoneyFormatter;
 use Codeception\Test\Unit;
 use DateTimeImmutable;
@@ -38,6 +39,8 @@ final class PlaceholderValuesBuilderTest extends Unit
     private LegalEntity $legalEntity;
 
     private Counterparty $counterparty;
+
+    private string $stampSetting = '1';
 
     protected function _before(): void
     {
@@ -102,6 +105,11 @@ final class PlaceholderValuesBuilderTest extends Unit
             static fn(int $id): ?Product => $id === 11 ? new Product('SKU-001', 'Товар A', 'шт') : null,
         );
 
+        $settings = $this->createMock(SettingsServiceInterface::class);
+        $settings->method('get')->willReturnCallback(function (string $key): string {
+            return $key === 'documents.stamp_signature' ? $this->stampSetting : '';
+        });
+
         $this->builder = new PlaceholderValuesBuilder(
             $contracts,
             $invoices,
@@ -109,6 +117,7 @@ final class PlaceholderValuesBuilderTest extends Unit
             new TestPartyRequisitesProvider($this->legalEntity, $this->counterparty),
             $products,
             new QrCodeGenerator(),
+            $settings,
         );
     }
 
@@ -231,6 +240,19 @@ final class PlaceholderValuesBuilderTest extends Unit
             (new QrCodeGenerator())->pngDataUri($expectedPayload, 3, 4),
             $values['invoice.qr_code'],
         );
+    }
+
+    public function testDocumentStampAndSignatureFollowSetting(): void
+    {
+        $this->stampSetting = '0';
+        $disabled = $this->builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+        $this->assertSame('', $disabled['document.signature']);
+        $this->assertSame('', $disabled['document.stamp']);
+
+        $this->stampSetting = '1';
+        $enabled = $this->builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+        $this->assertStringStartsWith('data:image/png;base64,', $enabled['document.signature']);
+        $this->assertStringStartsWith('data:image/png;base64,', $enabled['document.stamp']);
     }
 }
 

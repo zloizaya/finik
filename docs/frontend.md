@@ -1163,6 +1163,12 @@ debounce-поиском (`CounterpartySelect`), а не предзагрузко
 - При ошибке 422 «шаблон не найден» документы и счета ведут в
   `#/settings?tab=templates` для выбора/активации шаблона.
 
+- Чекбокс «Печать и подпись в документах» в «Настройках → Системные»
+  (`documents.stamp_signature`, по умолчанию включён) включает подстановку
+  встроенных `podpis.png` и `pechat.png` через плейсхолдеры
+  `document.signature`/`document.stamp` в счета и акты; при выключении печать
+  и подпись в PDF не выводятся.
+
 ## Счета (`#/invoices`) и нумерация документов
 - Список счетов: фильтры синхронизированы с hash-URL (`q`, `kind`, `status`, `counterpartyId`,
   `from`, `to`, `sort`, `order`, `page`, `perPage`) через `useHashFilters` и

@@ -198,7 +198,7 @@
 		  }
 
 		  .pad1 {
-			  padding : 0;
+			  padding : 5px;
 		  }
 	  }
   </style>
@@ -227,7 +227,7 @@
 
   <br>
 
-  <p style="font-size:8pt;color:black; margin-bottom:0;">Образец заполнения платежного поручения</p>
+  <p style="font-size:8pt;color:black; margin-bottom:5px;">Образец заполнения платежного поручения</p>
 
     {{#forPDF}}
   <table border="0" cellspacing="0" cellpadding="3" width="100%">
@@ -363,13 +363,18 @@
 	  <td width="80" valign="top">Поставщик</td>
 	  <td align="center" class="bb">{{legal_entity.director_status}}</td>
 	  <td width="161" valign="top" class="bb">
-          {{#legal_entity.signature}}
-		<div style="position:relative">
-		  <div style="position: absolute; z-index: 10; margin-top: 2px; width: 167px; height: 165px; top: -100px; left: 9px;">
-			<img src="{{legal_entity.signature}}" width="180">
+          {{#document.signature}}
+		<div style="position:relative; min-height:55px;">
+		  <div style="position: absolute; z-index: 10; top: -55px; left: 9px; width: 120px;">
+			<img src="{{document.signature}}" style="width:120px; max-height:90px;">
 		  </div>
+		  {{#document.stamp}}
+		  <div style="position: absolute; z-index: 11; top: -45px; left: 100px; width: 80px; height: 80px;">
+			<img src="{{document.stamp}}" style="width:80px; height:80px;">
+		  </div>
+		  {{/document.stamp}}
 		</div>
-		{{/legal_entity.signature}}
+		{{/document.signature}}
 	  </td>
 	  <td width="19" valign="top"></td>
 	  <td width="120" align="center" class="bb">

@@ -353,7 +353,7 @@ final class SettingsService implements SettingsServiceInterface
             throw SettingInvalidValueException::forKey($key->value, 'must be an empty string or an http(s) URL');
         }
 
-        if ($key === SettingKey::CrmManagersSeeOnlyOwnDeals && !in_array((string) $value, ['0', '1'], true)) {
+        if (in_array($key, [SettingKey::CrmManagersSeeOnlyOwnDeals, SettingKey::DocumentStampSignature], true) && !in_array((string) $value, ['0', '1'], true)) {
             throw SettingInvalidValueException::forKey($key->value, 'must be "0" or "1"');
         }
 

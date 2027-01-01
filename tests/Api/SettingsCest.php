@@ -211,6 +211,50 @@ final readonly class SettingsCest
         $I->amBearerAuthenticated($this->loginAsAdmin($I));
     }
 
+    public function documentStampSignatureSettingDefaultsToEnabledAndValidates(ApiTester $I): void
+    {
+        $I->haveHttpHeader('Content-Type', 'application/json');
+
+        $I->sendGET('/settings/documents.stamp_signature');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'key' => 'documents.stamp_signature',
+                'label' => 'Печать и подпись в документах',
+                'type' => 'string',
+                'default' => '1',
+                'value' => '1',
+            ],
+        ]);
+
+        $I->sendPATCH('/settings/documents.stamp_signature', ['value' => '0']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['value' => '0']]);
+
+        $I->sendPATCH('/settings/documents.stamp_signature', ['value' => '1']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['value' => '1']]);
+
+        $I->sendPATCH('/settings/documents.stamp_signature', ['value' => 'true']);
+        $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+
+        $I->sendDELETE('/settings/documents.stamp_signature');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['value' => '1']]);
+
+        $I->sendPOST('/auth/tokens', ['email' => 'manager@finik.local', 'password' => 'mng123']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $managerToken = (string) ($I->grabDataFromResponseByJsonPath('$.data.token')[0] ?? '');
+        $I->amBearerAuthenticated($managerToken);
+
+        $I->sendGET('/settings/documents.stamp_signature');
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+        $I->sendPATCH('/settings/documents.stamp_signature', ['value' => '1']);
+        $I->seeResponseCodeIs(HttpCode::FORBIDDEN);
+
+        $I->amBearerAuthenticated($this->loginAsAdmin($I));
+    }
+
     private function loginAsAdmin(ApiTester $I): string
     {
         $I->haveHttpHeader('Content-Type', 'application/json');

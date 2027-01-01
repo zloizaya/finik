@@ -225,6 +225,18 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
                 'data:image/png;base64,iVBORw0KGgo=',
             ),
             new PlaceholderDefinition(
+                'document.signature',
+                'Подпись в документе',
+                'Подпись компании (podpis.png) в виде data:image/png;base64 (или пусто).',
+                'data:image/png;base64,iVBORw0KGgo=',
+            ),
+            new PlaceholderDefinition(
+                'document.stamp',
+                'Печать в документе',
+                'Печать компании (pechat.png) в виде data:image/png;base64 (или пусто).',
+                'data:image/png;base64,iVBORw0KGgo=',
+            ),
+            new PlaceholderDefinition(
                 'counterparty.inn',
                 'ИНН контрагента',
                 'ИНН покупателя/заказчика.',

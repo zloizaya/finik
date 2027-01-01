@@ -946,6 +946,7 @@ return [
             $c->get(PartyRequisitesProviderInterface::class),
             $c->get(ProductRepositoryInterface::class),
             $c->get(QrCodeGenerator::class),
+            $c->get(SettingsServiceInterface::class),
         );
     },
     NotificationRepositoryInterface::class => CycleNotificationRepository::class,
