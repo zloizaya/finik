@@ -616,41 +616,61 @@ test('deal invoices: auto-number from settings is prefilled in create dialog', a
   await expect(qa(page, 'invoice-number-input')).toHaveCount(0);
 });
 
-test('deal documents: generate 422 banner, success, download and upload', async ({ page }) => {
+test('deal documents: shared invoice documents, 422 banner, generation and upload', async ({ page }) => {
   const requestLog: string[] = [];
   const options: ApiMockOptions = {
     requestLog,
+    invoices: [makeInvoice({ id: 1, dealId: 1 })],
     documents: [],
     documentTemplateMissing: true,
   };
   await login(page, 'manager', options);
   await openDeal(page, '#/deals/1?tab=documents');
 
-  await expect(qa(page, 'deal-documents-empty')).toBeVisible();
-  await qa(page, 'deal-document-generate-empty').click();
-  const dialog = qa(page, 'deal-document-dialog');
-  await expect(dialog).toBeVisible();
-  await selectGravityOption(page, 'deal-document-template', 'Шаблон счёта DOCX');
-  await qa(page, 'deal-document-submit').click();
+  await expect(qa(page, 'deal-documents-no-invoice')).toHaveCount(0);
+  const sharedSection = qa(page, 'deal-document-invoice-documents');
+  await expect(sharedSection).toBeVisible();
+  await expect(sharedSection).toContainText('Сформированные документы');
+  await expect(qa(page, 'invoice-documents-empty')).toBeVisible();
+  await expect(qa(page, 'deal-document-generate')).toHaveCount(0);
 
-  const notice = qa(page, 'deal-document-no-template');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('DOCX');
-  await expect(qa(page, 'deal-document-templates-link')).toHaveAttribute(
+  const emptyGenerate = qa(page, 'invoice-documents-empty-generate');
+  await expect(emptyGenerate).toBeVisible();
+  await emptyGenerate.scrollIntoViewIfNeeded();
+  await emptyGenerate.click();
+  await expect(qa(page, 'invoice-doc-generate-invoice')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-act')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-upd')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-contract')).toBeVisible();
+  await expect(qa(page, 'invoice-doc-generate-vat-invoice')).toBeVisible();
+  await qa(page, 'invoice-doc-generate-invoice').click();
+  await expect(page.getByText('Счёт сформирован').first()).toBeVisible();
+
+  const docRow = sharedSection
+    .locator('[data-qa^="invoice-document-row-"]')
+    .filter({ hasText: 'Документ по счёту СЧ-2026-0001' });
+  await expect(docRow).toBeVisible();
+  await expect(docRow).toContainText('СЧ-2026-0001');
+  await expect(docRow).not.toContainText('DOC-');
+  const pdfButton = docRow.locator('[data-qa^="invoice-doc-pdf-"]');
+  await expect(pdfButton).toBeEnabled();
+  await pdfButton.click();
+  const banner = qa(page, 'invoice-template-required');
+  await expect(banner).toBeVisible();
+  await expect(banner).toContainText('Для печати не выбран шаблон документа.');
+  await expect(qa(page, 'invoice-documents-templates-link')).toHaveAttribute(
     'href',
     '#/settings?tab=templates',
   );
+  await expect(page.getByText('Шаблон документа не выбран').first()).toBeVisible();
 
   options.documentTemplateMissing = false;
-  await qa(page, 'deal-document-submit').click();
-  await expect(dialog).toBeHidden();
-  await expect(qa(page, 'deal-document-row-1')).toBeVisible();
-  await expect(qa(page, 'deal-document-row-1')).toContainText('Документ по сделке');
-  await expect(qa(page, 'deal-document-open-item-1')).toHaveAttribute('href', '#/documents/1');
-  await expect(qa(page, 'deal-document-docx-1')).toBeVisible();
-
-  await qa(page, 'deal-document-docx-1').click();
-  await expect(page.getByText('DOCX скачан').first()).toBeVisible();
+  const downloadPromise = page.waitForEvent('download');
+  await pdfButton.click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/);
+  await expect(page.getByText('Счёт: PDF скачан').first()).toBeVisible();
+  await expect(qa(page, 'invoice-template-required')).toHaveCount(0);
 
   await qa(page, 'deal-document-file-input').setInputFiles({
     name: 'dogovor.pdf',
@@ -793,8 +813,9 @@ test('deal RBAC: accountant is read-only across card sections', async ({ page })
   await expect(qa(page, 'deal-invoice-pay-1')).toHaveCount(0);
 
   await qa(page, 'deal-tab-documents').click();
-  await expect(qa(page, 'deal-document-generate')).toBeDisabled();
+  await expect(qa(page, 'deal-document-generate')).toHaveCount(0);
   await expect(qa(page, 'deal-document-upload')).toBeDisabled();
+  await expect(qa(page, 'deal-document-invoice-documents')).toBeVisible();
 
   await qa(page, 'deal-tab-payments').click();
   await expect(qa(page, 'deal-payments-accept')).toBeDisabled();

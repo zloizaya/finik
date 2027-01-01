@@ -140,7 +140,17 @@ function documentPdfKind(document: Document): PdfDocumentKind {
   return 'document';
 }
 
-export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
+interface InvoiceDocumentsTabProps {
+  invoice: Invoice;
+  showUploads?: boolean;
+  rootQa?: string;
+}
+
+export function InvoiceDocumentsTab({
+  invoice,
+  showUploads = true,
+  rootQa = 'invoice-documents-tab',
+}: InvoiceDocumentsTabProps) {
   const canInvoicePdf = usePermission(PERMISSIONS.invoicePdf);
   const canActPdf = usePermission(PERMISSIONS.invoiceActPdf);
   const canViewDocuments = usePermission(PERMISSIONS.documentIndex);
@@ -317,7 +327,7 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
       });
       notifySuccessLink(
         `${DOCUMENT_KIND_LABELS[kind]} сформирован`,
-        `Документ ${document.number}`,
+        `Документ ${kind === 'invoice' ? invoice.number : document.number}`,
         {
           label: 'Открыть документ',
           href: `#/documents/${document.id}`,
@@ -405,7 +415,7 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
   };
 
   return (
-    <div className={styles.tab} data-qa="invoice-documents-tab">
+    <div className={styles.tab} data-qa={rootQa}>
       {templateRequired ? (
         <div className={styles.warningBanner} role="status" data-qa="invoice-template-required">
           <span>Для печати не выбран шаблон документа.</span>
@@ -531,7 +541,9 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
                       >
                         <td data-label="Документ">
                           <div className={styles.docCell}>
-                            <span className={styles.rowTitle}>{document.number}</span>
+                            <span className={styles.rowTitle}>
+                {document.kind === 'invoice' ? invoice.number : document.number}
+              </span>
                             {document.title ? (
                               <span className={styles.rowMeta}>{document.title}</span>
                             ) : null}
@@ -629,7 +641,8 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
         ) : null}
       </section>
 
-      <section
+      {showUploads ? (
+        <section
         className={styles.section}
         aria-labelledby="invoice-uploads-title"
         data-qa="invoice-uploads-section"
@@ -644,6 +657,7 @@ export function InvoiceDocumentsTab({ invoice }: { invoice: Invoice }) {
         </div>
         <RoleAwareAttachmentsPanel entityType="invoice" entityId={invoice.id} embedded />
       </section>
+      ) : null}
 
       <CreateVatInvoiceDialog
         open={vatDialogOpen}
