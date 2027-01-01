@@ -1,19 +1,14 @@
 'use client';
 
-/*
- * Finik — система управленческого финансового учёта
- * Copyright (C) 2026 zloizaya (Sergey Demin) <imperka24@yandex.ru>
- * SPDX-License-Identifier: AGPL-3.0-or-later
- */
-
-import { useState } from 'react';
-import { Button, Label, Tooltip } from '@gravity-ui/uikit';
-import { ArrowUpFromLine, FileText } from '@gravity-ui/icons';
+import { useMemo, useState } from 'react';
+import { Button, Label, Select, Tooltip } from '@gravity-ui/uikit';
+import { ArrowUpFromLine } from '@gravity-ui/icons';
 import {
   DOCUMENT_KIND_LABELS,
   DOCUMENT_STATUS_LABELS,
   type Document,
 } from '../../../entities/document';
+import type { Invoice } from '../../../entities/invoice';
 import { dealDocumentTemplateId } from '../../../entities/deal';
 import { errorToMessage } from '../../../shared/lib/form';
 import { formatDateRu } from '../../../shared/lib/date';
@@ -24,13 +19,14 @@ import { ErrorState } from '../../../shared/ui';
 import { TableSkeleton } from '../../../shared/ui/data-table';
 import { useDownloadDealDocxMutation } from '../api/deals-api';
 import { useDownloadPdfMutation } from '../../pdf/api/pdf-api';
-import { DealEmptyState } from './deal-empty-state';
+import { InvoiceDocumentsTab } from '../../invoices/ui/invoice-documents-tab';
 import styles from './deal-detail.module.css';
 
 export type DealFeedDocument = Document & { type?: 'document' };
 
 interface DealDocumentsTabProps {
   dealId: number;
+  invoices: Invoice[];
   documents: DealFeedDocument[];
   feedLoading: boolean;
   feedError: unknown;
@@ -38,21 +34,25 @@ interface DealDocumentsTabProps {
   canManage: boolean;
   uploading: boolean;
   uploadError: string | null;
-  onGenerate: () => void;
   onUploadClick: () => void;
 }
 
-function documentStatusTheme(
-  status: Document['status'],
-): 'normal' | 'info' | 'success' | 'warning' {
-  if (status === 'signed') return 'success';
-  if (status === 'ready') return 'info';
-  if (status === 'archived') return 'warning';
-  return 'normal';
+function documentStatusTheme(status: Document['status']) {
+  switch (status) {
+    case 'signed':
+      return 'success';
+    case 'ready':
+      return 'info';
+    case 'archived':
+      return 'warning';
+    default:
+      return 'normal';
+  }
 }
 
 export function DealDocumentsTab({
   dealId,
+  invoices,
   documents,
   feedLoading,
   feedError,
@@ -60,21 +60,27 @@ export function DealDocumentsTab({
   canManage,
   uploading,
   uploadError,
-  onGenerate,
   onUploadClick,
 }: DealDocumentsTabProps) {
   const isMobile = useMediaQuery(MEDIA_MOBILE);
   const pdfMutation = useDownloadPdfMutation();
   const docxMutation = useDownloadDealDocxMutation();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(null);
+
+  const sortedInvoices = useMemo(
+    () => [...invoices].sort((left, right) => right.id - left.id),
+    [invoices],
+  );
+  const selectedInvoice =
+    sortedInvoices.find((invoice) => invoice.id === selectedInvoiceId) ??
+    sortedInvoices[0] ??
+    null;
 
   const handleDocx = async (document: DealFeedDocument) => {
     setActionError(null);
     try {
-      const result = await docxMutation.mutateAsync({
-        dealId,
-        documentId: document.id,
-      });
+      const result = await docxMutation.mutateAsync({ dealId, documentId: document.id });
       triggerBlobDownload(result.blob, result.filename);
       notifySuccess('DOCX скачан', result.filename);
     } catch (error) {
@@ -85,61 +91,6 @@ export function DealDocumentsTab({
   };
 
   const readOnlyReason = !canManage ? 'Только просмотр: недостаточно прав' : null;
-
-  const toolbar = (
-    <div className={styles.tabToolbar}>
-      <div className={styles.tabToolbarActions}>
-        <Tooltip content={readOnlyReason ?? ''} disabled={readOnlyReason === null} disablePortal>
-          <span className={styles.disabledWrap} tabIndex={readOnlyReason ? 0 : undefined}>
-            <Button
-              view="outlined"
-              onClick={onGenerate}
-              disabled={!canManage}
-              qa="deal-document-generate"
-            >
-              <FileText width={16} height={16} aria-hidden />
-              Сгенерировать документ
-            </Button>
-          </span>
-        </Tooltip>
-        <Tooltip content={readOnlyReason ?? ''} disabled={readOnlyReason === null} disablePortal>
-          <span className={styles.disabledWrap} tabIndex={readOnlyReason ? 0 : undefined}>
-            <Button
-              view="outlined"
-              onClick={onUploadClick}
-              loading={uploading}
-              disabled={!canManage || uploading}
-              qa="deal-document-upload"
-            >
-              <ArrowUpFromLine width={16} height={16} aria-hidden />
-              Загрузить документ
-            </Button>
-          </span>
-        </Tooltip>
-      </div>
-    </div>
-  );
-
-  if (feedLoading && documents.length === 0) {
-    return (
-      <div className={styles.tabContent} data-qa="deal-documents-tab">
-        {toolbar}
-        <TableSkeleton rows={4} columns={5} label="Загрузка документов сделки" />
-      </div>
-    );
-  }
-
-  if (feedError && documents.length === 0) {
-    return (
-      <div className={styles.tabContent} data-qa="deal-documents-tab">
-        {toolbar}
-        <ErrorState
-          message={`Не удалось загрузить документы сделки: ${errorToMessage(feedError)}`}
-          onRetry={onRetry}
-        />
-      </div>
-    );
-  }
 
   const actions = (document: DealFeedDocument) => (
     <div className={styles.inlineActions}>
@@ -176,58 +127,117 @@ export function DealDocumentsTab({
 
   return (
     <div className={styles.tabContent} data-qa="deal-documents-tab">
-      {toolbar}
+      {sortedInvoices.length === 0 ? (
+        <div className={styles.inlineAlert} data-qa="deal-documents-no-invoice">
+          У сделки пока нет счёта. Создайте счёт во вкладке «Счета», чтобы формировать документы.
+        </div>
+      ) : (
+        <div data-qa="deal-document-invoice-documents-block">
+          {sortedInvoices.length > 1 ? (
+            <Select
+              label="Счёт"
+              width="max"
+              value={selectedInvoice ? [String(selectedInvoice.id)] : []}
+              onUpdate={(values) => {
+                const next = Number(values[0]);
+                if (Number.isInteger(next) && next > 0) {
+                  setSelectedInvoiceId(next);
+                }
+              }}
+              qa="deal-document-invoice-select"
+            >
+              {sortedInvoices.map((invoice) => (
+                <Select.Option key={invoice.id} value={String(invoice.id)}>
+                  {invoice.number}
+                </Select.Option>
+              ))}
+            </Select>
+          ) : null}
+          {selectedInvoice ? (
+            <InvoiceDocumentsTab
+              invoice={selectedInvoice}
+              showUploads={false}
+              rootQa="deal-document-invoice-documents"
+            />
+          ) : null}
+        </div>
+      )}
+
+      <div className={styles.tabToolbar}>
+        <div className={styles.tabToolbarActions}>
+          <Tooltip disabled={readOnlyReason === null} content={readOnlyReason}>
+            <span className={styles.disabledWrap}>
+              <Button
+                view="outlined"
+                onClick={onUploadClick}
+                loading={uploading}
+                disabled={!canManage || uploading}
+                qa="deal-document-upload"
+              >
+                <Button.Icon>
+                  <ArrowUpFromLine width={16} height={16} aria-hidden />
+                </Button.Icon>
+                Загрузить документ
+              </Button>
+            </span>
+          </Tooltip>
+        </div>
+      </div>
+
       {uploadError ? (
-        <div className={styles.inlineAlert} role="alert" data-qa="deal-documents-upload-error">
+        <div
+          className={styles.inlineAlert}
+          role="alert"
+          data-qa="deal-documents-upload-error"
+        >
           {uploadError}
         </div>
       ) : null}
       {actionError ? (
-        <div className={styles.inlineAlert} role="alert" data-qa="deal-documents-action-error">
+        <div
+          className={styles.inlineAlert}
+          role="alert"
+          data-qa="deal-documents-action-error"
+        >
           {actionError}
         </div>
       ) : null}
 
-      {documents.length === 0 ? (
-        <DealEmptyState
-          icon={FileText}
-          title="Документов пока нет"
-          description="Сгенерируйте документ по DOCX-шаблону или загрузите готовый файл."
-          action={
-            canManage ? (
-              <>
-                <Button view="outlined" onClick={onGenerate} qa="deal-document-generate-empty">
-                  Сгенерировать документ
-                </Button>
-                <Button
-                  view="outlined"
-                  loading={uploading}
-                  onClick={onUploadClick}
-                  qa="deal-document-upload-empty"
-                >
-                  Загрузить документ
-                </Button>
-              </>
-            ) : undefined
-          }
-          qa="deal-documents-empty"
+      {feedLoading && documents.length === 0 ? (
+        <TableSkeleton rows={4} columns={5} label="Загрузка документов сделки" />
+      ) : feedError && documents.length === 0 ? (
+        <ErrorState
+          message={`Не удалось загрузить документы сделки: ${errorToMessage(feedError)}`}
+          onRetry={onRetry}
         />
-      ) : isMobile ? (
-        <ul className={styles.mobileCards} aria-label="Документы сделки" data-qa="deal-documents-cards">
+      ) : documents.length === 0 ? null : isMobile ? (
+        <ul
+          className={styles.mobileCards}
+          aria-label="Документы сделки"
+          data-qa="deal-documents-cards"
+        >
           {documents.map((document) => (
-            <li key={document.id} className={styles.mobileCard} data-qa={`deal-document-card-${document.id}`}>
+            <li
+              key={document.id}
+              className={styles.mobileCard}
+              data-qa={`deal-document-card-${document.id}`}
+            >
               <div className={styles.mobileCardHead}>
-                <span className={styles.mobileCardTitle}>
-                  {documentsTitle(document)}
-                </span>
+                <span className={styles.mobileCardTitle}>{documentsTitle(document)}</span>
                 <Label size="xs" theme={documentStatusTheme(document.status)}>
-                  {DOCUMENT_STATUS_LABELS[document.status] ?? document.statusLabel ?? document.status}
+                  {DOCUMENT_STATUS_LABELS[document.status] ??
+                    document.statusLabel ??
+                    document.status}
                 </Label>
               </div>
               <div className={styles.mobileCardRows}>
                 <div>
                   <span className={styles.cardFieldLabel}>Тип</span>
-                  <span>{DOCUMENT_KIND_LABELS[document.kind] ?? document.kindLabel ?? document.kind}</span>
+                  <span>
+                    {DOCUMENT_KIND_LABELS[document.kind] ??
+                      document.kindLabel ??
+                      document.kind}
+                  </span>
                 </div>
                 <div>
                   <span className={styles.cardFieldLabel}>Номер</span>
@@ -262,21 +272,27 @@ export function DealDocumentsTab({
                 <tr key={document.id} data-qa={`deal-document-row-${document.id}`}>
                   <td>
                     <div className={styles.strongCell}>
-                      {DOCUMENT_KIND_LABELS[document.kind] ?? document.kindLabel ?? document.kind}
+                      {DOCUMENT_KIND_LABELS[document.kind] ??
+                        document.kindLabel ??
+                        document.kind}
                     </div>
                     {document.title ? (
                       <div className={styles.secondaryText}>{document.title}</div>
                     ) : null}
                   </td>
                   <td className={styles.nowrapCell}>
-                    {document.number || <span className={styles.secondaryText}>Без номера</span>}
+                    {document.number || (
+                      <span className={styles.secondaryText}>Без номера</span>
+                    )}
                   </td>
                   <td className={styles.nowrapCell}>
                     {document.issuedAt ? formatDateRu(document.issuedAt) : '—'}
                   </td>
                   <td>
                     <Label size="xs" theme={documentStatusTheme(document.status)}>
-                      {DOCUMENT_STATUS_LABELS[document.status] ?? document.statusLabel ?? document.status}
+                      {DOCUMENT_STATUS_LABELS[document.status] ??
+                        document.statusLabel ??
+                        document.status}
                     </Label>
                   </td>
                   <td className={styles.colActions}>{actions(document)}</td>
@@ -291,8 +307,11 @@ export function DealDocumentsTab({
 }
 
 function documentsTitle(document: DealFeedDocument): string {
-  const kind = DOCUMENT_KIND_LABELS[document.kind] ?? document.kindLabel ?? document.kind;
-  const number = document.number ? `№${document.number}` : '';
-  const title = document.title?.trim();
-  return [kind, number, title].filter(Boolean).join(' · ');
+  return [
+    DOCUMENT_KIND_LABELS[document.kind] ?? document.kindLabel ?? document.kind,
+    document.number,
+    document.title,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ');
 }

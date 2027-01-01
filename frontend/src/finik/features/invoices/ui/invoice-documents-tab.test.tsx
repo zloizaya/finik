@@ -409,4 +409,30 @@ describe('InvoiceDocumentsTab', () => {
     expect(byQa('invoice-documents-tab').textContent).toContain('Модуль документов отключён.');
     expect(document.querySelector('[data-qa="invoice-vat-row-5"]')).toBeNull();
   });
+  it('shows invoice number instead of document registry number for invoice kind and keeps other kinds', () => {
+    mocks.docs.items = [
+      makeDocument({
+        id: 10,
+        kind: 'invoice',
+        kindLabel: 'Счёт',
+        number: 'DOC-136',
+        title: 'Документ по счёту 132',
+      }),
+      makeDocument({
+        id: 11,
+        kind: 'act',
+        kindLabel: 'Акт',
+        number: 'ACT-11',
+        title: 'Документ по счёту 132',
+      }),
+    ];
+
+    renderWithProviders(<InvoiceDocumentsTab invoice={{ ...invoice, number: '132' }} />);
+
+    const invoiceRow = byQa('invoice-document-row-10');
+    expect(invoiceRow.querySelector('span')?.textContent).toBe('132');
+    expect(invoiceRow.textContent).not.toContain('DOC-136');
+    expect(byQa('invoice-document-row-11').querySelector('span')?.textContent).toBe('ACT-11');
+  });
+
 });
