@@ -44,6 +44,8 @@ import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { useContractsQuery } from '../../contracts/api/contracts-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
+import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
+import { LegalEntityRequisiteSelect } from '../../legal-entity/ui/legal-entity-requisite-select';
 import { useDocumentNumberingQuery } from '../../document-numbering/api/document-numbering-api';
 import {
   useCreateInvoiceMutation,
@@ -68,6 +70,8 @@ const schema = z
     counterpartyId: z.string(),
     contactId: z.string().optional(),
     projectId: z.string(),
+    legalEntityId: z.string().optional(),
+    legalEntityRequisiteId: z.string().optional(),
     departmentId: z.string(),
     contractId: z.string().optional(),
     kind: z.enum(['receivable', 'payable']),
@@ -107,6 +111,8 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
     counterpartyId: invoice.counterpartyId === null ? '' : String(invoice.counterpartyId),
     contactId: invoice.contactId === null ? '' : String(invoice.contactId),
     projectId: invoice.projectId === null ? '' : String(invoice.projectId),
+    legalEntityId: invoice.legalEntityId === null ? '' : String(invoice.legalEntityId),
+    legalEntityRequisiteId: invoice.legalEntityRequisiteId === null ? '' : String(invoice.legalEntityRequisiteId),
     departmentId: invoice.departmentId ? String(invoice.departmentId) : '',
     contractId: invoice.contractId === null ? '' : String(invoice.contractId),
     kind: invoice.kind,
@@ -123,6 +129,8 @@ const EMPTY_VALUES: InvoiceFormValues = {
   counterpartyId: '',
   contactId: '',
   projectId: '',
+  legalEntityId: '',
+  legalEntityRequisiteId: '',
   departmentId: '',
   contractId: '',
   kind: 'receivable',
@@ -480,6 +488,9 @@ export function InvoiceFormModal({
         : {}),
       ...(contactEnabled ? { contactId: values.contactId ? Number(values.contactId) : null } : {}),
       projectId: values.projectId === '' ? null : Number(values.projectId),
+      legalEntityId: (values.legalEntityId ?? '') === '' ? null : Number(values.legalEntityId),
+      legalEntityRequisiteId:
+        (values.legalEntityRequisiteId ?? '') === '' ? null : Number(values.legalEntityRequisiteId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
       kind: values.kind,
@@ -824,6 +835,31 @@ export function InvoiceFormModal({
                   Договоры не найдены
                 </span>
               ) : null}
+            </div>
+
+            <div className={styles.twoColumns}>
+              <div className={styles.field}>
+                <LegalEntityField
+                  value={form.watch('legalEntityId') ? Number(form.watch('legalEntityId')) : null}
+                  onChange={(value) => {
+                    form.setValue('legalEntityId', value === null ? '' : String(value), { shouldValidate: true });
+                    form.setValue('legalEntityRequisiteId', '', { shouldValidate: true });
+                  }}
+                />
+              </div>
+              <div className={styles.field}>
+                <LegalEntityRequisiteSelect
+                  legalEntityId={form.watch('legalEntityId') ? Number(form.watch('legalEntityId')) : null}
+                  value={form.watch('legalEntityRequisiteId') ? Number(form.watch('legalEntityRequisiteId')) : null}
+                  onChange={(value) =>
+                    form.setValue('legalEntityRequisiteId', value === null ? '' : String(value), {
+                      shouldValidate: true,
+                    })
+                  }
+                  enabled={open}
+                  qa="invoice-requisite-select"
+                />
+              </div>
             </div>
 
             <div className={styles.row}>

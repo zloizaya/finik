@@ -21,6 +21,8 @@ import { formatKopecks, parseRublesInput } from '../../../shared/lib/money';
 import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
 import { navigateToDocument } from '../../../app/router';
 import { useCreateDocumentMutation } from '../api/documents-api';
+import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
+import { LegalEntityRequisiteSelect } from '../../legal-entity/ui/legal-entity-requisite-select';
 import styles from './create-document-dialog.module.css';
 
 const KIND_OPTIONS = (Object.keys(DOCUMENT_KIND_LABELS) as DocumentKind[]).map((value) => ({
@@ -40,6 +42,8 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
   const [issuedAt, setIssuedAt] = useState(today());
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
+  const [legalEntityId, setLegalEntityId] = useState<number | null>(null);
+  const [legalEntityRequisiteId, setLegalEntityRequisiteId] = useState<number | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
 
   const parsedAmount = amount.trim() === '' ? null : parseRublesInput(amount);
@@ -50,6 +54,8 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
     setIssuedAt(today());
     setTitle('');
     setAmount('');
+    setLegalEntityId(null);
+    setLegalEntityRequisiteId(null);
     setAmountError(null);
   };
 
@@ -71,6 +77,12 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
       title: title.trim() || null,
       amount: parsedAmount,
       currency: 'RUB',
+      ...(legalEntityId === null && legalEntityRequisiteId === null
+        ? {}
+        : {
+            legal_entity_id: legalEntityId,
+            legal_entity_requisite_id: legalEntityRequisiteId,
+          }),
     };
     if (number.trim() !== '') payload.number = number.trim();
 
@@ -131,6 +143,26 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
             qa="document-title"
             className={styles.control}
           />
+
+          <div className={styles.field}>
+            <LegalEntityField
+              value={legalEntityId}
+              onChange={(value) => {
+                setLegalEntityId(value);
+                setLegalEntityRequisiteId(null);
+              }}
+            />
+          </div>
+
+          <div className={styles.field}>
+            <LegalEntityRequisiteSelect
+              legalEntityId={legalEntityId}
+              value={legalEntityRequisiteId}
+              onChange={setLegalEntityRequisiteId}
+              enabled={open}
+              qa="document-requisite-select"
+            />
+          </div>
 
           <TextInput
             label="Сумма, ₽"

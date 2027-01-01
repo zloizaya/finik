@@ -15,6 +15,7 @@ use App\Module\Invoice\Domain\Enum\InvoiceKind;
 use App\Module\Invoice\Domain\Repository\InvoiceItemRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\LegalEntity\Domain\Entity\LegalEntity;
+use App\Module\LegalEntity\Domain\Entity\LegalEntityRequisite;
 use App\Module\Pdf\Application\Service\DocumentPlaceholderCatalog;
 use App\Module\Pdf\Application\Service\PartyRequisitesProviderInterface;
 use App\Module\Pdf\Application\Service\PlaceholderValuesBuilder;
@@ -296,6 +297,11 @@ final class CatalogFakePartyRequisitesProvider implements PartyRequisitesProvide
     }
 
     public function counterparty(?int $id): ?Counterparty
+    {
+        return null;
+    }
+
+    public function requisite(?int $legalEntityId, ?int $requisiteId = null): ?LegalEntityRequisite
     {
         return null;
     }

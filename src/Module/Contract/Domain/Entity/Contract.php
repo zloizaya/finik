@@ -81,6 +81,10 @@ class Contract
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $legalEntityId = null;
 
+    /** Выбранные реквизиты юрлица (сквозной reference). */
+    #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $legalEntityRequisiteId = null;
+
     /** Подразделение (сквозной reference). */
     #[Column(type: 'bigInteger', nullable: true)]
     private ?int $departmentId = null;
@@ -107,6 +111,7 @@ class Contract
         ?int $projectId = null,
         ?int $legalEntityId = null,
         ?int $contactId = null,
+        ?int $legalEntityRequisiteId = null,
     ) {
         if ($counterpartyId === null && $contactId === null) {
             throw new \InvalidArgumentException('Contract requires a counterparty or a contact.');
@@ -124,6 +129,7 @@ class Contract
         $this->description = $description;
         $this->projectId = $projectId;
         $this->legalEntityId = $legalEntityId;
+        $this->legalEntityRequisiteId = $legalEntityRequisiteId;
         $this->createdAt = new DateTimeImmutable();
     }
 
@@ -225,6 +231,16 @@ class Contract
     public function changeLegalEntity(?int $legalEntityId): void
     {
         $this->legalEntityId = $legalEntityId;
+    }
+
+    public function getLegalEntityRequisiteId(): ?int
+    {
+        return $this->legalEntityRequisiteId;
+    }
+
+    public function changeLegalEntityRequisiteId(?int $legalEntityRequisiteId): void
+    {
+        $this->legalEntityRequisiteId = $legalEntityRequisiteId;
     }
 
     public function changeDetails(

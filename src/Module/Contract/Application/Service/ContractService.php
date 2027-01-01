@@ -39,6 +39,7 @@ use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
+use App\Module\LegalEntity\Domain\Service\LegalEntityRequisiteServiceInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Module\Project\Domain\Repository\ProjectRepositoryInterface;
 use App\Shared\Api\Pagination\PaginatedResult;
@@ -66,6 +67,7 @@ final class ContractService implements ContractServiceInterface
         private readonly ContactRepositoryInterface $contactRepository,
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
+        private readonly ?LegalEntityRequisiteServiceInterface $requisites = null,
     ) {
     }
 
@@ -124,6 +126,7 @@ final class ContractService implements ContractServiceInterface
         ?int $legalEntityId = null,
         ?int $departmentId = null,
         ?int $contactId = null,
+        ?int $legalEntityRequisiteId = null,
     ): Contract {
         $this->assertRecipient($counterpartyId, $contactId);
         $this->assertValidPeriod($validFrom, $validTo);
@@ -146,6 +149,7 @@ final class ContractService implements ContractServiceInterface
             $legalEntityId ??= $this->counterpartyRepository->findById($counterpartyId)?->getLegalEntityId();
         }
 
+        $this->assertRequisite($legalEntityId, $legalEntityRequisiteId);
         $this->assertDepartment($departmentId);
 
         $contract = new Contract(
@@ -161,6 +165,7 @@ final class ContractService implements ContractServiceInterface
             projectId: $projectId,
             legalEntityId: $legalEntityId,
             contactId: $contactId,
+            legalEntityRequisiteId: $legalEntityRequisiteId,
         );
         $contract->changeDepartment($departmentId);
         $this->contractRepository->save($contract);
@@ -267,6 +272,17 @@ final class ContractService implements ContractServiceInterface
             }
 
             $contract->changeLegalEntity($legalEntityId);
+            if (!array_key_exists('legalEntityRequisiteId', $fields)) {
+                $contract->changeLegalEntityRequisiteId(null);
+            }
+        }
+
+        if (array_key_exists('legalEntityRequisiteId', $fields)) {
+            $legalEntityRequisiteId = $fields['legalEntityRequisiteId'] === null || $fields['legalEntityRequisiteId'] === ''
+                ? null
+                : (int) $fields['legalEntityRequisiteId'];
+            $this->assertRequisite($contract->getLegalEntityId(), $legalEntityRequisiteId);
+            $contract->changeLegalEntityRequisiteId($legalEntityRequisiteId);
         }
 
         $contract->changeDetails($signedAt, $validFrom, $validTo, $amount, $currency, $subject, $description);
@@ -486,6 +502,7 @@ final class ContractService implements ContractServiceInterface
             'description' => $contract->getDescription(),
             'projectId' => $contract->getProjectId(),
             'legalEntityId' => $contract->getLegalEntityId(),
+            'legalEntityRequisiteId' => $contract->getLegalEntityRequisiteId(),
             'departmentId' => $contract->getDepartmentId(),
             'expiring' => $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= 30,
             'daysLeft' => $daysLeft,
@@ -566,6 +583,16 @@ final class ContractService implements ContractServiceInterface
             $changes,
         );
     }
+    private function assertRequisite(?int $legalEntityId, ?int $requisiteId): void
+    {
+        if ($requisiteId === null) {
+            return;
+        }
+        if ($legalEntityId === null || $this->requisites?->resolve($legalEntityId, $requisiteId) === null) {
+            throw new \InvalidArgumentException('Legal entity requisite does not belong to legal entity.');
+        }
+    }
+
     private function assertDepartment(?int $departmentId): void
     {
         if ($departmentId !== null && $this->departmentRepository?->findById($departmentId) === null) {

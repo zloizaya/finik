@@ -54,6 +54,8 @@ export interface Invoice {
   projectId: number | null;
   /** Юрлицо группы компаний (N4). */
   legalEntityId: number | null;
+  /** Выбранные банковские реквизиты юрлица; null — по умолчанию. */
+  legalEntityRequisiteId?: number | null;
   departmentId?: number | null;
   departmentName?: string | null;
   /** Скидка на счёт, % (0..100). */
@@ -92,6 +94,7 @@ export interface InvoiceApiRaw {
   description: string | null;
   projectId: number | null;
   legalEntityId: number | null;
+  legalEntityRequisiteId?: number | null;
   departmentId?: number | null;
   departmentName?: string | null;
   discountPercent?: number | null;
@@ -234,6 +237,8 @@ export interface CreateInvoicePayload {
   currency?: string;
   description?: string | null;
   projectId?: number | null;
+  legalEntityId?: number | null;
+  legalEntityRequisiteId?: number | null;
   departmentId?: number | null;
   /** Сделка CRM, к которой привязан счёт. */
   dealId?: number | null;
@@ -301,6 +306,7 @@ export function invoiceFromApi(raw: InvoiceApiRaw): Invoice {
     description: raw.description,
     projectId: raw.projectId,
     legalEntityId: raw.legalEntityId,
+    legalEntityRequisiteId: raw.legalEntityRequisiteId ?? null,
     departmentId: raw.departmentId ?? null,
     departmentName: raw.departmentName ?? null,
     discountPercent: normalizePercent(raw.discountPercent),

@@ -105,6 +105,14 @@ final readonly class PlaceholderValuesBuilder
         // Держим значение геттера в переменной, чтобы не зависеть от повторного вызова.
         $dueAt = $invoice->getDueAt();
         $legalEntity = $this->parties?->legalEntity($invoice->getLegalEntityId());
+        $requisite = $this->parties?->requisite(
+            $legalEntity?->getId() ?? $invoice->getLegalEntityId(),
+            $invoice->getLegalEntityRequisiteId(),
+        );
+        $bankName = $requisite?->getBankName() ?? $legalEntity?->getBankName() ?? '';
+        $bankBik = $requisite?->getBankBik() ?? $legalEntity?->getBankBik() ?? '';
+        $bankAccount = $requisite?->getBankAccount() ?? $legalEntity?->getBankAccount() ?? '';
+        $bankCorrespondentAccount = $requisite?->getBankCorrespondentAccount() ?? $legalEntity?->getBankCorrespondentAccount() ?? '';
         $counterparty = $this->parties?->counterparty($invoice->getCounterpartyId());
         $isAct = $documentType === DocumentType::ACT;
 
@@ -120,10 +128,10 @@ final readonly class PlaceholderValuesBuilder
             'legal_entity.inn' => $legalEntity?->getInn() ?? '',
             'legal_entity.kpp' => $legalEntity?->getKpp() ?? '',
             'legal_entity.ogrn' => $legalEntity?->getOgrn() ?? '',
-            'legal_entity.bank_name' => $legalEntity?->getBankName() ?? '',
-            'legal_entity.bank_bik' => $legalEntity?->getBankBik() ?? '',
-            'legal_entity.bank_account' => $legalEntity?->getBankAccount() ?? '',
-            'legal_entity.bank_correspondent_account' => $legalEntity?->getBankCorrespondentAccount() ?? '',
+            'legal_entity.bank_name' => $bankName,
+            'legal_entity.bank_bik' => $bankBik,
+            'legal_entity.bank_account' => $bankAccount,
+            'legal_entity.bank_correspondent_account' => $bankCorrespondentAccount,
             'legal_entity.director_name' => $legalEntity?->getDirectorName() ?? '',
             'legal_entity.director_status' => $legalEntity?->getDirectorStatus() ?? '',
             'legal_entity.director_basis' => $legalEntity?->getDirectorBasis() ?? '',
@@ -162,6 +170,10 @@ final readonly class PlaceholderValuesBuilder
                 $counterparty,
                 $counterpartyName,
                 $currency,
+                $bankName,
+                $bankBik,
+                $bankAccount,
+                $bankCorrespondentAccount,
             );
         }
 
@@ -456,6 +468,10 @@ final readonly class PlaceholderValuesBuilder
         ?Counterparty $counterparty,
         ?string $counterpartyName,
         string $currency,
+        string $bankName,
+        string $bankBik,
+        string $bankAccount,
+        string $bankCorrespondentAccount,
     ): string {
         $lines = [];
         $lines[] = 'Счёт № ' . $invoice->getNumber() . ' от ' . $this->formatDate($invoice->getIssuedAt());
@@ -471,23 +487,21 @@ final readonly class PlaceholderValuesBuilder
 
         $lines[] = 'Итого: ' . MoneyFormatter::format($invoice->getAmount(), $currency, false) . ' ' . $currency;
 
-        if ($legalEntity !== null) {
-            if ($legalEntity->getBankName() !== null) {
-                $lines[] = 'Банк: ' . $legalEntity->getBankName();
-            }
-            $bankDetails = [];
-            if ($legalEntity->getBankBik() !== null) {
-                $bankDetails[] = 'БИК ' . $legalEntity->getBankBik();
-            }
-            if ($legalEntity->getBankAccount() !== null) {
-                $bankDetails[] = 'Р/с ' . $legalEntity->getBankAccount();
-            }
-            if ($legalEntity->getBankCorrespondentAccount() !== null) {
-                $bankDetails[] = 'К/с ' . $legalEntity->getBankCorrespondentAccount();
-            }
-            if ($bankDetails !== []) {
-                $lines[] = implode(', ', $bankDetails);
-            }
+        if ($bankName !== '') {
+            $lines[] = 'Банк: ' . $bankName;
+        }
+        $bankDetails = [];
+        if ($bankBik !== '') {
+            $bankDetails[] = 'БИК ' . $bankBik;
+        }
+        if ($bankAccount !== '') {
+            $bankDetails[] = 'Р/с ' . $bankAccount;
+        }
+        if ($bankCorrespondentAccount !== '') {
+            $bankDetails[] = 'К/с ' . $bankCorrespondentAccount;
+        }
+        if ($bankDetails !== []) {
+            $lines[] = implode(', ', $bankDetails);
         }
 
         $payload = implode("\n", array_values(array_filter(

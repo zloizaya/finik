@@ -68,6 +68,7 @@ final readonly class InvoicePresenter implements PresenterInterface
             'departmentId' => $value->getDepartmentId(),
             'departmentName' => ($departmentId = $value->getDepartmentId()) === null ? null : $this->departmentRepository?->findById($departmentId)?->getName(),
             'legalEntityId' => $value->getLegalEntityId(),
+            'legalEntityRequisiteId' => $value->getLegalEntityRequisiteId(),
             'kind' => $value->getKind(),
             'status' => $value->getStatus(),
             'issuedAt' => $value->getIssuedAt()->format('Y-m-d'),

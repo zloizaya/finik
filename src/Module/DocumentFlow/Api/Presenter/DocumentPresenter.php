@@ -41,6 +41,7 @@ final readonly class DocumentPresenter implements PresenterInterface
             'invoiceId' => $item->getInvoiceId(),
             'projectId' => $item->getProjectId(),
             'legalEntityId' => $item->getLegalEntityId(),
+            'legalEntityRequisiteId' => $item->getLegalEntityRequisiteId(),
             'amount' => $item->getAmount(),
             'currency' => $item->getCurrency(),
             'title' => $item->getTitle(),
