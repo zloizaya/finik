@@ -133,9 +133,10 @@ docker compose exec app sh -c 'cd /app && php ./yii <command>'
 - **Схема БД управляется только миграциями.** SyncTables убран из
   schema-providers.
 - Базовые production-справочники (например, 19 правил `tax_calendar_rules`
-  из `TaxCalendarRuleDefaults`) заполняются идемпотентной миграцией, а не
-  только dev/test-сидом `db:seed`; иначе свежий production-инстанс получает
-  пустой справочник.
+  из `TaxCalendarRuleDefaults` и 13 валют `currencies` из `CurrencyDefaults`)
+  заполняются идемпотентной миграцией, а не только dev/test-сидом `db:seed`;
+  иначе свежий production-инстанс получает пустой справочник, а создание
+  сделок и импорт курсов ЦБ РФ не находят базовую валюту.
 - Рабочие миграции лежат по модулям:
   - модули основного репозитория — `src/Module/<Module>/Migration/<Ymd.His>_<chunk>_<name>.php`;
   - build-time пакеты — `modules/backend/<Module>/migrations/<Ymd.His>_<chunk>_<name>.php`.

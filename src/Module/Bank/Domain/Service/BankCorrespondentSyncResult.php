@@ -36,6 +36,8 @@ final readonly class BankCorrespondentSyncResult
         private int $updated,
         private int $failed,
         private array $errors = [],
+        private int $contactsCreated = 0,
+        private int $contactsUpdated = 0,
     ) {
     }
 
@@ -59,6 +61,16 @@ final readonly class BankCorrespondentSyncResult
         return $this->failed;
     }
 
+    public function getContactsCreated(): int
+    {
+        return $this->contactsCreated;
+    }
+
+    public function getContactsUpdated(): int
+    {
+        return $this->contactsUpdated;
+    }
+
     /**
      * @return list<string>
      */
@@ -68,7 +80,7 @@ final readonly class BankCorrespondentSyncResult
     }
 
     /**
-     * @return array{status: string, created: int, updated: int, failed: int, errors: list<string>}
+     * @return array{status: string, created: int, updated: int, failed: int, errors: list<string>, contactsCreated: int, contactsUpdated: int}
      */
     public function toArray(): array
     {
@@ -78,6 +90,8 @@ final readonly class BankCorrespondentSyncResult
             'updated' => $this->updated,
             'failed' => $this->failed,
             'errors' => $this->errors,
+            'contactsCreated' => $this->contactsCreated,
+            'contactsUpdated' => $this->contactsUpdated,
         ];
     }
 }

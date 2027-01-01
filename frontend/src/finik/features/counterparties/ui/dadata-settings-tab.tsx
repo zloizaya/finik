@@ -121,14 +121,13 @@ export function DaDataSettingsTab({
   };
 
   const saveConnection = async () => {
-    const ok = await save(
-      {
-        enabled,
-        api_key: apiKey.trim() === '' ? null : apiKey.trim(),
-        secret: secret.trim() === '' ? null : secret.trim(),
-      },
-      'Настройки подключения сохранены',
-    );
+    const payload: SavePayload = { enabled };
+    const trimmedApiKey = apiKey.trim();
+    if (trimmedApiKey !== '') payload.api_key = trimmedApiKey;
+    const trimmedSecret = secret.trim();
+    if (trimmedSecret !== '') payload.secret = trimmedSecret;
+
+    const ok = await save(payload, 'Настройки подключения сохранены');
     if (ok) {
       setApiKey('');
       setSecret('');
@@ -205,7 +204,8 @@ export function DaDataSettingsTab({
           <div>
             <h3 id="dadata-connection-title" className={styles.cardTitle}>Подключение</h3>
             <Text color="secondary">
-              Включите интеграцию и укажите ключи доступа. Ключи хранятся в зашифрованном виде и не возвращаются через API.
+              Включите интеграцию и укажите ключи доступа. API-ключ нужен для подсказок и обогащения контрагентов,
+              Secret — только для очистки контактных данных (cleaner). Ключи хранятся в зашифрованном виде и не возвращаются через API.
             </Text>
           </div>
         </div>
@@ -232,8 +232,9 @@ export function DaDataSettingsTab({
         <div className={styles.callout} role="note">
           <CircleInfo width={16} height={16} aria-hidden />
           <Text>
-            API-ключ и Secret шифруются на сервере. После сохранения API возвращает только признак наличия ключа —
-            повторно вводить секреты при изменении других полей не требуется.
+            API-ключ и Secret шифруются на сервере. Для подсказок и обогащения достаточно API-ключа; Secret требуется
+            только для очистки адресов, имён, телефонов и email. После сохранения API возвращает только признаки наличия
+            ключей — пустые поля при следующем сохранении не стирают уже сохранённые значения.
           </Text>
         </div>
 
@@ -265,7 +266,7 @@ export function DaDataSettingsTab({
           </div>
 
           <div className={styles.field}>
-            <label className={styles.fieldLabel} htmlFor="dadata-secret">Secret DaData</label>
+            <label className={styles.fieldLabel} htmlFor="dadata-secret">Secret DaData (для cleaner)</label>
             <TextInput
               id="dadata-secret"
               type={showSecret ? 'text' : 'password'}
@@ -284,7 +285,7 @@ export function DaDataSettingsTab({
               {settings.secretConfigured ? (
                 <Label size="xs" theme="success" qa="dadata-secret-saved">Secret сохранён</Label>
               ) : (
-                <Label size="xs" theme="warning">Secret не задан</Label>
+                <Label size="xs" theme="normal">Secret не задан — нужен только для cleaner</Label>
               )}
               <Text className={styles.fieldHelper}>Оставьте пустым, чтобы не менять сохранённое значение.</Text>
             </div>

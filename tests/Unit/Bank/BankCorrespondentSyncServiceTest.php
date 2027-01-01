@@ -29,10 +29,14 @@ use App\Module\Bank\Domain\Entity\BankSyncLog;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Bank\Domain\Repository\BankSyncLogRepositoryInterface;
 use App\Module\Bank\Domain\Service\BankAccessToken;
+use App\Module\Bank\Domain\Service\BankPartyClassifier;
 use App\Module\Bank\Domain\Service\BankConnectionServiceInterface;
 use App\Module\Bank\Domain\Service\BankCorrespondentDto;
 use App\Module\Bank\Domain\Service\BankCredentials;
 use App\Module\Bank\Domain\Service\BankProviderInterface;
+use App\Module\Contact\Domain\Entity\Contact;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
+use App\Module\Contact\Domain\Service\ContactServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use Codeception\Test\Unit;
@@ -137,6 +141,78 @@ final class BankCorrespondentSyncServiceTest extends Unit
         $this->assertSame(1, $result->getFailed());
     }
 
+    public function testCreatesContactForIndividualAndDoesNotCreateCounterparty(): void
+    {
+        $connectionRepository = $this->createMock(BankConnectionRepositoryInterface::class);
+        $connectionRepository->method('findById')->willReturn($this->connection());
+
+        $counterpartyRepository = $this->createMock(CounterpartyRepositoryInterface::class);
+        $counterpartyRepository->expects($this->never())->method('save');
+
+        $contactRepository = $this->createMock(ContactRepositoryInterface::class);
+        $contactRepository->expects($this->once())
+            ->method('findByFullName')
+            ->with('Петров Пётр')
+            ->willReturn(null);
+
+        $contactService = $this->createMock(ContactServiceInterface::class);
+        $contactService->expects($this->once())
+            ->method('create')
+            ->with('Петров Пётр')
+            ->willReturn(new Contact('Петров Пётр'));
+
+        $service = $this->serviceWith(
+            $connectionRepository,
+            $counterpartyRepository,
+            $contactRepository,
+            $contactService,
+            new BankCorrespondentDto(
+                externalId: 'modulbank:contragent:person',
+                name: 'Петров Пётр',
+            ),
+        );
+
+        $result = $service->syncCorrespondents(1);
+
+        $this->assertSame('success', $result->getStatus());
+        $this->assertSame(0, $result->getCreated());
+        $this->assertSame(0, $result->getUpdated());
+        $this->assertSame(1, $result->getContactsCreated());
+        $this->assertSame(0, $result->getContactsUpdated());
+        $this->assertSame(0, $result->getFailed());
+    }
+
+    public function testDryRunCountsIndividualContactWithoutPersisting(): void
+    {
+        $connectionRepository = $this->createMock(BankConnectionRepositoryInterface::class);
+        $connectionRepository->method('findById')->willReturn($this->connection());
+
+        $counterpartyRepository = $this->createMock(CounterpartyRepositoryInterface::class);
+        $counterpartyRepository->expects($this->never())->method('save');
+
+        $contactRepository = $this->createMock(ContactRepositoryInterface::class);
+        $contactRepository->method('findByFullName')->willReturn(null);
+
+        $contactService = $this->createMock(ContactServiceInterface::class);
+        $contactService->expects($this->never())->method('create');
+
+        $service = $this->serviceWith(
+            $connectionRepository,
+            $counterpartyRepository,
+            $contactRepository,
+            $contactService,
+            new BankCorrespondentDto(
+                externalId: 'modulbank:contragent:person-dry',
+                name: 'Сидоров Сидор',
+            ),
+        );
+
+        $result = $service->syncCorrespondents(1, true);
+
+        $this->assertSame(0, $result->getCreated());
+        $this->assertSame(1, $result->getContactsCreated());
+    }
+
     private function connection(): BankConnection
     {
         return new BankConnection(
@@ -149,6 +225,22 @@ final class BankCorrespondentSyncServiceTest extends Unit
     private function service(
         BankConnectionRepositoryInterface $connectionRepository,
         CounterpartyRepositoryInterface $counterpartyRepository,
+        BankCorrespondentDto ...$correspondents,
+    ): BankCorrespondentSyncService {
+        return $this->serviceWith(
+            $connectionRepository,
+            $counterpartyRepository,
+            $this->createMock(ContactRepositoryInterface::class),
+            $this->createMock(ContactServiceInterface::class),
+            ...$correspondents,
+        );
+    }
+
+    private function serviceWith(
+        BankConnectionRepositoryInterface $connectionRepository,
+        CounterpartyRepositoryInterface $counterpartyRepository,
+        ContactRepositoryInterface $contactRepository,
+        ContactServiceInterface $contactService,
         BankCorrespondentDto ...$correspondents,
     ): BankCorrespondentSyncService {
         $provider = $this->createMock(BankProviderInterface::class);
@@ -170,6 +262,9 @@ final class BankCorrespondentSyncServiceTest extends Unit
             new BankProviderRegistry($provider),
             $connectionService,
             $counterpartyRepository,
+            new BankPartyClassifier(),
+            $contactRepository,
+            $contactService,
             $this->createMock(LoggerInterface::class),
         );
     }

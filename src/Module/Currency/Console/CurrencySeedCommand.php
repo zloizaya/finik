@@ -23,6 +23,7 @@ declare(strict_types=1);
 namespace App\Module\Currency\Console;
 
 use App\Module\Currency\Domain\Exception\CurrencyImportFailedException;
+use App\Module\Currency\Domain\Exception\CurrencyValidationException;
 use App\Module\Currency\Domain\Service\CurrencyServiceInterface;
 use DateInterval;
 use DateTimeImmutable;
@@ -120,7 +121,7 @@ final class CurrencySeedCommand extends Command
             try {
                 $result = $this->currencyService->importCbrRates($date);
                 $imported += $result['imported'];
-            } catch (CurrencyImportFailedException $exception) {
+            } catch (CurrencyImportFailedException|CurrencyValidationException $exception) {
                 // В выходные и праздники ЦБ не публикует курсы — это не ошибка диапазона.
                 $failed++;
                 $errors[] = $date->format('Y-m-d') . ': ' . $exception->getMessage();

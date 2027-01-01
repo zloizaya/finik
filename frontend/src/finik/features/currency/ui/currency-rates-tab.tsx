@@ -29,7 +29,7 @@ import { usePageState } from '../../../shared/lib/use-pagination';
 import { asKopecks, formatKopecks } from '../../../shared/lib/money';
 import { formatDateRu, fromApiDate, toApiDate, today } from '../../../shared/lib/date';
 import { errorToMessage } from '../../../shared/lib/form';
-import { notifyError, notifySuccess } from '../../../shared/lib/toasts';
+import { notifyError, notifySuccess, notifyWarning } from '../../../shared/lib/toasts';
 import type { CurrencyRate, CurrencyRateFilters, CurrencyRateSource } from '../../../entities/currency-rate';
 import {
   useCurrencyRatesQuery,
@@ -85,10 +85,17 @@ export function CurrencyRatesTab() {
   const handleImport = async () => {
     try {
       const result = await importMutation.mutateAsync(date || undefined);
-      notifySuccess(
-        'Курсы загружены',
-        `${result.date}: импортировано ${result.imported}, пропущено ${result.skipped}`,
-      );
+      if (result.imported > 0) {
+        notifySuccess(
+          'Курсы загружены',
+          `${result.date}: импортировано ${result.imported}, пропущено ${result.skipped}`,
+        );
+      } else {
+        notifyWarning(
+          'Курсы не загружены',
+          `За ${result.date} не импортировано ни одного курса (пропущено ${result.skipped}). Проверьте, что базовая валюта ${result.baseCurrency} есть и активна в справочнике валют.`,
+        );
+      }
     } catch (error) {
       notifyError('Не удалось загрузить курсы', errorToMessage(error));
     }

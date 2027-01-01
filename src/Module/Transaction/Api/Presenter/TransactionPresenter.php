@@ -27,6 +27,7 @@ use App\Module\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Module\Bank\Domain\Enum\BankProviderCode;
 use App\Module\Bank\Domain\Repository\BankConnectionRepositoryInterface;
 use App\Module\Category\Domain\Repository\CategoryRepositoryInterface;
+use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
@@ -49,6 +50,7 @@ final readonly class TransactionPresenter implements PresenterInterface
         private ?BankConnectionRepositoryInterface $bankConnectionRepository = null,
         private ?CategoryRepositoryInterface $categoryRepository = null,
         private ?WalletRepositoryInterface $walletRepository = null,
+        private ?ContactRepositoryInterface $contactRepository = null,
     ) {
     }
 
@@ -66,6 +68,10 @@ final readonly class TransactionPresenter implements PresenterInterface
         $counterparty = $counterpartyId === null
             ? null
             : $this->counterpartyRepository->findById($counterpartyId);
+        $contactId = $value->getContactId();
+        $contact = $contactId === null
+            ? null
+            : $this->contactRepository?->findById($contactId);
 
         $productId = $value->getProductId();
         $productName = $productId === null
@@ -97,6 +103,8 @@ final readonly class TransactionPresenter implements PresenterInterface
             'description' => $value->getDescription(),
             'counterpartyId' => $value->getCounterpartyId(),
             'counterpartyName' => $counterparty?->getName(),
+            'contactId' => $value->getContactId(),
+            'contactName' => $contact?->getFullName(),
             'vatRate' => $value->getVatRate(),
             'vatIncluded' => $value->isVatIncluded(),
             'vatAmount' => $value->getVatAmount(),

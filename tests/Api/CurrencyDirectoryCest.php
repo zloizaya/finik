@@ -57,6 +57,16 @@ final class CurrencyDirectoryCest
         $I->assertGreaterThan(0, $rub['usageCount']);
     }
 
+    public function baseCurrencyDirectoryIsSeededInProductionPath(ApiTester $I): void
+    {
+        $I->sendGET('/currency/codes');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        foreach (['RUB', 'USD', 'EUR', 'CNY', 'KZT', 'BYN', 'UAH', 'TRY', 'AED', 'GBP', 'CHF', 'JPY', 'KWD'] as $code) {
+            $I->assertNotNull($this->findCode($I, $code), "Валюта {$code} отсутствует в базовом справочнике");
+        }
+    }
+
     public function codesExposeOnlyActiveCurrencies(ApiTester $I): void
     {
         $I->haveHttpHeader('Content-Type', 'application/json');

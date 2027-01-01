@@ -126,6 +126,25 @@ final readonly class BankCest
         $I->seeResponseCodeIs(HttpCode::OK);
     }
 
+    private function deleteContactsBySearch(ApiTester $I, string $search): void
+    {
+        $I->sendGET('/contacts?search=' . rawurlencode($search) . '&perPage=100');
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $matches = $I->grabDataFromResponseByJsonPath('$.data.items');
+        if ($matches === [] || !is_array($matches[0])) {
+            return;
+        }
+
+        foreach ($matches[0] as $contact) {
+            if (!is_array($contact) || !isset($contact['id'])) {
+                continue;
+            }
+            $I->sendDELETE('/contacts/' . (int) $contact['id']);
+            $I->seeResponseCodeIs(HttpCode::OK);
+        }
+    }
+
     private function deleteWalletTransactions(ApiTester $I, int $walletId): void
     {
         $I->sendGET("/transactions?walletId={$walletId}&perPage=200");
@@ -490,6 +509,122 @@ final readonly class BankCest
         ]);
 
         $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
+    }
+
+    public function syncRoutesIndividualsToContactsAndLinksTransaction(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $personName = 'Иванов Иван ' . $suffix;
+        $this->configureOperations([
+            [
+                'operationId' => 'st-person-' . $suffix,
+                'date' => self::DATE,
+                'amount' => -750,
+                'recipientName' => $personName,
+                'paymentPurpose' => 'Оплата услуг',
+            ],
+        ]);
+        $ids = $this->createConnection($I);
+
+        try {
+            $this->sync($I, $ids['connectionId']);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeResponseContainsJson(['data' => ['operationsImported' => 1, 'operationsSkipped' => 0]]);
+
+            $I->sendGET('/contacts?search=' . rawurlencode($personName) . '&perPage=100');
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $contacts = $this->responseData($I);
+            $I->assertCount(1, $contacts);
+            $contactId = (int) ($contacts[0]['id'] ?? 0);
+            $I->assertGreaterThan(0, $contactId);
+
+            $I->sendGET('/counterparties?search=' . rawurlencode($suffix));
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->assertCount(0, $this->responseData($I));
+
+            $I->sendGET('/transactions?walletId=' . $ids['walletId']);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeResponseContainsJson([
+                'data' => [
+                    'items' => [[
+                        'type' => 'expense',
+                        'amount' => 750,
+                        'counterpartyName' => null,
+                        'contactId' => $contactId,
+                        'contactName' => $personName,
+                    ]],
+                ],
+            ]);
+
+            // Повторный импорт не создаёт дубликат контакта.
+            $this->sync($I, $ids['connectionId']);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeResponseContainsJson(['data' => ['operationsImported' => 0, 'operationsSkipped' => 1]]);
+            $I->sendGET('/contacts?search=' . rawurlencode($personName) . '&perPage=100');
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->assertCount(1, $this->responseData($I));
+        } finally {
+            $this->deleteContactsBySearch($I, $personName);
+            $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
+        }
+    }
+
+    public function correspondentsSyncRoutesIndividualsToContacts(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $companyName = 'ООО Компания-' . $suffix;
+        $personName = 'Сидоров Сидор ' . $suffix;
+        $inn = '77' . str_pad((string) random_int(0, 99999999), 8, '0', STR_PAD_LEFT);
+        (new BankStub())->configure([
+            'correspondents' => [
+                ['externalId' => 'corp-' . $suffix, 'name' => $companyName, 'inn' => $inn],
+                ['externalId' => 'person-' . $suffix, 'name' => $personName],
+            ],
+        ]);
+        $ids = $this->createConnection($I);
+
+        try {
+            $I->haveHttpHeader('Content-Type', 'application/json');
+            $I->sendPOST('/bank/correspondents/sync', ['connectionId' => $ids['connectionId']]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeResponseContainsJson([
+                'data' => [
+                    'status' => 'success',
+                    'created' => 1,
+                    'updated' => 0,
+                    'contactsCreated' => 1,
+                    'contactsUpdated' => 0,
+                    'failed' => 0,
+                ],
+            ]);
+
+            $I->sendGET('/counterparties?search=' . rawurlencode($suffix));
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->assertCount(1, $this->responseData($I));
+
+            $I->sendGET('/contacts?search=' . rawurlencode($personName) . '&perPage=100');
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $contacts = $this->responseData($I);
+            $I->assertCount(1, $contacts);
+
+            $I->sendPOST('/bank/correspondents/sync', ['connectionId' => $ids['connectionId']]);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeResponseContainsJson([
+                'data' => [
+                    'created' => 0,
+                    'updated' => 0,
+                    'contactsCreated' => 0,
+                    'contactsUpdated' => 1,
+                    'failed' => 0,
+                ],
+            ]);
+            $I->sendGET('/contacts?search=' . rawurlencode($personName) . '&perPage=100');
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->assertCount(1, $this->responseData($I));
+        } finally {
+            $this->deleteContactsBySearch($I, $personName);
+            $this->cleanup($I, $ids['connectionId'], $ids['walletId']);
+        }
     }
 
     public function syncSkipsAlreadyImported(ApiTester $I): void

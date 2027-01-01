@@ -320,18 +320,21 @@ export function DealFormModal({
       onClose();
     } catch (error) {
       if (error instanceof ApiError && error.isValidationError) {
+        let hasFieldErrors = false;
         const customErrors = customFieldServerErrors(error.errorData);
         for (const [code, message] of Object.entries(customErrors.fields)) {
           form.setError(`customFields.${code}` as Path<FormValues>, {
             type: 'server',
             message,
           });
+          hasFieldErrors = true;
         }
         if (customErrors.root) {
           form.setError('customFields' as Path<FormValues>, {
             type: 'server',
             message: customErrors.root,
           });
+          hasFieldErrors = true;
         }
 
         const otherErrors = withoutCustomFieldErrors(error.errorData);
@@ -339,6 +342,13 @@ export function DealFormModal({
           applyServerErrors(
             new ApiError(error.status, error.message, otherErrors, error.details),
             form.setError,
+          );
+          hasFieldErrors = true;
+        }
+        if (!hasFieldErrors) {
+          notifyError(
+            isEdit ? 'Не удалось обновить сделку' : 'Не удалось создать сделку',
+            error.message,
           );
         }
         return;

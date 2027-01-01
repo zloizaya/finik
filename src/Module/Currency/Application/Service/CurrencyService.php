@@ -285,7 +285,12 @@ final readonly class CurrencyService implements CurrencyServiceInterface
 
     public function importCbrRates(DateTimeImmutable $date): array
     {
-        $baseCurrency = $this->settingsService->getDefaultCurrency();
+        $baseCurrency = strtoupper(trim($this->settingsService->getDefaultCurrency()));
+        $base = $this->currencyRepository->findByCode($baseCurrency);
+        if ($base === null || !$base->isActive()) {
+            throw CurrencyValidationException::baseCurrencyNotAvailable($baseCurrency);
+        }
+
         $valutes = $this->cbrClient->fetch($date);
         $baseMinorUnits = $this->getMinorUnits($baseCurrency);
 
@@ -294,8 +299,9 @@ final readonly class CurrencyService implements CurrencyServiceInterface
 
         foreach ($valutes as $valute) {
             $currency = $valute['currency'];
+            $nominal = $valute['nominal'];
 
-            if ($currency === $baseCurrency || $valute['nominal'] !== 1) {
+            if ($currency === $baseCurrency || $nominal <= 0) {
                 $skipped++;
                 continue;
             }
@@ -308,9 +314,11 @@ final readonly class CurrencyService implements CurrencyServiceInterface
                 continue;
             }
 
-            // Курс ЦБ приходит float («60,1234») — конвертация в минорные
-            // единицы курса, не денежная сумма.
-            $rate = (int) round($valute['value'] * self::minorFactor($baseMinorUnits));
+            // ЦБ приходит float («60,1234» за nominal единиц валюты) —
+            // конвертация в минорные единицы курса за одну единицу валюты,
+            // не денежная сумма. Для JPY (nominal=100) делим на номинал,
+            // иначе курс и суммы разъедутся в 100 раз.
+            $rate = (int) round($valute['value'] * self::minorFactor($baseMinorUnits) / $nominal);
             if ($rate <= 0) {
                 $skipped++;
                 continue;

@@ -74,7 +74,7 @@ export function BankConnectionsTab() {
       const result = await correspondentsMutation.mutateAsync(connection.id);
       notifySuccess(
         'Контрагенты синхронизированы',
-        `Создано: ${result.created}, обновлено: ${result.updated}, ошибок: ${result.failed}`,
+        `Контрагенты: создано ${result.created}, обновлено ${result.updated}; контакты: создано ${result.contactsCreated ?? 0}, обновлено ${result.contactsUpdated ?? 0}; ошибок: ${result.failed}`,
       );
     } catch (error) {
       notifyError('Не удалось синхронизировать контрагентов', errorToMessage(error));
@@ -214,7 +214,7 @@ export function BankConnectionsTab() {
         <div className={styles.toolbarHint}>
           <TriangleExclamation width={16} height={16} className={styles.toolbarIcon} />
           <Text variant="body-2" color="secondary">
-            Выписки синхронизируются в привязанный кошелёк, контрагенты — в справочник.
+            Выписки синхронизируются в привязанный кошелёк. Юридические лица и ИП попадают в справочник контрагентов, физические лица — в контакты.
           </Text>
         </div>
         <Button
@@ -254,7 +254,7 @@ export function BankConnectionsTab() {
           <>
             Будут загружены контрагенты банка{' '}
             «{syncingCorrespondents?.displayName ?? syncingCorrespondents?.externalAccountNumber ?? ''}».
-            Карточки контрагентов будут созданы или обновлены в справочнике.
+            Юридические лица и ИП будут созданы или обновлены в справочнике контрагентов, физические лица — в справочнике контактов.
           </>
         }
         confirmLabel="Синхронизировать"

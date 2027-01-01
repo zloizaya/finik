@@ -30,6 +30,30 @@ final class DaDataSettingsServiceTest extends Unit
         $this->assertSame(DaDataSettingsService::DEFAULT_CLEANER_URL, $service->getCleanerUrl());
     }
 
+    public function testApiKeyAloneIsConfigured(): void
+    {
+        $service = $this->service();
+        $service->setApiKey('api-key');
+
+        $this->assertTrue($service->isConfigured());
+        $this->assertTrue($service->hasApiKey());
+        $this->assertFalse($service->hasSecret());
+        $this->expectException(DaDataNotConfiguredException::class);
+        $service->getSecret();
+    }
+
+    public function testClearingApiKeyResetsConfigurationEvenWithSecret(): void
+    {
+        $service = $this->service();
+        $service->setApiKey('api-key');
+        $service->setSecret('secret-value');
+        $service->setApiKey(null);
+
+        $this->assertFalse($service->isConfigured());
+        $this->assertFalse($service->hasApiKey());
+        $this->assertTrue($service->hasSecret());
+    }
+
     public function testSecretsAreEncryptedAndDecrypted(): void
     {
         $service = $this->service();

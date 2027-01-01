@@ -109,6 +109,7 @@ interface TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction;
 
     public function createExpense(
@@ -124,6 +125,7 @@ interface TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction;
 
     /**
