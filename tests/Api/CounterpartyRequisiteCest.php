@@ -252,7 +252,7 @@ final class CounterpartyRequisiteCest
         string $bankAccount,
         bool $isDefault,
     ): int {
-        $I->haveHttpHeader('Content-Type: application/json');
+        $I->haveHttpHeader('Content-Type', 'application/json');
         $I->sendPOST('/counterparties/' . $counterpartyId . '/requisites', [
             'name' => $name,
             'bankName' => 'ПАО Банк тестовый',
