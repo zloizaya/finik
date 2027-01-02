@@ -12,8 +12,11 @@ namespace App\Tests\Api;
 
 use App\Tests\Support\ApiTester;
 use Codeception\Util\HttpCode;
+use PHPUnit\Framework\Assert;
 
 use function bin2hex;
+use function count;
+use function json_decode;
 use function random_bytes;
 use function rawurlencode;
 
@@ -123,6 +126,170 @@ final readonly class DocumentCest
         $I->seeResponseContainsJson(['data' => ['items' => [['id' => $documentId, 'invoiceId' => $invoiceId]]]]);
 
         $I->sendDELETE('/documents/' . $documentId);
+        $I->sendDELETE('/invoices/' . $invoiceId);
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
+    }
+
+    public function invoiceDateUpdateSyncsLinkedDocumentsAndPdfs(ApiTester $I): void
+    {
+        $suffix = $this->suffix();
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', ['name' => 'Контрагент Синхр-' . $suffix]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $counterpartyId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $oldNumber = 'СЧ-СИНХ-' . $suffix;
+        $newNumber = 'СЧ-СИНХ2-' . $suffix;
+        $I->sendPOST('/invoices', [
+            'number' => $oldNumber,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-12-31',
+            'amount' => 100000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $invoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $kinds = ['invoice', 'act', 'upd', 'contract', 'torg12', 'ttn', 'other'];
+        $documents = [];
+        foreach ($kinds as $kind) {
+            $I->sendPOST('/documents/generate', [
+                'kind' => $kind,
+                'source_entity_type' => 'invoice',
+                'source_entity_id' => $invoiceId,
+            ]);
+            $I->seeResponseCodeIs(HttpCode::CREATED);
+            $I->seeResponseContainsJson([
+                'data' => [
+                    'kind' => $kind,
+                    'issuedAt' => '2026-12-31',
+                    'invoiceId' => $invoiceId,
+                ],
+            ]);
+            $documents[$kind] = [
+                'id' => (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0],
+                'number' => (string) $I->grabDataFromResponseByJsonPath('$.data.number')[0],
+            ];
+        }
+
+        // Документ, связанный только источником `invoice` (без invoice_id),
+        // тоже получает дату счёта при создании и синхронизируется при PATCH.
+        $sourceOnlyNumber = 'DOC-SOURCE-' . $suffix;
+        $I->sendPOST('/documents', [
+            'kind' => 'other',
+            'number' => $sourceOnlyNumber,
+            'source_entity_type' => 'invoice',
+            'source_entity_id' => $invoiceId,
+            'title' => 'Документ источника счёта',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'issuedAt' => '2026-12-31',
+                'invoiceId' => null,
+            ],
+        ]);
+        $sourceOnlyDocumentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        // До обновления счёта PDF уже отдаётся с прежней датой; после PATCH
+        // повторный запрос не должен отдавать закэшированный старый файл.
+        $I->sendGET('/documents/' . $documents['invoice']['id'] . '/pdf');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $beforeDisposition = (string) $I->grabHttpHeader('Content-Disposition');
+        Assert::assertStringContainsString(
+            'filename*=UTF-8\'\'' . rawurlencode('Счет ' . $oldNumber . ' от 31.12.2026.pdf'),
+            $beforeDisposition,
+        );
+
+        $I->sendPATCH('/invoices/' . $invoiceId, [
+            'number' => $newNumber,
+            'issuedAt' => '2027-01-01',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        foreach ($documents as $kind => $document) {
+            $I->sendGET('/documents/' . $document['id']);
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeResponseContainsJson([
+                'data' => [
+                    'id' => $document['id'],
+                    'kind' => $kind,
+                    'number' => $document['number'],
+                    'issuedAt' => '2027-01-01',
+                    'invoiceId' => $invoiceId,
+                ],
+            ]);
+        }
+        $I->sendGET('/documents/' . $sourceOnlyDocumentId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'number' => $sourceOnlyNumber,
+                'issuedAt' => '2027-01-01',
+                'invoiceId' => null,
+            ],
+        ]);
+
+        $I->sendGET('/documents?q=&invoiceId=' . $invoiceId . '&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        /** @var array{data?: array{items?: list<array<string, mixed>>}} $payload */
+        $payload = json_decode((string) $I->grabResponse(), true);
+        $items = $payload['data']['items'] ?? [];
+        Assert::assertCount(count($documents), $items);
+        foreach ($items as $item) {
+            Assert::assertSame('2027-01-01', $item['issuedAt'] ?? null);
+            Assert::assertSame($invoiceId, (int) ($item['invoiceId'] ?? 0));
+        }
+
+        // Связанные документы видов «Счёт» и «Акт» рендерятся бланками счёта/акта
+        // по актуальным реквизитам счёта; дата и номер в имени файла — текущие.
+        $pdfCases = [
+            'invoice' => ['label' => 'Счет', 'prefix' => 'document_invoice'],
+            'act' => ['label' => 'Акт', 'prefix' => 'document_act'],
+        ];
+        foreach ($pdfCases as $kind => $expected) {
+            $I->sendGET('/documents/' . $documents[$kind]['id'] . '/pdf');
+            $I->seeResponseCodeIs(HttpCode::OK);
+            $I->seeHttpHeader('Content-Type', 'application/pdf');
+            $display = $expected['label'] . ' ' . $newNumber . ' от 01.01.2027.pdf';
+            $disposition = (string) $I->grabHttpHeader('Content-Disposition');
+            Assert::assertStringStartsWith(
+                'attachment; filename="' . $expected['prefix'] . '_',
+                $disposition,
+            );
+            Assert::assertStringContainsString(
+                '_2027-01-01.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+                $disposition,
+            );
+            Assert::assertStringStartsWith('%PDF-', (string) $I->grabResponse());
+        }
+
+        $I->sendGET('/invoices/' . $invoiceId . '/act/pdf');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $display = 'Акт ' . $newNumber . ' от 01.01.2027.pdf';
+        $disposition = (string) $I->grabHttpHeader('Content-Disposition');
+        Assert::assertStringStartsWith('attachment; filename="act_', $disposition);
+        Assert::assertStringContainsString(
+            '_2027-01-01.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+            $disposition,
+        );
+
+        // Документ, созданный по счёту без явной даты, получает дату счёта.
+        $I->sendPOST('/documents', [
+            'kind' => 'other',
+            'number' => 'DOC-MANUAL-' . $suffix,
+            'invoice_id' => $invoiceId,
+            'title' => 'Ручной документ по счёту',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson(['data' => ['issuedAt' => '2027-01-01']]);
+        $manualDocumentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendDELETE('/documents/' . $manualDocumentId);
+        $I->sendDELETE('/documents/' . $sourceOnlyDocumentId);
+        foreach ($documents as $document) {
+            $I->sendDELETE('/documents/' . $document['id']);
+        }
         $I->sendDELETE('/invoices/' . $invoiceId);
         $I->sendDELETE('/counterparties/' . $counterpartyId);
     }

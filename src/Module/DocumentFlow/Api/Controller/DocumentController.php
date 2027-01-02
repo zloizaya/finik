@@ -237,16 +237,26 @@ final readonly class DocumentController
         if ($document === null) {
             return $this->responseFactory->notFound('Document not found.');
         }
-        $counterpartyId = $document->getCounterpartyId();
+        $linkedInvoice = $document->getInvoiceId() === null
+            ? null
+            : $this->invoices->findById($document->getInvoiceId());
+        $usesInvoiceTemplate = $linkedInvoice !== null
+            && ($document->getKind() === DocumentKind::Invoice || $document->getKind() === DocumentKind::Act);
+        $counterpartyId = $usesInvoiceTemplate
+            ? $linkedInvoice?->getCounterpartyId()
+            : $document->getCounterpartyId();
         $counterpartyName = $counterpartyId === null
             ? null
             : $this->counterparties->findById($counterpartyId)?->getName();
+        $templateId = PdfTemplateRequest::templateId($request);
         try {
-            $contents = $this->pdfGenerator->document(
-                $document,
-                $counterpartyName,
-                PdfTemplateRequest::templateId($request),
-            );
+            if ($linkedInvoice !== null && $document->getKind() === DocumentKind::Invoice) {
+                $contents = $this->pdfGenerator->invoice($linkedInvoice, $counterpartyName, $templateId);
+            } elseif ($linkedInvoice !== null && $document->getKind() === DocumentKind::Act) {
+                $contents = $this->pdfGenerator->act($linkedInvoice, $counterpartyName, $templateId);
+            } else {
+                $contents = $this->pdfGenerator->document($document, $counterpartyName, $templateId);
+            }
         } catch (DocumentTemplateResolutionException $exception) {
             return $this->pdfTemplateErrors->respond($exception);
         }
@@ -264,12 +274,9 @@ final readonly class DocumentController
         };
         $number = $document->getNumber();
         $issuedAt = $document->getIssuedAt();
-        if ($document->getKind() === DocumentKind::Invoice && $document->getInvoiceId() !== null) {
-            $linkedInvoice = $this->invoices->findById($document->getInvoiceId());
-            if ($linkedInvoice !== null) {
-                $number = $linkedInvoice->getNumber();
-                $issuedAt = $linkedInvoice->getIssuedAt();
-            }
+        if ($usesInvoiceTemplate && $linkedInvoice !== null) {
+            $number = $linkedInvoice->getNumber();
+            $issuedAt = $linkedInvoice->getIssuedAt();
         }
         $fileName = PdfFilename::pdf($label, $number, $issuedAt, 'document_' . $document->getKind()->value);
 

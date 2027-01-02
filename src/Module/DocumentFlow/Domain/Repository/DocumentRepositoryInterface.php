@@ -16,6 +16,14 @@ interface DocumentRepositoryInterface
     public function findMaxNumberSequence(string $kind, string $prefix, int $year): int;
     /** @return list<Document> */
     public function findBySource(string $sourceEntityType, int $sourceEntityId): array;
+
+    /**
+     * Документы, связанные со счётом: по `invoice_id` или источнику `invoice`.
+     * Удалённые не включаются, порядок — `id ASC`.
+     *
+     * @return list<Document>
+     */
+    public function findByInvoiceId(int $invoiceId): array;
     /** @param array<string, mixed> $filters
      *  @return PaginatedResult<Document>
      */

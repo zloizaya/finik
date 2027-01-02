@@ -6,6 +6,8 @@ namespace Tests\Unit\Pdf;
 
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\DocumentFlow\Domain\Entity\Document;
+use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\Inventory\Domain\Entity\Product;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
@@ -169,6 +171,25 @@ final class PlaceholderValuesBuilderTest extends Unit
         $png = base64_decode(substr($values['invoice.qr_code'], 22), true);
         $this->assertIsString($png);
         $this->assertTrue(str_starts_with($png, "\x89PNG"));
+    }
+
+    public function testDocumentValuesUseStoredDocumentDateInsteadOfGenerationMoment(): void
+    {
+        $document = new Document(
+            number: 'UPD-42',
+            kind: DocumentKind::Upd,
+            issuedAt: new DateTimeImmutable('2027-01-01'),
+            amount: 123400,
+            title: 'УПД по счёту',
+        );
+
+        $values = $this->builder->forDocument($document, 'ООО «Ромашка»');
+
+        $this->assertSame('UPD-42', $values['document.number']);
+        $this->assertSame('01.01.2027', $values['document.issued_at']);
+        $this->assertSame('upd', $values['document.kind']);
+        $this->assertSame('УПД по счёту', $values['document.title']);
+        $this->assertStringStartsWith(date('d.m.Y'), $values['generated_at']);
     }
 
     public function testActValuesHaveNoQrAndNoPaymentFields(): void

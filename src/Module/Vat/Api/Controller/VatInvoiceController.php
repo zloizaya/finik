@@ -265,9 +265,12 @@ final readonly class VatInvoiceController
             return $this->responseFactory->notFound('Invoice not found.');
         }
 
-        $issuedAt = isset($data['issuedAt']) && $data['issuedAt'] !== ''
+        $providedIssuedAt = isset($data['issuedAt']) && $data['issuedAt'] !== ''
             ? new DateTimeImmutable((string) $data['issuedAt'])
-            : new DateTimeImmutable('today');
+            : null;
+        $issuedAt = $providedIssuedAt
+            ?? ($invoiceId === null ? null : $this->invoiceService->findById($invoiceId)?->getIssuedAt())
+            ?? new DateTimeImmutable('today');
 
         $number = trim((string) ($data['number'] ?? ''));
         if ($number === '' && !$this->numbering->isEnabled('vat-invoice')) {

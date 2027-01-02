@@ -44,6 +44,15 @@ final class InvoiceEvent
     public const DELETED = 'invoice.deleted';
 
     /**
+     * Счёт обновлён, дата счёта изменилась.
+     *
+     * Контекст: `invoiceId` (int), `issuedAt` (Y-m-d — новая дата),
+     * `previousIssuedAt` (Y-m-d — прежняя дата). Слушатель DocumentFlow
+     * синхронизирует дату связанных сформированных документов.
+     */
+    public const UPDATED = 'invoice.updated';
+
+    /**
      * Зарегистрирован платёж по счёту (после commit транзакции).
      *
      * Контекст: `invoiceId` (int), `dealId` (int|null), `paymentId` (int),

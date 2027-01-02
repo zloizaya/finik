@@ -90,6 +90,50 @@ final readonly class VatInvoiceCest
         ]);
     }
 
+    public function createFromInvoiceDefaultsToInvoiceDate(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $counterpartyId = $this->createCounterparty($I, 'Контрагент НДС-счёт-' . $suffix);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/invoices', [
+            'number' => 'СЧ-НДС-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-09-17',
+            'amount' => 12200,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $invoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/vat-invoices', [
+            'number' => 'СФ-ИСХ-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'sale',
+            'netAmount' => 10000,
+            'vatRate' => 22,
+            'invoiceId' => $invoiceId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $I->seeResponseContainsJson([
+            'data' => [
+                'invoiceId' => $invoiceId,
+                'issuedAt' => '2026-09-17',
+            ],
+        ]);
+        $vatInvoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPATCH('/invoices/' . $invoiceId, ['issuedAt' => '2026-09-18']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+
+        $I->sendGET('/vat-invoices/' . $vatInvoiceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['issuedAt' => '2026-09-17']]);
+
+        $this->deleteInvoices($I, [$vatInvoiceId]);
+        $I->sendDELETE('/invoices/' . $invoiceId);
+    }
+
     public function createContactOnlyVatInvoice(ApiTester $I): void
     {
         $suffix = bin2hex(random_bytes(4));
