@@ -250,10 +250,13 @@ final readonly class DocumentController
             : $this->counterparties->findById($counterpartyId)?->getName();
         $templateId = PdfTemplateRequest::templateId($request);
         try {
-            if ($linkedInvoice !== null && $document->getKind() === DocumentKind::Invoice) {
-                $contents = $this->pdfGenerator->invoice($linkedInvoice, $counterpartyName, $templateId);
-            } elseif ($linkedInvoice !== null && $document->getKind() === DocumentKind::Act) {
-                $contents = $this->pdfGenerator->act($linkedInvoice, $counterpartyName, $templateId);
+            if ($linkedInvoice !== null && $usesInvoiceTemplate) {
+                $contents = $this->pdfGenerator->invoiceLinkedDocument(
+                    $document,
+                    $linkedInvoice,
+                    $counterpartyName,
+                    $templateId,
+                );
             } else {
                 $contents = $this->pdfGenerator->document($document, $counterpartyName, $templateId);
             }
@@ -274,9 +277,8 @@ final readonly class DocumentController
         };
         $number = $document->getNumber();
         $issuedAt = $document->getIssuedAt();
-        if ($usesInvoiceTemplate && $linkedInvoice !== null) {
+        if ($usesInvoiceTemplate && $linkedInvoice !== null && $document->getKind() === DocumentKind::Invoice) {
             $number = $linkedInvoice->getNumber();
-            $issuedAt = $linkedInvoice->getIssuedAt();
         }
         $fileName = PdfFilename::pdf($label, $number, $issuedAt, 'document_' . $document->getKind()->value);
 

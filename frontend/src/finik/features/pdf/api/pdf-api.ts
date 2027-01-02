@@ -49,6 +49,8 @@ interface PdfDownloadInput {
   asOf?: string;
   /** Ссылка на связанные документы в успешном тосте. */
   successLink?: { label: string; href: string };
+  /** Человекочитаемое название вида для тоста; по умолчанию — по kind. */
+  successLabel?: string;
 }
 
 type PdfDownloadResult = 'downloaded' | 'cancelled' | 'template-required';
@@ -215,15 +217,12 @@ export function useDownloadPdfMutation() {
     },
     onSuccess: (outcome, variables) => {
       if (outcome.result !== 'downloaded') return;
+      const title = `${variables.successLabel ?? label(variables.kind)}: PDF скачан`;
       if (variables.successLink) {
-        notifySuccessLink(
-          `${label(variables.kind)}: PDF скачан`,
-          outcome.filename,
-          variables.successLink,
-        );
+        notifySuccessLink(title, outcome.filename, variables.successLink);
         return;
       }
-      notifySuccess(`${label(variables.kind)}: PDF скачан`, outcome.filename);
+      notifySuccess(title, outcome.filename);
     },
     onError: (error) => {
       notifyError(error instanceof Error ? error.message : 'Не удалось скачать PDF.');

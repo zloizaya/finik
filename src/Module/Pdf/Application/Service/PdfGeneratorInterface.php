@@ -65,6 +65,17 @@ interface PdfGeneratorInterface
     public function document(Document $document, ?string $counterpartyName = null, ?int $templateId = null): string;
 
     /**
+     * PDF связанного счёта/акта: бланк и реквизиты счёта, но номер и дата
+     * берутся из сохранённого документа (для счёта номер — из счёта).
+     */
+    public function invoiceLinkedDocument(
+        Document $document,
+        Invoice $invoice,
+        ?string $counterpartyName = null,
+        ?int $templateId = null,
+    ): string;
+
+    /**
      * @param array<string, string> $values
      */
     public function hrOrder(string $documentType, array $values, ?int $templateId = null): string;

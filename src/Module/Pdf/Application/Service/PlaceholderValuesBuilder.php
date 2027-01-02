@@ -102,9 +102,16 @@ final readonly class PlaceholderValuesBuilder
     /**
      * @return array<string, string>
      */
-    public function forInvoice(DocumentType $documentType, Invoice $invoice, ?string $counterpartyName): array
-    {
+    public function forInvoice(
+        DocumentType $documentType,
+        Invoice $invoice,
+        ?string $counterpartyName,
+        ?string $number = null,
+        ?DateTimeImmutable $issuedAt = null,
+    ): array {
         $currency = $invoice->getCurrency();
+        $documentNumber = $number ?? $invoice->getNumber();
+        $documentIssuedAt = $issuedAt ?? $invoice->getIssuedAt();
         $outstanding = $invoice->getOutstanding();
         // Держим значение геттера в переменной, чтобы не зависеть от повторного вызова.
         $dueAt = $invoice->getDueAt();
@@ -145,8 +152,8 @@ final readonly class PlaceholderValuesBuilder
             'legal_entity.stamp' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getStamp()) : '',
             'document.signature' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getSignature()) : '',
             'document.stamp' => $stampSignatureEnabled ? $this->safeImageDataUri($legalEntity?->getStamp()) : '',
-            'document.number' => $invoice->getNumber(),
-            'document.issued_at' => $this->formatDate($invoice->getIssuedAt()),
+            'document.number' => $documentNumber,
+            'document.issued_at' => $this->formatDate($documentIssuedAt),
             'document.issued_at_label' => $isAct ? 'Дата акта' : 'Дата счёта',
             'document.due_at' => $dueAt === null ? '' : $this->formatDate($dueAt),
             'document.status' => $invoice->getStatus(),
@@ -174,6 +181,8 @@ final readonly class PlaceholderValuesBuilder
         if (!$isAct) {
             $values['invoice.qr_code'] = $this->invoiceQrCodeDataUri(
                 $invoice,
+                $documentNumber,
+                $documentIssuedAt,
                 $legalEntity,
                 $counterparty,
                 $counterpartyName,
@@ -472,6 +481,8 @@ final readonly class PlaceholderValuesBuilder
 
     private function invoiceQrCodeDataUri(
         Invoice $invoice,
+        string $documentNumber,
+        DateTimeImmutable $documentIssuedAt,
         ?LegalEntity $legalEntity,
         ?Counterparty $counterparty,
         ?string $counterpartyName,
@@ -482,7 +493,7 @@ final readonly class PlaceholderValuesBuilder
         string $bankCorrespondentAccount,
     ): string {
         $lines = [];
-        $lines[] = 'Счёт № ' . $invoice->getNumber() . ' от ' . $this->formatDate($invoice->getIssuedAt());
+        $lines[] = 'Счёт № ' . $documentNumber . ' от ' . $this->formatDate($documentIssuedAt);
 
         $providerLine = 'Поставщик: ' . ($legalEntity?->getName() ?? '');
         $providerLine .= $this->requisitesSuffix($legalEntity?->getInn(), $legalEntity?->getKpp());

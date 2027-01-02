@@ -447,12 +447,48 @@ test('inline edit: number and date save via Enter, cancel via Escape, persist af
   const actDownloadPromise = page.waitForEvent('download');
   await qa(page, 'invoice-doc-pdf-11').click();
   const actDownload = await actDownloadPromise;
-  expect(actDownload.suggestedFilename()).toBe('Акт СЧ-2026-0100 от 15.03.2026.pdf');
+  expect(actDownload.suggestedFilename()).toBe('Акт ACT-OLD от 15.03.2026.pdf');
 
   const updDownloadPromise = page.waitForEvent('download');
   await qa(page, 'invoice-doc-pdf-12').click();
   const updDownload = await updDownloadPromise;
   expect(updDownload.suggestedFilename()).toBe('УПД UPD-OLD от 15.03.2026.pdf');
+});
+
+test('manually edited act date stays authoritative in Documents tab and PDF after invoice date edit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const documents: MockDocumentSeed[] = [
+    {
+      id: 11,
+      number: '110',
+      kind: 'act',
+      status: 'draft',
+      issuedAt: '2026-12-31',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      title: 'Документ по счёту 132',
+      amount: 108000,
+    },
+  ];
+  await login(
+    page,
+    'admin',
+    baseOptions({
+      invoices: [makeInvoice({ number: '132', issuedAt: '2027-01-01', dueAt: '2027-01-08' })],
+      documents,
+    }),
+  );
+  await page.goto('/#/invoices/1?tab=documents');
+  const row = qa(page, 'invoice-document-row-11');
+  await expect(row).toContainText('110');
+  await expect(row.locator('td[data-label="Дата"]')).toHaveText('31.12.2026');
+  const downloadPromise = page.waitForEvent('download');
+  await qa(page, 'invoice-doc-pdf-11').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('Акт 110 от 31.12.2026.pdf');
 });
 
 test('legacy invoice tab URLs redirect: positions/items -> payments, attachments -> documents', async ({

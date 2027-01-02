@@ -242,16 +242,26 @@ final readonly class DocumentCest
         }
 
         // Связанные документы видов «Счёт» и «Акт» рендерятся бланками счёта/акта
-        // по актуальным реквизитам счёта; дата и номер в имени файла — текущие.
+        // по реквизитам счёта, но дата в PDF и имени файла — дата документа.
+        // Для вида «Счёт» номер остаётся номером счёта (регрессия 132/136),
+        // для вида «Акт» — собственным номером документа.
         $pdfCases = [
-            'invoice' => ['label' => 'Счет', 'prefix' => 'document_invoice'],
-            'act' => ['label' => 'Акт', 'prefix' => 'document_act'],
+            'invoice' => [
+                'label' => 'Счет',
+                'prefix' => 'document_invoice',
+                'number' => $newNumber,
+            ],
+            'act' => [
+                'label' => 'Акт',
+                'prefix' => 'document_act',
+                'number' => $documents['act']['number'],
+            ],
         ];
         foreach ($pdfCases as $kind => $expected) {
             $I->sendGET('/documents/' . $documents[$kind]['id'] . '/pdf');
             $I->seeResponseCodeIs(HttpCode::OK);
             $I->seeHttpHeader('Content-Type', 'application/pdf');
-            $display = $expected['label'] . ' ' . $newNumber . ' от 01.01.2027.pdf';
+            $display = $expected['label'] . ' ' . $expected['number'] . ' от 01.01.2027.pdf';
             $disposition = (string) $I->grabHttpHeader('Content-Disposition');
             Assert::assertStringStartsWith(
                 'attachment; filename="' . $expected['prefix'] . '_',
@@ -264,6 +274,59 @@ final readonly class DocumentCest
             Assert::assertStringStartsWith('%PDF-', (string) $I->grabResponse());
         }
 
+        // Ручное изменение даты акта должно быть авторитетным для PDF и не
+        // подменяться датой счёта; повторное скачивание не отдаёт старый кэш.
+        $I->sendGET('/documents/' . $documents['act']['id'] . '/pdf');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $actPdfBefore = (string) $I->grabResponse();
+
+        $I->sendPATCH('/documents/' . $documents['act']['id'], ['issued_at' => '2026-12-31']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['id' => $documents['act']['id'], 'issuedAt' => '2026-12-31']]);
+
+        $I->sendGET('/documents/' . $documents['act']['id'] . '/pdf');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $actPdfAfter = (string) $I->grabResponse();
+        Assert::assertNotSame($actPdfBefore, $actPdfAfter);
+        Assert::assertStringStartsWith('%PDF-', $actPdfAfter);
+        $display = 'Акт ' . $documents['act']['number'] . ' от 31.12.2026.pdf';
+        $disposition = (string) $I->grabHttpHeader('Content-Disposition');
+        Assert::assertStringStartsWith('attachment; filename="document_act_', $disposition);
+        Assert::assertStringContainsString('_2026-12-31.pdf"; ', $disposition);
+        Assert::assertStringContainsString(
+            'filename*=UTF-8\'\'' . rawurlencode($display),
+            $disposition,
+        );
+
+        // Ручная дата документа вида «Счёт» также важнее даты счёта, а номер
+        // остаётся номером счёта.
+        $I->sendPATCH('/documents/' . $documents['invoice']['id'], ['issued_at' => '2026-12-30']);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->sendGET('/documents/' . $documents['invoice']['id'] . '/pdf');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $display = 'Счет ' . $newNumber . ' от 30.12.2026.pdf';
+        $disposition = (string) $I->grabHttpHeader('Content-Disposition');
+        Assert::assertStringStartsWith('attachment; filename="document_invoice_', $disposition);
+        Assert::assertStringContainsString('_2026-12-30.pdf"; ', $disposition);
+        Assert::assertStringContainsString(
+            'filename*=UTF-8\'\'' . rawurlencode($display),
+            $disposition,
+        );
+
+        $I->sendGET('/documents?q=&invoiceId=' . $invoiceId . '&perPage=200');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        /** @var array{data?: array{items?: list<array<string, mixed>>}} $manualPayload */
+        $manualPayload = json_decode((string) $I->grabResponse(), true);
+        foreach ($manualPayload['data']['items'] ?? [] as $item) {
+            if (($item['id'] ?? null) === $documents['act']['id']) {
+                Assert::assertSame('2026-12-31', $item['issuedAt'] ?? null);
+            }
+            if (($item['id'] ?? null) === $documents['invoice']['id']) {
+                Assert::assertSame('2026-12-30', $item['issuedAt'] ?? null);
+            }
+        }
+
+        // Обычная печать акта из счёта по-прежнему использует номер и дату счёта.
         $I->sendGET('/invoices/' . $invoiceId . '/act/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
         $display = 'Акт ' . $newNumber . ' от 01.01.2027.pdf';

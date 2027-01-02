@@ -192,6 +192,44 @@ final class PlaceholderValuesBuilderTest extends Unit
         $this->assertStringStartsWith(date('d.m.Y'), $values['generated_at']);
     }
 
+    public function testDocumentValuesOverrideNumberDateAndQrForLinkedDocuments(): void
+    {
+        $storedDate = new DateTimeImmutable('2026-12-31');
+        $invoiceValues = $this->builder->forInvoice(
+            DocumentType::INVOICE,
+            $this->invoice,
+            'ООО «Ромашка»',
+            'СЧ-2026-0142',
+            $storedDate,
+        );
+        $this->assertSame('СЧ-2026-0142', $invoiceValues['document.number']);
+        $this->assertSame('31.12.2026', $invoiceValues['document.issued_at']);
+        $this->assertSame('Дата счёта', $invoiceValues['document.issued_at_label']);
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $invoiceValues['document.signature']);
+        $this->assertSame('data:image/png;base64,iVBORw0KGgo=', $invoiceValues['document.stamp']);
+
+        $expectedPayload = "Счёт № СЧ-2026-0142 от 31.12.2026\n"
+            . "Поставщик: ООО «Финик», ИНН 7701234567, КПП 770101001\n"
+            . "Покупатель: ООО «Ромашка», ИНН 7709876543, КПП 770901001\n"
+            . 'Итого: ' . MoneyFormatter::format(122000_00, 'RUB', false) . " RUB\n"
+            . "Банк: ПАО «Сбербанк»\n"
+            . 'БИК 044525225, Р/с 40702810900000000000, К/с 30101810400000000225';
+        $expectedQr = (new QrCodeGenerator())->pngDataUri($expectedPayload, 3, 4);
+        $this->assertSame($expectedQr, $invoiceValues['invoice.qr_code']);
+
+        $actValues = $this->builder->forInvoice(
+            DocumentType::ACT,
+            $this->invoice,
+            'ООО «Ромашка»',
+            '110',
+            $storedDate,
+        );
+        $this->assertSame('110', $actValues['document.number']);
+        $this->assertSame('31.12.2026', $actValues['document.issued_at']);
+        $this->assertSame('Дата акта', $actValues['document.issued_at_label']);
+        $this->assertArrayNotHasKey('invoice.qr_code', $actValues);
+    }
+
     public function testActValuesHaveNoQrAndNoPaymentFields(): void
     {
         $values = $this->builder->forInvoice(DocumentType::ACT, $this->invoice, 'ООО «Ромашка»');
