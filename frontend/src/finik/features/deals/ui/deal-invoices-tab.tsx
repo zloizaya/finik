@@ -168,7 +168,7 @@ export function DealInvoicesTab({
         view="flat"
         size="s"
         onClick={() =>
-          pdfMutation.mutate({ kind: 'invoice', id: invoice.id, number: invoice.number })
+          pdfMutation.mutate({ kind: 'invoice', id: invoice.id, number: invoice.number, date: invoice.issuedAt })
         }
         qa={`deal-invoice-pdf-${invoice.id}`}
       >

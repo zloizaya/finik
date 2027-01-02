@@ -15,6 +15,7 @@ use Codeception\Util\HttpCode;
 
 use function bin2hex;
 use function random_bytes;
+use function rawurlencode;
 
 final readonly class DocumentCest
 {
@@ -85,6 +86,41 @@ final readonly class DocumentCest
             ],
         ]);
         $documentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendDELETE('/documents/' . $documentId);
+        $I->sendDELETE('/invoices/' . $invoiceId);
+        $I->sendDELETE('/counterparties/' . $counterpartyId);
+    }
+
+    public function registryFiltersByInvoiceId(ApiTester $I): void
+    {
+        $suffix = $this->suffix();
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPOST('/counterparties', ['name' => 'Контрагент Фильтр-' . $suffix]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $counterpartyId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/invoices', [
+            'number' => 'СЧ-Ф-' . $suffix,
+            'counterpartyId' => $counterpartyId,
+            'kind' => 'receivable',
+            'issuedAt' => '2026-12-10',
+            'amount' => 1000,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $invoiceId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendPOST('/documents/generate', [
+            'kind' => 'upd',
+            'source_entity_type' => 'invoice',
+            'source_entity_id' => $invoiceId,
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CREATED);
+        $documentId = (int) $I->grabDataFromResponseByJsonPath('$.data.id')[0];
+
+        $I->sendGET('/documents?q=&invoiceId=' . $invoiceId);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => ['items' => [['id' => $documentId, 'invoiceId' => $invoiceId]]]]);
 
         $I->sendDELETE('/documents/' . $documentId);
         $I->sendDELETE('/invoices/' . $invoiceId);
@@ -208,11 +244,17 @@ final readonly class DocumentCest
 
     public function pdfReturnsBinary(ApiTester $I): void
     {
-        $id = $this->create($I, ['kind' => 'upd']);
+        $number = 'UPD-PDF-' . $this->suffix();
+        $id = $this->create($I, ['kind' => 'upd', 'number' => $number, 'issued_at' => '2026-01-15']);
 
         $I->sendGET("/documents/{$id}/pdf");
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
+        $display = 'УПД ' . $number . ' от 15.01.2026.pdf';
+        $I->seeHttpHeader(
+            'Content-Disposition',
+            'attachment; filename="document_upd_' . $number . '_2026-01-15.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+        );
         $I->assertStringStartsWith('%PDF-', (string) $I->grabResponse());
     }
 

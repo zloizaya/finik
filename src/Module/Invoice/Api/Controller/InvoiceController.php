@@ -53,6 +53,7 @@ use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
 use App\Shared\Module\ModuleStateInterface;
+use App\Shared\Domain\Document\PdfFilename;
 use DateTimeImmutable;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -661,6 +662,9 @@ final readonly class InvoiceController
 
             $rules = [];
             if (array_key_exists('number', $data)) {
+                if (is_string($data['number'])) {
+                    $data['number'] = trim($data['number']);
+                }
                 $rules['number'] = [new Required(), new StringValue(), new Length(max: 64)];
             }
             if (array_key_exists('counterpartyId', $data)) {
@@ -673,7 +677,7 @@ final readonly class InvoiceController
                 $rules['contractId'] = [new Integer(min: 1, skipOnEmpty: true)];
             }
             if (array_key_exists('issuedAt', $data)) {
-                $rules['issuedAt'] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
+                $rules['issuedAt'] = [new Required(), new Date(format: 'php:Y-m-d')];
             }
             if (array_key_exists('dueAt', $data)) {
                 $rules['dueAt'] = [new Date(format: 'php:Y-m-d', skipOnEmpty: true)];
@@ -1121,7 +1125,7 @@ final readonly class InvoiceController
             return $this->pdfTemplateErrors->respond($exception);
         }
 
-        return $this->pdfResponse($contents, 'invoice_' . $invoice->getNumber() . '.pdf');
+        return $this->pdfResponse($contents, PdfFilename::pdf('Счет', $invoice->getNumber(), $invoice->getIssuedAt(), 'invoice'));
     }
 
     #[OA\Get(
@@ -1159,10 +1163,10 @@ final readonly class InvoiceController
             return $this->pdfTemplateErrors->respond($exception);
         }
 
-        return $this->pdfResponse($contents, 'act_' . $invoice->getNumber() . '.pdf');
+        return $this->pdfResponse($contents, PdfFilename::pdf('Акт', $invoice->getNumber(), $invoice->getIssuedAt(), 'act'));
     }
 
-    private function pdfResponse(string $contents, string $fileName): ResponseInterface
+    private function pdfResponse(string $contents, PdfFilename $fileName): ResponseInterface
     {
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
@@ -1170,7 +1174,7 @@ final readonly class InvoiceController
         return $response
             ->withHeader('Content-Type', 'application/pdf')
             ->withHeader('Content-Length', (string) strlen($contents))
-            ->withHeader('Content-Disposition', 'attachment; filename="' . $fileName . '"');
+            ->withHeader('Content-Disposition', $fileName->contentDisposition());
     }
 
     #[OA\Delete(

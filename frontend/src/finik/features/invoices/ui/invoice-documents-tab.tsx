@@ -168,7 +168,7 @@ export function InvoiceDocumentsTab({
   const vatEnabled = vatModuleEnabled && canViewVat;
 
   const docsByQuery = useDocumentsQuery(
-    { q: invoice.number, perPage: MAX_PER_PAGE },
+    { invoiceId: invoice.id, perPage: MAX_PER_PAGE },
     { enabled: documentsEnabled, silentForbidden: true },
   );
   const docsByContract = useDocumentsQuery(
@@ -276,6 +276,7 @@ export function InvoiceDocumentsTab({
       kind: 'invoice',
       id: invoice.id,
       number: invoice.number,
+      date: invoice.issuedAt,
       successLink,
     });
   };
@@ -285,6 +286,7 @@ export function InvoiceDocumentsTab({
       kind: 'act',
       id: invoice.id,
       number: invoice.number,
+      date: invoice.issuedAt,
       successLink,
     });
   };
@@ -303,7 +305,12 @@ export function InvoiceDocumentsTab({
     pdfMutation.mutate({
       kind: 'document',
       id: document.id,
-      number: document.number,
+      number: document.kind === 'invoice' ? invoice.number : document.number,
+      date: document.kind === 'invoice' ? invoice.issuedAt : document.issuedAt,
+      name:
+        document.kind === 'invoice'
+          ? 'Счет'
+          : DOCUMENT_KIND_LABELS[document.kind] ?? undefined,
       successLink,
     });
   };
@@ -313,6 +320,7 @@ export function InvoiceDocumentsTab({
       kind: 'vat-invoice',
       id: vatInvoice.id,
       number: vatInvoice.number,
+      date: vatInvoice.issuedAt,
       successLink,
     });
   };
@@ -545,7 +553,12 @@ export function InvoiceDocumentsTab({
                 {document.kind === 'invoice' ? invoice.number : document.number}
               </span>
                             {document.title ? (
-                              <span className={styles.rowMeta}>{document.title}</span>
+                              <span className={styles.rowMeta}>
+                                {document.kind === 'invoice' &&
+                                document.title.startsWith('Документ по счёту')
+                                  ? `Документ по счёту ${invoice.number}`
+                                  : document.title}
+                              </span>
                             ) : null}
                           </div>
                         </td>

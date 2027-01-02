@@ -45,6 +45,7 @@ use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Project\Domain\Exception\ProjectNotFoundException;
 use App\Shared\Api\Pagination\PaginationParams;
+use App\Shared\Domain\Document\PdfFilename;
 use App\Shared\Module\ModuleStateInterface;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -589,9 +590,11 @@ final readonly class ContractController
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
 
+        $fileName = PdfFilename::pdf('Договор', $contract->getNumber(), $contract->getSignedAt(), 'contract');
+
         return $response
             ->withHeader('Content-Type', 'application/pdf')
-            ->withHeader('Content-Disposition', 'attachment; filename="contract_' . $contract->getNumber() . '.pdf"');
+            ->withHeader('Content-Disposition', $fileName->contentDisposition());
     }
 
     #[OA\Delete(

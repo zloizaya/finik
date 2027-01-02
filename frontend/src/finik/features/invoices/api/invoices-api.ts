@@ -217,6 +217,7 @@ export function useUpdateInvoiceMutation() {
     mutationFn: ({ id, payload }: { id: number; payload: UpdateInvoicePayload }) =>
       apiRequest<Invoice>(`/invoices/${id}`, { method: 'PATCH', body: payload }),
     onSuccess: (invoice) => {
+      queryClient.setQueryData(qk.invoice(invoice.id), invoice);
       void queryClient.invalidateQueries({ queryKey: ['invoices'] });
       void queryClient.invalidateQueries({ queryKey: qk.invoice(invoice.id) });
       void queryClient.invalidateQueries({ queryKey: qk.invoiceItems(invoice.id) });

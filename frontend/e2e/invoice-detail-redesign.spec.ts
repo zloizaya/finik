@@ -340,6 +340,80 @@ test('invoice card header, KPI summary, always-visible positions, details and ta
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe('#/counterparties/1');
 });
 
+test('inline edit: number and date save via Enter, cancel via Escape, persist after reload and update docs/PDF', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const documents: MockDocumentSeed[] = [
+    {
+      id: 10,
+      number: 'DOC-OLD',
+      kind: 'invoice',
+      status: 'draft',
+      issuedAt: '2026-03-01',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      title: 'Документ по счёту СЧ-2026-0001',
+      amount: 108000,
+    },
+  ];
+  await login(page, 'admin', baseOptions({ invoices: [BASE_INVOICE], documents }));
+  await page.goto('/#/invoices/1');
+  await expect(qa(page, 'invoice-detail-page')).toBeVisible();
+
+  // Edit number: Escape cancels and restores the previous value.
+  await qa(page, 'invoice-inline-number-value').click();
+  const numberInput = qa(page, 'invoice-inline-number-input').locator('input').first();
+  await expect(numberInput).toBeVisible();
+  await numberInput.fill('СЧ-2026-9999');
+  await numberInput.press('Escape');
+  await expect(qa(page, 'invoice-inline-number-input')).toHaveCount(0);
+  await expect(qa(page, 'invoice-detail-number')).toContainText('СЧ-2026-0001');
+
+  // Edit number: Enter saves and updates header/breadcrumbs/copy.
+  await qa(page, 'invoice-inline-number-edit').click();
+  await numberInput.fill('СЧ-2026-0100');
+  await numberInput.press('Enter');
+  await expect(page.getByText('Номер счёта обновлён').first()).toBeVisible();
+  await expect(qa(page, 'invoice-breadcrumbs')).toContainText('Счёт СЧ-2026-0100');
+  await expect(page.locator('h1')).toBeVisible();
+  await expect(qa(page, 'invoice-detail-page')).toContainText('Счёт СЧ-2026-0100');
+
+  // Edit date: calendar selection saves, header and due date remain consistent.
+  await qa(page, 'invoice-inline-date-edit').click();
+  const dateInput = qa(page, 'invoice-inline-date-input').locator('input').first();
+  await expect(dateInput).toBeVisible();
+  await qa(page, 'invoice-inline-date-input').locator('button[aria-haspopup="dialog"]').click();
+  await page.getByRole('button', { name: /(15 марта 2026|March 15, 2026)/ }).click();
+  await expect(page.getByText('Дата счёта обновлена').first()).toBeVisible();
+  await expect(qa(page, 'invoice-detail-issued-at')).toContainText('15.03.2026');
+  await expect(qa(page, 'invoice-detail-page')).toContainText('от 15.03.2026');
+  await expect(qa(page, 'invoice-detail-due-at')).toContainText('31.12.2099');
+
+  // Reload persists values; edit modal opens with the same invoice.
+  await page.reload();
+  await expect(qa(page, 'invoice-detail-number')).toContainText('СЧ-2026-0100');
+  await expect(qa(page, 'invoice-detail-issued-at')).toContainText('15.03.2026');
+  await qa(page, 'invoice-edit-button').click();
+  const editDialog = qa(page, 'invoice-form-dialog');
+  await expect(editDialog).toBeVisible();
+  await expect(editDialog.locator('[data-qa="invoice-number-input"] input')).toHaveValue('СЧ-2026-0100');
+  await editDialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(editDialog).toBeHidden();
+
+  // Documents tab shows the current invoice number and downloads the renamed PDF.
+  await qa(page, 'invoice-tab-documents').click();
+  const row = qa(page, 'invoice-document-row-10');
+  await expect(row).toContainText('СЧ-2026-0100');
+  await expect(row).toContainText('Документ по счёту СЧ-2026-0100');
+  await expect(row).not.toContainText('СЧ-2026-0001');
+  const downloadPromise = page.waitForEvent('download');
+  await row.locator('[data-qa^="invoice-doc-pdf-"]').click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe('Счет СЧ-2026-0100 от 15.03.2026.pdf');
+});
+
 test('legacy invoice tab URLs redirect: positions/items -> payments, attachments -> documents', async ({
   page,
 }) => {

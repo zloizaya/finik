@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { DOCUMENT_KIND_LABELS } from '../../entities/document';
 import { ContentCard, ErrorState, SectionLoader } from '../../shared/ui';
 import { notifyError, notifySuccess } from '../../shared/lib/toasts';
 import { currentDocumentId, navigate } from '../../app/router';
@@ -74,7 +75,18 @@ export function DocumentDetailPage() {
         archiving={archive.isPending || unarchive.isPending}
         deleting={remove.isPending}
         onEdit={() => setEditOpen(true)}
-        onPdf={() => downloadPdf.mutate({ kind: 'document', id: document.id, number: document.number })}
+        onPdf={() =>
+          downloadPdf.mutate({
+            kind: 'document',
+            id: document.id,
+            number: document.number,
+            date: document.issuedAt,
+            name:
+              document.kind === 'invoice'
+                ? 'Счет'
+                : DOCUMENT_KIND_LABELS[document.kind],
+          })
+        }
         onArchive={() =>
           archive.mutate(
             { id: document.id, reason: 'Архив' },

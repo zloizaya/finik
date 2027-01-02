@@ -649,8 +649,8 @@ export function InvoicesPage() {
           onSend={setSending}
           onCancel={setCancelling}
           onPayment={setPaying}
-          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number })}
-          onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number })}
+          onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number, date: target.issuedAt })}
+          onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number, date: target.issuedAt })}
         />
       ),
     },
@@ -737,8 +737,8 @@ export function InvoicesPage() {
                 onSend={setSending}
                 onCancel={setCancelling}
                 onPayment={setPaying}
-                onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number })}
-                onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number })}
+                onDownloadPdf={(target) => pdfMutation.mutate({ kind: 'invoice', id: target.id, number: target.number, date: target.issuedAt })}
+                onDownloadAct={(target) => pdfMutation.mutate({ kind: 'act', id: target.id, number: target.number, date: target.issuedAt })}
               />
             </div>
           </Card>

@@ -343,7 +343,7 @@ export function ContractDetailPage() {
             loading={pdfMutation.isPending}
             onClick={() => {
               if (!contract) return;
-              pdfMutation.mutate({ kind: 'contract', id: contract.id, number: contract.number });
+              pdfMutation.mutate({ kind: 'contract', id: contract.id, number: contract.number, date: contract.signedAt });
             }}
             qa="contract-pdf-button"
           >

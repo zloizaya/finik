@@ -5426,6 +5426,24 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     updatedAt: record.updatedAt,
   });
 
+  const formatPdfDate = (value: unknown): string | null => {
+    if (typeof value !== 'string' || value.trim() === '') return null;
+    const datePart = value.slice(0, 10);
+    const parts = datePart.split('-');
+    if (parts.length !== 3) return null;
+    return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  };
+  const pdfDocumentName = (
+    label: string,
+    number: unknown,
+    date: unknown,
+  ): string => {
+    const parts = [label];
+    if (typeof number === 'string' && number.trim() !== '') parts.push(number.trim());
+    const formattedDate = formatPdfDate(date);
+    if (formattedDate) parts.push('от', formattedDate);
+    return `${parts.join(' ')}.pdf`;
+  };
   const pdfResponse = (route: Route, filename: string): Promise<void> => {
     const body = Buffer.from('%PDF-1.4\n% Finik mock PDF\n', 'utf8');
     const asciiName = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\r\n]/g, '');
@@ -7763,6 +7781,38 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
             error_message: 'Сумма счёта не может быть меньше оплаченной суммы.',
           });
         }
+        if (Object.prototype.hasOwnProperty.call(body, 'number')) {
+          const nextNumber = String(body.number ?? '').trim();
+          if (nextNumber === '') {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { number: ['Введите номер счёта.'] },
+            });
+          }
+          const duplicate = mockInvoices.some(
+            (item) =>
+              Number(item.id) !== Number(invoice.id) &&
+              Number(item.counterpartyId ?? 0) === Number(invoice.counterpartyId ?? 0) &&
+              String(item.number) === nextNumber,
+          );
+          if (duplicate) {
+            return json(route, 409, {
+              status: 'failed',
+              error_message: `Invoice with number '${nextNumber}' already exists for this counterparty.`,
+            });
+          }
+        }
+        if (Object.prototype.hasOwnProperty.call(body, 'issuedAt')) {
+          const raw = String(body.issuedAt ?? '').trim();
+          if (raw === '' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+            return json(route, 422, {
+              status: 'failed',
+              error_message: 'Validation failed.',
+              error_data: { issuedAt: ['Укажите корректную дату счёта.'] },
+            });
+          }
+        }
         const before: Record<string, unknown> = { ...invoice };
         const scalarFields = [
           'number',
@@ -7870,7 +7920,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       const isAct = invoicePdf[2] === 'act/pdf';
       const guard = pdfGuard(route, isAct ? 'act' : 'invoice');
       if (guard) return guard;
-      return pdfResponse(route, `${isAct ? 'act' : 'invoice'}_${String(invoice.number)}.pdf`);
+      return pdfResponse(route, pdfDocumentName(isAct ? 'Акт' : 'Счет', invoice.number, invoice.issuedAt));
     }
     const invoiceSend = pathname.match(/^\/invoices\/(\d+)\/send$/);
     if (method === 'POST' && invoiceSend) {
@@ -8177,6 +8227,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       }
       const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
       const contractId = url.searchParams.get('contractId');
+      const invoiceId = url.searchParams.get('invoiceId');
       const kindFilter = url.searchParams.get('kind');
       const statusFilter = url.searchParams.get('status');
       let rows = mockDocuments.filter((document) => !document.deletedAt);
@@ -8188,6 +8239,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         );
       }
       if (contractId) rows = rows.filter((document) => String(document.contractId ?? '') === contractId);
+      if (invoiceId) rows = rows.filter((document) => String(document.invoiceId ?? '') === invoiceId);
       if (kindFilter) rows = rows.filter((document) => document.kind === kindFilter);
       if (statusFilter) rows = rows.filter((document) => document.status === statusFilter);
       const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
@@ -8345,7 +8397,33 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (!document) return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
       const guard = pdfGuard(route, 'document');
       if (guard) return guard;
-      return pdfResponse(route, `document_${documentPdfById[1]}.pdf`);
+      const kind = String(document.kind ?? 'other');
+      const linkedInvoice =
+        kind === 'invoice' && document.invoiceId
+          ? mockInvoices.find((item) => Number(item.id) === Number(document.invoiceId))
+          : null;
+      const label =
+        kind === 'invoice'
+          ? 'Счет'
+          : kind === 'act'
+            ? 'Акт'
+            : kind === 'upd'
+              ? 'УПД'
+              : kind === 'torg12'
+                ? 'ТОРГ-12'
+                : kind === 'ttn'
+                  ? 'ТТН'
+                  : kind === 'contract'
+                    ? 'Договор'
+                    : 'Документ';
+      return pdfResponse(
+        route,
+        pdfDocumentName(
+          label,
+          linkedInvoice ? linkedInvoice.number : (document.number ?? document.id),
+          linkedInvoice ? linkedInvoice.issuedAt : document.issuedAt,
+        ),
+      );
     }
     const documentCompleteness = pathname.match(/^\/documents\/(\d+)\/completeness$/);
     if (method === 'GET' && documentCompleteness) {
@@ -8465,7 +8543,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (!invoice) return json(route, 404, { status: 'failed', error_message: 'Vat invoice not found.' });
       const guard = pdfGuard(route, 'vat-invoice');
       if (guard) return guard;
-      return pdfResponse(route, `vat_invoice_${String(invoice.number)}.pdf`);
+      return pdfResponse(route, pdfDocumentName('Счет-фактура', invoice.number, invoice.issuedAt));
     }
     const vatInvoiceById = pathname.match(/^\/vat-invoices\/(\d+)$/);
     if (vatInvoiceById) {
@@ -8526,7 +8604,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && contractPdf) {
       const guard = pdfGuard(route, 'contract');
       if (guard) return guard;
-      return pdfResponse(route, `contract_${contractPdf[1]}.pdf`);
+      return pdfResponse(route, pdfDocumentName('Договор', contractPdf[1], null));
     }
 
     // Пользовательские поля: сделки, контакты, контрагенты (in-memory CRUD)
