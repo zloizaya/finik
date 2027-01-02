@@ -29,6 +29,7 @@ use function bin2hex;
 use function dirname;
 use function exec;
 use function random_bytes;
+use function rawurlencode;
 use function strlen;
 
 /**
@@ -45,7 +46,11 @@ final class PdfCest
         $I->sendGET('/invoices/' . $invoiceId . '/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
-        $I->seeHttpHeader('Content-Disposition', 'attachment; filename="invoice_INV-' . $this->suffix . '.pdf"');
+        $display = 'Счет INV-' . $this->suffix . ' от 20.09.2026.pdf';
+        $I->seeHttpHeader(
+            'Content-Disposition',
+            'attachment; filename="invoice_INV-' . $this->suffix . '_2026-09-20.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+        );
         $this->seePdfBody($I);
     }
 
@@ -56,7 +61,11 @@ final class PdfCest
         $I->sendGET('/invoices/' . $invoiceId . '/act/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
-        $I->seeHttpHeader('Content-Disposition', 'attachment; filename="act_INV-' . $this->suffix . '.pdf"');
+        $display = 'Акт INV-' . $this->suffix . ' от 20.09.2026.pdf';
+        $I->seeHttpHeader(
+            'Content-Disposition',
+            'attachment; filename="act_INV-' . $this->suffix . '_2026-09-20.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+        );
         $this->seePdfBody($I);
     }
 
@@ -67,7 +76,11 @@ final class PdfCest
         $I->sendGET('/vat-invoices/' . $vatInvoiceId . '/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
-        $I->seeHttpHeader('Content-Disposition', 'attachment; filename="vat_invoice_SF-' . $this->suffix . '.pdf"');
+        $display = 'Счет-фактура SF-' . $this->suffix . ' от 20.09.2026.pdf';
+        $I->seeHttpHeader(
+            'Content-Disposition',
+            'attachment; filename="vat_invoice_SF-' . $this->suffix . '_2026-09-20.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+        );
         $this->seePdfBody($I);
     }
 
@@ -78,7 +91,34 @@ final class PdfCest
         $I->sendGET('/contracts/' . $contractId . '/pdf');
         $I->seeResponseCodeIs(HttpCode::OK);
         $I->seeHttpHeader('Content-Type', 'application/pdf');
-        $I->seeHttpHeader('Content-Disposition', 'attachment; filename="contract_CT-' . $this->suffix . '.pdf"');
+        $display = 'Договор CT-' . $this->suffix . ' от 01.09.2026.pdf';
+        $I->seeHttpHeader(
+            'Content-Disposition',
+            'attachment; filename="contract_CT-' . $this->suffix . '_2026-09-01.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+        );
+        $this->seePdfBody($I);
+    }
+
+    public function invoicePdfAfterInlineUpdateUsesCurrentNumberAndDate(ApiTester $I): void
+    {
+        $invoiceId = $this->createInvoice($I);
+
+        $I->haveHttpHeader('Content-Type', 'application/json');
+        $I->sendPATCH('/invoices/' . $invoiceId, [
+            'number' => 'NEW-' . $this->suffix,
+            'issuedAt' => '2027-01-15',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->deleteHeader('Content-Type');
+
+        $I->sendGET('/invoices/' . $invoiceId . '/pdf');
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeHttpHeader('Content-Type', 'application/pdf');
+        $display = 'Счет NEW-' . $this->suffix . ' от 15.01.2027.pdf';
+        $I->seeHttpHeader(
+            'Content-Disposition',
+            'attachment; filename="invoice_NEW-' . $this->suffix . '_2027-01-15.pdf"; filename*=UTF-8\'\'' . rawurlencode($display),
+        );
         $this->seePdfBody($I);
     }
 

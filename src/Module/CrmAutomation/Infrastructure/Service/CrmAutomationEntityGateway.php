@@ -22,6 +22,8 @@ declare(strict_types=1);
 
 namespace App\Module\CrmAutomation\Infrastructure\Service;
 
+use App\Shared\Domain\Document\PdfFilename;
+
 use App\Module\Attachment\Domain\Service\AttachmentServiceInterface;
 use App\Module\Attachment\Domain\Entity\Attachment;
 use App\Module\Auth\Domain\Entity\User;
@@ -542,7 +544,7 @@ final readonly class CrmAutomationEntityGateway implements CrmAutomationEntityGa
 
         return [
             'contents' => $this->pdf->invoice($invoice, $counterparty?->getName()),
-            'fileName' => 'invoice_' . $invoice->getNumber() . '.pdf',
+            'fileName' => PdfFilename::pdf('Счет', $invoice->getNumber(), $invoice->getIssuedAt(), 'invoice')->displayName,
         ];
     }
 

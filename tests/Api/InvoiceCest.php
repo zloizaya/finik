@@ -286,6 +286,50 @@ final readonly class InvoiceCest
         $I->sendPATCH("/invoices/{$invoiceId}", ['amount' => 200000]);
         $I->seeResponseCodeIs(HttpCode::CONFLICT);
 
+        $I->sendPATCH("/invoices/{$invoiceId}", [
+            'number' => 'CLOSED-' . $suffix,
+            'issuedAt' => '2027-01-15',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::CONFLICT);
+
+        $this->cleanupInvoice($I, $invoiceId, $walletId);
+    }
+
+    public function inlineUpdateNumberAndIssuedAt(ApiTester $I): void
+    {
+        $suffix = bin2hex(random_bytes(4));
+        $counterpartyId = $this->createCounterparty($I, 'Контрагент Инлайн-Счёт-' . $suffix);
+        $walletId = $this->createWallet($I);
+        $invoiceId = $this->createInvoice($I, $suffix, $counterpartyId, 'receivable', 100000);
+
+        $I->sendPATCH("/invoices/{$invoiceId}", [
+            'number' => '  INL-' . $suffix . '  ',
+            'issuedAt' => '2027-01-15',
+        ]);
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'number' => 'INL-' . $suffix,
+            'issuedAt' => '2027-01-15',
+        ]]);
+
+        $I->sendGET("/invoices/{$invoiceId}");
+        $I->seeResponseCodeIs(HttpCode::OK);
+        $I->seeResponseContainsJson(['data' => [
+            'number' => 'INL-' . $suffix,
+            'issuedAt' => '2027-01-15',
+        ]]);
+
+        foreach ([
+            ['number' => '   '],
+            ['number' => ''],
+            ['issuedAt' => ''],
+            ['issuedAt' => '2027-02-31'],
+            ['issuedAt' => '15.01.2027'],
+        ] as $invalid) {
+            $I->sendPATCH("/invoices/{$invoiceId}", $invalid);
+            $I->seeResponseCodeIs(HttpCode::UNPROCESSABLE_ENTITY);
+        }
+
         $this->cleanupInvoice($I, $invoiceId, $walletId);
     }
 

@@ -20,6 +20,9 @@ use App\Module\DocumentTemplate\Domain\Exception\DocumentTemplateResolutionExcep
 use App\Module\Pdf\Api\PdfTemplateErrorResponder;
 use App\Module\Pdf\Api\PdfTemplateRequest;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
+use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
+use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
+use App\Shared\Domain\Document\PdfFilename;
 use App\Shared\Api\Pagination\PaginationParams;
 use OpenApi\Attributes as OA;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -57,6 +60,7 @@ final readonly class DocumentController
         private ValidatorInterface $validator,
         private ResponseFactory $responseFactory,
         private PdfTemplateErrorResponder $pdfTemplateErrors,
+        private InvoiceRepositoryInterface $invoices,
     ) {
     }
 
@@ -69,6 +73,7 @@ final readonly class DocumentController
             'status' => [new In(['draft', 'ready', 'signed', 'archived'], skipOnEmpty: true)],
             'counterpartyId' => [new Integer(min: 1, skipOnEmpty: true)],
             'contractId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'invoiceId' => [new Integer(min: 1, skipOnEmpty: true)],
             'projectId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'from' => [new Date(format: 'php:Y-m-d', skipOnEmpty: true)],
@@ -85,7 +90,7 @@ final readonly class DocumentController
         $page = (int) ($query['page'] ?? 1);
         $perPage = (int) ($query['perPage'] ?? PaginationParams::DEFAULT_PER_PAGE);
         $filters = [];
-        foreach (['kind', 'status', 'counterpartyId', 'contractId', 'projectId', 'legalEntityId', 'from', 'to', 'q', 'archived', 'includeDeleted'] as $key) {
+        foreach (['kind', 'status', 'counterpartyId', 'contractId', 'invoiceId', 'projectId', 'legalEntityId', 'from', 'to', 'q', 'archived', 'includeDeleted'] as $key) {
             if (array_key_exists($key, $query) && $query[$key] !== '') {
                 $filters[$key] = $query[$key];
             }
@@ -248,10 +253,30 @@ final readonly class DocumentController
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
 
+        $label = match ($document->getKind()) {
+            DocumentKind::Invoice => 'Счет',
+            DocumentKind::Act => 'Акт',
+            DocumentKind::Upd => 'УПД',
+            DocumentKind::Torg12 => 'ТОРГ-12',
+            DocumentKind::Ttn => 'ТТН',
+            DocumentKind::Contract => 'Договор',
+            DocumentKind::Other => 'Документ',
+        };
+        $number = $document->getNumber();
+        $issuedAt = $document->getIssuedAt();
+        if ($document->getKind() === DocumentKind::Invoice && $document->getInvoiceId() !== null) {
+            $linkedInvoice = $this->invoices->findById($document->getInvoiceId());
+            if ($linkedInvoice !== null) {
+                $number = $linkedInvoice->getNumber();
+                $issuedAt = $linkedInvoice->getIssuedAt();
+            }
+        }
+        $fileName = PdfFilename::pdf($label, $number, $issuedAt, 'document_' . $document->getKind()->value);
+
         return $response
             ->withHeader('Content-Type', 'application/pdf')
             ->withHeader('Content-Length', (string) strlen($contents))
-            ->withHeader('Content-Disposition', 'attachment; filename="document_' . $id . '.pdf"');
+            ->withHeader('Content-Disposition', $fileName->contentDisposition());
     }
 
     #[OA\Get(path: '/documents/{id}', summary: 'Документ по id', tags: ['DocumentFlow'], responses: [new OA\Response(response: 200, description: 'OK', content: new OA\JsonContent(ref: '#/components/schemas/SuccessResponse'))])]

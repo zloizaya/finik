@@ -17,7 +17,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, ApiError } from './http-client';
+import { apiDownload, apiRequest, ApiError } from './http-client';
 
 function mockJsonResponse(payload: unknown): void {
   vi.stubGlobal(
@@ -94,5 +94,26 @@ describe('apiRequest unsafe-integer guard', () => {
         endDate: '2026-01-12',
       });
     }
+  });
+
+  it('prefers RFC 5987 filename* when downloading a file', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers({
+          'Content-Type': 'application/pdf',
+          'Content-Disposition':
+            'attachment; filename="invoice_135_2027-01-01.pdf"; ' +
+            "filename*=UTF-8''" +
+            encodeURIComponent('Счет 135 от 01.01.2027.pdf'),
+        }),
+        blob: async () => new Blob(['%PDF-1.4']),
+      }),
+    );
+
+    const result = await apiDownload('/invoices/1/pdf');
+    expect(result.filename).toBe('Счет 135 от 01.01.2027.pdf');
   });
 });

@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Vat\Api\Controller;
 
+use App\Shared\Domain\Document\PdfFilename;
 use App\Api\Shared\ResponseFactory;
 use App\Module\DocumentNumbering\Domain\Service\DocumentNumberingServiceInterface;
 use App\Module\Contact\Domain\Exception\ContactNotFoundException;
@@ -593,9 +594,11 @@ final readonly class VatInvoiceController
         $response = $this->psrResponseFactory->createResponse(Status::OK);
         $response->getBody()->write($contents);
 
+        $fileName = PdfFilename::pdf('Счет-фактура', $invoice->getNumber(), $invoice->getIssuedAt(), 'vat_invoice');
+
         return $response
             ->withHeader('Content-Type', 'application/pdf')
-            ->withHeader('Content-Disposition', 'attachment; filename="vat_invoice_' . $invoice->getNumber() . '.pdf"');
+            ->withHeader('Content-Disposition', $fileName->contentDisposition());
     }
 
     #[OA\Post(

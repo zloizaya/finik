@@ -31,6 +31,7 @@ use App\Module\Job\Domain\Enum\JobType;
 use App\Module\Job\Domain\Service\JobHandlerInterface;
 use App\Module\Pdf\Application\Service\PdfGeneratorInterface;
 use App\Module\Vat\Domain\Service\VatInvoiceServiceInterface;
+use App\Shared\Domain\Document\PdfFilename;
 use GuzzleHttp\Psr7\UploadedFile;
 use GuzzleHttp\Psr7\Utils;
 use InvalidArgumentException;
@@ -130,7 +131,12 @@ final readonly class PdfGenerateJobHandler implements JobHandlerInterface
             $act
                 ? $this->pdfGenerator->act($invoice, $counterpartyName)
                 : $this->pdfGenerator->invoice($invoice, $counterpartyName),
-            ($act ? 'act_' : 'invoice_') . $invoice->getNumber() . '.pdf',
+            PdfFilename::pdf(
+                $act ? 'Акт' : 'Счет',
+                $invoice->getNumber(),
+                $invoice->getIssuedAt(),
+                $act ? 'act' : 'invoice',
+            )->displayName,
             Attachment::ENTITY_TYPE_INVOICE,
         ];
     }
@@ -150,7 +156,7 @@ final readonly class PdfGenerateJobHandler implements JobHandlerInterface
 
         return [
             $this->pdfGenerator->contract($contract, $counterpartyName),
-            'contract_' . $contract->getNumber() . '.pdf',
+            PdfFilename::pdf('Договор', $contract->getNumber(), $contract->getSignedAt(), 'contract')->displayName,
             Attachment::ENTITY_TYPE_CONTRACT,
         ];
     }
@@ -170,7 +176,7 @@ final readonly class PdfGenerateJobHandler implements JobHandlerInterface
 
         return [
             $this->pdfGenerator->vatInvoice($vatInvoice, $counterpartyName),
-            'vat_invoice_' . $vatInvoice->getNumber() . '.pdf',
+            PdfFilename::pdf('Счет-фактура', $vatInvoice->getNumber(), $vatInvoice->getIssuedAt(), 'vat_invoice')->displayName,
             Attachment::ENTITY_TYPE_VAT_INVOICE,
         ];
     }

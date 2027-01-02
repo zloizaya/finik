@@ -416,7 +416,7 @@ describe('InvoiceDocumentsTab', () => {
         kind: 'invoice',
         kindLabel: 'Счёт',
         number: 'DOC-136',
-        title: 'Документ по счёту 132',
+        title: 'Документ по счёту 100',
       }),
       makeDocument({
         id: 11,
@@ -432,6 +432,8 @@ describe('InvoiceDocumentsTab', () => {
     const invoiceRow = byQa('invoice-document-row-10');
     expect(invoiceRow.querySelector('span')?.textContent).toBe('132');
     expect(invoiceRow.textContent).not.toContain('DOC-136');
+    expect(invoiceRow.textContent).toContain('Документ по счёту 132');
+    expect(invoiceRow.textContent).not.toContain('Документ по счёту 100');
     expect(byQa('invoice-document-row-11').querySelector('span')?.textContent).toBe('ACT-11');
   });
 

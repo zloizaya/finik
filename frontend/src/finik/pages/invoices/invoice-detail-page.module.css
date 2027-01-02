@@ -181,6 +181,69 @@
   overflow-wrap: anywhere;
 }
 
+.inlineEditor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  width: 100%;
+  min-width: 0;
+}
+
+.inlineInput,
+.inlineDateInput {
+  width: 100%;
+  max-width: 240px;
+  min-width: 0;
+}
+
+.inlineActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--g-spacing-1);
+}
+
+.inlineValueButton {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+
+.inlineValueButton:hover {
+  color: var(--g-color-text-link);
+  text-decoration: underline dotted;
+}
+
+.inlineValueButton:focus-visible {
+  outline: 2px solid var(--g-color-line-focus);
+  outline-offset: 2px;
+}
+
+.inlineEditButton {
+  opacity: 0.65;
+}
+
+.field:hover .inlineEditButton,
+.field:focus-within .inlineEditButton {
+  opacity: 1;
+}
+
+.inlineFieldError {
+  color: var(--g-color-text-danger);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
 .ellipsisText {
   display: inline-block;
   max-width: 100%;

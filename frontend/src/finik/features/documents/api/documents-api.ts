@@ -13,6 +13,7 @@ export interface DocumentFilters {
   kind?: DocumentKind | '';
   status?: DocumentStatus | '';
   contractId?: number | null;
+  invoiceId?: number | null;
   q?: string;
   page?: number;
   perPage?: number;
@@ -39,6 +40,9 @@ function documentsSearchParams(filters: DocumentFilters): string {
   if (filters.status !== undefined && filters.status !== '') params.set('status', filters.status);
   if (filters.contractId !== undefined && filters.contractId !== null) {
     params.set('contractId', String(filters.contractId));
+  }
+  if (filters.invoiceId !== undefined && filters.invoiceId !== null) {
+    params.set('invoiceId', String(filters.invoiceId));
   }
   return params.toString();
 }

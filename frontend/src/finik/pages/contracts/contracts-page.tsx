@@ -147,7 +147,7 @@ export function ContractsPage() {
           onActivate={(contract) => setActivating(contract)}
           onTerminate={(contract) => setTerminating(contract)}
           onDownloadPdf={(contract) =>
-            downloadPdf.mutate({ kind: 'contract', id: contract.id, number: contract.number })
+            downloadPdf.mutate({ kind: 'contract', id: contract.id, number: contract.number, date: contract.signedAt })
           }
         />
         <div className={styles.tableFooter}>
