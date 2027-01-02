@@ -24,6 +24,7 @@ namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\DocumentFlow\Domain\Entity\Document;
+use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use App\Module\DocumentTemplate\Application\Service\DocumentTemplateServiceInterface;
 use App\Module\DocumentTemplate\Domain\Entity\DocumentTemplate;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
@@ -128,6 +129,33 @@ final readonly class MpdfPdfGenerator implements PdfGeneratorInterface
             $type,
             $this->placeholderValues->forDocument($document, $counterpartyName),
             $templateId,
+        );
+    }
+
+    public function invoiceLinkedDocument(
+        Document $document,
+        Invoice $invoice,
+        ?string $counterpartyName = null,
+        ?int $templateId = null,
+    ): string {
+        $isInvoice = $document->getKind() === DocumentKind::Invoice;
+        $type = $isInvoice ? DocumentType::INVOICE : DocumentType::ACT;
+        $number = $isInvoice ? $invoice->getNumber() : $document->getNumber();
+
+        return $this->render(
+            $type,
+            $this->placeholderValues->forInvoice(
+                $type,
+                $invoice,
+                $counterpartyName,
+                $number,
+                $document->getIssuedAt(),
+            ),
+            $templateId,
+            [
+                PlaceholderValuesBuilder::INVOICE_ITEMS_SENTINEL => $this->placeholderValues->invoiceItemsTable($invoice),
+                PlaceholderValuesBuilder::INVOICE_ITEMS_EXTENDED_SENTINEL => $this->placeholderValues->invoiceItemsTableExtended($invoice),
+            ],
         );
     }
 

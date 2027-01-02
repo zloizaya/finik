@@ -3373,10 +3373,10 @@ document_template_ambiguous` со списком `availableTemplates`.
 
 | Эндпоинт | Документ | Имя файла | Права |
 |----------|----------|-----------|-------|
-| `GET /contracts/{id}/pdf` | Договор | `contract_<number>.pdf` | admin, manager; accountant — `contract/view` |
-| `GET /invoices/{id}/pdf` | Счёт на оплату | `invoice_<number>.pdf` | admin, manager; accountant — `invoice/view` |
-| `GET /invoices/{id}/act/pdf` | Акт выполненных работ (по счёту) | `act_<number>.pdf` | admin, manager; accountant — `invoice/act-pdf` |
-| `GET /vat-invoices/{id}/pdf` | Счёт-фактура (УФД/УПД) | `vat_invoice_<number>.pdf` | admin, accountant |
+| `GET /contracts/{id}/pdf` | Договор | `{название} {номер} от {дата}.pdf` | admin, manager; accountant — `contract/view` |
+| `GET /invoices/{id}/pdf` | Счёт на оплату | `{название} {номер} от {дата}.pdf` | admin, manager; accountant — `invoice/view` |
+| `GET /invoices/{id}/act/pdf` | Акт выполненных работ (по счёту) | `{название} {номер} от {дата}.pdf` | admin, manager; accountant — `invoice/act-pdf` |
+| `GET /vat-invoices/{id}/pdf` | Счёт-фактура (УФД/УПД) | `{название} {номер} от {дата}.pdf` | admin, accountant |
 
 **Ошибки:** `404` — документ не найден; `403` — нет права на просмотр документа.
 
@@ -8261,7 +8261,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | GET | `/documents/{id}/completeness` | `document/completeness` |
 | GET | `/documents/{id}/pdf` | `document/pdf` |
 
-`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции; на карточке счёта доступна кнопка «Сгенерировать УПД». Если при `POST /documents` не передать `issued_at`, а указать `invoice_id` (или источник `invoice`), дата берётся из счёта, иначе — сегодня. При изменении даты счёта `PATCH /invoices/{id}` backend синхронизирует `issued_at` всех связанных не удалённых документов (номер и остальные поля не меняются), а `GET /documents/{id}/pdf` для связанных видов `invoice`/`act` использует бланки и актуальные реквизиты счёта; `generated_at` в шаблонах остаётся моментом выгрузки PDF. `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/export?format=csv|json` отдаёт файл и использует общий сериализатор `ExportService`; `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
+`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции; на карточке счёта доступна кнопка «Сгенерировать УПД». Если при `POST /documents` не передать `issued_at`, а указать `invoice_id` (или источник `invoice`), дата берётся из счёта, иначе — сегодня. При изменении даты счёта `PATCH /invoices/{id}` backend синхронизирует `issued_at` всех связанных не удалённых документов (номер и остальные поля не меняются), а `GET /documents/{id}/pdf` для связанных видов `invoice`/`act` использует бланки и реквизиты счёта, но дату берёт из `documents.issued_at` (ручное изменение даты документа имеет приоритет; у вида `invoice` номер берётся из счёта, у `act` — номер документа); `generated_at` в шаблонах остаётся моментом выгрузки PDF. `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/export?format=csv|json` отдаёт файл и использует общий сериализатор `ExportService`; `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
 
 На дашборде показываются контрольные виджеты «Некомплектные документы (N)» и «Черновики без движения (N)» (черновики старше 7 дней).
 
