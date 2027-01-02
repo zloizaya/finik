@@ -302,6 +302,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction {
         $this->incomeCalls++;
         $this->calls[] = ['amount' => $amount, 'categoryId' => $categoryId, 'templateAmount' => $amount];
@@ -322,6 +323,7 @@ final class FakeTransactionService implements TransactionServiceInterface
         ?TransactionAnalytics $analytics = null,
         ?int $departmentId = null,
         ?TransactionOrigin $origin = null,
+        ?int $contactId = null,
     ): Transaction {
         return new Transaction('expense', $amount, $date, 1, null, $description, null, $counterpartyId, $projectId);
     }

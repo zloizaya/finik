@@ -269,6 +269,10 @@
 
 		{{legal_entity.name}}, именуемый в дальнейшем Исполнитель, в лице {{legal_entity.director_name}} действующего(ей) на основании {{legal_entity.director_basis}}, с одной стороны, и {{counterparty.name}}, именуемое в дальнейшем Заказчик, в лице {{counterparty.director_status}} {{counterparty.director_name}}, действующего на основании {{counterparty.director_basis}}, с другой стороны, вместе именуемые Стороны, а индивидуально - Сторона, подписали настоящий акт о нижеследующем:
 
+	{{#counterparty.bank_name}}
+	<div class="pull w176" style="width: 100%; display: block; line-height: 1.5;">Банковские реквизиты Заказчика: {{counterparty.bank_name}}, БИК {{counterparty.bank_bik}}, р/с {{counterparty.bank_account}}, к/с {{counterparty.bank_correspondent_account}}.</div>
+	{{/counterparty.bank_name}}
+
 	</div>
 
 	<br>

@@ -2135,6 +2135,42 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
   }));
   let counterpartyNextId =
     Math.max(0, ...mockCounterparties.map((counterparty) => counterparty.id)) + 1;
+  type MockCounterpartyRequisite = {
+    id: number;
+    counterpartyId: number;
+    name: string;
+    bankName: string | null;
+    bankBik: string | null;
+    bankAccount: string | null;
+    bankCorrespondentAccount: string | null;
+    isDefault: boolean;
+    sortOrder: number;
+    createdAt: string | null;
+    updatedAt: string | null;
+  };
+  const mockCounterpartyRequisites: MockCounterpartyRequisite[] = mockCounterparties.flatMap((counterparty, index) => {
+    const bankName = (counterparty as { bankName?: string | null }).bankName ?? null;
+    const bankBik = (counterparty as { bik?: string | null }).bik ?? null;
+    const bankAccount = (counterparty as { accountNumber?: string | null }).accountNumber ?? null;
+    const bankCorrespondentAccount =
+      (counterparty as { correspondentAccount?: string | null }).correspondentAccount ?? null;
+    if (!bankName && !bankBik && !bankAccount && !bankCorrespondentAccount) return [];
+    return [{
+      id: index + 1,
+      counterpartyId: counterparty.id,
+      name: 'Основные реквизиты',
+      bankName,
+      bankBik,
+      bankAccount,
+      bankCorrespondentAccount,
+      isDefault: true,
+      sortOrder: 0,
+      createdAt: '2026-01-01T00:00:00+00:00',
+      updatedAt: '2026-01-01T00:00:00+00:00',
+    }];
+  });
+  let counterpartyRequisiteNextId =
+    Math.max(0, ...mockCounterpartyRequisites.map((requisite) => requisite.id)) + 1;
   const mockRequests = purchaseRequests.map((request) => presentMockRequest(request, products));
   const mockBatches = purchaseBatches.map((batch) => presentMockBatch(batch, products));
 
@@ -5647,6 +5683,77 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (!item) return json(route, 404, { status: 'failed', error_message: 'Counterparty not found.' });
       item.dadataSyncedAt = '2026-12-28T10:00:00+00:00';
       return ok(route, { enriched: true, changes: [] });
+    }
+    const counterpartyRequisites = pathname.match(/^\/counterparties\/(\d+)\/requisites$/);
+    if (counterpartyRequisites) {
+      const counterpartyId = Number(counterpartyRequisites[1]);
+      if (method === 'GET') {
+        return ok(
+          route,
+          mockCounterpartyRequisites
+            .filter((item) => item.counterpartyId === counterpartyId)
+            .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.sortOrder - b.sortOrder || a.id - b.id),
+        );
+      }
+      if (method === 'POST') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        const existing = mockCounterpartyRequisites.filter((item) => item.counterpartyId === counterpartyId);
+        const makeDefault = body.isDefault === true || existing.length === 0;
+        if (makeDefault) {
+          for (const item of existing) item.isDefault = false;
+        }
+        const created = {
+          id: counterpartyRequisiteNextId++,
+          counterpartyId,
+          name: String(body.name ?? 'Основные реквизиты'),
+          bankName: (body.bankName as string | null) ?? null,
+          bankBik: (body.bankBik as string | null) ?? null,
+          bankAccount: (body.bankAccount as string | null) ?? null,
+          bankCorrespondentAccount: (body.bankCorrespondentAccount as string | null) ?? null,
+          isDefault: makeDefault,
+          sortOrder: Number(body.sortOrder ?? 0),
+          createdAt: '2026-12-28T10:00:00+00:00',
+          updatedAt: '2026-12-28T10:00:00+00:00',
+        };
+        mockCounterpartyRequisites.push(created);
+        return json(route, 201, { status: 'success', data: created });
+      }
+    }
+    const counterpartyRequisiteById = pathname.match(/^\/counterparties\/(\d+)\/requisites\/(\d+)$/);
+    if (counterpartyRequisiteById) {
+      const counterpartyId = Number(counterpartyRequisiteById[1]);
+      const requisiteId = Number(counterpartyRequisiteById[2]);
+      const index = mockCounterpartyRequisites.findIndex(
+        (item) => item.id === requisiteId && item.counterpartyId === counterpartyId,
+      );
+      if (index === -1) {
+        return json(route, 404, { status: 'failed', error_message: 'Requisite not found.' });
+      }
+      if (method === 'PATCH') {
+        const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+        if (body.isDefault === true) {
+          for (const item of mockCounterpartyRequisites) {
+            if (item.counterpartyId === counterpartyId) item.isDefault = false;
+          }
+        }
+        mockCounterpartyRequisites[index] = {
+          ...mockCounterpartyRequisites[index],
+          ...body,
+          id: requisiteId,
+          counterpartyId,
+          updatedAt: '2026-12-28T10:00:00+00:00',
+        } as MockCounterpartyRequisite;
+        return ok(route, mockCounterpartyRequisites[index]);
+      }
+      if (method === 'DELETE') {
+        const wasDefault = mockCounterpartyRequisites[index].isDefault;
+        mockCounterpartyRequisites.splice(index, 1);
+        if (wasDefault) {
+          const next = mockCounterpartyRequisites.find((item) => item.counterpartyId === counterpartyId);
+          if (next) next.isDefault = true;
+        }
+        return ok(route, { deleted: true });
+      }
     }
     const counterpartyById = pathname.match(/^\/counterparties\/(\d+)$/);
     if (method === 'GET' && counterpartyById) {

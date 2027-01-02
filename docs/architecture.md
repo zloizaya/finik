@@ -528,3 +528,16 @@ SQL-агрегатов (`Cycle DBAL QueryBuilder` / `$database->query()` с
   job выключенного модуля: job завершается со статусом `done` и результатом
   `{"skipped":true,"reason":"module_disabled"}`. Слушатель очистки ORM
   (`config/common/events/cycle.php`) не привязан к модулю и выполняется всегда.
+
+## Банковские реквизиты контрагента
+
+Добавлена таблица `counterparty_requisites` (несколько реквизитов на
+контрагента, partial unique index на `is_default = true`, FK на
+`counterparties` с `ON DELETE CASCADE`). Миграция
+`20270130.120000_0_default_counterparty_requisites` переносит все legacy-поля
+банка (включая неполные наборы) в default-реквизиты и добавляет nullable
+`counterparty_requisite_id` с FK `ON DELETE SET NULL` в `invoices`,
+`documents`, `contracts`. Legacy-колонки контрагента сохранены как
+compatibility-зеркало default-реквизита. Банковские импорты (банк, 1С) и
+legacy-PATCH синхронизируют default-реквизит без дублей; Moysklad банковские
+поля не импортирует и существующие реквизиты/`director_basis` не затирает.

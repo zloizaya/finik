@@ -40,6 +40,12 @@ vi.mock('../../counterparties/api/counterparties-api', () => ({
     error: null,
     refetch: vi.fn(),
   }),
+  useCounterpartyRequisitesQuery: () => ({
+    data: [],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock('../../contacts/api/contacts-api', () => ({

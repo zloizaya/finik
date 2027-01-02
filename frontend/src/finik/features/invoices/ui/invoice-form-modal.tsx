@@ -46,6 +46,7 @@ import { useContractsQuery } from '../../contracts/api/contracts-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
 import { LegalEntityRequisiteSelect } from '../../legal-entity/ui/legal-entity-requisite-select';
+import { CounterpartyRequisiteSelect } from '../../counterparties/ui/counterparty-requisite-select';
 import { useDocumentNumberingQuery } from '../../document-numbering/api/document-numbering-api';
 import {
   useCreateInvoiceMutation,
@@ -72,6 +73,7 @@ const schema = z
     projectId: z.string(),
     legalEntityId: z.string().optional(),
     legalEntityRequisiteId: z.string().optional(),
+    counterpartyRequisiteId: z.string().optional(),
     departmentId: z.string(),
     contractId: z.string().optional(),
     kind: z.enum(['receivable', 'payable']),
@@ -113,6 +115,7 @@ function fromInvoice(invoice: Invoice): InvoiceFormValues {
     projectId: invoice.projectId === null ? '' : String(invoice.projectId),
     legalEntityId: invoice.legalEntityId === null ? '' : String(invoice.legalEntityId),
     legalEntityRequisiteId: invoice.legalEntityRequisiteId === null ? '' : String(invoice.legalEntityRequisiteId),
+    counterpartyRequisiteId: invoice.counterpartyRequisiteId == null ? '' : String(invoice.counterpartyRequisiteId),
     departmentId: invoice.departmentId ? String(invoice.departmentId) : '',
     contractId: invoice.contractId === null ? '' : String(invoice.contractId),
     kind: invoice.kind,
@@ -131,6 +134,7 @@ const EMPTY_VALUES: InvoiceFormValues = {
   projectId: '',
   legalEntityId: '',
   legalEntityRequisiteId: '',
+  counterpartyRequisiteId: '',
   departmentId: '',
   contractId: '',
   kind: 'receivable',
@@ -491,6 +495,8 @@ export function InvoiceFormModal({
       legalEntityId: (values.legalEntityId ?? '') === '' ? null : Number(values.legalEntityId),
       legalEntityRequisiteId:
         (values.legalEntityRequisiteId ?? '') === '' ? null : Number(values.legalEntityRequisiteId),
+      counterpartyRequisiteId:
+        (values.counterpartyRequisiteId ?? '') === '' ? null : Number(values.counterpartyRequisiteId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
       contractId: values.contractId === '' ? null : Number(values.contractId),
       kind: values.kind,
@@ -659,6 +665,7 @@ export function InvoiceFormModal({
 
                     form.setValue('counterpartyId', nextCounterparty, { shouldValidate: true });
                     form.setValue('contractId', '', { shouldValidate: true });
+                    form.setValue('counterpartyRequisiteId', '', { shouldValidate: true });
 
                     if (
                       autoPrefilledFields.current.has('projectId') &&
@@ -772,6 +779,28 @@ export function InvoiceFormModal({
               </div>
               ) : null}
             </div>
+
+            {counterpartyEnabled ? (
+              <div className={styles.spacing}>
+                <CounterpartyRequisiteSelect
+                  counterpartyId={selectedCounterpartyId}
+                  value={
+                    form.watch('counterpartyRequisiteId')
+                      ? Number(form.watch('counterpartyRequisiteId'))
+                      : null
+                  }
+                  onChange={(value) =>
+                    form.setValue(
+                      'counterpartyRequisiteId',
+                      value === null ? '' : String(value),
+                      { shouldValidate: true },
+                    )
+                  }
+                  enabled={open}
+                  qa="invoice-counterparty-requisite-select"
+                />
+              </div>
+            ) : null}
 
             <div className={styles.spacing}>
               <ProjectSelect

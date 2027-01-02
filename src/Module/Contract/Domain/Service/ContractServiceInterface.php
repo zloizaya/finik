@@ -76,6 +76,7 @@ interface ContractServiceInterface
         ?int $departmentId = null,
         ?int $contactId = null,
         ?int $legalEntityRequisiteId = null,
+        ?int $counterpartyRequisiteId = null,
     ): Contract;
 
     public function update(int $id, array $fields): Contract;

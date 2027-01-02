@@ -6,6 +6,7 @@ namespace Tests\Unit\Pdf;
 
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Entity\CounterpartyRequisite;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
@@ -171,6 +172,73 @@ final class PlaceholderValuesBuilderTest extends Unit
         $png = base64_decode(substr($values['invoice.qr_code'], 22), true);
         $this->assertIsString($png);
         $this->assertTrue(str_starts_with($png, "\x89PNG"));
+    }
+
+    public function testCounterpartyRequisiteOverridesLegacyBankAndKeepsSupplierQr(): void
+    {
+        $legacyCounterparty = new Counterparty(
+            null,
+            'ООО «Ромашка»',
+            '7709876543',
+            '770901001',
+            accountNumber: '40702810000000000001',
+            bankName: 'Старый банк',
+            bik: '044525111',
+            correspondentAccount: '30101810000000000111',
+            directorName: 'Петров П.П.',
+            directorStatus: 'Директор',
+            directorBasis: 'Устава',
+        );
+        (new ReflectionProperty(Counterparty::class, 'id'))->setValue($legacyCounterparty, 5);
+        $requisite = new CounterpartyRequisite(
+            5,
+            'Дополнительный',
+            'Новый банк',
+            '044525222',
+            '40702810000000000002',
+            '30101810000000000222',
+            true,
+        );
+
+        $builder = new PlaceholderValuesBuilder(
+            $this->createMock(ContractRepositoryInterface::class),
+            $this->createMock(InvoiceRepositoryInterface::class),
+            $this->createMock(InvoiceItemRepositoryInterface::class),
+            new TestPartyRequisitesProvider(
+                $this->legalEntity,
+                $legacyCounterparty,
+                null,
+                $requisite,
+            ),
+            $this->createMock(ProductRepositoryInterface::class),
+            new QrCodeGenerator(),
+            $this->createMock(SettingsServiceInterface::class),
+        );
+
+        $values = $builder->forInvoice(DocumentType::INVOICE, $this->invoice, 'ООО «Ромашка»');
+
+        $this->assertSame('Новый банк', $values['counterparty.bank_name']);
+        $this->assertSame('044525222', $values['counterparty.bank_bik']);
+        $this->assertSame('40702810000000000002', $values['counterparty.bank_account']);
+        $this->assertSame('30101810000000000222', $values['counterparty.bank_correspondent_account']);
+
+        $expectedPayload = "Счёт № СЧ-2026-0142 от 01.10.2026\n"
+            . "Поставщик: ООО «Финик», ИНН 7701234567, КПП 770101001\n"
+            . "Покупатель: ООО «Ромашка», ИНН 7709876543, КПП 770901001\n"
+            . 'Итого: ' . MoneyFormatter::format(122000_00, 'RUB', false) . " RUB\n"
+            . "Банк: ПАО «Сбербанк»\n"
+            . 'БИК 044525225, Р/с 40702810900000000000, К/с 30101810400000000225';
+        $this->assertSame(
+            (new QrCodeGenerator())->pngDataUri($expectedPayload, 3, 4),
+            $values['invoice.qr_code'],
+        );
+
+        $valuesWithoutRequisite = $this->builder->forInvoice(
+            DocumentType::INVOICE,
+            $this->invoice,
+            'ООО «Ромашка»',
+        );
+        $this->assertSame('', $valuesWithoutRequisite['counterparty.bank_name']);
     }
 
     public function testDocumentValuesUseStoredDocumentDateInsteadOfGenerationMoment(): void
@@ -354,6 +422,7 @@ final readonly class TestPartyRequisitesProvider implements PartyRequisitesProvi
         private ?LegalEntity $legalEntity,
         private ?Counterparty $counterparty,
         private ?LegalEntityRequisite $requisite = null,
+        private ?CounterpartyRequisite $counterpartyRequisite = null,
     ) {
     }
 
@@ -370,5 +439,10 @@ final readonly class TestPartyRequisitesProvider implements PartyRequisitesProvi
     public function requisite(?int $legalEntityId, ?int $requisiteId = null): ?LegalEntityRequisite
     {
         return $requisiteId !== null ? $this->requisite : null;
+    }
+
+    public function counterpartyRequisite(?int $counterpartyId, ?int $requisiteId = null): ?CounterpartyRequisite
+    {
+        return $this->counterpartyRequisite;
     }
 }

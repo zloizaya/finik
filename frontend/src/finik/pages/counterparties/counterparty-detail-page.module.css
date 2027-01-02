@@ -89,13 +89,22 @@
   overflow: hidden;
 }
 
-.tableCard table th {
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.tableCard table th,
 .tableCard table td {
   padding: 12px var(--g-spacing-4);
   border-block-end: 1px solid var(--g-color-line-generic);
 }
 
 .tableCard table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--g-color-base-background);
   color: var(--g-color-text-secondary);
   font-size: var(--g-text-caption-1-font-size);
   font-weight: 500;
@@ -199,5 +208,105 @@
 
   .titleBlock {
     flex-basis: auto;
+  }
+}
+
+
+.transactionsTab {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.transactionsToolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-4);
+  flex-wrap: wrap;
+}
+
+.totalsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--g-spacing-2);
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.totalCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  padding: var(--g-spacing-3);
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  background: transparent;
+}
+
+.mobileTransactions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--g-spacing-2);
+  padding: 0 var(--g-spacing-4) var(--g-spacing-4);
+}
+
+.mobileTransaction {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--g-spacing-1);
+  width: 100%;
+  padding: var(--g-spacing-3);
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid var(--g-color-line-generic);
+  border-radius: var(--g-border-radius-m);
+  cursor: pointer;
+}
+
+.mobileTransaction:hover {
+  background: var(--g-color-base-generic-hover);
+}
+
+.mobileTransactionTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--g-spacing-2);
+  width: 100%;
+}
+
+.mobileTransactionMeta,
+.mobileTransactionDescription {
+  overflow-wrap: anywhere;
+  color: var(--g-color-text-secondary);
+  font-size: var(--g-text-body-2-font-size);
+}
+
+@media (max-width: 767px) {
+  .totalsGrid {
+    grid-template-columns: minmax(0, 1fr);
+    flex-basis: 100%;
+  }
+
+  .transactionsToolbar > button {
+    width: 100%;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .actions > button:first-child:not(:last-child) {
+    flex: 1 1 auto;
+  }
+
+  .tableFooter {
+    padding-inline: var(--g-spacing-3);
   }
 }

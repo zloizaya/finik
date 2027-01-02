@@ -373,3 +373,30 @@
 .contactsEmptyAction {
   margin-top: var(--g-spacing-2);
 }
+
+/* Копируемое значение и ссылки в карточке реквизитов. */
+.copyValue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--g-spacing-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.link {
+  color: var(--g-color-text-link);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.requisitesEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--g-spacing-3);
+  padding: var(--g-spacing-3) 0;
+}
