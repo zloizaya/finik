@@ -92,7 +92,7 @@ final class CycleDocumentRepository extends AbstractCycleRepository implements D
         if (($filters['includeDeleted'] ?? false) !== true) {
             $query = $query->where('deletedAt', null);
         }
-        foreach (['kind', 'status', 'counterpartyId', 'contractId', 'projectId', 'legalEntityId'] as $field) {
+        foreach (['kind', 'status', 'counterpartyId', 'contractId', 'invoiceId', 'projectId', 'legalEntityId'] as $field) {
             if (isset($filters[$field]) && $filters[$field] !== '') {
                 $query = $query->where($field, $filters[$field]);
             }

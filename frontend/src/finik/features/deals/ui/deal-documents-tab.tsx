@@ -106,7 +106,16 @@ export function DealDocumentsTab({
         view="flat"
         size="s"
         onClick={() =>
-          pdfMutation.mutate({ kind: 'document', id: document.id, number: document.number })
+          pdfMutation.mutate({
+            kind: 'document',
+            id: document.id,
+            number: document.number,
+            date: document.issuedAt,
+            name:
+              document.kind === 'invoice'
+                ? 'Счет'
+                : DOCUMENT_KIND_LABELS[document.kind] ?? undefined,
+          })
         }
         qa={`deal-document-pdf-${document.id}`}
       >

@@ -8247,7 +8247,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 
 | Метод | Путь | Право |
 |-------|------|-------|
-| GET | `/documents?kind=&status=&counterpartyId=&contractId=&projectId=&legalEntityId=&from=&to=&q=&complete=&archived=&includeDeleted=` | `document/index` |
+| GET | `/documents?kind=&status=&counterpartyId=&contractId=&invoiceId=&projectId=&legalEntityId=&from=&to=&q=&complete=&archived=&includeDeleted=` | `document/index` |
 | POST | `/documents` | `document/create` (201, `Idempotency-Key`) |
 | POST | `/documents/completeness` | `document/completeness-bulk` |
 | POST | `/documents/generate` | `document/generate` |

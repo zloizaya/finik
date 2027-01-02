@@ -19,6 +19,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { ApiError, apiDownload } from '../../../shared/api/http-client';
 import { triggerBlobDownload } from '../../../shared/lib/download';
+import { formatDateRu } from '../../../shared/lib/date';
 import { notifyError, notifySuccess, notifySuccessLink, notifyTemplateRequired } from '../../../shared/lib/toasts';
 import {
   usePdfTemplateDialogStore,
@@ -40,6 +41,10 @@ interface PdfDownloadInput {
   id?: number;
   /** Document number used for the fallback filename. */
   number?: string | null;
+  /** Document date (`Y-m-d`) used for the fallback filename. */
+  date?: string | null;
+  /** Optional display name for the fallback filename (e.g. document kind). */
+  name?: string | null;
   /** Дата среза для `dividend-decision`. */
   asOf?: string;
   /** Ссылка на связанные документы в успешном тосте. */
@@ -65,12 +70,44 @@ function pdfPath(kind: PdfDocumentKind, id?: number): string {
         : `/vat-invoices/${id}/pdf`;
 }
 
-function fallbackName(kind: PdfDocumentKind, id?: number, number?: string | null, asOf?: string): string {
+export function fallbackName(
+  kind: PdfDocumentKind,
+  id?: number,
+  number?: string | null,
+  date?: string | null,
+  name?: string | null,
+  asOf?: string,
+): string {
+  const documentName =
+    name?.trim() ||
+    (kind === 'invoice'
+      ? 'Счет'
+      : kind === 'act'
+        ? 'Акт'
+        : kind === 'contract'
+          ? 'Договор'
+          : kind === 'document'
+            ? 'Документ'
+            : kind === 'dividend-decision'
+              ? 'Решение о дивидендах'
+              : 'Счет-фактура');
+  const parts = [documentName];
+  const normalizedNumber = number?.trim();
+  if (normalizedNumber) parts.push(normalizedNumber);
   if (kind === 'dividend-decision') {
-    return `dividend_decision${asOf ? `_${asOf}` : ''}.pdf`;
+    if (asOf) parts.push('от', formatDateRu(asOf));
+  } else if (date) {
+    parts.push('от', formatDateRu(date));
   }
-  const label = number ? number : String(id);
-  return `${kind === 'act' ? 'act' : kind}_${label}.pdf`;
+  const raw = Array.from(parts.join(' '))
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      return code < 32 || code === 127 || '\\/:*?"<>|'.includes(char) ? '-' : char;
+    })
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `${raw || documentName}.pdf`;
 }
 
 function label(kind: PdfDocumentKind): string {
@@ -122,6 +159,8 @@ async function downloadPdf(
   kind: PdfDocumentKind,
   id: number | undefined,
   number: string | null | undefined,
+  date: string | null | undefined,
+  name: string | null | undefined,
   asOf: string | undefined,
   templateId?: number,
 ): Promise<string> {
@@ -130,7 +169,7 @@ async function downloadPdf(
   if (templateId) params.templateId = String(templateId);
 
   const { blob, filename } = await apiDownload(pdfPath(kind, id), params, {
-    fallbackFilename: fallbackName(kind, id, number, asOf),
+    fallbackFilename: fallbackName(kind, id, number, date, name, asOf),
   });
   triggerBlobDownload(blob, filename);
   return filename;
@@ -141,9 +180,16 @@ export function useDownloadPdfMutation() {
   const requestSelection = usePdfTemplateDialogStore((state) => state.requestSelection);
 
   return useMutation({
-    mutationFn: async ({ kind, id, number, asOf }: PdfDownloadInput): Promise<PdfDownloadOutcome> => {
+    mutationFn: async ({
+      kind,
+      id,
+      number,
+      date,
+      name,
+      asOf,
+    }: PdfDownloadInput): Promise<PdfDownloadOutcome> => {
       try {
-        const filename = await downloadPdf(kind, id, number, asOf);
+        const filename = await downloadPdf(kind, id, number, date, name, asOf);
         return { result: 'downloaded', filename };
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 422) throw error;
@@ -163,7 +209,7 @@ export function useDownloadPdfMutation() {
         const templateId = await requestSelection(details);
         if (templateId === null) return { result: 'cancelled' };
 
-        const filename = await downloadPdf(kind, id, number, asOf, templateId);
+        const filename = await downloadPdf(kind, id, number, date, name, asOf, templateId);
         return { result: 'downloaded', filename };
       }
     },

@@ -88,6 +88,7 @@ import {
   navigateToProject,
 } from '../../app/router';
 import styles from './invoice-detail-page.module.css';
+import { InvoiceInlineRequisites } from './invoice-inline-requisites';
 
 function CopyButton({ text, label, qa }: { text: string; label: string; qa?: string }) {
   const handleCopy = async () => {
@@ -636,22 +637,11 @@ export function InvoiceDetailPage() {
       <div className={styles.contentGrid}>
       <ContentCard className={styles.detailsCard} ariaLabel="Реквизиты счёта">
         <dl className={styles.fieldsGrid}>
-          <DetailField
-            label="Номер"
-            copyText={invoice.number}
-            copyLabel="Скопировать номер счёта"
-            qa="invoice-detail-number"
-          >
-            <span className={styles.numberValue}>{invoice.number}</span>
-          </DetailField>
-          <DetailField
-            label="Дата счёта"
-            copyText={formatDateRu(invoice.issuedAt)}
-            copyLabel="Скопировать дату счёта"
-            qa="invoice-detail-issued-at"
-          >
-            {formatDateRu(invoice.issuedAt)}
-          </DetailField>
+          <InvoiceInlineRequisites
+            invoice={invoice}
+            canUpdate={canUpdate}
+            editDisabledReason={editGate.disabled ? editGate.reason : null}
+          />
           <DetailField label="Срок оплаты" qa="invoice-detail-due-at">
             {invoice.dueAt ? (
               <span className={isOverdue ? styles.overdueText : undefined}>
