@@ -37,6 +37,7 @@ use App\Module\Contract\Domain\Service\ContractServiceInterface;
 use App\Module\Contact\Domain\Exception\ContactNotFoundException;
 use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyRequisiteServiceInterface;
 use App\Module\LegalEntity\Domain\Exception\LegalEntityNotFoundException;
 use App\Module\LegalEntity\Domain\Repository\LegalEntityRepositoryInterface;
 use App\Module\LegalEntity\Domain\Service\LegalEntityRequisiteServiceInterface;
@@ -68,6 +69,7 @@ final class ContractService implements ContractServiceInterface
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
         private readonly ?LegalEntityRequisiteServiceInterface $requisites = null,
+        private readonly ?CounterpartyRequisiteServiceInterface $counterpartyRequisites = null,
     ) {
     }
 
@@ -127,6 +129,7 @@ final class ContractService implements ContractServiceInterface
         ?int $departmentId = null,
         ?int $contactId = null,
         ?int $legalEntityRequisiteId = null,
+        ?int $counterpartyRequisiteId = null,
     ): Contract {
         $this->assertRecipient($counterpartyId, $contactId);
         $this->assertValidPeriod($validFrom, $validTo);
@@ -150,6 +153,7 @@ final class ContractService implements ContractServiceInterface
         }
 
         $this->assertRequisite($legalEntityId, $legalEntityRequisiteId);
+        $this->assertCounterpartyRequisite($counterpartyId, $counterpartyRequisiteId);
         $this->assertDepartment($departmentId);
 
         $contract = new Contract(
@@ -166,6 +170,7 @@ final class ContractService implements ContractServiceInterface
             legalEntityId: $legalEntityId,
             contactId: $contactId,
             legalEntityRequisiteId: $legalEntityRequisiteId,
+            counterpartyRequisiteId: $counterpartyRequisiteId,
         );
         $contract->changeDepartment($departmentId);
         $this->contractRepository->save($contract);
@@ -189,6 +194,7 @@ final class ContractService implements ContractServiceInterface
             $contract->changeDepartment($departmentId);
         }
 
+        $previousCounterpartyId = $contract->getCounterpartyId();
         $counterpartyId = $contract->getCounterpartyId();
         $contactId = $contract->getContactId();
         if (array_key_exists('counterpartyId', $fields)) {
@@ -283,6 +289,17 @@ final class ContractService implements ContractServiceInterface
                 : (int) $fields['legalEntityRequisiteId'];
             $this->assertRequisite($contract->getLegalEntityId(), $legalEntityRequisiteId);
             $contract->changeLegalEntityRequisiteId($legalEntityRequisiteId);
+        }
+
+        if ($counterpartyId !== $previousCounterpartyId && !array_key_exists('counterpartyRequisiteId', $fields)) {
+            $contract->changeCounterpartyRequisiteId(null);
+        }
+        if (array_key_exists('counterpartyRequisiteId', $fields)) {
+            $counterpartyRequisiteId = $fields['counterpartyRequisiteId'] === null || $fields['counterpartyRequisiteId'] === ''
+                ? null
+                : (int) $fields['counterpartyRequisiteId'];
+            $this->assertCounterpartyRequisite($contract->getCounterpartyId(), $counterpartyRequisiteId);
+            $contract->changeCounterpartyRequisiteId($counterpartyRequisiteId);
         }
 
         $contract->changeDetails($signedAt, $validFrom, $validTo, $amount, $currency, $subject, $description);
@@ -503,6 +520,7 @@ final class ContractService implements ContractServiceInterface
             'projectId' => $contract->getProjectId(),
             'legalEntityId' => $contract->getLegalEntityId(),
             'legalEntityRequisiteId' => $contract->getLegalEntityRequisiteId(),
+            'counterpartyRequisiteId' => $contract->getCounterpartyRequisiteId(),
             'departmentId' => $contract->getDepartmentId(),
             'expiring' => $daysLeft !== null && $daysLeft >= 0 && $daysLeft <= 30,
             'daysLeft' => $daysLeft,
@@ -590,6 +608,16 @@ final class ContractService implements ContractServiceInterface
         }
         if ($legalEntityId === null || $this->requisites?->resolve($legalEntityId, $requisiteId) === null) {
             throw new \InvalidArgumentException('Legal entity requisite does not belong to legal entity.');
+        }
+    }
+
+    private function assertCounterpartyRequisite(?int $counterpartyId, ?int $requisiteId): void
+    {
+        if ($requisiteId === null) {
+            return;
+        }
+        if ($counterpartyId === null || $this->counterpartyRequisites?->resolve($counterpartyId, $requisiteId) === null) {
+            throw new \InvalidArgumentException('Counterparty requisite does not belong to counterparty.');
         }
     }
 

@@ -124,6 +124,9 @@ final readonly class InvoiceFromDealController
                 legalEntityRequisiteId: isset($data['legalEntityRequisiteId']) && $data['legalEntityRequisiteId'] !== ''
                     ? (int) $data['legalEntityRequisiteId']
                     : null,
+                counterpartyRequisiteId: isset($data['counterpartyRequisiteId']) && $data['counterpartyRequisiteId'] !== ''
+                    ? (int) $data['counterpartyRequisiteId']
+                    : null,
             );
 
             if ($items !== []) {

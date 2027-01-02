@@ -36,6 +36,7 @@ import { useContactsQuery } from '../../contacts/api/contacts-api';
 import { useModuleEnabled } from '../../modules/ui/module-gate';
 import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
 import { LegalEntityRequisiteSelect } from '../../legal-entity/ui/legal-entity-requisite-select';
+import { CounterpartyRequisiteSelect } from '../../counterparties/ui/counterparty-requisite-select';
 import { ProjectSelect } from '../../projects/ui/project-select';
 import { DepartmentSelect } from '../../departments/ui/department-select';
 import { parseRublesInput, type Kopecks } from '../../../shared/lib/money';
@@ -57,6 +58,7 @@ const schema = z
     projectId: z.string(),
     legalEntityId: z.string().optional(),
     legalEntityRequisiteId: z.string().optional(),
+    counterpartyRequisiteId: z.string().optional(),
     departmentId: z.string(),
     signedAt: z.string().min(1, 'Укажите дату подписания'),
     validFrom: z.string().min(1, 'Укажите дату начала'),
@@ -92,6 +94,7 @@ type ContractFieldKey =
   | 'projectId'
   | 'legalEntityId'
   | 'legalEntityRequisiteId'
+  | 'counterpartyRequisiteId'
   | 'signedAt'
   | 'validFrom'
   | 'validTo'
@@ -117,6 +120,7 @@ function fromContract(contract: Contract): ContractFormValues {
     projectId: contract.projectId === null ? '' : String(contract.projectId),
     legalEntityId: contract.legalEntityId === null ? '' : String(contract.legalEntityId),
     legalEntityRequisiteId: contract.legalEntityRequisiteId === null ? '' : String(contract.legalEntityRequisiteId),
+    counterpartyRequisiteId: contract.counterpartyRequisiteId == null ? '' : String(contract.counterpartyRequisiteId),
     departmentId: contract.departmentId ? String(contract.departmentId) : '',
     signedAt: contract.signedAt,
     validFrom: contract.validFrom,
@@ -135,6 +139,7 @@ const EMPTY_VALUES: ContractFormValues = {
   projectId: '',
   legalEntityId: '',
   legalEntityRequisiteId: '',
+  counterpartyRequisiteId: '',
   departmentId: '',
   signedAt: '',
   validFrom: '',
@@ -207,6 +212,8 @@ export function ContractFormModal({
       legalEntityId: (values.legalEntityId ?? '') === '' ? null : Number(values.legalEntityId),
       legalEntityRequisiteId:
         (values.legalEntityRequisiteId ?? '') === '' ? null : Number(values.legalEntityRequisiteId),
+      counterpartyRequisiteId:
+        (values.counterpartyRequisiteId ?? '') === '' ? null : Number(values.counterpartyRequisiteId),
       departmentId: values.departmentId === '' ? null : Number(values.departmentId),
     };
     try {
@@ -259,6 +266,7 @@ export function ContractFormModal({
                   onUpdate={(value) => {
                     form.setValue('counterpartyId', value[0] ?? '', { shouldValidate: true });
                     form.setValue('contactId', '', { shouldValidate: true });
+                    form.setValue('counterpartyRequisiteId', '', { shouldValidate: true });
                   }}
                   qa="contract-counterparty-select"
                 >
@@ -268,6 +276,29 @@ export function ContractFormModal({
                     </Select.Option>
                   ))}
                 </Select>
+              </div>
+            ) : null}
+            {counterpartyEnabled ? (
+              <div className={styles.selectWrap}>
+                <CounterpartyRequisiteSelect
+                  counterpartyId={
+                    form.watch('counterpartyId') ? Number(form.watch('counterpartyId')) : null
+                  }
+                  value={
+                    form.watch('counterpartyRequisiteId')
+                      ? Number(form.watch('counterpartyRequisiteId'))
+                      : null
+                  }
+                  onChange={(value) =>
+                    form.setValue(
+                      'counterpartyRequisiteId',
+                      value === null ? '' : String(value),
+                      { shouldValidate: true },
+                    )
+                  }
+                  enabled={open}
+                  qa="contract-counterparty-requisite-select"
+                />
               </div>
             ) : null}
             {contactEnabled ? (

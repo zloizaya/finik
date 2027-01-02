@@ -32,6 +32,7 @@ use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyValidationException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyMergeLogRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRequisiteRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyMergeServiceInterface;
 use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
@@ -63,6 +64,7 @@ final readonly class CounterpartyMergeService implements CounterpartyMergeServic
         private CrmEventRepositoryInterface $crmEventRepository,
         private AuditServiceInterface $auditService,
         private DatabaseInterface $database,
+        private CounterpartyRequisiteRepositoryInterface $requisiteRepository,
     ) {
     }
 
@@ -102,6 +104,7 @@ final readonly class CounterpartyMergeService implements CounterpartyMergeServic
                 'projects' => 0,
                 'attachments' => 0,
                 'crmEvents' => 0,
+                'counterpartyRequisites' => 0,
             ];
 
             foreach ($this->transactionRepository->findByCounterparty($mergedId) as $transaction) {
@@ -164,6 +167,45 @@ final readonly class CounterpartyMergeService implements CounterpartyMergeServic
                 $moved['crmEvents']++;
             }
 
+            $targetRequisites = $this->requisiteRepository->findByCounterpartyId($canonicalId);
+            $hasDefault = false;
+            $targetSignatures = [];
+            foreach ($targetRequisites as $targetRequisite) {
+                if ($targetRequisite->isDefault()) {
+                    $hasDefault = true;
+                }
+                $signature = self::requisiteSignature(
+                    $targetRequisite->getBankBik(),
+                    $targetRequisite->getBankAccount(),
+                );
+                if ($signature !== null) {
+                    $targetSignatures[$signature] = true;
+                }
+            }
+
+            foreach ($this->requisiteRepository->findByCounterpartyId($mergedId) as $requisite) {
+                $signature = self::requisiteSignature($requisite->getBankBik(), $requisite->getBankAccount());
+                if ($signature !== null && isset($targetSignatures[$signature])) {
+                    $this->requisiteRepository->delete($requisite);
+
+                    continue;
+                }
+
+                if ($requisite->isDefault()) {
+                    if ($hasDefault) {
+                        $requisite->setDefault(false);
+                    } else {
+                        $hasDefault = true;
+                    }
+                }
+                $requisite->changeCounterparty($canonicalId);
+                $this->requisiteRepository->save($requisite);
+                if ($signature !== null) {
+                    $targetSignatures[$signature] = true;
+                }
+                $moved['counterpartyRequisites']++;
+            }
+
             $merged->markMergedInto($canonicalId);
             $this->counterpartyRepository->delete($merged);
 
@@ -197,5 +239,14 @@ final readonly class CounterpartyMergeService implements CounterpartyMergeServic
             'moved' => $moved['moved'],
             'mergeLogId' => $moved['mergeLogId'],
         ];
+    }
+
+    private static function requisiteSignature(?string $bik, ?string $account): ?string
+    {
+        if ($bik === null || $account === null) {
+            return null;
+        }
+
+        return $bik . ':' . $account;
     }
 }

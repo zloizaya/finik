@@ -6,6 +6,7 @@ namespace App\Module\DocumentFlow\Application\Service;
 
 use App\Module\Audit\Domain\Enum\AuditAction;
 use App\Module\Audit\Domain\Service\AuditServiceInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyRequisiteServiceInterface;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentFlow\Domain\Enum\DocumentKind;
 use App\Module\DocumentFlow\Domain\Enum\DocumentStatus;
@@ -57,6 +58,7 @@ final readonly class DocumentService implements DocumentServiceInterface
         private TransactionRepositoryInterface $transactions,
         private WalletRepositoryInterface $walletRepository,
         private readonly ?LegalEntityRequisiteServiceInterface $requisites = null,
+        private readonly ?CounterpartyRequisiteServiceInterface $counterpartyRequisites = null,
     ) {
     }
 
@@ -86,6 +88,8 @@ final readonly class DocumentService implements DocumentServiceInterface
         $legalEntityId = $this->nullableInt($data['legal_entity_id'] ?? $data['legalEntityId'] ?? null);
         $legalEntityRequisiteId = $this->nullableInt($data['legal_entity_requisite_id'] ?? $data['legalEntityRequisiteId'] ?? null);
         $this->assertRequisite($legalEntityId, $legalEntityRequisiteId);
+        $counterpartyRequisiteId = $this->nullableInt($data['counterparty_requisite_id'] ?? $data['counterpartyRequisiteId'] ?? null);
+        $this->assertCounterpartyRequisite($counterpartyId, $counterpartyRequisiteId);
 
         $document = new Document(
             $number,
@@ -107,6 +111,7 @@ final readonly class DocumentService implements DocumentServiceInterface
             $actorId,
             $this->status($data['status'] ?? DocumentStatus::Draft->value),
             $legalEntityRequisiteId,
+            $counterpartyRequisiteId,
         );
         $this->documents->save($document);
         $this->audit(AuditAction::Create, $document, $actorId);
@@ -138,8 +143,16 @@ final readonly class DocumentService implements DocumentServiceInterface
         if (array_key_exists('issued_at', $data)) {
             $document->changeIssuedAt($this->date($data['issued_at']));
         }
-        if (array_key_exists('counterparty_id', $data)) {
-            $document->changeCounterpartyId($this->nullableInt($data['counterparty_id']));
+        if (array_key_exists('counterparty_id', $data) || array_key_exists('counterpartyId', $data)) {
+            $newCounterpartyId = $this->nullableInt($data['counterparty_id'] ?? $data['counterpartyId'] ?? null);
+            $counterpartyChanged = $newCounterpartyId !== $document->getCounterpartyId();
+            $document->changeCounterpartyId($newCounterpartyId);
+            if ($counterpartyChanged
+                && !array_key_exists('counterparty_requisite_id', $data)
+                && !array_key_exists('counterpartyRequisiteId', $data)
+            ) {
+                $document->changeCounterpartyRequisiteId(null);
+            }
         }
         if (array_key_exists('contract_id', $data)) {
             $document->changeContractId($this->nullableInt($data['contract_id']));
@@ -160,6 +173,11 @@ final readonly class DocumentService implements DocumentServiceInterface
             $requisiteId = $this->nullableInt($data['legal_entity_requisite_id'] ?? $data['legalEntityRequisiteId'] ?? null);
             $this->assertRequisite($document->getLegalEntityId(), $requisiteId);
             $document->changeLegalEntityRequisiteId($requisiteId);
+        }
+        if (array_key_exists('counterparty_requisite_id', $data) || array_key_exists('counterpartyRequisiteId', $data)) {
+            $counterpartyRequisiteId = $this->nullableInt($data['counterparty_requisite_id'] ?? $data['counterpartyRequisiteId'] ?? null);
+            $this->assertCounterpartyRequisite($document->getCounterpartyId(), $counterpartyRequisiteId);
+            $document->changeCounterpartyRequisiteId($counterpartyRequisiteId);
         }
         if (array_key_exists('amount', $data)) {
             $document->changeAmount($this->nullableInt($data['amount']));
@@ -286,6 +304,7 @@ final readonly class DocumentService implements DocumentServiceInterface
                 'counterparty_id' => $invoice->getCounterpartyId(),
                 'legal_entity_id' => $invoice->getLegalEntityId(),
                 'legal_entity_requisite_id' => $invoice->getLegalEntityRequisiteId(),
+                'counterparty_requisite_id' => $invoice->getCounterpartyRequisiteId(),
                 'amount' => $invoice->getAmount(),
                 'currency' => $invoice->getCurrency(),
                 'title' => 'Документ по счёту ' . $invoice->getNumber(),
@@ -475,6 +494,16 @@ final readonly class DocumentService implements DocumentServiceInterface
         }
         if ($legalEntityId === null || $this->requisites?->resolve($legalEntityId, $requisiteId) === null) {
             throw DocumentValidationException::invalidField('legal_entity_requisite_id');
+        }
+    }
+
+    private function assertCounterpartyRequisite(?int $counterpartyId, ?int $requisiteId): void
+    {
+        if ($requisiteId === null) {
+            return;
+        }
+        if ($counterpartyId === null || $this->counterpartyRequisites?->resolve($counterpartyId, $requisiteId) === null) {
+            throw DocumentValidationException::invalidField('counterparty_requisite_id');
         }
     }
 }

@@ -58,10 +58,8 @@ const schema = z.object({
   inn: z.string().trim().max(32, 'Не больше 32 символов'),
   kpp: z.string().trim().max(32, 'Не больше 32 символов'),
   ogrn: z.string().trim().max(32, 'Не больше 32 символов'),
-  accountNumber: z.string().trim().max(50, 'Не больше 50 символов'),
-  bankName: z.string().trim().max(255, 'Не больше 255 символов'),
-  bik: z.string().trim().max(32, 'Не больше 32 символов'),
-  correspondentAccount: z.string().trim().max(32, 'Не больше 32 символов'),
+  directorStatus: z.string().trim().max(255, 'Не больше 255 символов'),
+  directorBasis: z.string().trim().max(255, 'Не больше 255 символов'),
 });
 
 type CounterpartyFormValues = z.infer<typeof schema>;
@@ -101,10 +99,8 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
       inn: '',
       kpp: '',
       ogrn: '',
-      accountNumber: '',
-      bankName: '',
-      bik: '',
-      correspondentAccount: '',
+      directorStatus: '',
+      directorBasis: '',
     },
   });
 
@@ -164,10 +160,8 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
       inn: emptyToNull(values.inn),
       kpp: emptyToNull(values.kpp),
       ogrn: emptyToNull(values.ogrn),
-      accountNumber: emptyToNull(values.accountNumber),
-      bankName: emptyToNull(values.bankName),
-      bik: emptyToNull(values.bik),
-      correspondentAccount: emptyToNull(values.correspondentAccount),
+      directorStatus: emptyToNull(values.directorStatus),
+      directorBasis: emptyToNull(values.directorBasis),
       responsibleUserId: availableForAll ? null : responsibleUserId,
       isAvailableForAll: availableForAll,
       ...(Object.keys(customResult.payload).length > 0
@@ -261,18 +255,16 @@ export function CounterpartyFormModal({ open, onClose }: CounterpartyFormModalPr
               <TextInput label="КПП" placeholder="770101001" {...fieldProps('kpp')} qa="counterparty-kpp-input" />
               <TextInput label="ОГРН" placeholder="1027700132195" {...fieldProps('ogrn')} qa="counterparty-ogrn-input" />
               <TextInput
-                label="Расчётный счёт"
-                placeholder="40702810000000000000"
-                {...fieldProps('accountNumber')}
-                qa="counterparty-account-input"
+                label="Должность руководителя"
+                placeholder="Директор"
+                {...fieldProps('directorStatus')}
+                qa="counterparty-director-status-input"
               />
-              <TextInput label="Банк" placeholder="ПАО Сбербанк" {...fieldProps('bankName')} qa="counterparty-bank-input" />
-              <TextInput label="БИК" placeholder="044525225" {...fieldProps('bik')} qa="counterparty-bik-input" />
               <TextInput
-                label="Корр. счёт банка"
-                placeholder="30101810400000000225"
-                {...fieldProps('correspondentAccount')}
-                qa="counterparty-correspondent-account-input"
+                label="Основание полномочий"
+                placeholder="Устава"
+                {...fieldProps('directorBasis')}
+                qa="counterparty-director-basis-input"
               />
             </div>
             {showCustomFields ? (

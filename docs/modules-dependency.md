@@ -55,3 +55,16 @@
 - `softDeps` не блокируют переключение и нужны для навигации/подсказок.
 - Backend-модули без собственных маршрутов (`owner-dashboard`, `customer-analytics`, `idempotency`, `pdf`) управляются через сервисы и наследуют ядро/отчёты.
 - После изменения реестра выполнить `make yii CLI_ARGS='admin:sync'` (RBAC + `module:sync`).
+
+
+## Counterparty ↔ документы и PDF
+
+Модуль Counterparty предоставляет `CounterpartyRequisiteRepositoryInterface`
+и `CounterpartyRequisiteServiceInterface`. Invoice, Contract, DocumentFlow и
+Pdf зависят от них только через интерфейсы (явный выбор реквизита
+контрагента, fallback на default/legacy); Pdf-провайдер
+`RepositoryPartyRequisitesProvider` получает репозиторий реквизитов
+контрагента через DI. Импортёры Bank и OneC зависят от
+`CounterpartyRequisiteSynchronizer` для идемпотентной записи default-
+реквизита из legacy-полей. RBAC: read-маршруты новых реквизитов включены в
+дефолтные роли accountant и manager, mutations — admin-only по умолчанию.

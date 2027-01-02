@@ -273,6 +273,30 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
                 'Устава',
             ),
             new PlaceholderDefinition(
+                'counterparty.bank_name',
+                'Банк контрагента',
+                'Наименование банка выбранного реквизита контрагента (или реквизита по умолчанию).',
+                'ПАО «Банк»',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.bank_bik',
+                'БИК банка контрагента',
+                'БИК банка выбранного реквизита контрагента (или реквизита по умолчанию).',
+                '044525225',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.bank_account',
+                'Расчётный счёт контрагента',
+                'Расчётный счёт выбранного реквизита контрагента (или реквизита по умолчанию).',
+                '40702810000000000001',
+            ),
+            new PlaceholderDefinition(
+                'counterparty.bank_correspondent_account',
+                'Корреспондентский счёт банка контрагента',
+                'Корреспондентский счёт банка выбранного реквизита контрагента (или реквизита по умолчанию).',
+                '30101810400000000225',
+            ),
+            new PlaceholderDefinition(
                 'tax.vat_title',
                 'Название налога',
                 'Короткое название налога (НДС).',
@@ -340,10 +364,31 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
         ];
     }
 
+    /**
+     * Реквизиты контрагента (кроме имени — оно в общих плейсхолдерах).
+     *
+     * @return list<PlaceholderDefinition>
+     */
+    private function counterpartyDetailsDefinitions(): array
+    {
+        return [
+            new PlaceholderDefinition('counterparty.inn', 'ИНН контрагента', 'ИНН покупателя/заказчика.', '7709876543'),
+            new PlaceholderDefinition('counterparty.kpp', 'КПП контрагента', 'КПП покупателя/заказчика.', '770901001'),
+            new PlaceholderDefinition('counterparty.director_name', 'Руководитель контрагента', 'ФИО руководителя контрагента.', 'Петров П.П.'),
+            new PlaceholderDefinition('counterparty.director_status', 'Должность руководителя контрагента', 'Должность руководителя контрагента.', 'Директор'),
+            new PlaceholderDefinition('counterparty.director_basis', 'Основание полномочий руководителя контрагента', 'На основании чего действует руководитель контрагента.', 'Устава'),
+            new PlaceholderDefinition('counterparty.bank_name', 'Банк контрагента', 'Наименование банка выбранного реквизита контрагента (или реквизита по умолчанию).', 'ПАО «Банк»'),
+            new PlaceholderDefinition('counterparty.bank_bik', 'БИК банка контрагента', 'БИК банка выбранного реквизита контрагента (или реквизита по умолчанию).', '044525225'),
+            new PlaceholderDefinition('counterparty.bank_account', 'Расчётный счёт контрагента', 'Расчётный счёт выбранного реквизита контрагента (или реквизита по умолчанию).', '40702810000000000001'),
+            new PlaceholderDefinition('counterparty.bank_correspondent_account', 'Корреспондентский счёт банка контрагента', 'Корреспондентский счёт банка выбранного реквизита контрагента (или реквизита по умолчанию).', '30101810400000000225'),
+        ];
+    }
+
     /** @return list<PlaceholderDefinition> */
     private function vatInvoiceDefinitions(): array
     {
         return [
+            ...$this->counterpartyDetailsDefinitions(),
             new PlaceholderDefinition('document.number', 'Номер счёта-фактуры', 'Номер документа.', 'УПД-2026-0142'),
             new PlaceholderDefinition('document.issued_at', 'Дата выставления', 'Дата выставления.', '01.10.2026'),
             new PlaceholderDefinition('document.status', 'Статус (код)', 'Технический код статуса.', 'issued'),
@@ -366,6 +411,7 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
     private function contractDefinitions(): array
     {
         return [
+            ...$this->counterpartyDetailsDefinitions(),
             new PlaceholderDefinition('document.number', 'Номер договора', 'Номер договора.', 'Д-2026-001'),
             new PlaceholderDefinition('document.signed_at', 'Дата подписания', 'Дата подписания договора.', '01.10.2026'),
             new PlaceholderDefinition('document.valid_from', 'Действует с', 'Начало срока действия.', '01.10.2026'),
@@ -389,6 +435,7 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
     private function documentDefinitions(): array
     {
         return [
+            ...$this->counterpartyDetailsDefinitions(),
             new PlaceholderDefinition('document.number', 'Номер документа', 'Номер документа.', 'UPD-2026-0001'),
             new PlaceholderDefinition('document.issued_at', 'Дата документа', 'Дата выставления.', '01.10.2026'),
             new PlaceholderDefinition('document.kind', 'Вид (код)', 'Технический код вида.', 'upd'),

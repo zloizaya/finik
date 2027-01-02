@@ -140,6 +140,7 @@ use App\Module\Contact\Api\Controller\ContactController;
 use App\Module\Contact\Api\Controller\ContactFeedController;
 use App\Module\Counterparty\Api\Controller\CounterpartyController;
 use App\Module\Counterparty\Api\Controller\CounterpartyCustomFieldController;
+use App\Module\Counterparty\Api\Controller\CounterpartyRequisiteController;
 use App\Module\Contract\Api\Controller\ContractController;
 use App\Module\Notification\Api\Controller\NotificationController;
 use App\Module\Notification\Api\Controller\NotificationRuleController;
@@ -1086,6 +1087,9 @@ return [
         ->action([CounterpartyCustomFieldController::class, 'delete'])
         ->name('counterparty-custom-field/delete'),
 
+    Route::get('/counterparties/requisites')
+        ->action([CounterpartyRequisiteController::class, 'index'])
+        ->name('counterparty/requisite-index'),
     Route::get('/counterparties')
         ->action([CounterpartyController::class, 'index'])
         ->name('counterparty/index'),
@@ -1202,6 +1206,19 @@ return [
     Route::get('/counterparties/{id}/contracts')
         ->action([CounterpartyController::class, 'contracts'])
         ->name('counterparty/contracts'),
+    Route::get('/counterparties/{id}/requisites')
+        ->action([CounterpartyRequisiteController::class, 'list'])
+        ->name('counterparty/requisite-list'),
+    Route::post('/counterparties/{id}/requisites')
+        ->middleware(IdempotencyMiddleware::class)
+        ->action([CounterpartyRequisiteController::class, 'create'])
+        ->name('counterparty/requisite-create'),
+    Route::patch('/counterparties/{id}/requisites/{requisiteId}')
+        ->action([CounterpartyRequisiteController::class, 'update'])
+        ->name('counterparty/requisite-update'),
+    Route::delete('/counterparties/{id}/requisites/{requisiteId}')
+        ->action([CounterpartyRequisiteController::class, 'delete'])
+        ->name('counterparty/requisite-delete'),
 
     Route::get('/contracts')
         ->action([ContractController::class, 'index'])

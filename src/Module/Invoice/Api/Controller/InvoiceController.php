@@ -340,6 +340,7 @@ final readonly class InvoiceController
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'legalEntityRequisiteId' => [new Integer(min: 1, skipOnEmpty: true)],
+                'counterpartyRequisiteId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'dealId' => [new Integer(min: 1, skipOnEmpty: true)],
                 'deal_id' => [new Integer(min: 1, skipOnEmpty: true)],
                 'discountPercent' => [$this->discountPercentRule(true)],
@@ -420,6 +421,9 @@ final readonly class InvoiceController
                     : 0,
                 isset($data['legalEntityRequisiteId']) && $data['legalEntityRequisiteId'] !== ''
                     ? (int) $data['legalEntityRequisiteId']
+                    : null,
+                isset($data['counterpartyRequisiteId']) && $data['counterpartyRequisiteId'] !== ''
+                    ? (int) $data['counterpartyRequisiteId']
                     : null,
             );
 
@@ -699,6 +703,9 @@ final readonly class InvoiceController
             }
             if (array_key_exists('legalEntityRequisiteId', $data)) {
                 $rules['legalEntityRequisiteId'] = [new Integer(min: 1, skipOnEmpty: true)];
+            }
+            if (array_key_exists('counterpartyRequisiteId', $data)) {
+                $rules['counterpartyRequisiteId'] = [new Integer(min: 1, skipOnEmpty: true)];
             }
             if (array_key_exists('dealId', $data)) {
                 $rules['dealId'] = [new Integer(min: 1, skipOnEmpty: true)];

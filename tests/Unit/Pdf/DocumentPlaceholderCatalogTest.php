@@ -7,6 +7,7 @@ namespace Tests\Unit\Pdf;
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Entity\CounterpartyRequisite;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\DocumentTemplate\Domain\ValueObject\PlaceholderDefinition;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
@@ -302,6 +303,11 @@ final class CatalogFakePartyRequisitesProvider implements PartyRequisitesProvide
     }
 
     public function requisite(?int $legalEntityId, ?int $requisiteId = null): ?LegalEntityRequisite
+    {
+        return null;
+    }
+
+    public function counterpartyRequisite(?int $counterpartyId, ?int $requisiteId = null): ?CounterpartyRequisite
     {
         return null;
     }

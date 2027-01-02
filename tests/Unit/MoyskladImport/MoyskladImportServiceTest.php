@@ -402,6 +402,8 @@ final class RecordingCounterpartyService implements CounterpartyServiceInterface
         ?string $directorName = null,
         ?string $externalId = null,
         ?string $status = null,
+        ?string $directorStatus = null,
+        ?string $directorBasis = null,
     ): Counterparty {
         if ($this->throwDuplicateOnCreate) {
             throw DuplicateCounterpartyException::forEmail((string) $email);
@@ -419,6 +421,8 @@ final class RecordingCounterpartyService implements CounterpartyServiceInterface
             'legalAddress' => $legalAddress,
             'actualAddress' => $actualAddress,
             'directorName' => $directorName,
+            'directorStatus' => $directorStatus,
+            'directorBasis' => $directorBasis,
             'externalId' => $externalId,
             'status' => $status,
         ];

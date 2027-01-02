@@ -26,9 +26,11 @@ import type {
   CounterpartyEnrichResult,
   CounterpartyListFilters,
   CreateCounterpartyPayload,
+  CreateCounterpartyRequisitePayload,
   DaDataSettings,
+  UpdateCounterpartyRequisitePayload,
 } from '../../../entities/counterparty';
-import { counterpartyFromApi } from '../../../entities/counterparty';
+import { counterpartyFromApi, counterpartyRequisiteFromApi } from '../../../entities/counterparty';
 
 /** GET /counterparties?search=&role=&page=&perPage= */
 export function useCounterpartiesQuery(filters: CounterpartyListFilters = {}, enabled = true) {
@@ -111,6 +113,93 @@ export function useCounterpartyTransactionsQuery(id: number | null) {
       return raw.map(transactionFromApi);
     },
     enabled: id !== null,
+  });
+}
+
+/** GET /counterparties/{id}/requisites */
+export function useCounterpartyRequisitesQuery(
+  counterpartyId: number | null,
+  options?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: qk.counterpartyRequisites(counterpartyId),
+    enabled: counterpartyId !== null && (options?.enabled ?? true),
+    queryFn: async () => {
+      const raw = await apiRequest<Parameters<typeof counterpartyRequisiteFromApi>[0][]>(
+        `/counterparties/${counterpartyId}/requisites`,
+      );
+      const items = Array.isArray(raw) ? raw : [];
+      return items.map(counterpartyRequisiteFromApi);
+    },
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** POST /counterparties/{id}/requisites */
+export function useCreateCounterpartyRequisiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      counterpartyId,
+      payload,
+    }: {
+      counterpartyId: number;
+      payload: CreateCounterpartyRequisitePayload;
+    }) =>
+      counterpartyRequisiteFromApi(
+        await apiRequest<Parameters<typeof counterpartyRequisiteFromApi>[0]>(
+          `/counterparties/${counterpartyId}/requisites`,
+          { method: 'POST', body: payload },
+        ),
+      ),
+    onSuccess: (requisite) => {
+      void queryClient.invalidateQueries({ queryKey: qk.counterpartyRequisitesRoot });
+      void queryClient.invalidateQueries({ queryKey: qk.counterpartyRequisites(requisite.counterpartyId) });
+      void queryClient.invalidateQueries({ queryKey: qk.counterparty(requisite.counterpartyId) });
+    },
+  });
+}
+
+/** PATCH /counterparties/{id}/requisites/{requisiteId} */
+export function useUpdateCounterpartyRequisiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      counterpartyId,
+      requisiteId,
+      payload,
+    }: {
+      counterpartyId: number;
+      requisiteId: number;
+      payload: UpdateCounterpartyRequisitePayload;
+    }) =>
+      counterpartyRequisiteFromApi(
+        await apiRequest<Parameters<typeof counterpartyRequisiteFromApi>[0]>(
+          `/counterparties/${counterpartyId}/requisites/${requisiteId}`,
+          { method: 'PATCH', body: payload },
+        ),
+      ),
+    onSuccess: (requisite) => {
+      void queryClient.invalidateQueries({ queryKey: qk.counterpartyRequisitesRoot });
+      void queryClient.invalidateQueries({ queryKey: qk.counterpartyRequisites(requisite.counterpartyId) });
+      void queryClient.invalidateQueries({ queryKey: qk.counterparty(requisite.counterpartyId) });
+    },
+  });
+}
+
+/** DELETE /counterparties/{id}/requisites/{requisiteId} */
+export function useDeleteCounterpartyRequisiteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ counterpartyId, requisiteId }: { counterpartyId: number; requisiteId: number }) =>
+      apiRequest<unknown>(`/counterparties/${counterpartyId}/requisites/${requisiteId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: qk.counterpartyRequisitesRoot });
+      void queryClient.invalidateQueries({ queryKey: qk.counterpartyRequisites(variables.counterpartyId) });
+      void queryClient.invalidateQueries({ queryKey: qk.counterparty(variables.counterpartyId) });
+    },
   });
 }
 

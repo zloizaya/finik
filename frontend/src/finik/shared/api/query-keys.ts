@@ -354,6 +354,9 @@ export const qk = {
   }) => ['counterparties', filters] as const,
   counterparty: (id: number) => ['counterparty', id] as const,
   counterpartyTransactions: (id: number) => ['counterparty-transactions', id] as const,
+  counterpartyRequisitesRoot: ['counterparty-requisites'] as const,
+  counterpartyRequisites: (counterpartyId: number | null = null) =>
+    ['counterparty-requisites', counterpartyId ?? 0] as const,
 
   deals: ['deals'] as const,
   dealList: (filters: object) => ['deals', 'list', filters] as const,

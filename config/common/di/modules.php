@@ -302,17 +302,22 @@ use App\Module\Contact\Infrastructure\Repository\CycleContactRepository;
 use App\Module\Counterparty\Application\Service\CounterpartyDeduplicator;
 use App\Module\Counterparty\Application\Service\CounterpartyEnrichmentService;
 use App\Module\Counterparty\Application\Service\CounterpartyMergeService;
+use App\Module\Counterparty\Application\Service\CounterpartyRequisiteService;
+use App\Module\Counterparty\Application\Service\CounterpartyRequisiteSynchronizer;
 use App\Module\Counterparty\Application\Service\CounterpartyService;
 use App\Module\Counterparty\Application\Service\ReconciliationStatementService;
 use App\Module\Counterparty\Domain\Repository\CounterpartyMergeLogRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRequisiteRepositoryInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyDeduplicatorInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyEnrichmentServiceInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyMergeServiceInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyRequisiteServiceInterface;
 use App\Module\Counterparty\Domain\Service\CounterpartyServiceInterface;
 use App\Module\Counterparty\Domain\Service\ReconciliationStatementServiceInterface;
 use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyMergeLogRepository;
 use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRepository;
+use App\Module\Counterparty\Infrastructure\Repository\CycleCounterpartyRequisiteRepository;
 use App\Module\Contract\Application\Service\ContractService;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Invoice\Application\Service\InvoicePaymentLinkNotifier;
@@ -742,8 +747,11 @@ return [
     ContactServiceInterface::class => ContactService::class,
     ContactActivityServiceInterface::class => ContactActivityService::class,
     CounterpartyRepositoryInterface::class => CycleCounterpartyRepository::class,
+    CounterpartyRequisiteRepositoryInterface::class => CycleCounterpartyRequisiteRepository::class,
     CounterpartyMergeLogRepositoryInterface::class => CycleCounterpartyMergeLogRepository::class,
     CounterpartyServiceInterface::class => CounterpartyService::class,
+    CounterpartyRequisiteServiceInterface::class => CounterpartyRequisiteService::class,
+    CounterpartyRequisiteSynchronizer::class => CounterpartyRequisiteSynchronizer::class,
     CounterpartyEnrichmentServiceInterface::class => CounterpartyEnrichmentService::class,
     CounterpartyDeduplicatorInterface::class => CounterpartyDeduplicator::class,
     CounterpartyMergeServiceInterface::class => CounterpartyMergeService::class,

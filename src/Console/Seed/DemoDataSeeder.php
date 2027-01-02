@@ -1233,14 +1233,15 @@ final class DemoDataSeeder
         $today = new DateTimeImmutable('today');
         $year = (int) $today->format('Y');
 
-        $effectiveFrom = new DateTimeImmutable(sprintf('%04d-01-01', $year));
-        $this->ensure(
-            PayrollPolicy::class,
-            ['effectiveFrom' => $effectiveFrom],
-            static fn(): PayrollPolicy => new PayrollPolicy(
-                sprintf('Политика ФОТ РФ на %d год', $year),
-                $effectiveFrom,
-                [
+        foreach ([$year - 1, $year] as $policyYear) {
+            $effectiveFrom = new DateTimeImmutable(sprintf('%04d-01-01', $policyYear));
+            $this->ensure(
+                PayrollPolicy::class,
+                ['effectiveFrom' => $effectiveFrom],
+                static fn(): PayrollPolicy => new PayrollPolicy(
+                    sprintf('Политика ФОТ РФ на %d год', $policyYear),
+                    $effectiveFrom,
+                    [
                     'ndflBrackets' => [
                         ['upToKopecks' => 240_000_000, 'rateBps' => 1300],
                         ['upToKopecks' => 500_000_000, 'rateBps' => 1500],
@@ -1262,8 +1263,8 @@ final class DemoDataSeeder
                     'sickLeaveEmployerPaidDays' => 3,
                     'sickLeaveMonthlyReferenceLimitKopecks' => null,
                     'sickLeaveBaseLimits' => [
-                        ['year' => $year - 2, 'limitKopecks' => 222500000],
-                        ['year' => $year - 1, 'limitKopecks' => 266700000],
+                        ['year' => $policyYear - 2, 'limitKopecks' => 222500000],
+                        ['year' => $policyYear - 1, 'limitKopecks' => 266700000],
                     ],
                     'sickLeaveExperienceRules' => [
                         ['maxExperienceMonths' => 59, 'rateBps' => 6000],
@@ -1283,8 +1284,8 @@ final class DemoDataSeeder
                     'maternityDaysComplicated' => 156,
                     'maternityDaysMultiple' => 194,
                     'benefitBaseLimits' => [
-                        ['year' => $year - 2, 'limitKopecks' => 222500000],
-                        ['year' => $year - 1, 'limitKopecks' => 266700000],
+                        ['year' => $policyYear - 2, 'limitKopecks' => 222500000],
+                        ['year' => $policyYear - 1, 'limitKopecks' => 266700000],
                     ],
                     'benefitDenominatorDays' => 730,
                     'childcareRateBps' => 4000,
@@ -1313,8 +1314,9 @@ final class DemoDataSeeder
                 ],
             ),
         );
+        }
 
-        foreach ([$year - 1, $year, $year + 1] as $calendarYear) {
+        foreach ([$year - 2, $year - 1, $year, $year + 1] as $calendarYear) {
             $this->seedCalendarBaseYear($calendarYear);
             if ($this->calendarYearExists($calendarYear)) {
                 continue;
@@ -3409,6 +3411,10 @@ final class DemoDataSeeder
     private function demoSickLeavePeriod(DateTimeImmutable $today): array
     {
         $start = new DateTimeImmutable($today->modify('-3 months')->format('Y-m-d'));
+        $yearStart = new DateTimeImmutable($today->format('Y') . '-01-01');
+        if ($start < $yearStart) {
+            $start = $yearStart;
+        }
 
         return [$start, $start->modify('+4 days')];
     }
@@ -3517,6 +3523,10 @@ final class DemoDataSeeder
             ]);
             if (!$existingSickLeave instanceof SickLeave) {
                 $sickStart = new DateTimeImmutable($today->modify('-10 days')->format('Y-m-d'));
+                $yearStart = new DateTimeImmutable($today->format('Y') . '-01-01');
+                if ($sickStart < $yearStart) {
+                    $sickStart = $yearStart;
+                }
                 $sickEnd = $sickStart->modify('+4 days');
                 $this->sickLeaves->create([
                     'employeeId' => $analystId,

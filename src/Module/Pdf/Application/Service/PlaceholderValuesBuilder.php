@@ -25,6 +25,7 @@ namespace App\Module\Pdf\Application\Service;
 use App\Module\Contract\Domain\Entity\Contract;
 use App\Module\Contract\Domain\Repository\ContractRepositoryInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Entity\CounterpartyRequisite;
 use App\Module\DocumentFlow\Domain\Entity\Document;
 use App\Module\DocumentTemplate\Domain\Enum\DocumentType;
 use App\Module\Inventory\Domain\Repository\ProductRepositoryInterface;
@@ -125,6 +126,10 @@ final readonly class PlaceholderValuesBuilder
         $bankAccount = $requisite?->getBankAccount() ?? $legalEntity?->getBankAccount() ?? '';
         $bankCorrespondentAccount = $requisite?->getBankCorrespondentAccount() ?? $legalEntity?->getBankCorrespondentAccount() ?? '';
         $counterparty = $this->parties?->counterparty($invoice->getCounterpartyId());
+        $counterpartyRequisite = $this->parties?->counterpartyRequisite(
+            $counterparty?->getId() ?? $invoice->getCounterpartyId(),
+            $invoice->getCounterpartyRequisiteId(),
+        );
         $isAct = $documentType === DocumentType::ACT;
         $stampSignatureEnabled = $this->stampSignatureEnabled();
 
@@ -136,6 +141,7 @@ final readonly class PlaceholderValuesBuilder
             'counterparty.director_name' => $counterparty?->getDirectorName() ?? '',
             'counterparty.director_status' => $counterparty?->getDirectorStatus() ?? '',
             'counterparty.director_basis' => $counterparty?->getDirectorBasis() ?? '',
+            ...$this->counterpartyBankValues($counterparty, $counterpartyRequisite),
             'legal_entity.name' => $legalEntity?->getName() ?? '',
             'legal_entity.inn' => $legalEntity?->getInn() ?? '',
             'legal_entity.kpp' => $legalEntity?->getKpp() ?? '',
@@ -328,10 +334,21 @@ final readonly class PlaceholderValuesBuilder
         $net = $invoice->getNetAmount();
         $vat = $invoice->getVatAmount();
         $gross = $invoice->getGrossAmount();
+        $counterparty = $this->parties?->counterparty($invoice->getCounterpartyId());
+        $counterpartyRequisite = $this->parties?->counterpartyRequisite(
+            $counterparty?->getId() ?? $invoice->getCounterpartyId(),
+            null,
+        );
 
         return [
             'generated_at' => $this->generatedAt(),
             'counterparty.name' => $counterpartyName ?? self::EMPTY,
+            'counterparty.inn' => $counterparty?->getInn() ?? '',
+            'counterparty.kpp' => $counterparty?->getKpp() ?? '',
+            'counterparty.director_name' => $counterparty?->getDirectorName() ?? '',
+            'counterparty.director_status' => $counterparty?->getDirectorStatus() ?? '',
+            'counterparty.director_basis' => $counterparty?->getDirectorBasis() ?? '',
+            ...$this->counterpartyBankValues($counterparty, $counterpartyRequisite),
             'document.number' => $invoice->getNumber(),
             'document.issued_at' => $this->formatDate($invoice->getIssuedAt()),
             'document.status' => $invoice->getStatus(),
@@ -358,10 +375,21 @@ final readonly class PlaceholderValuesBuilder
         $amount = $contract->getAmount();
         $currency = $contract->getCurrency();
         $validTo = $contract->getValidTo();
+        $counterparty = $this->parties?->counterparty($contract->getCounterpartyId());
+        $counterpartyRequisite = $this->parties?->counterpartyRequisite(
+            $counterparty?->getId() ?? $contract->getCounterpartyId(),
+            $contract->getCounterpartyRequisiteId(),
+        );
 
         return [
             'generated_at' => $this->generatedAt(),
             'counterparty.name' => $counterpartyName ?? self::EMPTY,
+            'counterparty.inn' => $counterparty?->getInn() ?? '',
+            'counterparty.kpp' => $counterparty?->getKpp() ?? '',
+            'counterparty.director_name' => $counterparty?->getDirectorName() ?? '',
+            'counterparty.director_status' => $counterparty?->getDirectorStatus() ?? '',
+            'counterparty.director_basis' => $counterparty?->getDirectorBasis() ?? '',
+            ...$this->counterpartyBankValues($counterparty, $counterpartyRequisite),
             'document.number' => $contract->getNumber(),
             'document.signed_at' => $this->formatDate($contract->getSignedAt()),
             'document.valid_from' => $this->formatDate($contract->getValidFrom()),
@@ -433,10 +461,21 @@ final readonly class PlaceholderValuesBuilder
     public function forDocument(Document $document, ?string $counterpartyName): array
     {
         $amount = $document->getAmount();
+        $counterparty = $this->parties?->counterparty($document->getCounterpartyId());
+        $counterpartyRequisite = $this->parties?->counterpartyRequisite(
+            $counterparty?->getId() ?? $document->getCounterpartyId(),
+            $document->getCounterpartyRequisiteId(),
+        );
 
         return [
             'generated_at' => $this->generatedAt(),
             'counterparty.name' => $counterpartyName ?? self::EMPTY,
+            'counterparty.inn' => $counterparty?->getInn() ?? '',
+            'counterparty.kpp' => $counterparty?->getKpp() ?? '',
+            'counterparty.director_name' => $counterparty?->getDirectorName() ?? '',
+            'counterparty.director_status' => $counterparty?->getDirectorStatus() ?? '',
+            'counterparty.director_basis' => $counterparty?->getDirectorBasis() ?? '',
+            ...$this->counterpartyBankValues($counterparty, $counterpartyRequisite),
             'document.number' => $document->getNumber(),
             'document.issued_at' => $document->getIssuedAt()->format('d.m.Y'),
             'document.kind' => $document->getKind()->value,
@@ -476,6 +515,23 @@ final readonly class PlaceholderValuesBuilder
             'totals.expense' => MoneyFormatter::format((int) ($totals['expense'] ?? 0), $currency),
             'totals.net' => MoneyFormatter::format((int) ($totals['net'] ?? 0), $currency),
             'rows.count' => (string) \count($rows),
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function counterpartyBankValues(
+        ?Counterparty $counterparty,
+        ?CounterpartyRequisite $requisite,
+    ): array {
+        return [
+            'counterparty.bank_name' => $requisite?->getBankName() ?? $counterparty?->getBankName() ?? '',
+            'counterparty.bank_bik' => $requisite?->getBankBik() ?? $counterparty?->getBik() ?? '',
+            'counterparty.bank_account' => $requisite?->getBankAccount() ?? $counterparty?->getAccountNumber() ?? '',
+            'counterparty.bank_correspondent_account' => $requisite?->getBankCorrespondentAccount()
+                ?? $counterparty?->getCorrespondentAccount()
+                ?? '',
         ];
     }
 

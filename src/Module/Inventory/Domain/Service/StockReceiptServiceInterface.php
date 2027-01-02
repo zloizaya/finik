@@ -27,10 +27,8 @@ use App\Module\Inventory\Domain\Entity\StockReceiptItem;
 use App\Module\Inventory\Domain\Exception\StockReceiptNotEditableException;
 use App\Module\Inventory\Domain\Exception\StockReceiptNotFoundException;
 use App\Module\Inventory\Domain\Exception\StockReceiptNumberConflictException;
-use App\Module\DocumentNumbering\Domain\Exception\DocumentNumberingException;
 use App\Module\Inventory\Domain\Exception\ProductNotFoundException;
 use App\Module\Inventory\Domain\Exception\WarehouseNotFoundException;
-use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Shared\Api\Pagination\PaginatedResult;
 use App\Shared\Api\Pagination\PaginationParams;
 use DateTimeImmutable;
@@ -82,8 +80,8 @@ interface StockReceiptServiceInterface
      * @throws StockReceiptNumberConflictException
      * @throws ProductNotFoundException
      * @throws WarehouseNotFoundException
-     * @throws CounterpartyNotFoundException
-     * @throws DocumentNumberingException
+     * @throws \App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException
+     * @throws \App\Module\DocumentNumbering\Domain\Exception\DocumentNumberingException
      * @throws InvalidArgumentException
      */
     public function createDraft(array $data, int $actorId): StockReceipt;
@@ -95,8 +93,8 @@ interface StockReceiptServiceInterface
      * @throws StockReceiptNumberConflictException
      * @throws ProductNotFoundException
      * @throws WarehouseNotFoundException
-     * @throws CounterpartyNotFoundException
-     * @throws DocumentNumberingException
+     * @throws \App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException
+     * @throws \App\Module\DocumentNumbering\Domain\Exception\DocumentNumberingException
      * @throws InvalidArgumentException
      */
     public function updateDraft(int $id, array $data): StockReceipt;
@@ -113,7 +111,7 @@ interface StockReceiptServiceInterface
      * @throws StockReceiptNotFoundException
      * @throws ProductNotFoundException
      * @throws WarehouseNotFoundException
-     * @throws CounterpartyNotFoundException
+     * @throws \App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException
      * @throws InvalidArgumentException
      */
     public function post(int $id, int $actorId): StockReceipt;
@@ -121,7 +119,7 @@ interface StockReceiptServiceInterface
     /**
      * Следующий номер приёмки без изменения счётчика.
      *
-     * @throws DocumentNumberingException
+     * @throws \App\Module\DocumentNumbering\Domain\Exception\DocumentNumberingException
      */
     public function previewNextNumber(?DateTimeImmutable $date = null): string;
 }

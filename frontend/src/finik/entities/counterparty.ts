@@ -49,6 +49,10 @@ export interface Counterparty {
   legalAddress: string | null;
   actualAddress: string | null;
   directorName: string | null;
+  /** Должность руководителя. */
+  directorStatus?: string | null;
+  /** Основание полномочий руководителя. */
+  directorBasis?: string | null;
   /** ID канонического контрагента, если карточка объединена. */
   mergedIntoId: number | null;
   /** Телефон (справочно). */
@@ -59,8 +63,44 @@ export interface Counterparty {
   isCustomer?: boolean;
   /** Поставщик. */
   isSupplier?: boolean;
+  /** Кредитный лимит в копейках. */
+  creditLimit?: number | null;
+  /** Срок оплаты в днях. */
+  paymentTermDays?: number | null;
+  /** Заметки. */
+  notes?: string | null;
   /** Значения пользовательских полей `{code: value}`; приходят только из GET /counterparties/{id}. */
   customFields?: Record<string, unknown>;
+}
+
+/** Банковский реквизит контрагента. */
+export interface CounterpartyRequisite {
+  id: number;
+  counterpartyId: number;
+  name: string;
+  bankName: string | null;
+  bankBik: string | null;
+  bankAccount: string | null;
+  bankCorrespondentAccount: string | null;
+  isDefault: boolean;
+  sortOrder: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface CreateCounterpartyRequisitePayload {
+  name?: string;
+  bankName: string;
+  bankBik: string;
+  bankAccount: string;
+  bankCorrespondentAccount: string;
+  isDefault?: boolean;
+}
+
+export type UpdateCounterpartyRequisitePayload = Partial<CreateCounterpartyRequisitePayload>;
+
+export function counterpartyRequisiteFromApi(raw: Record<string, unknown>): CounterpartyRequisite {
+  return raw as unknown as CounterpartyRequisite;
 }
 
 export interface CounterpartyEnrichResult {
@@ -96,6 +136,8 @@ export interface CreateCounterpartyPayload {
   bik?: string | null;
   correspondentAccount?: string | null;
   legalEntityId?: number | null;
+  directorStatus?: string | null;
+  directorBasis?: string | null;
   responsibleUserId?: number | null;
   /** true — карточка доступна всем пользователям (по умолчанию на бэкенде true). */
   isAvailableForAll?: boolean;

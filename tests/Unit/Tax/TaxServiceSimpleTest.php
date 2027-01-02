@@ -69,6 +69,16 @@ class TaxServiceSimpleTest extends Unit
             public function findAllActive(): array { return []; }
             public function findActive(): ?\App\Module\Tax\Domain\Entity\TaxProfile { return null; }
             public function findActiveForLegalEntity(?int $legalEntityId): ?\App\Module\Tax\Domain\Entity\TaxProfile { return null; }
+            public function findActiveByScope(?int $legalEntityId): array { return []; }
+            public function findFiltered(
+                \App\Shared\Api\Pagination\PaginationParams $pagination,
+                string $search,
+                ?string $regime,
+                ?string $status,
+                ?int $legalEntityId,
+                string $sort,
+                string $order,
+            ): \App\Shared\Api\Pagination\PaginatedResult { return \App\Shared\Api\Pagination\PaginatedResult::empty(); }
             public function save(\App\Module\Tax\Domain\Entity\TaxProfile $p): void {}
             public function delete(\App\Module\Tax\Domain\Entity\TaxProfile $p): void {}
         };

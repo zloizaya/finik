@@ -38,7 +38,9 @@ use App\Module\Contact\Domain\Entity\Contact;
 use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contact\Domain\Service\ContactServiceInterface;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Application\Service\CounterpartyRequisiteSynchronizer;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRequisiteRepositoryInterface;
 use Codeception\Test\Unit;
 use Psr\Log\LoggerInterface;
 
@@ -266,6 +268,10 @@ final class BankCorrespondentSyncServiceTest extends Unit
             $contactRepository,
             $contactService,
             $this->createMock(LoggerInterface::class),
+            new CounterpartyRequisiteSynchronizer(
+                $this->createMock(CounterpartyRequisiteRepositoryInterface::class),
+                $counterpartyRepository,
+            ),
         );
     }
 }

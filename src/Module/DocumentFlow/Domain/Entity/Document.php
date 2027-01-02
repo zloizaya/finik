@@ -47,6 +47,9 @@ class Document
     private ?int $legalEntityRequisiteId = null;
 
     #[Column(type: 'bigInteger', nullable: true)]
+    private ?int $counterpartyRequisiteId = null;
+
+    #[Column(type: 'bigInteger', nullable: true)]
     private ?int $amount = null;
 
     #[Column(type: 'string(3)')]
@@ -108,6 +111,7 @@ class Document
         ?int $createdBy = null,
         DocumentStatus $status = DocumentStatus::Draft,
         ?int $legalEntityRequisiteId = null,
+        ?int $counterpartyRequisiteId = null,
     ) {
         $this->number = $number;
         $this->kind = $kind->value;
@@ -119,6 +123,7 @@ class Document
         $this->projectId = $projectId;
         $this->legalEntityId = $legalEntityId;
         $this->legalEntityRequisiteId = $legalEntityRequisiteId;
+        $this->counterpartyRequisiteId = $counterpartyRequisiteId;
         $this->amount = $amount;
         $this->currency = $currency;
         $this->title = $title;
@@ -142,6 +147,7 @@ class Document
     public function getProjectId(): ?int { return $this->projectId; }
     public function getLegalEntityId(): ?int { return $this->legalEntityId; }
     public function getLegalEntityRequisiteId(): ?int { return $this->legalEntityRequisiteId; }
+    public function getCounterpartyRequisiteId(): ?int { return $this->counterpartyRequisiteId; }
     public function getAmount(): ?int { return $this->amount; }
     public function getCurrency(): string { return $this->currency; }
     public function getTitle(): ?string { return $this->title; }
@@ -167,6 +173,7 @@ class Document
     public function changeProjectId(?int $id): void { $this->projectId = $id; }
     public function changeLegalEntityId(?int $id): void { $this->legalEntityId = $id; }
     public function changeLegalEntityRequisiteId(?int $id): void { $this->legalEntityRequisiteId = $id; }
+    public function changeCounterpartyRequisiteId(?int $id): void { $this->counterpartyRequisiteId = $id; }
     public function changeAmount(?int $amount): void { $this->amount = $amount; }
     public function changeCurrency(string $currency): void { $this->currency = $currency; }
     public function changeTitle(?string $title): void { $this->title = $title; }

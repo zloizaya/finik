@@ -22,6 +22,7 @@ declare(strict_types=1);
 
 namespace App\Module\Job\OneC\Application\Service;
 
+use App\Module\Counterparty\Application\Service\CounterpartyRequisiteSynchronizer;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\Inventory\Domain\Entity\Product;
@@ -51,6 +52,7 @@ final readonly class OneCImportService implements OneCImportServiceInterface
         private CommerceMlParser $parser,
         private CounterpartyRepositoryInterface $counterpartyRepository,
         private ProductRepositoryInterface $productRepository,
+        private CounterpartyRequisiteSynchronizer $requisiteSynchronizer,
     ) {
     }
 
@@ -114,6 +116,15 @@ final readonly class OneCImportService implements OneCImportServiceInterface
                 notes: $item->value('Комментарий'),
             );
             $this->counterpartyRepository->save($counterparty);
+            if ($counterparty->getId() !== null) {
+                $this->requisiteSynchronizer->syncFromLegacyBankFields(
+                    $counterparty->getId(),
+                    $item->value('Счет'),
+                    $item->value('Банк'),
+                    $item->value('БИК'),
+                    $item->value('КорСчет'),
+                );
+            }
 
             return $result->addCreated();
         }
@@ -133,6 +144,15 @@ final readonly class OneCImportService implements OneCImportServiceInterface
             $existing->changeNotes($item->value('Комментарий'));
         }
         $this->counterpartyRepository->save($existing);
+        if ($existing->getId() !== null) {
+            $this->requisiteSynchronizer->syncFromLegacyBankFields(
+                $existing->getId(),
+                $item->value('Счет'),
+                $item->value('Банк'),
+                $item->value('БИК'),
+                $item->value('КорСчет'),
+            );
+        }
 
         return $result->addUpdated();
     }
