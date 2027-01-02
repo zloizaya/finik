@@ -44,7 +44,7 @@ final class DocumentPlaceholderCatalog implements PlaceholderCatalogInterface
             new PlaceholderDefinition(
                 'generated_at',
                 'Дата формирования',
-                'Момент, когда документ был выгружен в PDF.',
+                'Момент выгрузки документа в PDF (не дата документа; для даты используйте document.issued_at).',
                 '05.10.2026 14:30',
             ),
             new PlaceholderDefinition(

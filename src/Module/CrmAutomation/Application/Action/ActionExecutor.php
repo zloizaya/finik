@@ -518,13 +518,12 @@ final readonly class ActionExecutor implements ActionExecutorInterface
             ? (int) $params['sourceEntityId']
             : $context->entityId;
 
-        return $this->gateway->createDocument([
+        $payload = [
             'kind' => $this->string($params, 'kind'),
             'title' => isset($params['title']) ? $this->renderString((string) $params['title'], $context) : null,
             'description' => isset($params['description'])
                 ? $this->renderString((string) $params['description'], $context)
                 : null,
-            'issued_at' => $this->date($params['issuedAt'] ?? null)->format('Y-m-d'),
             'amount' => isset($params['amount']) ? (int) $params['amount'] : (isset($context->after['amount']) ? (int) $context->after['amount'] : null),
             'currency' => isset($params['currency']) ? (string) $params['currency'] : (string) ($context->after['currency'] ?? 'RUB'),
             'counterparty_id' => $context->entity === CrmAutomationEntity::Counterparty
@@ -540,7 +539,12 @@ final readonly class ActionExecutor implements ActionExecutorInterface
             'source_entity_type' => $sourceType,
             'source_entity_id' => $sourceId,
             'template_id' => isset($params['templateId']) ? (int) $params['templateId'] : null,
-        ], $context->actorId);
+        ];
+        if (isset($params['issuedAt']) && $params['issuedAt'] !== '') {
+            $payload['issued_at'] = $this->date($params['issuedAt'])->format('Y-m-d');
+        }
+
+        return $this->gateway->createDocument($payload, $context->actorId);
     }
 
     /**

@@ -726,7 +726,7 @@ const DEFAULT_DOCUMENT_TEMPLATE_PLACEHOLDERS: PlaceholdersCatalog = {
     {
       key: 'generated_at',
       label: 'Дата формирования',
-      description: 'Момент выгрузки документа в PDF.',
+      description: 'Момент выгрузки документа в PDF (не дата документа; для даты используйте document.issued_at).',
       example: '05.10.2026 14:30',
     },
   ],
@@ -764,7 +764,7 @@ const DEFAULT_DOCUMENT_TEMPLATE_PLACEHOLDERS: PlaceholdersCatalog = {
     {
       key: 'generated_at',
       label: 'Дата формирования',
-      description: 'Момент выгрузки документа в PDF.',
+      description: 'Момент выгрузки документа в PDF (не дата документа; для даты используйте document.issued_at).',
       example: '05.10.2026 14:30',
     },
   ],
@@ -802,7 +802,7 @@ const DEFAULT_DOCUMENT_TEMPLATE_PLACEHOLDERS: PlaceholdersCatalog = {
     {
       key: 'generated_at',
       label: 'Дата формирования',
-      description: 'Момент выгрузки документа в PDF.',
+      description: 'Момент выгрузки документа в PDF (не дата документа; для даты используйте document.issued_at).',
       example: '05.10.2026 14:30',
     },
   ],
@@ -7869,6 +7869,18 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
         invoice.discountPercent = discountPercent;
         applyTotalsToInvoice(invoice, totals);
         invoice.updatedAt = new Date().toISOString();
+        if (before.issuedAt !== invoice.issuedAt) {
+          for (const document of mockDocuments) {
+            if (document.deletedAt) continue;
+            const linked =
+              Number(document.invoiceId ?? 0) === Number(invoice.id) ||
+              (document.sourceEntityType === 'invoice' &&
+                Number(document.sourceEntityId ?? 0) === Number(invoice.id));
+            if (linked) {
+              document.issuedAt = String(invoice.issuedAt);
+            }
+          }
+        }
         const changes: Record<string, unknown> = {};
         for (const field of [
           ...scalarFields,
@@ -8399,7 +8411,7 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
       if (guard) return guard;
       const kind = String(document.kind ?? 'other');
       const linkedInvoice =
-        kind === 'invoice' && document.invoiceId
+        (kind === 'invoice' || kind === 'act') && document.invoiceId
           ? mockInvoices.find((item) => Number(item.id) === Number(document.invoiceId))
           : null;
       const label =

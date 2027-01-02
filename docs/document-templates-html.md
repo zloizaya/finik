@@ -91,7 +91,10 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 
 | Ключ | Значение |
 |------|----------|
+| `document.number` | Номер счёта/акта (для сформированного документа — его номер) |
+| `document.issued_at` | Дата документа `дд.мм.гггг`; для связанных со счётом документов синхронизируется с датой счёта |
 | `document.issued_at_label` | «Дата счёта» / «Дата акта» |
+| `generated_at` | Момент выгрузки PDF `дд.мм.гггг чч:мм` (не дата документа; не подменяет `document.issued_at`) |
 | `legal_entity.name`, `.inn`, `.kpp`, `.ogrn` | реквизиты юрлица документа (при отсутствии `legalEntityId` — первое активное юрлицо) |
 | `legal_entity.bank_name`, `.bank_bik`, `.bank_account`, `.bank_correspondent_account` | банковские реквизиты выбранного реквизита юрлица; при отсутствии выбора — реквизит по умолчанию, затем legacy-поля юрлица |
 | `legal_entity.director_name`, `.director_status`, `.director_basis` | руководитель юрлица (ФИО/должность/основание) |
@@ -120,6 +123,30 @@ QR-код генерируется на сервере (`QrCodeGenerator`, PNG d
 юрлица, наименование/ИНН/КПП контрагента, итоговую сумму и валюту, банковские
 реквизиты юрлица (банк, БИК, р/с, к/с).
 
+## Даты документов и синхронизация со счётом
+
+- `document.issued_at` — дата документа (счёта, акта, сформированного документа
+  реестра); именно её используют в шапке бланка встроенные `invoice-qr.html` и
+  `act.html` (`{{document.issued_at}}`).
+- `generated_at` — момент выгрузки в PDF (дата и время формирования файла), а
+  не дата документа. Для реквизитов документа в шаблоне следует использовать
+  `document.issued_at`; `generated_at` подходит только для служебных отметок о
+  выгрузке.
+- При inline-редактировании даты счёта backend синхронизирует `issued_at` всех
+  связанных не удалённых сформированных документов (виды «Счёт», «Акт», «УПД»,
+  «Договор», «ТОРГ-12», «ТТН», «Другой»). Номер, заголовок, статус, подписи,
+  вложения и остальные поля документов не меняются; `generated_at` при каждом
+  скачивании PDF вычисляется заново и не сохраняется в документе.
+- Для связанных документов видов «Счёт» и «Акт» `GET /documents/{id}/pdf`
+  использует бланки счёта/акта и актуальные номер и дату счёта (как и
+  `/invoices/{id}/pdf`, `/invoices/{id}/act/pdf`). Остальные виды рендерятся
+  шаблоном своего вида с синхронизированным `document.issued_at`.
+- Уже существующие документы с устаревшей датой приводит к дате счёта
+  идемпотентная миграция `20270129.120000_0_default_sync_document_dates_with_invoice`.
+- Счета-фактуры (`vat_invoices`) — самостоятельные документы со своей датой:
+  изменение даты счёта их не переписывает; при создании из счёта без явной даты
+  дата по умолчанию берётся из счёта.
+
 ## Соответствие старых тегов проекта
 
 Старые теги не поддерживаются как runtime-алиасы — используйте ключи проекта:
@@ -133,7 +160,7 @@ QR-код генерируется на сервере (`QrCodeGenerator`, PNG d
 | `castUrName`, `castUrInn`, `castUrKpp` | `counterparty.name`, `counterparty.inn`, `counterparty.kpp` |
 | `castDirName`, `castDirStatus`, `castDirOsnovanie` | `counterparty.director_name`, `counterparty.director_status`, `counterparty.director_basis` |
 | `InvoiceNumber`, `AktNumber` | `document.number` |
-| `InvoiceDate`, `AktDate` | `document.issued_at` (подпись — `document.issued_at_label`) |
+| `InvoiceDate`, `AktDate` | `document.issued_at` (подпись — `document.issued_at_label`; не путать с `generated_at` — моментом выгрузки PDF) |
 | `InvoiceSumma`, `AktSumma` | `amount.total` |
 | `InvoiceSummaPropis` | `amount.total_in_words` |
 | `AktComment` | `document.description` |
