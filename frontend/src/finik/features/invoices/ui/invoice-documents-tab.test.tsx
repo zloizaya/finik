@@ -355,14 +355,14 @@ describe('InvoiceDocumentsTab', () => {
     fireEvent.click(byQa('invoice-doc-pdf-10'));
     await waitFor(() => {
       expect(mocks.download).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'invoice', id: 1 }),
+        expect.objectContaining({ kind: 'document', id: 10 }),
       );
     });
 
     fireEvent.click(byQa('invoice-doc-pdf-11'));
     await waitFor(() => {
       expect(mocks.download).toHaveBeenCalledWith(
-        expect.objectContaining({ kind: 'act', id: 1 }),
+        expect.objectContaining({ kind: 'document', id: 11 }),
       );
     });
 
@@ -425,6 +425,13 @@ describe('InvoiceDocumentsTab', () => {
         number: 'UPD-11',
         issuedAt: '2027-01-01',
       }),
+      makeDocument({
+        id: 12,
+        kind: 'invoice',
+        kindLabel: 'Счёт',
+        number: 'INV-136',
+        issuedAt: '2026-12-31',
+      }),
     ];
 
     renderWithProviders(
@@ -433,17 +440,21 @@ describe('InvoiceDocumentsTab', () => {
 
     const actRow = byQa('invoice-document-row-10');
     const updRow = byQa('invoice-document-row-11');
+    const invoiceDocRow = byQa('invoice-document-row-12');
     expect(actRow.querySelector('td[data-label="Дата"]')?.textContent).toBe('01.01.2027');
     expect(updRow.querySelector('td[data-label="Дата"]')?.textContent).toBe('01.01.2027');
+    expect(invoiceDocRow.querySelector('td[data-label="Дата"]')?.textContent).toBe('31.12.2026');
+    expect(invoiceDocRow.querySelector('span')?.textContent).toBe('136');
 
     fireEvent.click(byQa('invoice-doc-pdf-10'));
     await waitFor(() => {
       expect(mocks.download).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: 'act',
-          id: 1,
-          number: '136',
+          kind: 'document',
+          id: 10,
+          number: 'ACT-10',
           date: '2027-01-01',
+          name: 'Акт',
         }),
       );
     });
@@ -456,6 +467,19 @@ describe('InvoiceDocumentsTab', () => {
           id: 11,
           number: 'UPD-11',
           date: '2027-01-01',
+        }),
+      );
+    });
+
+    fireEvent.click(byQa('invoice-doc-pdf-12'));
+    await waitFor(() => {
+      expect(mocks.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'document',
+          id: 12,
+          number: '136',
+          date: '2026-12-31',
+          name: 'Счет',
         }),
       );
     });

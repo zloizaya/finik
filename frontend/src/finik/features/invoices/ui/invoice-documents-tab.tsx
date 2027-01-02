@@ -129,17 +129,6 @@ function GenerateDocumentMenu({
   );
 }
 
-function documentPdfKind(document: Document): PdfDocumentKind {
-  if (document.kind === 'invoice') {
-    return 'invoice';
-  }
-  if (document.kind === 'act') {
-    return 'act';
-  }
-
-  return 'document';
-}
-
 interface InvoiceDocumentsTabProps {
   invoice: Invoice;
   showUploads?: boolean;
@@ -151,8 +140,6 @@ export function InvoiceDocumentsTab({
   showUploads = true,
   rootQa = 'invoice-documents-tab',
 }: InvoiceDocumentsTabProps) {
-  const canInvoicePdf = usePermission(PERMISSIONS.invoicePdf);
-  const canActPdf = usePermission(PERMISSIONS.invoiceActPdf);
   const canViewDocuments = usePermission(PERMISSIONS.documentIndex);
   const canViewDocument = usePermission(PERMISSIONS.documentView);
   const canDocumentPdf = usePermission(PERMISSIONS.documentPdf);
@@ -271,45 +258,19 @@ export function InvoiceDocumentsTab({
   const pdfLoading = (kind: PdfDocumentKind, id: number | undefined) =>
     pdfMutation.isPending && pdfMutation.variables?.kind === kind && pdfMutation.variables?.id === id;
 
-  const downloadInvoicePdf = () => {
-    pdfMutation.mutate({
-      kind: 'invoice',
-      id: invoice.id,
-      number: invoice.number,
-      date: invoice.issuedAt,
-      successLink,
-    });
-  };
-
-  const downloadActPdf = () => {
-    pdfMutation.mutate({
-      kind: 'act',
-      id: invoice.id,
-      number: invoice.number,
-      date: invoice.issuedAt,
-      successLink,
-    });
-  };
-
   const downloadDocumentPdf = (document: Document) => {
-    const kind = documentPdfKind(document);
-    if (kind === 'invoice') {
-      downloadInvoicePdf();
-      return;
-    }
-    if (kind === 'act') {
-      downloadActPdf();
-      return;
-    }
-
     pdfMutation.mutate({
       kind: 'document',
       id: document.id,
       number: document.kind === 'invoice' ? invoice.number : document.number,
-      date: document.kind === 'invoice' ? invoice.issuedAt : document.issuedAt,
+      date: document.issuedAt,
       name:
         document.kind === 'invoice'
           ? 'Счет'
+          : DOCUMENT_KIND_LABELS[document.kind] ?? undefined,
+      successLabel:
+        document.kind === 'invoice'
+          ? 'Счёт'
           : DOCUMENT_KIND_LABELS[document.kind] ?? undefined,
       successLink,
     });
@@ -410,17 +371,8 @@ export function InvoiceDocumentsTab({
     void vatQuery.refetch();
   };
 
-  const documentPdfDisabledReason = (document: Document): string | undefined => {
-    const kind = documentPdfKind(document);
-    if (kind === 'invoice') {
-      return canInvoicePdf ? undefined : 'Недостаточно прав для скачивания PDF';
-    }
-    if (kind === 'act') {
-      return canActPdf ? undefined : 'Недостаточно прав для скачивания PDF';
-    }
-
-    return canDocumentPdf ? undefined : 'Недостаточно прав для скачивания PDF';
-  };
+  const documentPdfDisabledReason = (_document: Document): string | undefined =>
+    canDocumentPdf ? undefined : 'Недостаточно прав для скачивания PDF';
 
   return (
     <div className={styles.tab} data-qa={rootQa}>
@@ -535,9 +487,7 @@ export function InvoiceDocumentsTab({
                 {rows.map((row) => {
                   if (row.type === 'document') {
                     const document = row.document;
-                    const pdfKind = documentPdfKind(document);
-                    const pdfId = pdfKind === 'document' ? document.id : invoice.id;
-                    const pdfBusy = pdfLoading(pdfKind, pdfId);
+                    const pdfBusy = pdfLoading('document', document.id);
                     const openDisabledReason = canViewDocument
                       ? undefined
                       : 'Недостаточно прав для просмотра документа';

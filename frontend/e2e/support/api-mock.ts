@@ -8428,14 +8428,11 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
                   : kind === 'contract'
                     ? 'Договор'
                     : 'Документ';
-      return pdfResponse(
-        route,
-        pdfDocumentName(
-          label,
-          linkedInvoice ? linkedInvoice.number : (document.number ?? document.id),
-          linkedInvoice ? linkedInvoice.issuedAt : document.issuedAt,
-        ),
-      );
+      const pdfNumber =
+        kind === 'invoice' && linkedInvoice
+          ? linkedInvoice.number
+          : (document.number ?? String(document.id));
+      return pdfResponse(route, pdfDocumentName(label, pdfNumber, document.issuedAt));
     }
     const documentCompleteness = pathname.match(/^\/documents\/(\d+)\/completeness$/);
     if (method === 'GET' && documentCompleteness) {
@@ -8445,6 +8442,35 @@ export async function installApiMock(page: Page, role: DemoRole, options: ApiMoc
     if (method === 'GET' && documentById) {
       const document = mockDocuments.find((item) => Number(item.id) === Number(documentById[1]));
       if (!document) return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
+      return ok(route, document);
+    }
+    if (method === 'PATCH' && documentById) {
+      const document = mockDocuments.find((item) => Number(item.id) === Number(documentById[1]));
+      if (!document) return json(route, 404, { status: 'failed', error_message: 'Document not found.' });
+      const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
+      if (Object.prototype.hasOwnProperty.call(body, 'issued_at')) {
+        const raw = String(body.issued_at ?? '').trim();
+        if (raw === '' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+          return json(route, 422, {
+            status: 'failed',
+            error_message: 'Validation failed.',
+            error_data: { issued_at: ['Укажите корректную дату документа.'] },
+          });
+        }
+        document.issuedAt = raw;
+      }
+      if (typeof body.title === 'string') document.title = body.title;
+      if (body.title === null) document.title = null;
+      if (typeof body.number === 'string' && body.number.trim() !== '') {
+        document.number = body.number.trim();
+      }
+      if (body.amount === null || typeof body.amount === 'number') document.amount = body.amount;
+      if (typeof body.legal_entity_id === 'number') document.legalEntityId = body.legal_entity_id;
+      if (body.legal_entity_id === null) document.legalEntityId = null;
+      if (typeof body.legal_entity_requisite_id === 'number') {
+        document.legalEntityRequisiteId = body.legal_entity_requisite_id;
+      }
+      if (body.legal_entity_requisite_id === null) document.legalEntityRequisiteId = null;
       return ok(route, document);
     }
     if (method === 'DELETE' && documentById) {
