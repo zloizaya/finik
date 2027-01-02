@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Module\Pdf\Application\Service;
 
 use App\Module\Counterparty\Domain\Entity\Counterparty;
+use App\Module\Counterparty\Domain\Entity\CounterpartyRequisite;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRequisiteRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use App\Module\LegalEntity\Domain\Entity\LegalEntity;
 use App\Module\LegalEntity\Domain\Entity\LegalEntityRequisite;
@@ -17,6 +19,7 @@ final readonly class RepositoryPartyRequisitesProvider implements PartyRequisite
         private LegalEntityRepositoryInterface $legalEntities,
         private CounterpartyRepositoryInterface $counterparties,
         private LegalEntityRequisiteRepositoryInterface $requisites,
+        private CounterpartyRequisiteRepositoryInterface $counterpartyRequisites,
     ) {
     }
 
@@ -53,11 +56,28 @@ final readonly class RepositoryPartyRequisitesProvider implements PartyRequisite
         if ($requisiteId !== null) {
             $requisite = $this->requisites->findById($requisiteId);
 
-            return $requisite !== null && $requisite->getLegalEntityId() === $legalEntityId
-                ? $requisite
-                : null;
+            if ($requisite !== null && $requisite->getLegalEntityId() === $legalEntityId) {
+                return $requisite;
+            }
         }
 
         return $this->requisites->findDefaultByLegalEntityId($legalEntityId);
+    }
+
+    public function counterpartyRequisite(?int $counterpartyId, ?int $requisiteId = null): ?CounterpartyRequisite
+    {
+        if ($counterpartyId === null) {
+            return null;
+        }
+
+        if ($requisiteId !== null) {
+            $requisite = $this->counterpartyRequisites->findById($requisiteId);
+
+            if ($requisite !== null && $requisite->getCounterpartyId() === $counterpartyId) {
+                return $requisite;
+            }
+        }
+
+        return $this->counterpartyRequisites->findDefaultByCounterpartyId($counterpartyId);
     }
 }

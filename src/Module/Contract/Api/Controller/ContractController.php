@@ -240,6 +240,7 @@ final readonly class ContractController
             'departmentId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityId' => [new Integer(min: 1, skipOnEmpty: true)],
             'legalEntityRequisiteId' => [new Integer(min: 1, skipOnEmpty: true)],
+            'counterpartyRequisiteId' => [new Integer(min: 1, skipOnEmpty: true)],
         ]);
         if (!$check->isValid()) {
             return $this->responseFactory->failValidation($check);
@@ -289,7 +290,12 @@ final readonly class ContractController
             isset($data['legalEntityId']) ? (int) $data['legalEntityId'] : null,
             isset($data['departmentId']) ? (int) $data['departmentId'] : null,
             $contactId,
-            isset($data['legalEntityRequisiteId']) ? (int) $data['legalEntityRequisiteId'] : null,
+            isset($data['legalEntityRequisiteId']) && $data['legalEntityRequisiteId'] !== ''
+                ? (int) $data['legalEntityRequisiteId']
+                : null,
+            isset($data['counterpartyRequisiteId']) && $data['counterpartyRequisiteId'] !== ''
+                ? (int) $data['counterpartyRequisiteId']
+                : null,
         );
 
         return $this->responseFactory
@@ -425,6 +431,9 @@ final readonly class ContractController
         }
         if (array_key_exists('legalEntityRequisiteId', $data)) {
             $rules['legalEntityRequisiteId'] = [new Integer(min: 1, skipOnEmpty: true)];
+        }
+        if (array_key_exists('counterpartyRequisiteId', $data)) {
+            $rules['counterpartyRequisiteId'] = [new Integer(min: 1, skipOnEmpty: true)];
         }
 
         $result = $this->validator->validate($data, $rules);

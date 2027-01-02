@@ -102,6 +102,7 @@ HTML проверяется `HtmlTemplateSanitizer` (повторно — при
 | `legal_entity.signature`, `.stamp` | загруженные подпись/печать юрлица в `data:image/...;base64` (пусто при выключенной `documents.stamp_signature` или отсутствии загрузки) |
 | `counterparty.inn`, `.kpp` | реквизиты контрагента |
 | `counterparty.director_name`, `.director_status`, `.director_basis` | руководитель контрагента |
+| `counterparty.bank_name`, `.bank_bik`, `.bank_account`, `.bank_correspondent_account` | банковские реквизиты контрагента (явный выбор → default → legacy) |
 | `amount.vat`, `amount.vat_raw` | сумма НДС счёта/акта |
 | `tax.vat_title`, `tax.vat_label` | «НДС», «В том числе НДС» |
 | `invoice.items_table_extended` | HTML-таблица в стиле эталона: № / Товары (работы, услуги) / Кол. / Ед. / Цена / НДС / Сумма; артикул выводится рядом с наименованием (без Comments/Доп) |
@@ -174,3 +175,20 @@ QR-код генерируется на сервере (`QrCodeGenerator`, PNG d
 | `speka`, `Number`, `Title`, `Kol`, `Edizm`, `Price`, `Nalog`, `Summa`, `Artikul` | `invoice.items_table_extended` (строки генерируются сервером из позиций счёта) |
 | `qrcode`, `logo` | `invoice.qr_code`, `legal_entity.logo` |
 | `offer`, `suffix`, `dopName`, `Dop`, `Comments`, `noSignature`, `material` | аналогов в проекте нет: в эталонных бланках удалены/заменены доступными полями |
+
+
+## Реквизиты контрагента в шаблонах
+
+Для банка контрагента используется отдельная цепочка выбора: явно выбранный
+`counterpartyRequisiteId` документа → реквизит контрагента по умолчанию →
+legacy-поля контрагента (`accountNumber`/`bankName`/`bik`/`correspondentAccount`).
+Для банка юрлица цепочка независимая: `legalEntityRequisiteId` → реквизит
+юрлица по умолчанию → legacy-поля юрлица. Если сохранённый explicit ID
+устарел или не принадлежит стороне, используется default соответствующей
+стороны. Плейсхолдеры `counterparty.bank_*` заполняются в счетах, актах,
+счетах-фактурах, договорах и документах; встроенные `act.html` и
+`invoice-qr.html` выводят банк контрагента в блоке покупателя/заказчика.
+QR-код `invoice.qr_code` не меняется: он содержит банк поставщика (юрлица),
+а не покупателя. Поля `counterparty.director_status` и
+`counterparty.director_basis` продолжают подставляться из карточки
+контрагента и сохраняются при обогащении/импорте.

@@ -60,6 +60,7 @@ final class CounterpartyService implements CounterpartyServiceInterface
         private readonly LegalEntityRepositoryInterface $legalEntityRepository,
         private readonly CustomFieldServiceInterface $customFields,
         private readonly DatabaseInterface $database,
+        private readonly CounterpartyRequisiteSynchronizer $requisiteSynchronizer,
     ) {
     }
 
@@ -142,15 +143,31 @@ final class CounterpartyService implements CounterpartyServiceInterface
             status: $status !== null ? CounterpartyStatus::from($status)->value : CounterpartyStatus::Active->value,
         );
 
-        $this->database->transaction(function () use ($counterparty, $customFieldValues): void {
+        $this->database->transaction(function () use (
+            $counterparty,
+            $customFieldValues,
+            $accountNumber,
+            $bankName,
+            $bik,
+            $correspondentAccount,
+        ): void {
             $this->counterpartyRepository->save($counterparty);
             $counterpartyId = $counterparty->getId();
-            if ($counterpartyId !== null && $customFieldValues !== []) {
-                $this->customFields->saveValues(
-                    CustomFieldEntityType::Counterparty,
+            if ($counterpartyId !== null) {
+                $this->requisiteSynchronizer->syncFromLegacyBankFields(
                     $counterpartyId,
-                    $customFieldValues,
+                    $accountNumber,
+                    $bankName,
+                    $bik,
+                    $correspondentAccount,
                 );
+                if ($customFieldValues !== []) {
+                    $this->customFields->saveValues(
+                        CustomFieldEntityType::Counterparty,
+                        $counterpartyId,
+                        $customFieldValues,
+                    );
+                }
             }
         });
 
@@ -264,9 +281,23 @@ final class CounterpartyService implements CounterpartyServiceInterface
             );
         }
 
-        $this->database->transaction(function () use ($counterparty, $customFieldValues): void {
+        $bankFieldsChanged = array_intersect_key(
+            $fields,
+            array_flip(['accountNumber', 'bankName', 'bik', 'correspondentAccount']),
+        ) !== [];
+
+        $this->database->transaction(function () use ($counterparty, $customFieldValues, $bankFieldsChanged): void {
             $this->counterpartyRepository->save($counterparty);
             $counterpartyId = $counterparty->getId();
+            if ($bankFieldsChanged && $counterpartyId !== null) {
+                $this->requisiteSynchronizer->syncLegacyUpdate(
+                    $counterpartyId,
+                    $counterparty->getAccountNumber(),
+                    $counterparty->getBankName(),
+                    $counterparty->getBik(),
+                    $counterparty->getCorrespondentAccount(),
+                );
+            }
             if ($customFieldValues !== null && $counterpartyId !== null && $customFieldValues !== []) {
                 $this->customFields->saveValues(
                     CustomFieldEntityType::Counterparty,

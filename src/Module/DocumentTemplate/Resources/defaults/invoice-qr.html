@@ -320,6 +320,7 @@
 	  <td class="pad1">Покупатель:</td>
 	  <td class="pad1">
 		<b>{{counterparty.name}}</b>; <b>ИНН: {{counterparty.inn}}</b>; <b>КПП: {{counterparty.kpp}}</b>
+		{{#counterparty.bank_name}}<div style="margin-top:2px">Банк: {{counterparty.bank_name}}, БИК {{counterparty.bank_bik}}, р/с {{counterparty.bank_account}}, к/с {{counterparty.bank_correspondent_account}}</div>{{/counterparty.bank_name}}
 	  </td>
 	</tr>
   </table>

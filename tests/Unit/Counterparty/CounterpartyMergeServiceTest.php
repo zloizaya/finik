@@ -32,6 +32,7 @@ use App\Module\Counterparty\Domain\Exception\CounterpartyNotFoundException;
 use App\Module\Counterparty\Domain\Exception\CounterpartyValidationException;
 use App\Module\Counterparty\Domain\Repository\CounterpartyMergeLogRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Repository\CounterpartyRequisiteRepositoryInterface;
 use App\Module\Crm\Domain\Repository\CrmEventRepositoryInterface;
 use App\Module\Invoice\Domain\Repository\InvoiceRepositoryInterface;
 use App\Module\PaymentRequest\Domain\Repository\PaymentRequestRepositoryInterface;
@@ -66,6 +67,7 @@ final class CounterpartyMergeServiceTest extends Unit
             $this->createMock(CrmEventRepositoryInterface::class),
             $this->createMock(AuditServiceInterface::class),
             $this->createMock(DatabaseInterface::class),
+            $this->createMock(CounterpartyRequisiteRepositoryInterface::class),
         );
     }
 

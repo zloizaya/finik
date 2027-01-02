@@ -2302,8 +2302,8 @@ QR Pay (СБП), номинальные счета, веб-хуки, OAuth-по�
 ```
 { id, externalId, name, inn, kpp, ogrn, accountNumber, bankName, bik,
   correspondentAccount, syncedAt, dadataSyncedAt, status, okved,
-  legalAddress, actualAddress, directorName, mergedIntoId,
-  isCustomer, isSupplier, creditLimit, paymentTermDays, notes,
+  legalAddress, actualAddress, directorName, directorStatus, directorBasis,
+  mergedIntoId, isCustomer, isSupplier, creditLimit, paymentTermDays, notes,
   legalEntityId, responsibleUserId, responsibleUserName, isAvailableForAll }
 ```
 
@@ -2321,6 +2321,37 @@ QR Pay (СБП), номинальные счета, веб-хуки, OAuth-по�
 ### GET `/counterparties/{id}` — контрагент по id
 
 **Ошибки:** `404` — не найден.
+
+### Банковские реквизиты контрагента
+
+У контрагента может быть несколько банковских реквизитов (аналогично
+реквизитам юрлица). Поля: `name` (по умолчанию «Основные реквизиты»),
+`bankName`, `bankBik` (ровно 9 цифр), `bankAccount` (ровно 20 цифр),
+`bankCorrespondentAccount` (ровно 20 цифр), `isDefault`, `sortOrder`.
+Банковские поля обязательны при создании и непустом изменении; ошибки — `422`.
+Первый реквизит всегда становится реквизитом по умолчанию; установка
+`isDefault: true` снимает флаг с остальных; снять default с единственного
+реквизита нельзя (`422`); при удалении default следующим становится первый
+оставшийся. Legacy-поля контрагента (`accountNumber`, `bankName`, `bik`,
+`correspondentAccount`) сохранены для совместимости и синхронизируются с
+default-реквизитом.
+
+| Метод | Путь | Описание |
+|-------|------|----------|
+| GET | `/counterparties/requisites?counterpartyId=` | Все реквизиты (можно фильтровать по контрагенту) |
+| GET | `/counterparties/{id}/requisites` | Реквизиты контрагента (`404`, если контрагента нет) |
+| POST | `/counterparties/{id}/requisites` | Создать реквизиты (`201`, 404/422, `Idempotency-Key`) |
+| PATCH | `/counterparties/{id}/requisites/{requisiteId}` | Изменить переданные поля (`404` для чужого/отсутствующего, `422`) |
+| DELETE | `/counterparties/{id}/requisites/{requisiteId}` | Удалить реквизиты (`200`) |
+
+В счетах (`POST/PATCH /invoices`), договорах (`POST/PATCH /contracts`) и
+документах (`POST/PATCH /documents`, snake_case `counterparty_requisite_id`)
+поддерживается аддитивное поле `counterpartyRequisiteId` — явный выбор
+банковских реквизитов контрагента. Приоритет: явный выбор → реквизит
+контрагента по умолчанию → legacy-поля контрагента. Реквизит обязан
+принадлежать контрагенту документа, иначе `422`. Удаление реквизита
+обнуляет ссылку в документах (`ON DELETE SET NULL`), после чего используется
+fallback.
 
 ### GET `/counterparties/{id}/transactions` — операции контрагента
 
@@ -2366,7 +2397,8 @@ counterparties: [{id,name,inn,ogrn,email,phone}] }] }`. Требует
 
 Доступ: admin. Тело: `{ "canonical_id": 1, "merged_id": 2 }`. Все операции,
 договоры, счета, счета-фактуры, плановые платежи, заявки, проекты,
-вложения, CRM-события и документы переносятся на канонического контрагента.
+вложения, CRM-события, документы и банковские реквизиты переносятся на
+канонического контрагента.
 Объединённый контрагент получает `mergedIntoId` и мягко удаляется.
 
 **Ответ `200`:** `{ canonicalId, mergedId, moved: { сущность: количество },
@@ -2431,6 +2463,8 @@ mergeLogId }`. **Ошибки:** `404`, `409` (уже объединён / ка�
 | `okved` | string | ОКВЭД (до 20 символов) |
 | `legalAddress` / `actualAddress` | string | Юридический / фактический адрес |
 | `directorName` | string | Руководитель |
+| `directorStatus` | string | Должность руководителя (до 255) |
+| `directorBasis` | string | Основание полномочий руководителя (до 255) |
 | `status` | string | `active` / `liquidating` / `liquidated` / `bankrupt` |
 
 **Валидация реквизитов:** ИНН — 10 или 12 цифр, КПП — 9 цифр, ОГРН — 13 или
@@ -6598,6 +6632,17 @@ TTL 24 часа): при `submit` и при `POST /payment-requests/{id}/resend-
 актах и QR-коде берутся из реквизитов по умолчанию, а при их отсутствии — из
 legacy-полей `legal_entities.bank_*`. Реквизит обязан принадлежать выбранному
 юрлицу, иначе возвращается `422`.
+
+### Реквизиты контрагента в документах
+
+`GET /counterparties/{id}/requisites` и CRUD-маршруты см. в разделе
+«Банковские реквизиты контрагента». Плейсхолдеры шаблонов:
+`counterparty.bank_name`, `counterparty.bank_bik`, `counterparty.bank_account`,
+`counterparty.bank_correspondent_account`, а также существующие
+`counterparty.inn/kpp/director_*`. Для банка продавца и покупателя действуют
+независимые цепочки: явный ID → default своей стороны → legacy-поля своей
+стороны. QR-код счёта по-прежнему использует банковские реквизиты юрлица
+(поставщика).
 
 ### Консолидированный отчёт
 

@@ -118,6 +118,8 @@ final class CounterpartyEnrichmentServiceTest extends Unit
             'accountNumber' => '40702810100000000099',
             'bankName' => 'ПАО Банк',
             'okved' => '00.00',
+            'directorStatus' => 'Генеральный директор',
+            'directorBasis' => 'Устава',
         ]);
         $this->repository->method('findById')->with(13)->willReturn($counterparty);
         $this->client->method('findPartyByInn')->willReturn($this->suggestion());
@@ -131,6 +133,8 @@ final class CounterpartyEnrichmentServiceTest extends Unit
         $this->assertSame('Старое имя', $counterparty->getName());
         $this->assertSame('40702810100000000099', $counterparty->getAccountNumber());
         $this->assertSame('ПАО Банк', $counterparty->getBankName());
+        $this->assertSame('Генеральный директор', $counterparty->getDirectorStatus());
+        $this->assertSame('Устава', $counterparty->getDirectorBasis());
         $this->assertNotEmpty($result['changes']);
     }
 
@@ -157,6 +161,8 @@ final class CounterpartyEnrichmentServiceTest extends Unit
             bankName: $overrides['bankName'] ?? null,
             dadataSyncedAt: $overrides['dadataSyncedAt'] ?? null,
             okved: $overrides['okved'] ?? null,
+            directorStatus: $overrides['directorStatus'] ?? null,
+            directorBasis: $overrides['directorBasis'] ?? null,
         );
 
         $property = new ReflectionProperty(Counterparty::class, 'id');

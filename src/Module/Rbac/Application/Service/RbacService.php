@@ -108,6 +108,8 @@ final class RbacService implements RbacServiceInterface
                 'tax-profile/view',
                 'counterparty/index',
                 'counterparty/view',
+                'counterparty/requisite-index',
+                'counterparty/requisite-list',
                 'counterparty/enrich',
                 'counterparty/reconciliation-statement',
                 'document/index',
@@ -296,6 +298,8 @@ final class RbacService implements RbacServiceInterface
                 'bank/providers/index',
                 'counterparty/index',
                 'counterparty/view',
+                'counterparty/requisite-index',
+                'counterparty/requisite-list',
                 'counterparty/contracts',
                 'counterparty/invoices',
                 'counterparty/crm-events',
@@ -442,6 +446,8 @@ final class RbacService implements RbacServiceInterface
                 // Поиск поставщика в форме партии.
                 'counterparty/index',
                 'counterparty/view',
+                'counterparty/requisite-index',
+                'counterparty/requisite-list',
             ],
         ],
     ];

@@ -36,6 +36,7 @@ use App\Module\Bank\Domain\Service\BankCorrespondentSyncServiceInterface;
 use App\Module\Bank\Domain\Service\BankPartyClassifier;
 use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Contact\Domain\Service\ContactServiceInterface;
+use App\Module\Counterparty\Application\Service\CounterpartyRequisiteSynchronizer;
 use App\Module\Counterparty\Domain\Entity\Counterparty;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
 use DateTimeImmutable;
@@ -68,6 +69,7 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
         private readonly ContactRepositoryInterface $contactRepository,
         private readonly ContactServiceInterface $contactService,
         private readonly LoggerInterface $logger,
+        private readonly CounterpartyRequisiteSynchronizer $requisiteSynchronizer,
     ) {
     }
 
@@ -147,6 +149,15 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
                     if ($changed && !$dryRun) {
                         $this->counterpartyRepository->save($existing);
                     }
+                    if (!$dryRun && $existing->getId() !== null) {
+                        $this->requisiteSynchronizer->syncFromLegacyBankFields(
+                            $existing->getId(),
+                            $dto->getAccountNumber(),
+                            $dto->getBankName(),
+                            $dto->getBik(),
+                            $dto->getCorrespondentAccount(),
+                        );
+                    }
                     if ($changed) {
                         ++$updated;
                     }
@@ -154,6 +165,15 @@ final class BankCorrespondentSyncService implements BankCorrespondentSyncService
                     $counterparty = $this->fromDto($dto, $identityKey);
                     if (!$dryRun) {
                         $this->counterpartyRepository->save($counterparty);
+                        if ($counterparty->getId() !== null) {
+                            $this->requisiteSynchronizer->syncFromLegacyBankFields(
+                                $counterparty->getId(),
+                                $dto->getAccountNumber(),
+                                $dto->getBankName(),
+                                $dto->getBik(),
+                                $dto->getCorrespondentAccount(),
+                            );
+                        }
                     }
                     ++$created;
                 }

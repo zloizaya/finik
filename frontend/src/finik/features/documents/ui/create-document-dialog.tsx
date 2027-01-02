@@ -23,6 +23,9 @@ import { navigateToDocument } from '../../../app/router';
 import { useCreateDocumentMutation } from '../api/documents-api';
 import { LegalEntityField } from '../../legal-entity/ui/legal-entity-field';
 import { LegalEntityRequisiteSelect } from '../../legal-entity/ui/legal-entity-requisite-select';
+import { CounterpartyRequisiteSelect } from '../../counterparties/ui/counterparty-requisite-select';
+import { useCounterpartiesQuery } from '../../counterparties/api/counterparties-api';
+import type { Counterparty } from '../../../entities/counterparty';
 import styles from './create-document-dialog.module.css';
 
 const KIND_OPTIONS = (Object.keys(DOCUMENT_KIND_LABELS) as DocumentKind[]).map((value) => ({
@@ -44,7 +47,11 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
   const [amount, setAmount] = useState('');
   const [legalEntityId, setLegalEntityId] = useState<number | null>(null);
   const [legalEntityRequisiteId, setLegalEntityRequisiteId] = useState<number | null>(null);
+  const [counterpartyId, setCounterpartyId] = useState<number | null>(null);
+  const [counterpartyRequisiteId, setCounterpartyRequisiteId] = useState<number | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
+  const counterpartiesQuery = useCounterpartiesQuery({}, open);
+  const counterparties = counterpartiesQuery.data?.items ?? [];
 
   const parsedAmount = amount.trim() === '' ? null : parseRublesInput(amount);
 
@@ -56,6 +63,8 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
     setAmount('');
     setLegalEntityId(null);
     setLegalEntityRequisiteId(null);
+    setCounterpartyId(null);
+    setCounterpartyRequisiteId(null);
     setAmountError(null);
   };
 
@@ -82,6 +91,12 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
         : {
             legal_entity_id: legalEntityId,
             legal_entity_requisite_id: legalEntityRequisiteId,
+          }),
+      ...(counterpartyId === null && counterpartyRequisiteId === null
+        ? {}
+        : {
+            counterparty_id: counterpartyId,
+            counterparty_requisite_id: counterpartyRequisiteId,
           }),
     };
     if (number.trim() !== '') payload.number = number.trim();
@@ -143,6 +158,41 @@ export function CreateDocumentDialog({ open, onClose }: CreateDocumentDialogProp
             qa="document-title"
             className={styles.control}
           />
+
+          <div className={styles.field}>
+            <Select
+              label="Контрагент"
+              width="max"
+              className={styles.control}
+              value={counterpartyId === null ? ['none'] : [String(counterpartyId)]}
+              filterable
+              filterPlaceholder="Поиск по названию"
+              loading={counterpartiesQuery.isLoading}
+              options={[
+                { value: 'none', content: 'Не выбран' },
+                ...counterparties.map((counterparty: Counterparty) => ({
+                  value: String(counterparty.id),
+                  content: counterparty.name,
+                })),
+              ]}
+              onUpdate={(value) => {
+                const next = value[0] ?? 'none';
+                setCounterpartyId(next === 'none' ? null : Number(next));
+                setCounterpartyRequisiteId(null);
+              }}
+              qa="document-counterparty-select"
+            />
+          </div>
+
+          <div className={styles.field}>
+            <CounterpartyRequisiteSelect
+              counterpartyId={counterpartyId}
+              value={counterpartyRequisiteId}
+              onChange={setCounterpartyRequisiteId}
+              enabled={open}
+              qa="document-counterparty-requisite-select"
+            />
+          </div>
 
           <div className={styles.field}>
             <LegalEntityField

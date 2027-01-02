@@ -29,6 +29,7 @@ use App\Module\Contact\Domain\Repository\ContactRepositoryInterface;
 use App\Module\Department\Domain\Exception\DepartmentValidationException;
 use App\Module\Department\Domain\Repository\DepartmentRepositoryInterface;
 use App\Module\Counterparty\Domain\Repository\CounterpartyRepositoryInterface;
+use App\Module\Counterparty\Domain\Service\CounterpartyRequisiteServiceInterface;
 use App\Module\Invoice\Domain\Entity\Invoice;
 use App\Module\Invoice\Domain\Entity\InvoicePayment;
 use App\Module\Invoice\Domain\Enum\InvoiceKind;
@@ -83,6 +84,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         private InvoiceTotalsCalculator $calculator,
         private readonly ?DepartmentRepositoryInterface $departmentRepository = null,
         private readonly ?LegalEntityRequisiteServiceInterface $requisites = null,
+        private readonly ?CounterpartyRequisiteServiceInterface $counterpartyRequisites = null,
     ) {
     }
 
@@ -183,6 +185,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         ?int $contactId = null,
         int $discountPercent = 0,
         ?int $legalEntityRequisiteId = null,
+        ?int $counterpartyRequisiteId = null,
     ): Invoice {
         $kindEnum = InvoiceKind::from($kind);
 
@@ -226,6 +229,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $this->assertRequisite($legalEntityId, $legalEntityRequisiteId);
+        $this->assertCounterpartyRequisite($counterpartyId, $counterpartyRequisiteId);
         $this->assertDepartment($departmentId);
 
         $invoice = new Invoice(
@@ -244,6 +248,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             $contactId,
             $discountPercent,
             $legalEntityRequisiteId,
+            $counterpartyRequisiteId,
         );
         $invoice->changeDepartment($departmentId);
 
@@ -342,6 +347,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         $subtotal = $invoice->getSubtotal();
         $discountPercent = $invoice->getDiscountPercent();
         $currency = $invoice->getCurrency();
+        $previousCounterpartyId = $invoice->getCounterpartyId();
         $counterpartyId = $invoice->getCounterpartyId();
         $contactId = $invoice->getContactId();
         $contractId = $invoice->getContractId();
@@ -446,6 +452,17 @@ final readonly class InvoiceService implements InvoiceServiceInterface
                 : (int) $fields['legalEntityRequisiteId'];
             $this->assertRequisite($invoice->getLegalEntityId(), $legalEntityRequisiteId);
             $invoice->changeLegalEntityRequisiteId($legalEntityRequisiteId);
+        }
+
+        if ($counterpartyId !== $previousCounterpartyId && !array_key_exists('counterpartyRequisiteId', $fields)) {
+            $invoice->changeCounterpartyRequisiteId(null);
+        }
+        if (array_key_exists('counterpartyRequisiteId', $fields)) {
+            $counterpartyRequisiteId = $fields['counterpartyRequisiteId'] === null || $fields['counterpartyRequisiteId'] === ''
+                ? null
+                : (int) $fields['counterpartyRequisiteId'];
+            $this->assertCounterpartyRequisite($counterpartyId, $counterpartyRequisiteId);
+            $invoice->changeCounterpartyRequisiteId($counterpartyRequisiteId);
         }
 
         if (array_key_exists('dealId', $fields) || array_key_exists('deal_id', $fields)) {
@@ -928,6 +945,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             'projectId' => $invoice->getProjectId(),
             'legalEntityId' => $invoice->getLegalEntityId(),
             'legalEntityRequisiteId' => $invoice->getLegalEntityRequisiteId(),
+            'counterpartyRequisiteId' => $invoice->getCounterpartyRequisiteId(),
             'dealId' => $invoice->getDealId(),
             'departmentId' => $invoice->getDepartmentId(),
             'description' => $invoice->getDescription(),
@@ -1031,6 +1049,16 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
         if ($legalEntityId === null || $this->requisites?->resolve($legalEntityId, $requisiteId) === null) {
             throw new \InvalidArgumentException('Legal entity requisite does not belong to legal entity.');
+        }
+    }
+
+    private function assertCounterpartyRequisite(?int $counterpartyId, ?int $requisiteId): void
+    {
+        if ($requisiteId === null) {
+            return;
+        }
+        if ($counterpartyId === null || $this->counterpartyRequisites?->resolve($counterpartyId, $requisiteId) === null) {
+            throw new \InvalidArgumentException('Counterparty requisite does not belong to counterparty.');
         }
     }
 

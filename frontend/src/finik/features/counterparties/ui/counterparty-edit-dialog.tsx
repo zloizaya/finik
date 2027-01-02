@@ -36,20 +36,16 @@ type FieldKey =
   | 'inn'
   | 'kpp'
   | 'ogrn'
-  | 'accountNumber'
-  | 'bankName'
-  | 'bik'
-  | 'correspondentAccount';
+  | 'directorStatus'
+  | 'directorBasis';
 
 const TEXT_FIELDS: Array<{ key: FieldKey; label: string; placeholder?: string }> = [
   { key: 'name', label: 'Название', placeholder: 'ООО «Ромашка»' },
   { key: 'inn', label: 'ИНН', placeholder: '10 или 12 цифр' },
   { key: 'kpp', label: 'КПП', placeholder: '9 цифр' },
   { key: 'ogrn', label: 'ОГРН', placeholder: '13 или 15 цифр' },
-  { key: 'accountNumber', label: 'Расчётный счёт', placeholder: '20 цифр' },
-  { key: 'bankName', label: 'Банк', placeholder: 'Название банка' },
-  { key: 'bik', label: 'БИК', placeholder: '9 цифр' },
-  { key: 'correspondentAccount', label: 'Корр. счёт', placeholder: '20 цифр' },
+  { key: 'directorStatus', label: 'Должность руководителя', placeholder: 'Директор' },
+  { key: 'directorBasis', label: 'Основание полномочий', placeholder: 'Устава' },
 ];
 
 function userDisplayName(user: User): string {
@@ -105,10 +101,8 @@ function CounterpartyEditDialogContent({
     inn: counterparty.inn ?? '',
     kpp: counterparty.kpp ?? '',
     ogrn: counterparty.ogrn ?? '',
-    accountNumber: counterparty.accountNumber ?? '',
-    bankName: counterparty.bankName ?? '',
-    bik: counterparty.bik ?? '',
-    correspondentAccount: counterparty.correspondentAccount ?? '',
+    directorStatus: counterparty.directorStatus ?? '',
+    directorBasis: counterparty.directorBasis ?? '',
   });
   const [nameError, setNameError] = useState<string | null>(null);
 
@@ -283,6 +277,11 @@ function CounterpartyEditDialogContent({
                 placeholder={placeholder}
                 value={values[key]}
                 onUpdate={(value) => setField(key, value)}
+                controlProps={
+                  key === 'directorStatus' || key === 'directorBasis'
+                    ? { maxLength: 255 }
+                    : undefined
+                }
                 qa={`counterparty-edit-${key}`}
               />
             ))}
