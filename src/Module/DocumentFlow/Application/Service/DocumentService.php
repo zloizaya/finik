@@ -63,7 +63,14 @@ final readonly class DocumentService implements DocumentServiceInterface
     public function create(array $data, ?int $actorId = null): Document
     {
         $kind = $this->kind($data['kind'] ?? null);
-        $issuedAt = $this->date($data['issued_at'] ?? 'today');
+        $invoiceId = $this->nullableInt($data['invoice_id'] ?? null);
+        $linkedInvoiceId = $invoiceId;
+        if ($linkedInvoiceId === null && ($data['source_entity_type'] ?? null) === 'invoice') {
+            $linkedInvoiceId = $this->nullableInt($data['source_entity_id'] ?? null);
+        }
+        $issuedAt = array_key_exists('issued_at', $data) && $data['issued_at'] !== null
+            ? $this->date($data['issued_at'])
+            : $this->defaultIssuedAt($linkedInvoiceId);
         $number = trim((string) ($data['number'] ?? ''));
         $skipNumbering = ($data['skip_numbering'] ?? false) === true;
         if ($number === '' && !$skipNumbering) {
@@ -86,7 +93,7 @@ final readonly class DocumentService implements DocumentServiceInterface
             $issuedAt,
             $counterpartyId,
             $this->nullableInt($data['contract_id'] ?? null),
-            $this->nullableInt($data['invoice_id'] ?? null),
+            $invoiceId,
             $this->nullableInt($data['project_id'] ?? null),
             $legalEntityId,
             $this->nullableInt($data['amount'] ?? null),
@@ -325,6 +332,18 @@ final readonly class DocumentService implements DocumentServiceInterface
         }
 
         return DocumentStatus::from($value);
+    }
+
+    private function defaultIssuedAt(?int $invoiceId): DateTimeImmutable
+    {
+        if ($invoiceId !== null) {
+            $invoice = $this->invoices->findById($invoiceId);
+            if ($invoice !== null) {
+                return $invoice->getIssuedAt();
+            }
+        }
+
+        return $this->date('today');
     }
 
     private function date(mixed $value): DateTimeImmutable

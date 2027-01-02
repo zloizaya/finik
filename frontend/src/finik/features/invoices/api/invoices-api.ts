@@ -222,6 +222,8 @@ export function useUpdateInvoiceMutation() {
       void queryClient.invalidateQueries({ queryKey: qk.invoice(invoice.id) });
       void queryClient.invalidateQueries({ queryKey: qk.invoiceItems(invoice.id) });
       void queryClient.invalidateQueries({ queryKey: ['contract-invoices'] });
+      void queryClient.invalidateQueries({ queryKey: ['documents'] });
+      void queryClient.invalidateQueries({ queryKey: ['document'] });
     },
   });
 }

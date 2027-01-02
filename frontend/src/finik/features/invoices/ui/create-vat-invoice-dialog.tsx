@@ -29,7 +29,7 @@ import {
   minorUnitsToInput,
   parseRublesInput,
 } from '../../../shared/lib/money';
-import { toApiDate, UI_DATE_FORMAT, today } from '../../../shared/lib/date';
+import { toApiDate, UI_DATE_FORMAT } from '../../../shared/lib/date';
 import { notifyError, notifySuccessLink } from '../../../shared/lib/toasts';
 import { MoneyInput } from '../../../shared/ui';
 import { useCreateVatInvoiceMutation } from '../api/vat-invoices-api';
@@ -69,7 +69,7 @@ function initialValues(invoice: Invoice): FormValues {
   return {
     number: `СФ-${invoice.number}`.slice(0, 64),
     kind: invoice.kind === 'receivable' ? 'sale' : 'purchase',
-    issuedAt: today(),
+    issuedAt: invoice.issuedAt,
     vatRate: defaultRate(invoice),
     netAmount: minorUnitsToInput(asKopecks(net), 2),
   };

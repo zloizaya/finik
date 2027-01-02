@@ -3154,7 +3154,7 @@ as-of включительно, сдвигает `nextRunAt`, деактивир
 | `kind` | `sale` \| `purchase` | да | Продажа / покупка |
 | `counterpartyId` | integer > 0 \| null | да* | Контрагент |
 | `contactId` | integer > 0 \| null | да* | Контактное лицо; *хотя бы один из `counterpartyId`/`contactId` |
-| `issuedAt` | date | нет | Дата выставления (по умолчанию сегодня) |
+| `issuedAt` | date | нет | Дата выставления; если не передана и указан `invoiceId` — дата счёта, иначе сегодня |
 | `netAmount` | integer ≥ 0 | да | Сумма без НДС |
 | `vatRate` | integer 0–100 | да | Ставка НДС |
 | `vatAmount` | integer ≥ 0 | нет | НДС (проверяется против расчёта) |
@@ -8261,7 +8261,7 @@ conditionsErrors, plannedActions[]}`; `plannedActions` содержит `valid` 
 | GET | `/documents/{id}/completeness` | `document/completeness` |
 | GET | `/documents/{id}/pdf` | `document/pdf` |
 
-`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции; на карточке счёта доступна кнопка «Сгенерировать УПД». `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/export?format=csv|json` отдаёт файл и использует общий сериализатор `ExportService`; `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
+`DELETE` мягкий; при наличии вложений — `409`. Вложения (`entityType=document`) каскадно удаляются по событию `document.deleted`. `POST /documents/generate` принимает `{kind, source_entity_type, source_entity_id}` и создаёт черновик из счёта или операции; на карточке счёта доступна кнопка «Сгенерировать УПД». Если при `POST /documents` не передать `issued_at`, а указать `invoice_id` (или источник `invoice`), дата берётся из счёта, иначе — сегодня. При изменении даты счёта `PATCH /invoices/{id}` backend синхронизирует `issued_at` всех связанных не удалённых документов (номер и остальные поля не меняются), а `GET /documents/{id}/pdf` для связанных видов `invoice`/`act` использует бланки и актуальные реквизиты счёта; `generated_at` в шаблонах остаётся моментом выгрузки PDF. `POST /documents/archive-bulk` принимает `{ids, reason}`, максимум 200, идемпотентен. `GET /documents/export?format=csv|json` отдаёт файл и использует общий сериализатор `ExportService`; `GET /documents/{id}/completeness` возвращает `{complete, missing}`.
 
 На дашборде показываются контрольные виджеты «Некомплектные документы (N)» и «Черновики без движения (N)» (черновики старше 7 дней).
 

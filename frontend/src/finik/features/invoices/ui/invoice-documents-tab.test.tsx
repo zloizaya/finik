@@ -409,6 +409,58 @@ describe('InvoiceDocumentsTab', () => {
     expect(byQa('invoice-documents-tab').textContent).toContain('Модуль документов отключён.');
     expect(document.querySelector('[data-qa="invoice-vat-row-5"]')).toBeNull();
   });
+  it('shows synced linked document dates and passes them to PDF downloads', async () => {
+    mocks.docs.items = [
+      makeDocument({
+        id: 10,
+        kind: 'act',
+        kindLabel: 'Акт',
+        number: 'ACT-10',
+        issuedAt: '2027-01-01',
+      }),
+      makeDocument({
+        id: 11,
+        kind: 'upd',
+        kindLabel: 'УПД',
+        number: 'UPD-11',
+        issuedAt: '2027-01-01',
+      }),
+    ];
+
+    renderWithProviders(
+      <InvoiceDocumentsTab invoice={{ ...invoice, number: '136', issuedAt: '2027-01-01' }} />,
+    );
+
+    const actRow = byQa('invoice-document-row-10');
+    const updRow = byQa('invoice-document-row-11');
+    expect(actRow.querySelector('td[data-label="Дата"]')?.textContent).toBe('01.01.2027');
+    expect(updRow.querySelector('td[data-label="Дата"]')?.textContent).toBe('01.01.2027');
+
+    fireEvent.click(byQa('invoice-doc-pdf-10'));
+    await waitFor(() => {
+      expect(mocks.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'act',
+          id: 1,
+          number: '136',
+          date: '2027-01-01',
+        }),
+      );
+    });
+
+    fireEvent.click(byQa('invoice-doc-pdf-11'));
+    await waitFor(() => {
+      expect(mocks.download).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: 'document',
+          id: 11,
+          number: 'UPD-11',
+          date: '2027-01-01',
+        }),
+      );
+    });
+  });
+
   it('shows invoice number instead of document registry number for invoice kind and keeps other kinds', () => {
     mocks.docs.items = [
       makeDocument({

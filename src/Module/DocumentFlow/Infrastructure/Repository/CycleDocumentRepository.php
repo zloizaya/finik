@@ -84,6 +84,32 @@ final class CycleDocumentRepository extends AbstractCycleRepository implements D
         return $documents;
     }
 
+    public function findByInvoiceId(int $invoiceId): array
+    {
+        /** @var list<Document> $byInvoiceId */
+        $byInvoiceId = iterator_to_array(
+            $this->repository()->select()
+                ->where('invoiceId', $invoiceId)
+                ->where('deletedAt', null)
+                ->orderBy('id', 'ASC')
+                ->fetchAll(),
+            false,
+        );
+        $bySource = $this->findBySource('invoice', $invoiceId);
+
+        /** @var array<int, Document> $documents */
+        $documents = [];
+        foreach ([...$byInvoiceId, ...$bySource] as $document) {
+            $documentId = $document->getId();
+            if ($documentId !== null) {
+                $documents[$documentId] = $document;
+            }
+        }
+        ksort($documents);
+
+        return array_values($documents);
+    }
+
     public function searchPage(array $filters, PaginationParams $params): PaginatedResult
     {
         /** @var Select<Document> $query */

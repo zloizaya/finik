@@ -357,6 +357,30 @@ test('inline edit: number and date save via Enter, cancel via Escape, persist af
       title: 'Документ по счёту СЧ-2026-0001',
       amount: 108000,
     },
+    {
+      id: 11,
+      number: 'ACT-OLD',
+      kind: 'act',
+      status: 'draft',
+      issuedAt: '2026-03-01',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      title: 'Акт по счёту',
+      amount: 108000,
+    },
+    {
+      id: 12,
+      number: 'UPD-OLD',
+      kind: 'upd',
+      status: 'draft',
+      issuedAt: '2026-03-01',
+      invoiceId: 1,
+      sourceEntityType: 'invoice',
+      sourceEntityId: 1,
+      title: 'УПД по счёту',
+      amount: 108000,
+    },
   ];
   await login(page, 'admin', baseOptions({ invoices: [BASE_INVOICE], documents }));
   await page.goto('/#/invoices/1');
@@ -402,16 +426,33 @@ test('inline edit: number and date save via Enter, cancel via Escape, persist af
   await editDialog.getByRole('button', { name: 'Отмена' }).click();
   await expect(editDialog).toBeHidden();
 
-  // Documents tab shows the current invoice number and downloads the renamed PDF.
+  // Documents tab shows the current invoice number and date for all linked documents.
   await qa(page, 'invoice-tab-documents').click();
   const row = qa(page, 'invoice-document-row-10');
   await expect(row).toContainText('СЧ-2026-0100');
   await expect(row).toContainText('Документ по счёту СЧ-2026-0100');
   await expect(row).not.toContainText('СЧ-2026-0001');
+  await expect(row.locator('td[data-label="Дата"]')).toHaveText('15.03.2026');
+  for (const id of [11, 12]) {
+    const linkedRow = qa(page, `invoice-document-row-${id}`);
+    await expect(linkedRow.locator('td[data-label="Дата"]')).toHaveText('15.03.2026');
+    await expect(linkedRow).not.toContainText('01.03.2026');
+  }
+
   const downloadPromise = page.waitForEvent('download');
   await row.locator('[data-qa^="invoice-doc-pdf-"]').click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('Счет СЧ-2026-0100 от 15.03.2026.pdf');
+
+  const actDownloadPromise = page.waitForEvent('download');
+  await qa(page, 'invoice-doc-pdf-11').click();
+  const actDownload = await actDownloadPromise;
+  expect(actDownload.suggestedFilename()).toBe('Акт СЧ-2026-0100 от 15.03.2026.pdf');
+
+  const updDownloadPromise = page.waitForEvent('download');
+  await qa(page, 'invoice-doc-pdf-12').click();
+  const updDownload = await updDownloadPromise;
+  expect(updDownload.suggestedFilename()).toBe('УПД UPD-OLD от 15.03.2026.pdf');
 });
 
 test('legacy invoice tab URLs redirect: positions/items -> payments, attachments -> documents', async ({

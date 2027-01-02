@@ -330,6 +330,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
         }
 
         $before = $this->snapshot($invoice);
+        $previousIssuedAt = $invoice->getIssuedAt();
         if (array_key_exists('departmentId', $fields)) {
             $departmentId = $fields['departmentId'] === null ? null : (int) $fields['departmentId'];
             $this->assertDepartment($departmentId);
@@ -484,6 +485,7 @@ final readonly class InvoiceService implements InvoiceServiceInterface
 
         $this->database->transaction(function () use (
             $invoice,
+            $previousIssuedAt,
             $issuedAt,
             $dueAt,
             $subtotal,
@@ -527,10 +529,36 @@ final readonly class InvoiceService implements InvoiceServiceInterface
             }
 
             $this->invoices->save($invoice);
+            $this->publishUpdated($invoice, $previousIssuedAt);
         });
         $this->auditUpdateWithDiff($invoice, $before);
 
         return $invoice;
+    }
+
+    private function publishUpdated(Invoice $invoice, DateTimeImmutable $previousIssuedAt): void
+    {
+        $id = $invoice->getId();
+        if ($id === null) {
+            return;
+        }
+
+        $issuedAt = $invoice->getIssuedAt();
+        if ($previousIssuedAt->format('Y-m-d') === $issuedAt->format('Y-m-d')) {
+            return;
+        }
+
+        $this->eventDispatcher->dispatch(
+            new BusinessEvent(
+                InvoiceEvent::UPDATED,
+                [
+                    'invoiceId' => $id,
+                    'issuedAt' => $issuedAt->format('Y-m-d'),
+                    'previousIssuedAt' => $previousIssuedAt->format('Y-m-d'),
+                ],
+                'invoice:' . $id . ':updated',
+            ),
+        );
     }
 
     public function send(int $id): Invoice
